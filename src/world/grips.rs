@@ -23,9 +23,10 @@ fn meshes() -> Vec<Mesh> {
         let (faces, rest) = rest.split_at(m * 10);
         data = rest;
         let mut mesh = Mesh::default();
-        // The solid terrain, wall and cliff boxes have their own line test.
+        // The solid terrain and cliff boxes have their own line test.
         // Omit particles, small plants, waving flags and turning rotors.
-        if matches!(id, 22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 67..=70) {
+        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=70)
+        {
             mesh.triangles.reserve(m);
             for face in faces.chunks_exact(10) {
                 let [a, b, c] = [0, 2, 4].map(|i| {
@@ -110,8 +111,13 @@ impl Survey {
             cells: vec![Vec::new(); CELLS * CELLS],
         };
         for d in landscape::scenery() {
-            survey.add(d.item);
+            // Only the Court lintel needs the basalt mesh. Basin pillars
+            // use the same solid boxes as the player's feet.
+            if d.id != 21 {
+                survey.add(d.item);
+            }
         }
+        crate::court::walls(0., |_, item| survey.add(item));
         meadow::trees(|item| survey.add(item));
         survey
     }

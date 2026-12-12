@@ -3,37 +3,31 @@
 use crate::{arena, render::Item, State};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
-    let distance = s.distance(arena::CENTRE);
-    if distance > 470. {
-        return;
-    }
-    let gate = s.gate as f32;
-    let clock = s.time as f32 / 60.;
-    let aperture = arena::aperture(gate);
-    let mut put = |id: usize, at, scale, yaw, style| {
-        meshes[id].push(Item::place(id, at, scale, yaw, style));
+/// The grapple and the renderer share the ramparts, beacons and seal.
+/// Only the scripted crossing moves the two leaves, with traversal suspended.
+pub(crate) fn walls(aperture: f32, mut add: impl FnMut(usize, Item)) {
+    let mut put = |id, at, scale, yaw| {
+        add(id, Item::place(id, at, scale, yaw, 0.));
     };
     for offset in [-46.5, -15.5, 15.5, 46.5] {
-        put(62, [offset, 814., 18.], [1.; 3], 0., 0.);
+        put(62, [offset, 814., 18.], [1.; 3], 0.);
         for x in [-62., 62.] {
-            put(62, [x, 752. + offset, 18.], [1.; 3], FRAC_PI_2, 0.);
+            put(62, [x, 752. + offset, 18.], [1.; 3], FRAC_PI_2);
         }
     }
     for side in [-1., 1.] {
         for x in [27.5, 50.5] {
-            put(62, [side * x, 690., 18.], [23. / 31., 1., 1.], 0., 0.);
+            put(62, [side * x, 690., 18.], [23. / 31., 1., 1.], 0.);
         }
         for y in [690., 752., 814.] {
-            put(63, [side * 62., y, 18.], [1.; 3], 0., 0.);
+            put(63, [side * 62., y, 18.], [1.; 3], 0.);
         }
-        put(63, [side * 19., 689., 18.], [1., 1., 1.12], 0., 0.);
+        put(63, [side * 19., 689., 18.], [1., 1., 1.12], 0.);
         put(
             61,
             [side * 16.12 * aperture, 690., 18.],
             [1.; 3],
             if side > 0. { 0. } else { PI },
-            0.,
         );
     }
     // A stepped lintel over the two leaves, with its own fixed crown.
@@ -44,9 +38,22 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
             [0., 690., 48. + 2.28 * k],
             [36. - 8. * k, 6.2 - k, 2.34],
             0.,
-            0.,
         );
     }
+}
+
+pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
+    let distance = s.distance(arena::CENTRE);
+    if distance > 470. {
+        return;
+    }
+    let gate = s.gate as f32;
+    let clock = s.time as f32 / 60.;
+    let aperture = arena::aperture(gate);
+    walls(aperture, |id, item| meshes[id].push(item));
+    let mut put = |id: usize, at, scale, yaw, style| {
+        meshes[id].push(Item::place(id, at, scale, yaw, style));
+    };
     put(
         64,
         [0., 690., 59.8 + 0.53 * (clock * 1.4).sin()],

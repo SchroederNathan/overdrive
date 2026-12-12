@@ -617,12 +617,12 @@ pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
     };
     let mut lo = 0.;
     let mut hi = GRAPPLE_RANGE;
-    if clear(eye, ray(hi)) {
+    if terrain_clear(eye, ray(hi)) {
         lo = hi;
     } else {
         for _ in 0..15 {
             let mid = (lo + hi) * 0.5;
-            if clear(eye, ray(mid)) {
+            if terrain_clear(eye, ray(mid)) {
                 lo = mid;
             } else {
                 hi = mid;
@@ -639,7 +639,7 @@ pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
 }
 
 pub(crate) fn line_clear(a: [f32; 3], b: [f32; 3]) -> bool {
-    clear(a, b) && grips::contact(a, b).is_none()
+    terrain_clear(a, b) && grips::contact(a, b).is_none()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -813,18 +813,14 @@ impl Block {
     }
 }
 
-/// A ray can cross a terrain triangle edge only when x, y, or x-y is a
-/// multiple of the mesh spacing. Checking those crossings and both ends
-/// bounds the entire ray, without a fixed sampling interval.
+/// Combat sightlines keep the two arenas separate. The grapple checks
+/// the actual stepped ramparts and projecting door relief in grips.
 pub fn clear(a: [f32; 3], b: [f32; 3]) -> bool {
-    if a[2] <= ground(a[0], a[1]) || b[2] <= ground(b[0], b[1]) {
-        return false;
-    }
-    let [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     // The seal opens only during the scripted crossing. Use four planes
     // instead of enclosing the interior in a solid, so both combatants
     // in the court have clear lines of sight to one another.
     if a[1].max(b[1]) >= 690. && a[1].min(b[1]) <= 814. {
+        let delta = std::array::from_fn(|i| b[i] - a[i]);
         for (x, y, hx, hy) in [
             (-62., 752., 0., 62.),
             (62., 752., 0., 62.),
@@ -840,11 +836,22 @@ pub fn clear(a: [f32; 3], b: [f32; 3]) -> bool {
                 top: 64.,
                 kind: BASALT,
             };
-            if wall.obstructs(a, [dx, dy, dz]) {
+            if wall.obstructs(a, delta) {
                 return false;
             }
         }
     }
+    terrain_clear(a, b)
+}
+
+/// A ray can cross a terrain triangle edge only when x, y, or x-y is a
+/// multiple of the mesh spacing. Checking those crossings and both ends
+/// bounds the entire ray, without a fixed sampling interval.
+fn terrain_clear(a: [f32; 3], b: [f32; 3]) -> bool {
+    if a[2] <= ground(a[0], a[1]) || b[2] <= ground(b[0], b[1]) {
+        return false;
+    }
+    let [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let range = dx.abs().max(dy.abs()) * 0.5;
     for block in nearby(a[0] + dx * 0.5, a[1] + dy * 0.5, range) {
         if block.obstructs(a, [dx, dy, dz]) {
@@ -895,12 +902,32 @@ mod tests {
     }
 
     #[test]
-    fn grapple_reaches_both_court_walls_from_the_threshold() {
+    fn grapple_reaches_the_inner_faces_of_both_court_walls_from_the_threshold() {
         for x in [-62., 62.] {
             let hook = anchor(0., 699., 19.65, [x, 23., 17.35]).unwrap();
-            assert!((hook[0] - x).abs() < 0.04 && (hook[2] - 37.).abs() < 0.04);
-            assert!(clear([0., 699., 19.65], hook));
+            assert!((58.4..60.2).contains(&(hook[0] * x.signum())), "{hook:?}");
+            assert!(line_clear([0., 699., 19.65], hook));
             assert!(!clear([0., 681., 19.65], hook));
+        }
+    }
+
+    #[test]
+    fn grapple_passes_over_the_crenellations_below_the_sightline_ceiling() {
+        let eye = [30., 730., 19.65];
+        let sky = [30., 690., 63.];
+        assert!(!clear(eye, sky));
+        assert!(line_clear(eye, sky));
+        assert_eq!(anchor(eye[0], eye[1], eye[2], [0., -40., 43.35]), None);
+    }
+
+    #[test]
+    fn grapple_catches_the_closed_seal_and_its_lintel_before_the_centre_plane() {
+        for height in [33., 52.] {
+            let eye = [3., 730., height];
+            let hit = anchor(eye[0], eye[1], eye[2], [0., -1., 0.]).unwrap();
+            assert!((692. ..694.).contains(&hit[1]), "{hit:?}");
+            assert!(line_clear(eye, hit));
+            assert!(!line_clear(eye, [3., 691., height]));
         }
     }
 
