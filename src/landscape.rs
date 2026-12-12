@@ -64,7 +64,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         }
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
-    assert_eq!(kit.len(), 42);
+    assert_eq!(kit.len(), 55);
     kit
 }
 

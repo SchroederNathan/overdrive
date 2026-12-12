@@ -5,6 +5,7 @@ separates running gear and rotors for animation on the GPU. +Y is forward.
 """
 
 import random
+import runpy
 import struct
 from math import cos, sin, tau
 from pathlib import Path
@@ -877,6 +878,9 @@ if __name__ == "__main__":
     wild()
     equipment()
     landmarks()
+    runpy.run_path(str(Path(__file__).with_name("biome.py")))["biome"](
+        begin, solid, loft, tube, box, finish
+    )
     for obj in bpy.context.scene.objects:
         if obj.type == "MESH" and obj.data.attributes.get("joint"):
             obj["overdrive_kit"] = True
