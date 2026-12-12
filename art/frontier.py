@@ -1620,5 +1620,8 @@ if __name__ == "__main__":
         begin, solid, loft, tube, box, finish
     )
     hollow_king()
+    runpy.run_path(str(Path(__file__).with_name("arena.py")))["arena"](
+        begin, solid, loft, tube, box, finish
+    )
     (OUT / "frontier.bin").write_bytes(b"".join(models))
     library()
