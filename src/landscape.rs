@@ -1,0 +1,373 @@
+//! Static terrain and instance placements. Ground vertices are the same samples as collision.
+use crate::{
+    render::{Item, LAYOUT},
+    world::*,
+};
+use exact_game_core::math::Vec3;
+use exact_game_render_core::{GeometryId, Registrar};
+
+fn vertex(
+    bytes: &mut Vec<u8>,
+    pos: [f32; 3],
+    joint: f32,
+    normal: [f32; 3],
+    rgb: u32,
+    hull: [f32; 3],
+    line: f32,
+) {
+    for v in pos
+        .into_iter()
+        .chain([joint])
+        .chain(normal)
+        .chain([rgb as f32])
+        .chain(hull)
+        .chain([line])
+    {
+        bytes.extend_from_slice(&v.to_le_bytes());
+    }
+}
+
+pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
+    let mut data = &include_bytes!("../assets/frontier.bin")[..];
+    let mut kit = Vec::new();
+    while !data.is_empty() {
+        let count = |i| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
+        let (n, m) = (count(0), count(4));
+        let (source, rest) = data[8..].split_at(n * 16);
+        let (faces, rest) = rest.split_at(m * 10);
+        data = rest;
+        let mut dst = Vec::with_capacity(m * 144);
+        for f in faces.chunks_exact(10) {
+            let tri = [0, 2, 4].map(|i| {
+                let p = &source[u16::from_le_bytes([f[i], f[i + 1]]) as usize * 16..];
+                let at = |j| f32::from_le_bytes(p[j..j + 4].try_into().unwrap());
+                (
+                    Vec3::new(at(0), at(4), at(8)),
+                    [12, 13, 14].map(|j| p[j] as i8 as f32 / 127.),
+                )
+            });
+            let n = (tri[1].0 - tri[0].0)
+                .cross(tri[2].0 - tri[0].0)
+                .normalize_or_zero();
+            let color = u32::from_be_bytes([0, f[6], f[7], f[8]]);
+            for (p, normal) in tri {
+                vertex(
+                    &mut dst,
+                    [p.x, p.y, p.z],
+                    -1. - f[9] as f32,
+                    [n.x, n.y, n.z],
+                    color,
+                    normal,
+                    1.,
+                );
+            }
+        }
+        kit.push(r.geometry(&LAYOUT, dst, None));
+    }
+    assert_eq!(kit.len(), 35);
+    kit
+}
+
+pub fn terrain(r: &mut Registrar<'_>) -> GeometryId {
+    let mut verts = Vec::with_capacity(251 * 251 * 48);
+    let mut indices = Vec::with_capacity(250 * 250 * 6);
+    for j in 0..=250 {
+        for i in 0..=250 {
+            let x = i as f32 * 4. - 500.;
+            let y = j as f32 * 4. - 140.;
+            let z = ground(x, y);
+            let n = Vec3::new(
+                ground(x - 2., y) - ground(x + 2., y),
+                ground(x, y - 2.) - ground(x, y + 2.),
+                4.,
+            )
+            .normalize_or_zero();
+            vertex(
+                &mut verts,
+                [x, y, z],
+                0.,
+                [n.x, n.y, n.z],
+                0xeab174,
+                [0.; 3],
+                0.,
+            );
+            if i < 250 && j < 250 {
+                let a = i + 251 * j;
+                indices.extend_from_slice(&[a, a + 1, a + 252, a, a + 252, a + 251]);
+            }
+        }
+    }
+    r.geometry(&LAYOUT, verts, Some(indices))
+}
+
+pub struct Decor {
+    pub id: usize,
+    pub item: Item,
+    pub distance: f32,
+    pub radius: f32,
+}
+pub fn scenery() -> Vec<Decor> {
+    let mut list = Vec::new();
+    let mut seed = 761u32;
+    let mut rand = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / 16777216.
+    };
+    let mut put = |id, x, y, z, w: f32, d: f32, h: f32, angle: f32, style: f32, limit: f32| {
+        list.push(Decor {
+            id,
+            item: Item::place(id, [x, y, z], [w, d, h], angle, style),
+            distance: limit,
+            radius: w.max(d).max(h) * 1.6 + 4.,
+        });
+    };
+    for (i, b) in blocks().iter().enumerate() {
+        let (x, y, z) = (b.x, b.y, b.top);
+        let id = [18, 19, 20, 21, 18, 19][b.kind as usize];
+        let height = z - b.base;
+        put(
+            id,
+            x,
+            y,
+            b.base,
+            2. * b.hx,
+            2. * b.hy,
+            height,
+            0.,
+            sector(x, y) as f32,
+            390.,
+        );
+        if b.kind == 0 || b.kind == 4 {
+            if y < 400. && (i % 3 != 0 || b.kind == 4) {
+                let scale = 0.8 + rand();
+                put(22, x, y, z, scale, scale, scale, rand() * 6., 0., 170.);
+                for _ in 0..6 {
+                    let u = x + (rand() - 0.5) * b.hx * 1.5;
+                    let v = y + (rand() - 0.5) * b.hy * 1.5;
+                    put(23, u, v, z, 3., 3., 2., rand() * 6., 0., 95.);
+                }
+            }
+            if b.kind == 0 && height > 13. {
+                put(
+                    25,
+                    x + 0.12 * b.hx,
+                    y,
+                    b.base,
+                    0.8 * b.hx,
+                    0.8 * b.hy,
+                    height * (1.14 + rand() * 0.52),
+                    rand() * 6.,
+                    0.,
+                    400.,
+                );
+            }
+        }
+        if (b.kind == 5 && height > 4. && i % 2 == 0 || b.kind == 1 && i % 4 == 1 && y > 40.)
+            && CHESTS
+                .iter()
+                .all(|c| (c[0] - x).abs() > 3.5 || (c[1] - y).abs() > 3.)
+        {
+            put(29, x, y, z, 0.76, 0.76, 0.85, 0., 0., 240.);
+        }
+        if sector(x, y) == 2 && height > 7. && i % 6 == 0 {
+            put(28, x, y, z, 1., 1., 1. + rand(), 0., 0., 310.);
+        }
+    }
+    for [x, y] in FALLS {
+        let z = water(x, y - 0.2).unwrap();
+        let h = floor(x, y + 0.1) - z;
+        put(30, x, y - 0.12, z, 7.7, 1., h + 0.05, 0., 1., 280.);
+        for i in 0..9 {
+            let u = x + (i as f32 - 4.) * 0.92;
+            put(
+                30,
+                u,
+                y - 0.3 - rand() * 0.5,
+                z,
+                1.45,
+                1.,
+                0.5 + rand(),
+                0.,
+                2.,
+                130.,
+            );
+        }
+        // Pool surfaces follow the surveyed footprint, with the bank doing the clipping.
+        for j in 0..43 {
+            let v = y - j as f32 * 2. - 1.;
+            let mut left = 99f32;
+            let mut right = -99f32;
+            for k in -32..=32 {
+                let u = x + k as f32;
+                if water(u, v).is_some() {
+                    left = left.min(k as f32);
+                    right = right.max(k as f32);
+                }
+            }
+            if left < right {
+                put(
+                    30,
+                    x + (left + right) * 0.5,
+                    v,
+                    z,
+                    right - left + 2.1,
+                    2.09,
+                    1.,
+                    0.,
+                    3.,
+                    220.,
+                );
+            }
+        }
+    }
+    for &p in pads() {
+        put(15, p[0], p[1], p[2], 1., 1., 1., 0., 0., 140.);
+    }
+    for &p in anchors() {
+        put(16, p[0], p[1], p[2], 0.79, 0.79, 0.79, 0., 1., 140.);
+    }
+    // Broad, distant silhouettes continue behind the playable rim.
+    for i in 0..188 {
+        let a = i as f32 * 2.39996;
+        let (s, c) = a.sin_cos();
+        let t = (543. + rand() * 85.) / s.abs().max(c.abs());
+        let w = 14. + rand() * 45.;
+        put(
+            25,
+            s * t,
+            360. + c * t,
+            -14.,
+            w,
+            w,
+            97. + rand() * 163.,
+            a,
+            0.,
+            1050.,
+        );
+    }
+    for [x, y, w, h] in [
+        [1., 43., 18., 16.],
+        [-22., 147., 31., 30.],
+        [-112., 267., 28., 36.],
+        [53., 432., 32., 27.],
+        [-4., 677., 38., 40.],
+    ] {
+        put(26, x, y, ground(x, y) + 1., w, 17., h, 0., 0., 400.);
+    }
+    for (x, y, turn) in [
+        (55., 464., 0.4),
+        (143., 494., 2.9),
+        (69., 558., -0.4),
+        (24., 416., 2.2),
+        (127., 590., 1.8),
+    ] {
+        put(27, x, y, floor(x, y), 1.36, 1.36, 1.36, turn, 0., 380.);
+    }
+    put(
+        16,
+        -8.,
+        780.,
+        ground(-8., 780.) + 19.,
+        14.,
+        14.,
+        14.,
+        0.,
+        2.,
+        480.,
+    );
+    // Clusters, not uniformly spaced shrubs. Use denser banks around the main trail.
+    for i in 0..3300 {
+        let y = rand() * 990. - 135.;
+        let center = if y < 82. {
+            0.
+        } else if y < 290. {
+            (82. - y) * 0.56
+        } else if y < 514. {
+            -116. + (y - 290.) * 0.946
+        } else {
+            96. - (y - 514.) * 0.444
+        };
+        let x = if i < 2150 {
+            center + (rand() - 0.5) * 139.
+        } else {
+            rand() * 980. - 490.
+        };
+        let dry = y > 390.;
+        if (x - center).abs() < 3.4 || water(x, y).is_some() || nearby(x, y, 0.32).next().is_some()
+        {
+            continue;
+        }
+        let scale = 0.5 + rand() * 1.2;
+        if i % 6 == 0 && (!dry || i % 30 == 0) && (x - center).abs() > 8. {
+            put(
+                22,
+                x,
+                y,
+                ground(x, y),
+                scale,
+                scale,
+                scale,
+                rand() * 6.,
+                0.,
+                125.,
+            );
+        }
+        for _ in 0..5 {
+            let (u, v) = (x + rand() * 5. - 2.5, y + rand() * 5. - 2.5);
+            let size = scale * (rand() + 0.5);
+            let id = if rand() < if dry { 0.71 } else { 0.23 } {
+                24
+            } else {
+                23
+            };
+            put(
+                id,
+                u,
+                v,
+                ground(u, v) - 0.035,
+                size,
+                size,
+                size,
+                rand() * 6.,
+                0.,
+                54.,
+            );
+        }
+    }
+    for (x, y, k) in [
+        (-8., 12., 1.2),
+        (-10., 28., 0.75),
+        (-20., 22., 1.),
+        (10., 27., 1.2),
+        (12., 41., 0.9),
+        (-19., 35., 1.5),
+    ] {
+        put(22, x, y, floor(x, y), k, k, k, 0., 0., 155.);
+    }
+    list
+}
+
+// Sun visibility projected on the basin floor, independent of camera distance.
+pub fn shade() -> Vec<u8> {
+    const SIDE: i32 = 1536;
+    let mut rgba = vec![255u8; (SIDE * SIDE * 4) as usize];
+    for b in blocks() {
+        let h = b.top - ground(b.x, b.y);
+        let scale = SIDE as f32 / 1000.;
+        let coord = |x: f32| (x * scale).round() as i32;
+        let x = b.x + 500.;
+        let y = b.y + 140.;
+        for j in coord(y - b.hy - 1.).max(0)..coord(y + b.hy + h * 0.54 + 1.).min(SIDE) {
+            for i in coord(x - b.hx - 1.).max(0)..coord(x + b.hx + h * 0.78 + 1.).min(SIDE) {
+                let u = i as f32 / scale - x;
+                let v = j as f32 / scale - y;
+                let enter = ((u - b.hx) / 0.78).max((v - b.hy) / 0.54).max(0.);
+                let exit = ((u + b.hx) / 0.78).min((v + b.hy) / 0.54).min(h);
+                let occlusion = (exit - enter + 0.5).clamp(0., 1.);
+                let k = ((i + j * SIDE) * 4) as usize;
+                rgba[k] = rgba[k].min((255. - occlusion * 80.) as u8);
+            }
+        }
+    }
+    rgba
+}

@@ -16,7 +16,7 @@ fn main() -> std::process::ExitCode {
             exact_game_native_sound::consumer(&rogue_shooter_exact::audio::sounds(), run, reader)
         });
     run::<TheGame>(Options {
-        title: "Range 07",
+        title: "Overdrive",
         start,
         bindings: Some(bindings()),
         size: [1280.0, 720.0],
