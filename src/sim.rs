@@ -219,6 +219,9 @@ impl State {
     pub fn max_health(&self) -> u32 {
         100
     }
+    pub fn slash_ready(&self) -> f32 {
+        (1. - self.cooldown as f32 / self.fire_period() as f32).max(0.)
+    }
     pub fn grapple(&self) -> bool {
         self.body.tether.is_some()
             || (self.body.reach == 0

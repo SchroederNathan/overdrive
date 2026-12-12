@@ -79,7 +79,7 @@ fn boss_rows(width: f32, panel_w: f32) -> (f32, f32, f32) {
     }
 }
 
-pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
+pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<Item>) {
     let scale = (900. * aspect / 760.).min(1.);
     let mut hud = Hud {
         items,
@@ -115,7 +115,7 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     hud.mission(s);
     hud.radar(s);
     hud.vitals(s);
-    hud.loadout(s);
+    hud.loadout(s, reachable);
     hud.prompts(s);
     if crate::arena::royal(s.wave) && s.wait > 0 {
         let fade = 1. - crate::arena::ease((s.wait as f32 - 65.).abs(), 2., 24.);
@@ -529,7 +529,7 @@ impl Hud<'_> {
         );
     }
 
-    fn loadout(&mut self, s: &State) {
+    fn loadout(&mut self, s: &State, reachable: bool) {
         let y = self.h - 92.;
         let x = self.w - 349.;
         let i = s.weapon as usize;
@@ -555,7 +555,7 @@ impl Hud<'_> {
             &banner,
         );
         let fill = if melee {
-            (s.flash as f32 / s.fire_period() as f32).min(1.)
+            s.slash_ready()
         } else if s.reload > 0 {
             s.reload as f32 / 104.
         } else {
@@ -617,7 +617,7 @@ impl Hud<'_> {
             y - 20.,
             15.,
             room - 13.,
-            if s.grapple() { CYAN } else { COOL },
+            if reachable { CYAN } else { COOL },
             ["E   GRAPPLE", "Z   GRAPPLE", "H   GRAPPLE"][s.prefs.hook as usize],
         );
         if s.overclock > 0 {
@@ -882,7 +882,7 @@ mod tests {
         let mut s = State::default();
         let quads = |s: &State| {
             let mut items = Vec::new();
-            compose(s, 1., &mut items);
+            compose(s, 1., s.grapple(), &mut items);
             items.len()
         };
         let idle = quads(&s);
@@ -926,7 +926,7 @@ mod tests {
                     for tab in 0..3 {
                         s.shop.tab = tab;
                         items.clear();
-                        compose(&s, aspect, &mut items);
+                        compose(&s, aspect, s.grapple(), &mut items);
                         assert!((200..crate::render::hud_slots(&s)).contains(&items.len()));
                     }
                 }
@@ -946,7 +946,7 @@ mod tests {
                     s.horde.spawn(wave, [0.; 3], 74);
                     s.perks = mask & 255;
                     items.clear();
-                    compose(&s, aspect, &mut items);
+                    compose(&s, aspect, s.grapple(), &mut items);
                     assert!(
                         (350..crate::render::hud_slots(&s)).contains(&items.len()),
                         "map at wave {wave} has {} items",
@@ -963,7 +963,7 @@ mod tests {
         for aspect in [16. / 9., 4. / 3., 760. / 900., 9. / 16.] {
             let mut check = |s: &State| {
                 items.clear();
-                compose(s, aspect, &mut items);
+                compose(s, aspect, s.grapple(), &mut items);
                 assert!(
                     (20..crate::render::hud_slots(s)).contains(&items.len()),
                     "wave {} has {} quads",

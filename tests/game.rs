@@ -615,3 +615,17 @@ fn every_arsenal_card_equips_and_uses_its_own_stock() {
         }
     }
 }
+
+#[test]
+fn fang_gauge_follows_the_shared_recovery_when_swapping() {
+    let mut sim = game();
+    for action in ["build", "next", "six", "build", "fire", "cycle"] {
+        tap(&mut sim, action);
+    }
+    let switched = tap(&mut sim, "cycle");
+    assert_eq!(switched.weapon, 6);
+    assert!(switched.slash_ready() < 0.2);
+    assert_eq!(tap(&mut sim, "fire").shots, 1);
+    assert_eq!(step(&mut sim, 15).slash_ready(), 1.);
+    assert_eq!(tap(&mut sim, "fire").shots, 2);
+}

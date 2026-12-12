@@ -422,6 +422,7 @@ impl Producer for Ink {
         let s = self.state;
         let p = s.body;
         let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
+        let reachable = s.grapple();
         let params = [
             [p.x, p.y, s.yaw, s.pitch],
             [
@@ -453,7 +454,7 @@ impl Producer for Ink {
             [
                 (s.paused || s.map || s.gate != 0 || s.choosing || s.health == 0) as u8 as f32,
                 p.tether.is_some() as u8 as f32,
-                s.grapple() as u8 as f32,
+                reachable as u8 as f32,
                 p.wet as u8 as f32,
             ],
             [
@@ -490,7 +491,7 @@ impl Producer for Ink {
         let items = &mut self.items;
         let start = items.len();
         if !self.opening {
-            crate::hud::compose(&s, aspect, items);
+            crate::hud::compose(&s, aspect, reachable, items);
         }
         assert!(items.len() - start <= hud_slots(&s));
         items.resize(start + hud_slots(&s), Item::default());

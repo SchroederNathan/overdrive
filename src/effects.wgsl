@@ -305,7 +305,9 @@ fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
         let big=max(uv.x,uv.y)-kick*7.;let small=min(uv.x,uv.y);
         if (big>6. && big<19. && small<2.5) || radial<3. {
             let core=(small<1.35 && big<18. && big>7.) || radial<1.8;
-            return select(inkColor,paper,core);
+            let ready=game.status.z>.5 && radial<3.;
+            let center=select(paper,vec4f(.16,1.,1.,1.),ready);
+            return select(inkColor,center,core || (ready && radial<2.2));
         }
         let diagonal=abs(uv.x-uv.y);let gap=radial-hit*1.5;
         if hit<7. && diagonal<4.7 && gap>15. && gap<30. {
