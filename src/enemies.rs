@@ -170,7 +170,11 @@ impl Bot {
                 (world::floor(u, v) - z).abs() <= tolerance && world::water(u, v).is_none()
             })
     }
-    fn flies(&self) -> bool {
+    pub(crate) fn climbing(&self) -> bool {
+        !self.flies() && self.vz > 0.
+    }
+
+    pub(crate) fn flies(&self) -> bool {
         matches!(self.kind, 0 | 1 | 7 | 10 | 11 | 14)
     }
     fn xy(&self) -> Vec2 {
@@ -416,7 +420,16 @@ impl Horde {
                 }
             }
             damage += b.pursue(player, time, i, &pack);
-            let distance = (b.xy() - pack[i].xy()).length();
+            // Wall travel advances the gait too. A real free fall folds
+            // the stride back toward rest instead of running in mid-air.
+            let distance = if b.flies() {
+                (b.xy() - pack[i].xy()).length()
+            } else if b.vz < 0. {
+                0.
+            } else {
+                let rise = b.z - pack[i].z;
+                sqrt((b.xy() - pack[i].xy()).length_squared() + rise * rise)
+            };
             let gait = (distance * 60. / (b.height() * 1.7)).min(1.);
             b.pace += (gait - b.pace) * 0.28;
             let cycle = if b.kind == 4 { 2. } else { 4.3 };
@@ -843,8 +856,8 @@ impl Bot {
             }
             // Jet-assisted climb. Finish clearing the leading edge before
             // crossing it, including when a player grapples up a tall cliff.
-            self.vz = 0.;
-            self.z += if self.flies() { 0.30 } else { 0.23 };
+            self.vz = if self.flies() { 0.30 } else { 0.23 };
+            self.z += self.vz;
             return;
         }
         self.x = x;
@@ -852,8 +865,13 @@ impl Bot {
         if self.flies() {
             let cruise = (support + 2.2).max(target_z + 1.6) + sin(phase) * 0.35;
             self.z = (self.z + (cruise - self.z).clamp(-0.18, 0.18)).max(support);
+        } else if self.vz >= 0. && self.z - support <= 0.23 {
+            // Follow downhill grades as directly as uphill ones. Falling
+            // under gravity on every downward step leaves feet in the air.
+            self.z = support;
+            self.vz = 0.;
         } else {
-            self.vz = (self.vz - 22. / 3600.).max(-0.48);
+            self.vz = (self.vz.min(0.) - 22. / 3600.).max(-0.48);
             self.z = (self.z + self.vz).max(support);
             if self.z == support {
                 self.vz = 0.;
@@ -1373,6 +1391,64 @@ mod tests {
         );
         h.bots[0].charge = 5;
         assert_eq!(h.shoot(eye, dir, 30, 0).unwrap().damage, 30);
+    }
+
+    #[test]
+    fn planted_bots_follow_the_ground_both_uphill_and_downhill() {
+        let mut grades = [false; 2];
+        for [x, y] in world::STARTS {
+            for kind in [2, 3, 4, 5, 6, 8, 9, 12, 13] {
+                let mut b = unit(kind, x, y);
+                for step in 1..=90 {
+                    let u = x + step as f32 * 0.105;
+                    let z = world::ground(u, y);
+                    if world::nearby(u, y, b.width() * 0.3).next().is_some() {
+                        break;
+                    }
+                    let change = z - b.z;
+                    if change.abs() > 0.15 {
+                        break;
+                    }
+                    if change.abs() > 0.01 {
+                        grades[usize::from(change > 0.)] = true;
+                    }
+                    b.travel(Vec2::new(u, y), [x, y, z], 0.);
+                    assert!(
+                        (b.z - z).abs() < 0.0001,
+                        "kind {kind} lost contact at {u},{y} by {} m",
+                        b.z - z
+                    );
+                }
+            }
+        }
+        assert_eq!(grades, [true, true]);
+    }
+
+    #[test]
+    fn a_wall_ascent_cycles_the_legs_and_a_real_drop_still_takes_time() {
+        let mut h = Horde::default();
+        h.bots[0] = unit(2, 4.13, 14.);
+        let top = world::floor(6., 14.);
+        let mut lifts = 0;
+        for t in 0..120 {
+            let old = h.bots[0];
+            h.tick([6., 14., top], t);
+            let b = h.bots[0];
+            if b.z > old.z + 0.15 {
+                lifts += 1;
+                assert!(
+                    b.climbing() && b.stride != old.stride && b.pace > 0.,
+                    "idle during lift: {b:?}"
+                );
+            }
+            if b.z >= top {
+                break;
+            }
+        }
+        assert!(lifts >= 12);
+        let mut b = unit(4, 4.95, 14.);
+        b.travel(Vec2::new(4.05, 14.), [0., 14., 0.], 0.);
+        assert!(b.z < top && b.z > top - 0.1 && b.vz < 0.);
     }
 
     #[test]
