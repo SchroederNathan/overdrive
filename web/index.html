@@ -367,7 +367,15 @@ touch.addEventListener('pointerdown', e => {
   e.preventDefault();
   const button = e.target.closest('button');
   if (button === $('#touchPause')) return pause();
-  if (!playing) return;
+  if (!playing || (stick.hidden && !button)) return;
+  // Keep the map readable. Upgrade and retry buttons stay available if the
+  // run reached a decision on the same tick as the map request.
+  if (button?.dataset.key === 'KeyM') {
+    for (const id of fingers.keys()) releaseFinger(id);
+    $('#actions').hidden = stick.hidden = !stick.hidden;
+  } else if (stick.hidden) {
+    $('#actions').hidden = stick.hidden = false;
+  }
   touch.setPointerCapture(e.pointerId);
   const f = { button, x: e.clientX, y: e.clientY };
   fingers.set(e.pointerId, f);

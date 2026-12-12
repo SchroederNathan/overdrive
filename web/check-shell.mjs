@@ -155,7 +155,7 @@ const edges = key => devices().filter(e => e.name === 'Key' && e[0] === key).map
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true]);
 for (const code of [
   'Space', 'KeyJ', 'KeyK', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyX', 'KeyT',
-  'KeyG', 'KeyF', 'KeyM', 'Digit1', 'Digit2', 'Digit3', 'Enter',
+  'KeyG', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Enter',
 ]) {
   point('pointerdown', 3, 0, 0, $(code));
   point('pointerup', 3);
@@ -164,6 +164,13 @@ for (const code of [
 point('pointercancel', 1);
 point('pointerup', 2);
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true, false]);
+for (const hidden of [true, false]) {
+  point('pointerdown', 6, 0, 0, $('KeyM'));
+  point('pointerup', 6);
+  assert.equal($('#actions').hidden, hidden);
+  assert.equal($('#stick').hidden, hidden);
+}
+assert.deepEqual(edges('KeyM'), [true, false, true, false]);
 point('pointerdown', 4, 0, 0, $('KeyJ'));
 point('pointerdown', 5, 0, 0, $('#touchPause'));
 assert.equal(touch.hidden, true);
