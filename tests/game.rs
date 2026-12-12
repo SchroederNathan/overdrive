@@ -72,6 +72,41 @@ fn tap(sim: &mut Sim, action: &str) -> State {
 }
 
 #[test]
+fn reload_audio_follows_the_hands_and_peaks_on_the_refill_frame() {
+    use exact_game_audio::{Commands, Mixer, Rendered, Stream};
+    use exact_game_core::{Delivery, Policy};
+
+    let mut sim = game();
+    let mut delivery = Delivery::new(sim.lifetime());
+    tap(&mut sim, "fire");
+    sim.deliver(&mut delivery, Policy::Live).unwrap();
+    let start = sim.tick();
+    assert_eq!(tap(&mut sim, "reload").reload, 1);
+    assert_eq!(step(&mut sim, 103).reload, 104);
+
+    // Mix the reload alone so the room loop cannot mask missing movement.
+    let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
+    let mut stream = Stream::begin(1, start, 48_000, 60);
+    let mut mixer = Mixer::new(48_000, &rogue_shooter_exact::audio::sounds());
+    mixer
+        .push(&stream.batch(Commands::from_delivery(&cues)))
+        .unwrap();
+    let mut mix = Rendered::default();
+    mixer.render(start..sim.tick(), 60, &mut mix).unwrap();
+    let levels = mix.master();
+    assert!(levels.iter().all(|l| l.clipped == 0));
+    let loudest = |first: usize, last: usize| {
+        (first..=last)
+            .max_by(|&a, &b| levels[a - 1].rms.total_cmp(&levels[b - 1].rms))
+            .unwrap()
+    };
+    assert!(levels[..16].iter().any(|l| l.rms > 0.01), "silent reach");
+    assert_eq!(loudest(1, 48), 26);
+    assert_eq!(loudest(1, 104), 72);
+    assert!((93..=96).contains(&loudest(81, 104)));
+}
+
+#[test]
 fn sustained_fire_waits_seven_ticks_and_resumes_after_auto_reload() {
     let mut sim = game();
     input(&mut sim, InputKind::Pressed("fire".into()));

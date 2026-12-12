@@ -52,10 +52,11 @@ pub fn tick(w: &mut World, shot: bool, hit: bool, reload: u32) {
     if hit {
         play(w, SoundId::named(HIT));
     }
+    // Clips include the hand motion leading into the accents on frames 26, 72 and 94.
     let cue = match reload {
-        26 => OUT,
-        72 => IN,
-        84 => READY,
+        1 => OUT,
+        49 => IN,
+        81 => READY,
         _ => return,
     };
     play(w, SoundId::named(cue));
