@@ -1,4 +1,7 @@
 //! Overdrive's wave director and bot simulation. All coordinates are metres, Z up.
+#[path = "enemies/boss.rs"]
+mod boss;
+pub(crate) use boss::{draw_attacks, warning};
 
 use crate::world;
 use exact_game_core::{
@@ -38,6 +41,7 @@ pub struct Bot {
 pub struct Horde {
     pub bots: [Bot; 16],
     regroup: u8,
+    hazard: Option<boss::Hazard>,
 }
 
 /// Keep the simulation independent of screen size. Protect the entire
@@ -175,11 +179,6 @@ impl Bot {
     fn fits(&self, x: f32, y: f32, z: f32, radius: f32) -> bool {
         if world::nearby(x, y, radius).any(|b| b.top > z + 0.25)
             || world::overlaps_stall(x, y, radius)
-            || world::CHESTS.iter().any(|&[u, v]| {
-                (x - u).abs() < radius + 1.
-                    && (y - v).abs() < radius + 0.8
-                    && z < world::floor(u, v) + 1.2
-            })
             || world::span_support(x, y, z + self.height()).is_some_and(|top| top > z)
         {
             return false;
@@ -468,6 +467,7 @@ impl Horde {
             let cycle = if b.kind == 4 { 2. } else { 4.3 };
             b.stride = (b.stride + cycle * distance / b.height()) % std::f32::consts::TAU;
         }
+        damage += self.advance_hazard(pack[0].sequence, player);
         self.regroup = self.regroup.saturating_sub(1);
         if self.regroup == 0 {
             let target = Vec2::new(player[0], player[1]);
@@ -626,13 +626,12 @@ impl Bot {
             9 => (3.6, 21., 54, 156, 2.7, 10),  // Tank
             10 => (5.8, 17., 42, 146, 2.6, 5),  // Disruptor
             11 => (5.3, 23., 38, 122, 1.45, 7), // Sentinel
-            12 if self.hp <= self.max_hp / 2 => (8., 18., 32, 52, 2.5, 12),
-            12 => (6., 14., 46, 90, 3.0, 12), // Goliath
-            14 if self.hp <= self.max_hp / 3 => (10.1, 63., 26, 29, 3.35, 21),
-            14 if self.sequence % 3 == 2 => (8.1, 60., 72, 47, 5.7, 24),
-            14 => (8.1, 60., 41, 47, 3.6, 18),
-            _ if self.hp <= self.max_hp / 2 => (9., 38., 38, 42, 3.25, 17),
-            _ => (6.3, 32., 62, 75, 4.5, 17), // World-Breaker
+            12 if self.hp <= self.max_hp / 2 => (8., 20., 36, 53, 2.5, 20),
+            12 => (6.6, 18., 52, 70, 3.0, 18), // Goliath
+            14 if self.hp <= self.max_hp / 2 => (10.1, 63., 40, 52, 3.35, 23),
+            14 => (8.1, 60., 60, 75, 3.6, 21),
+            _ if self.hp <= self.max_hp / 2 => (9., 38., 44, 51, 3.25, 22),
+            _ => (6.3, 34., 64, 76, 4.5, 20), // World-Breaker
         };
         // Faster pursuit and shorter rests create pressure without reducing
         // the telegraphed dodge window to an unreadable flash.
@@ -662,7 +661,11 @@ impl Bot {
             if self.charge == 0 {
                 self.strike = 9;
                 self.cooldown = attack.recovery;
-                if (xyz(chest) - xyz(self.aim)).length() <= attack.radius
+                if self.kind >= 12 {
+                    // The arena hazard resolves separately and must finish
+                    // before another tell can replace it.
+                    self.cooldown = self.cooldown.max(45);
+                } else if (xyz(chest) - xyz(self.aim)).length() <= attack.radius
                     && world::clear(self.center(), chest)
                 {
                     return attack.damage;
@@ -679,7 +682,7 @@ impl Bot {
                             .is_some_and(|z| self.z <= z + 0.04))))
             && world::clear(self.center(), chest);
         if visible && self.cooldown == 0 && (self.kind >= 12 || self.freeze <= 20) {
-            if self.kind == 14 {
+            if self.kind >= 12 {
                 self.sequence = self.sequence.wrapping_add(1);
             }
             self.charge = self.attack().windup;
@@ -1179,7 +1182,7 @@ mod tests {
     fn spawn_sites_fit_on_dry_ground_or_supported_roofs_even_at_the_rim() {
         for &[x, y] in world::STARTS
             .iter()
-            .chain(&world::CHESTS)
+            .chain(&world::OUTPOSTS)
             .chain(&world::FALLS)
             .chain(&[
                 [-499., -139.],
@@ -1427,7 +1430,7 @@ mod tests {
         for wave in 1..=8 {
             for [x, y] in [
                 [36., 72.],
-                world::CHESTS[wave as usize * 2],
+                world::OUTPOSTS[wave as usize * 2],
                 [0., 0.],
                 [0., 17.],
                 [6., 12.],
@@ -1686,7 +1689,7 @@ mod span_tests {
     #[test]
     fn walkers_keep_moving_until_they_can_plant_their_feet_to_attack() {
         for ([x, y], wave, seed) in [
-            (world::CHESTS[0], 20, 3),
+            (world::OUTPOSTS[0], 20, 3),
             (world::STARTS[7], 21, 1),
             (world::STARTS[3], 20, 6),
             (world::STARTS[2], 20, 3),
