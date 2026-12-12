@@ -385,7 +385,7 @@
         <dt>Build &amp; run</dt>
         <dd><kbd>B</kbd>Build / resume</dd>
         <dd><kbd>Q / E</kbd>Change tab</dd>
-        <dd><kbd>1 &nbsp;2 &nbsp;3</kbd>Buy, equip, upgrade</dd>
+        <dd><kbd>1–3 / 1–8</kbd>Cards / Arsenal</dd>
         <dd><kbd>R</kbd>Reroll mods</dd>
         <dd><kbd>M</kbd>Open / close map</dd>
         <dd><kbd>Esc / P</kbd>Pause</dd>
@@ -412,7 +412,7 @@ if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right 
 
 // Only the touch surface owns contacts. Keep them separate so a second
 // thumb can aim or use an ability without cancelling movement or firing.
-const panelActions = { KeyM: 'map', Digit1: 'one', Digit2: 'two', Digit3: 'three', Enter: 'retry' };
+const panelActions = { KeyM: 'map', Digit1: 'one', Digit2: 'two', Digit3: 'three', Digit4: 'four', Digit5: 'five', Digit6: 'six', Digit7: 'seven', Digit8: 'eight', Enter: 'retry' };
 function setKey(code, down) {
   if (held.has(code) === down) return;
   if (down) held.add(code); else held.delete(code);
@@ -475,12 +475,19 @@ function shopKey(clientX, clientY) {
   const y = (clientY - innerHeight / 2) / scale + h / 2;
   const hit = (u, v, width, height) => x >= u && x <= u + width && y >= v && y <= v + height;
   if (narrow ? hit(565, 48, 177, 65) : hit(1050, 48, 179, 65)) return 'KeyB';
+  if (shopTab === 1) {
+    for (let i = 0; i < 8; i++) {
+      const card = narrow ? [51 + 351*(i%2), 242 + 194*Math.floor(i/2), 337, 180]
+        : [52 + 298*(i%4), 240 + 238*Math.floor(i/4), 282, 222];
+      if (hit(...card)) return 'Digit' + (i + 1);
+    }
+  }
   if (shopTab === 0 && (narrow ? hit(460, 1024, 275, 60) : hit(954, 728, 277, 60))) return 'KeyR';
   for (let i = 0; i < 3; i++) {
     if (narrow ? hit(53 + 230*i, 151, 220, 67) : hit(56 + 392*i, 153, 384, 65)) {
       if (i !== shopTab) return i === (shopTab + 1) % 3 ? 'KeyE' : 'KeyQ';
     }
-    if (narrow ? hit(51, 244 + 255*i, 688, 236) : hit(52 + 399*i, 245, 378, 454)) {
+    if (shopTab !== 1 && (narrow ? hit(51, 244 + 255*i, 688, 236) : hit(52 + 399*i, 245, 378, 454))) {
       return 'Digit' + (i + 1);
     }
   }

@@ -333,7 +333,7 @@ impl State {
         } else if c.pressed("reload") {
             Some(6)
         } else if c.pressed("fire") && self.shop.pointer {
-            crate::hud::shop_hit(self.shop.cursor)
+            crate::hud::shop_hit(self.shop.cursor, self.shop.tab)
         } else {
             KEYS[..if self.shop.tab == 1 { 8 } else { 3 }]
                 .iter()

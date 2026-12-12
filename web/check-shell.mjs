@@ -258,6 +258,11 @@ for (const [width, height, narrow] of [[812,375,false], [393,852,true], [1024,76
   assert.equal(devices().length, 0, 'dead space and current tab must be inert');
   hit(w/2, 185);
   screenChanged('tab', 1);
+  for (const [i, action] of ['one','two','three','four','five','six','seven','eight'].entries()) {
+    if (narrow) hit(214 + (i%2)*351, 380 + Math.floor(i/2)*194);
+    else hit(183 + (i%4)*298, 410 + Math.floor(i/4)*238);
+    assert.deepEqual(actionEdges(action), [true,false], 'Arsenal ' + action);
+  }
   hit(narrow ? 595 : 1080, narrow ? 1050 : 755); // No reroll on Arsenal.
   hit(narrow ? 626 : 1030, 185);
   screenChanged('tab', 2);
@@ -272,11 +277,11 @@ for (const [width, height, narrow] of [[812,375,false], [393,852,true], [1024,76
   for (const [i, action] of ['one', 'two', 'three'].entries()) {
     if (narrow) hit(395, 361 + i*255);
     else hit(241 + i*399, 467);
-    assert.deepEqual(actionEdges(action), [true, false], action);
+    assert.deepEqual(actionEdges(action), [true, false, true, false], action);
   }
   hit(narrow ? 650 : 1140, 80);
   assert.deepEqual(edges('KeyB'), [true, false]);
-  assert.equal(devices().length, 18, 'shop taps must not move, aim or fire');
+  assert.equal(devices().length, 34, 'shop taps must not move, aim or fire');
 }
 // Closing before finger-up cannot leave a held key or a moving contact.
 point('pointerdown', 8, 912, 64);

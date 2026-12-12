@@ -535,15 +535,28 @@ impl Hud<'_> {
         let i = s.weapon as usize;
         let color = illustration::accent(1, i);
         self.panel([x, y, 323., 65.], None);
+        let low = s.low_ammo();
+        let melee = i == crate::arsenal::FANG;
         let banner = if s.reload > 0 {
-            "RELOADING".to_string()
-        } else if s.weapon != 0 {
+            "RELOADING".to_owned()
+        } else if low {
+            "R   RELOAD".to_owned()
+        } else if s.weapon != 0 || s.tier[i] > 1 {
             format!("{}   MK {}", NAMES[i], s.tier[i])
         } else {
-            NAMES[i].to_string()
+            NAMES[i].to_owned()
         };
-        self.fit(x + 98., y + 12., 20., 159., color, &banner);
-        let fill = if s.reload > 0 {
+        self.fit(
+            x + 98.,
+            y + 12.,
+            20.,
+            159.,
+            if low { RED } else { color },
+            &banner,
+        );
+        let fill = if melee {
+            (s.flash as f32 / s.fire_period() as f32).min(1.)
+        } else if s.reload > 0 {
             s.reload as f32 / 104.
         } else {
             s.ammo as f32 / s.capacity() as f32
@@ -551,27 +564,37 @@ impl Hud<'_> {
         self.meter(
             [x + 18., y + 41., 157., 10.],
             fill,
-            color,
-            if s.reload > 0 {
+            if low { RED } else { color },
+            if s.reload > 0 || melee {
                 1
             } else {
                 s.capacity() as usize / 2
             },
         );
-        self.centered(
-            x + 221.,
-            y + 11.,
-            42.,
-            if s.ammo <= 3 { RED } else { WHITE },
-            &format!("{:02}", s.ammo),
-        );
-        self.label(x + 251., y + 29., 20., COOL, &format!("/ {}", s.capacity()));
+        if melee {
+            self.centered(
+                x + 239.,
+                y + 20.,
+                22.,
+                color,
+                if fill < 1. { "SLASH" } else { "READY" },
+            );
+        } else {
+            self.centered(
+                x + 221.,
+                y + 11.,
+                42.,
+                if low { RED } else { WHITE },
+                &format!("{:02}", s.ammo),
+            );
+            self.label(x + 251., y + 29., 20., COOL, &format!("/ {}", s.capacity()));
+        }
         let power = s.power as usize;
         let gear = if power == 0 {
             if s.inventory > 1 {
                 "X   SWAP"
             } else {
-                "R   RELOAD"
+                "B   BUILD"
             }
             .to_owned()
         } else if s.deploy > 0 {
@@ -744,7 +767,10 @@ impl Hud<'_> {
             ("SPACE", "JUMP / MANTLE"),
             ("C", "SLIDE"),
             ("Q", "DODGE"),
-            (["E / K", "Z / K", "H / K"][s.prefs.hook as usize], "GRAPPLE"),
+            (
+                ["E / K", "Z / K", "H / K"][s.prefs.hook as usize],
+                "GRAPPLE",
+            ),
             ("LMB", "FIRE"),
             ("R", "RELOAD"),
             ("X", "SWAP WEAPON"),
@@ -783,6 +809,22 @@ impl Hud<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reload_prompt_only_appears_in_the_last_quarter_of_a_magazine() {
+        let mut s = State::default();
+        for weapon in 0..8 {
+            s.weapon = weapon;
+            s.tier[weapon as usize] = 3;
+            s.reload = 0;
+            s.ammo = s.capacity() / 4 + 1;
+            assert!(!s.low_ammo());
+            s.ammo -= 1;
+            assert_eq!(s.low_ammo(), weapon != 6);
+            s.reload = 1;
+            assert!(!s.low_ammo());
+        }
+    }
 
     #[test]
     fn slab_accents_follow_the_face_at_every_height_and_width() {

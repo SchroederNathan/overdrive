@@ -65,7 +65,7 @@ for (const [width, height, ratio] of sizes) {
     tick += n;
     request('frame', 0, 1);
     const frame = output();
-    const marker = Buffer.from(new Float32Array([tick / tickRate, flash, shots, ammo]).buffer);
+    const marker = Buffer.from(new Float32Array([tick / tickRate, flash, shots, 64 + ammo]).buffer);
     const index = frame.indexOf(marker);
     assert(index >= 16, `missing frame header or unexpected ammo at tick ${tick}`);
     return {
@@ -142,7 +142,7 @@ for (const [width, height, ratio] of sizes) {
   tap('KeyB', 0, 1);
   // The two map-close edges and the final B release advanced the clock.
   tick += 3;
-  assert(Math.abs(advance(1, 73, 1, 16).yaw - shot.yaw) < 1e-5);
+  assert(Math.abs(advance(1, 999, 1, 16).yaw - shot.yaw) < 1e-5);
   wasm.session_free(session);
   console.log(`Passed touch and mouse at ${width}×${height}, pixel ratio ${ratio}`);
 }

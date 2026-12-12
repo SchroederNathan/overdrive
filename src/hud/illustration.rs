@@ -1,4 +1,4 @@
-//! Animated mod and service emblems share a print area with the six
+//! Animated mod and service emblems share a print area with the three
 //! cel-shaded gear illustrations baked by art/store.py.
 use super::*;
 
@@ -49,8 +49,8 @@ impl Hud<'_> {
             );
         }
         if tab != 0 {
-            // The first row of the atlas is the arsenal, the second powers.
-            let glyph = 10 + u32::from(tab - 1) * 3 + item as u32 - 1;
+            // Powers are the lower row of the original store print.
+            let glyph = 12 + item as u32;
             let w = if narrow { 199. } else { 314. };
             self.shape(
                 [x - w * 0.5, y - w * 0.25, w, w * 0.5],

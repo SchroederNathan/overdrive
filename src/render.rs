@@ -382,7 +382,8 @@ impl Producer for Ink {
                 s.time as f32 / 60.,
                 s.flash as f32,
                 s.shots as f32,
-                s.tier[s.weapon as usize] as f32,
+                // Low six bits carry the counter, the next two the rank badge.
+                (s.ammo + 64 * s.tier[s.weapon as usize]) as f32,
             ],
             [s.sway_x, s.sway_y, s.stride, s.walk],
             [
