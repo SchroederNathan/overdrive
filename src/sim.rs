@@ -494,7 +494,7 @@ impl State {
     fn animate(&mut self, input: &Input) -> bool {
         let controls = input.player(Player(0));
         let period = [7, 6, 15, 25][self.weapon as usize];
-        let mut fire = controls.pressed("fire") | controls.held("fire");
+        let mut fire = !self.shop.block_fire && (controls.pressed("fire") || controls.held("fire"));
         let mut reload = controls.pressed("reload") && self.ammo < self.capacity();
         if self.reload == 104 {
             self.reload = 0;

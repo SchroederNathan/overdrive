@@ -478,3 +478,39 @@ fn opening_a_build_freezes_the_run_including_the_next_wave() {
     assert!(!tap(&mut sim, "build").choosing);
     assert_eq!(step(&mut sim, 60).wave, 1);
 }
+
+#[test]
+fn a_held_mouse_click_on_resume_cannot_spend_a_shot_or_turn_the_camera() {
+    let mut sim = game();
+    let first = tap(&mut sim, "build");
+    input(&mut sim, InputKind::Axis("look".into(), [0., 0.6]));
+    assert_eq!(tap(&mut sim, "fire").shop.tab, 1);
+    input(&mut sim, InputKind::Axis("look".into(), [-0.9, -0.6]));
+    let bought = tap(&mut sim, "fire");
+    assert_eq!((bought.weapon, bought.credits), (1, 10));
+    input(&mut sim, InputKind::Axis("look".into(), [2., 0.83]));
+    input(&mut sim, InputKind::Pressed("fire".into()));
+    assert!(!step(&mut sim, 1).choosing);
+    input(&mut sim, InputKind::Axis("look".into(), [0.; 2]));
+    let resumed = step(&mut sim, 10);
+    assert_eq!((resumed.shots, resumed.ammo), (0, 16));
+    assert_eq!((resumed.yaw, resumed.pitch), (first.yaw, first.pitch));
+    input(&mut sim, InputKind::Released("fire".into()));
+    step(&mut sim, 1);
+    assert_eq!(tap(&mut sim, "fire").shots, 1);
+}
+
+#[test]
+fn reroll_costs_increase_and_a_declined_purchase_preserves_the_offer() {
+    let mut sim = game();
+    tap(&mut sim, "build");
+    let rolled = tap(&mut sim, "reload");
+    assert_eq!((rolled.credits, rolled.reroll_price()), (80, 30));
+    let next = tap(&mut sim, "reload");
+    assert_eq!((next.credits, next.reroll_price()), (50, 40));
+    let denied = tap(&mut sim, "three");
+    assert_eq!(denied.credits, next.credits);
+    assert_eq!(denied.shop.sold, 0);
+    assert_eq!(denied.offer(2).id, next.offer(2).id);
+    assert_eq!(denied.shop.message(), "NOT ENOUGH CR");
+}

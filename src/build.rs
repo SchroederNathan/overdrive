@@ -30,6 +30,7 @@ pub struct Shop {
     pub age: u32,
     pub cursor: [f32; 2],
     pub pointer: bool,
+    pub(crate) block_fire: bool,
     pub sold: u8,
     cards: [u8; 3],
     rolls: u32,
@@ -43,6 +44,7 @@ impl Default for Shop {
             age: 0,
             cursor: [640., 450.],
             pointer: false,
+            block_fire: false,
             sold: 0,
             cards: [0, 3, 8],
             rolls: 0,
@@ -301,6 +303,12 @@ impl State {
     // used by the HUD. Opening, browsing and closing never advance combat.
     pub(crate) fn shop_input(&mut self, input: &Input) -> bool {
         let c = input.player(Player(0));
+        // A click that belongs to the sheet stays there until button-up.
+        if self.choosing {
+            self.shop.block_fire = c.held("fire");
+        } else if !c.held("fire") || c.pressed("fire") {
+            self.shop.block_fire = false;
+        }
         if c.pressed("build") && self.gate == 0 {
             self.choosing = !self.choosing;
             self.shop.age = 0;
