@@ -2,26 +2,27 @@
 
 **[Play Overdrive](https://overdrive.nathanschroeder.dev)**
 
-World-Breaker is draining the oasis. Chase the signal from the falls to Titan Gate, build up your abilities between waves and bring the water back. Overdrive is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
+The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. Overdrive is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
-[![Overdrive gameplay in the basin](docs/overdrive.jpg)](https://overdrive.nathanschroeder.dev)
+[![The Hollow King rising as the gate opens in round 30](docs/overdrive.jpg)](https://overdrive.nathanschroeder.dev)
 
 ## Your first run
 
-Select **Play** in a browser with WebGPU and hardware acceleration enabled. The game captures the mouse when you start. Move, jump or fire to wake the first patrol. The radar marks your objective in gold, nearby caches in cyan and the last ten enemies in each wave.
+Select **Play** in a WebGPU browser with hardware acceleration enabled. Each run begins at one of eight crossroads. The first pack arrives after one second. From there, waves find you automatically, wherever you go. Enemies spread out, chase you onto ledges and regroup if they fall too far behind. The radar tracks the last ten hostiles.
 
-Each district has two waves. Clear the patrol, pick one of three upgrades, then explore at your own pace. Follow the gold marker and press **E** at the relay to start its defense. After you defend a relay and choose an upgrade, the next patrol arrives in three seconds.
+**Choose a route.** Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Press **M** to pause and check your heading, cache history and build. Search the `?` zones. Passing within 48 m of a cache marks it on the map. Each of the 32 caches restores up to 25 HP and equips a weapon. Arc Comet, Solar Flare and Void Prism each have a different field you can deploy with **T**.
 
-| Waves | District | Objective |
-| --- | --- | --- |
-| 1–2 | Oasis Falls | Restart the pump and protect the water supply. |
-| 3–4 | Cloud-Reach | Reconnect the spire uplink to trace the drain. |
-| 5–6 | Rust Ridge | Draw Goliath into the quarry and take the gate key. |
-| 7–8 | Titan Gate | Breach the gate and defeat World-Breaker and its escort. |
+**Build momentum.** Clear round one to unlock the grapple. Aim at a blue ring and hold the right mouse button. Your left hand reaches out and casts the line. Steer through the swing, then release to keep your speed or jump to launch. Hold **C** as you touch down to slide. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
 
-**Press M to plan a detour.** The map pauses the run and shows your heading, route, upgrades and cache history. Search the `?` zones across the 1 km² basin. Passing within 48 m of a cache marks it on the map. Each of the 24 caches restores up to 25 HP and equips an elemental weapon. Arc Comet, Solar Flare and Void Prism each unlock a different field you can deploy with **T**.
+**Build your character.** Take one of three upgrades after rounds 1, 2, 3, 5, 8, 12 and 16. If you leave the cards alone, the first card is picked after seven seconds. Starting at round 20, clearing a boss in the basin lets you stack extra damage, health or healing per kill.
 
-**Clear wave one to unlock the grapple.** Aim at a blue ring, hold the right mouse button and steer through the swing. Let go to carry your speed or jump to launch out of it. For a wall run, sprint and jump alongside a wall, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
+| Round | Encounter |
+| --- | --- |
+| Every 5 | Goliath closes the distance and speeds up at half health. |
+| Every 20 | World-Breaker takes Goliath’s place with a larger escort fight. |
+| Every 30 | The seal opens and carries you into the Hollow Court. Use the high rings to evade the Hollow King and his guard. |
+
+The Court takes priority when the schedules overlap. Defeat the King to return to your previous location with your build intact. The next wave keeps coming. The run ends when you fall.
 
 ## Controls
 
@@ -31,22 +32,22 @@ Each district has two waves. Clear the patrol, pick one of three upgrades, then 
 | Hold Shift | Sprint |
 | Hold V or double-tap and hold Shift | Tactical sprint |
 | Space | Jump, mantle a ledge or kick off a wall |
-| C | Slide while moving |
+| C | Slide while moving or hold in the air to slide on landing |
 | Q | Dodge on the ground or in midair |
 | Mouse or arrow keys | Aim |
 | Left click or J | Fire. Hold for repeated shots. |
 | Right click or K | Hold to grapple after wave one |
 | R | Reload early. Empty weapons reload automatically. |
-| E | Open a cache or activate a relay |
+| E | Open a cache |
 | X / T | Cycle weapons / deploy the equipped weapon’s field |
 | F / G | Inspect the weapon / check the gloves |
 | 1 / 2 / 3 | Pick an upgrade and refill health |
 | M | Open or close the map |
 | P | Pause or resume |
 | Esc in the browser | Pause and release the pointer |
-| Enter after victory or defeat | Start a fresh run with a new seed |
+| Enter after defeat | Start a fresh run with a new seed |
 
-If the browser blocks pointer capture, click again or select the keyboard option. For touch controls, drag on the left to move and on the right to look. Push farther to sprint and past the stick’s edge for tactical sprint. Hold **Hook** to grapple, tap **Use** at a cache or relay, and tap **Map** again to close the map.
+If the browser blocks pointer capture, click again or select the keyboard option. For touch controls, drag on the left to move and on the right to look. Push farther to sprint and past the stick’s edge for tactical sprint. Hold **Hook** to grapple, tap **Use** at a cache, and tap **Map** again to close the map.
 
 ## Run locally
 
@@ -86,7 +87,7 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context s
 
 The native window, web game and offline capture share the same 60 Hz [simulation](src/sim.rs). [Movement](src/motion.rs) and [enemy navigation](src/enemies.rs) use the same [terrain](src/world.rs). The [renderer](src/render.rs) combines the [landscape](src/landscape.rs), [ink shader](src/ink.wgsl), [effects](src/effects.wgsl) and [HUD](src/hud.rs).
 
-The [pilot](tests/pilot.rs) drives keyboard and mouse input through three seeded runs. It checks all four relays, both bosses, every upgrade and each elemental field. Separate scenarios cover traversal, death, retry and inventory changes.
+The [pilot](tests/pilot.rs) drives keyboard and mouse input through three seeded runs. It verifies the first 30 rounds, all three bosses, the return to the basin in round 31, the nine base perks across the three runs and all three elemental loadouts. Separate scenarios cover the eight entries, traversal, card timeouts, death, retry and inventory changes.
 
 | Command | What it checks |
 | --- | --- |
@@ -103,7 +104,7 @@ bun web/check-shell.mjs
 bun web/replay.mjs
 ```
 
-The first two Bun checks exercise WebAssembly input and the page lifecycle. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The pilot also writes shorter recordings for individual movement sequences and encounters.
+The first two Bun checks exercise WebAssembly input and the page lifecycle. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
 
 ### Check the WebGPU renderer
 
@@ -116,7 +117,7 @@ node web/replay.mjs --gpu
 
 ### Capture the run
 
-With [FFmpeg](https://ffmpeg.org/) installed, run these commands after recording the pilot. The [capture example](examples/capture.rs) renders one frame per tick and writes synchronized audio. The first value in `victory.hash` gives the exact tick count.
+With [FFmpeg](https://ffmpeg.org/) installed, run these commands after recording the pilot. The [capture example](examples/capture.rs) renders one frame per tick and writes synchronized audio. The first value in `victory.hash` gives the exact tick count. To record another starting location with a separate input script, append `--entry N` after the WAV path, where N is 0–7.
 
 ```sh
 set -o pipefail
@@ -139,16 +140,16 @@ Overdrive uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) 
 
 Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) and use its FPS camera. The 60 fps timeline contains Ready (frame 1), Fire (2–9), Reload (10–113), Inspect (114–257) and Gloves (258–413).
 
-[Frontier.blend](assets/Frontier.blend) contains 60 editable meshes in six collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
+[Frontier.blend](assets/Frontier.blend) contains 71 editable meshes in seven collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
 
-Save manual edits separately before rebuilding. The [rig bake](art/bake.py) rewrites the Blender scene, glTF export, meshes and joint poses. The [frontier bake](art/frontier.py) builds the robots, equipment and landmarks, calls [biome.py](art/biome.py) for vegetation and scenery, then writes `assets/frontier.bin` and the Blender library.
+Save manual edits separately before rebuilding. The [rig bake](art/bake.py) rewrites the Blender scene, glTF export, meshes and joint poses. The [frontier bake](art/frontier.py) builds the robots, equipment and landmarks, calls [biome.py](art/biome.py) for vegetation and scenery and [arena.py](art/arena.py) for the Court and district props, then writes `assets/frontier.bin` and the Blender library.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P art/bake.py
 blender -b --factory-startup --python-exit-code 1 -P art/frontier.py
 ```
 
-On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [48 kHz sound bank](sound/synthesize.py). Only the atlas step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
+On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the atlas step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
 
 ```sh
 uv run --with pillow python art/surfaces.py
@@ -156,4 +157,4 @@ uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.tt
 uv run sound/synthesize.py
 ```
 
-The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
+The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. The rest of the bank runs at 48 kHz. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
