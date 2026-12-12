@@ -274,13 +274,40 @@ struct Overlay {
                        textureSampleLevel(letters,linear_sampler,uv-tap,0.).a+
                        textureSampleLevel(letters,linear_sampler,uv+other,0.).a+
                        textureSampleLevel(letters,linear_sampler,uv-other,0.).a);
-        c=mix(inkColor.rgb,c,smoothstep(.3,.81,value));
-        a*=smoothstep(.04,.33,value);
+        // The glyph atlas includes an 85/255 ink contour. When printing
+        // dark lettering onto a bright sheet, use only its interior.
+        if c.r<.1 && c.g<.1 && c.b<.15 {
+            a*=smoothstep(.36,.82,value);
+        }else{
+            c=mix(inkColor.rgb,c,smoothstep(.3,.81,value));
+            a*=smoothstep(.04,.33,value);
+        }
     }else if k==1u {a*=1.-smoothstep(.97,1.,dist);}
     else if k==2u {a*=1.-smoothstep(.97,1.,taxi);}
     else if k==3u {if abs(p.x+p.y*.061)>.939 {discard;}}
     else if k==4u {if dist>1.||dist<.89{discard;}}
     else if k==5u {if dist>.76+.21*cos(12.*atan2(p.y,p.x)){discard;}}
     else if k==6u {if taxi>1.||taxi<.76{discard;}}
+    else if k==7u {
+        // Hand-inked bursts and a screen of dots, clipped to the illustration.
+        let q=p*vec2f(1.86,1.);
+        let r=length(q);
+        let angle=atan2(q.y+.0001,q.x);
+        let spoke=cos(23.*angle+1.6*sin(7.*angle)+.22*cos(19.*angle));
+        let dark=vec3f(.025,.063,.128);
+        let depth=clamp(.22+.5*r-.21*p.x,.19,.93);
+        let wedge=smoothstep(.68,.78,spoke)*smoothstep(.36,1.3,r);
+        let cell=fract(rotate(q,.43)*12.)-.5;
+        let dotInk=1.-smoothstep(.28*depth,.28*depth+.06,length(cell));
+        c=mix(c,dark,clamp(depth+.17*wedge+.40*dotInk,0.,1.));
+    }else if k==8u {
+        // The pointer tip is the top left corner, including on a scaled sheet.
+        let q=o.uv;
+        let cut=max(q.x-1.3*q.y,q.y-.98+.61*q.x);
+        if cut>.02 {discard;}
+        if cut>-.172 || q.x<.14 {c=inkColor.rgb;}
+    }else if k==9u {
+        if fract((o.uv.x+.22*o.uv.y)*5.)>.55 {discard;}
+    }
     return vec4f(c,a);
 }
