@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy==2.4.3"]
 # ///
-"""Rebuild the original mono game audio with `uv run sound/synthesize.py`."""
+"""Rebuild the mono game audio with `uv run sound/synthesize.py`."""
 
 import wave
 from pathlib import Path
@@ -79,19 +79,6 @@ def hit():
     return delay(.27 * tap + ping + delay(sparkle, .030), .022)
 
 
-def contact(rng, body, edge):
-    """A short, damped impact. The surface crack dies before the hollow body."""
-    t = clock(.16)
-    attack = band(t, rng, 2100, 11500) * env(t, .0024, .00007)
-    bite = band(t, rng, 760, 4900) * env(t, .006, .0002)
-    thump = band(t, rng, body * .68, body * 3) * env(t, .011, .0006)
-    # Unevenly spaced modes give each contact a different size and material.
-    shell = ring(t, [(body, .84), (body * 1.57, .42), (body * 2.86, .28)], .021)
-    modes = [(940, .28), (2210, .24), (3680, .20), (5840, .13), (8470, .07)]
-    metal = ring(t, [(hz * rng.uniform(.92, 1.08), level) for hz, level in modes], .026)
-    return .63 * thump + .85 * shell + edge * (attack + .65 * bite + metal)
-
-
 def brush(rng, seconds, grit):
     """Layer fabric folds and fine, intermittent friction under the hand motion."""
     t = clock(seconds)
@@ -103,18 +90,26 @@ def brush(rng, seconds, grit):
     return np.sin(np.pi * u) ** 1.6 * folds * (cloth + grit * rub)
 
 
-def scrape(rng, seconds):
-    """Little catches excite a common surface as the sliding speed changes."""
-    t = clock(seconds)
-    grain = brush(rng, seconds, 1.1)
-    # Irregular spacing keeps the motion from turning into a pitched buzz.
-    clicks = np.zeros_like(t)
-    offsets = np.cumsum(rng.uniform(.003, .015, round(seconds * 120)))
-    indices = (offsets[offsets < seconds] * RATE).astype(int)
-    clicks[indices] = rng.uniform(-1, 1, len(indices))
-    response = ring(clock(.024), [(698, .54), (1910, .46), (4120, .31), (7630, .2)], .004)
-    catches = np.convolve(clicks, response)[:t.size]
-    return grain + 2.2 * catches * np.sin(np.pi * t / seconds)
+def take(name, speed, *, low=86, high=9600):
+    """Pitch a trimmed recording and set its tone at the new playback speed."""
+    with wave.open(str(BANK / "foley" / f"{name}.wav")) as source:
+        assert source.getparams()[:3] == (1, 2, RATE)
+        x = np.frombuffer(source.readframes(source.getnframes()), "<i2") / 32768
+    # Change duration by padding or cropping the spectrum, then taper the
+    # edges so the ends of the filtered recording meet silence cleanly.
+    size = round(x.size / speed)
+    hz = np.arange(x.size // 2 + 1) * RATE / size
+    tone = (1 - np.exp(-(hz / low) ** 4)) * np.exp(-(hz / high) ** 4)
+    pitched = np.fft.irfft(np.fft.rfft(x) * tone, n=size)
+    pitched[:96] *= np.linspace(0, 1, 96)
+    pitched[-960:] *= np.linspace(1, 0, 960)
+    return pitched / np.abs(pitched).max()
+
+
+def thump(speed):
+    # Fade the low layer before the plastic bounces in the recording.
+    x = take("thump", speed, high=1700)[:round(RATE * .1)]
+    return x * np.cos(np.linspace(0, np.pi / 2, x.size)) ** 2
 
 
 def foley(event):
@@ -129,38 +124,37 @@ def foley(event):
         mix[start:start + sound.size] += gain * sound
 
     if event == "out":
-        # Cloth follows the first reach. Let the release break into two
-        # contacts and a rough slide instead of holding a pitched note.
-        layer(2, .105, brush(rng, .265, .26))
-        layer(6.5, .18, contact(rng, 346, .55))
-        layer(18.8, .38, contact(rng, 184, .29))
-        layer(23.9, .31, contact(rng, 511, 1.3))
-        layer(26, .98, contact(rng, 215, 1.04))
-        layer(26.6, .43, contact(rng, 382, 1.27))
-        layer(26.4, .14, scrape(rng, .139))
-        layer(33.4, .39, contact(rng, 528, .9))
-        layer(32, .104, brush(rng, .23, .32))
+        # The latch has two natural accents 85 ms apart. Stretch them to
+        # seven frames so the rattle trails the first click as the hand drops.
+        layer(2, .066, brush(rng, .235, .27))
+        layer(6, .22, take("snap", .72, high=2800))
+        layer(18, .31, thump(1.17))
+        layer(20.45, 1.31, take("latch", .73))
+        layer(25.65, .78, take("snap", .86))
+        layer(26, .91, thump(.91))
+        layer(26.1, .44, take("scuff", .61))
+        layer(26.75, .32, take("rattle", 1.20, low=580))
+        layer(33, .06, brush(rng, .19, .26))
     elif event == "in":
-        # A lighter catch, a short scuff and a single low, firm accent at 72.
-        layer(49, .097, brush(rng, .216, .42))
-        layer(58.4, .33, contact(rng, 417, 1.23))
-        layer(59.5, .21, contact(rng, 288, .63))
-        layer(60, .105, scrape(rng, .192))
-        layer(69, .215, contact(rng, 540, 1.1))
-        layer(71.76, .46, contact(rng, 274, 1.51))
-        layer(72, 1.17, contact(rng, 147, .86))
-        layer(72.54, .52, contact(rng, 231, 1.17))
-        layer(74.2, .23, contact(rng, 485, 1.21))
+        # A rising scrape leads to the heavy downbeat at frame 72.
+        layer(49, .061, brush(rng, .23, .4))
+        layer(57.6, .49, take("spring", .93, high=6600))
+        layer(58, .29, take("rattle", 1.13, low=360))
+        layer(58.4, .64, take("scuff", .51))
+        layer(68.95, 1.48, take("catch", .77))
+        layer(71.25, 1.07, take("lock", .68))
+        layer(72, 1.36, thump(.60))
     else:
-        # Keep the return soft enough to leave space for the next game cue.
-        layer(81, .18, brush(rng, .235, .36))
-        layer(85.5, .18, contact(rng, 402, .59))
-        layer(94, .75, contact(rng, 196, .38))
-        layer(94.9, .32, contact(rng, 367, .93))
+        # A bright double snap, a breath, then a lower, heavier clack.
+        layer(81, .084, brush(rng, .127, .28))
+        layer(84.55, .89, take("spring", .69))
+        layer(85.4, .60, thump(1.23))
+        layer(93.24, 1.26, take("lock", .94))
+        layer(93.43, 1.15, take("snap", .61))
+        layer(94, 1.02, thump(.71))
 
-    # Close perspective with only a hint of the range reflections.
     dry = np.tanh(mix)
-    return .68 * dry + .32 * room(t, rng, dry)
+    return .79 * dry + .21 * room(t, rng, dry)
 
 
 def ambient():
@@ -191,7 +185,7 @@ def save(name, x, peak):
 if __name__ == "__main__":
     save("shot", shot(), .66)
     save("hit", hit(), .24)
-    save("out", foley("out"), .34)
-    save("in", foley("in"), .41)
-    save("ready", foley("ready"), .235)
+    save("out", foley("out"), .45)
+    save("in", foley("in"), .54)
+    save("ready", foley("ready"), .44)
     save("ambient", ambient(), .067)

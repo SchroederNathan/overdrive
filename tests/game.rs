@@ -103,7 +103,14 @@ fn reload_audio_follows_the_hands_and_peaks_on_the_refill_frame() {
     assert!(levels[..16].iter().any(|l| l.rms > 0.01), "silent reach");
     assert_eq!(loudest(1, 48), 26);
     assert_eq!(loudest(1, 104), 72);
-    assert!((93..=96).contains(&loudest(81, 104)));
+    let finish = loudest(81, 104);
+    assert!((93..=96).contains(&finish));
+
+    // Keep the two closing beats distinct even when the whole cue is remixed.
+    let first = levels[loudest(82, 89) - 1].rms;
+    let gap = levels[loudest(91, 92) - 1].rms;
+    assert!(first > levels[finish - 1].rms * 0.35, "missing first click");
+    assert!(gap < first * 0.3, "closing clicks run together");
 }
 
 #[test]
