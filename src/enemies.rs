@@ -190,7 +190,9 @@ impl Horde {
             b.freeze = b.freeze.saturating_sub(1);
             if b.burn != 0 {
                 b.burn -= 1;
-                if b.burn % 20 == 0 {
+                // A fire field refreshes the duration every frame. Damage
+                // follows the simulation clock so refreshes cannot defer it.
+                if time.is_multiple_of(20) {
                     b.hp = b.hp.saturating_sub(4);
                     b.flash = 3;
                     if b.hp == 0 {
@@ -683,6 +685,16 @@ mod tests {
     }
 
     #[test]
+    fn a_continuously_refreshed_fire_field_still_ticks() {
+        let mut h = line();
+        for t in 1..=60 {
+            h.bots[1].burn = 40;
+            h.tick([0.; 3], t);
+        }
+        assert_eq!(h.bots[1].hp, 88);
+    }
+
+    #[test]
     fn fire_finishes_a_target_and_frost_slows_the_pursuit() {
         let mut h = line();
         h.bots[1].hp = 11;
@@ -754,6 +766,64 @@ mod tests {
     }
 
     #[test]
+    fn every_pack_reaches_ground_and_rooftop_players_before_fallback_is_needed() {
+        for wave in 1..=8 {
+            let sector = (wave as usize - 1) / 2;
+            for [x, y] in [
+                world::GOALS[sector],
+                world::CHESTS[wave as usize * 2],
+                [0., 0.],
+                [0., 17.],
+                [6., 12.],
+                [-123., 212.],
+                [17., -2.],
+                [-8., 770.],
+                [496., -139.],
+                [-100., 300.],
+            ] {
+                let player = [x, y, world::floor(x, y)];
+                let mut h = Horde::default();
+                h.spawn(wave, player, 0xdee_dee);
+                let mut attacked = [false; 16];
+                for t in 0..720 {
+                    let before = h;
+                    h.tick(player, t);
+                    for (i, b) in h.bots.iter().enumerate().filter(|(_, b)| b.hp > 0) {
+                        let step = b.xy() - before.bots[i].xy();
+                        assert!(
+                            step.length() < 0.2,
+                            "wave {wave} at {player:?} teleported {b:?}"
+                        );
+                        assert!(b.z >= world::floor(b.x, b.y));
+                        attacked[i] |= b.strike > 0;
+                    }
+                    if attacked.iter().filter(|&&a| a).count() as u32 == h.remaining() {
+                        break;
+                    }
+                }
+                for (b, did_attack) in h.bots.iter().zip(attacked) {
+                    assert!(did_attack || b.hp == 0, "wave {wave} at {player:?}: {b:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn guardians_shield_the_front_except_during_windup() {
+        let mut h = Horde::default();
+        h.bots[0] = unit(7, 0., 6.);
+        let eye = [0., 12., 1.25];
+        let dir = [0., -1., 0.];
+        assert_eq!(h.shoot(eye, dir, 30, 0).unwrap().damage, 10);
+        assert_eq!(
+            h.shoot([0., 0., 1.25], [0., 1., 0.], 30, 0).unwrap().damage,
+            30
+        );
+        h.bots[0].charge = 5;
+        assert_eq!(h.shoot(eye, dir, 30, 0).unwrap().damage, 30);
+    }
+
+    #[test]
     fn recovery_never_heals_an_injured_or_dead_enemy() {
         let mut h = Horde::default();
         h.bots[0] = unit(13, 300., 300.);
@@ -761,5 +831,14 @@ mod tests {
         h.tick([0.; 3], u32::MAX);
         assert_eq!((h.remaining(), h.bots[0].hp, h.bots[0].kind), (1, 9, 13));
         assert!(h.bots[0].x.abs() < 50. && h.bots[0].y.abs() < 50.);
+
+        // A close but permanently obstructed bot has a progress timeout too.
+        h.bots[1] = unit(4, 0., 11.);
+        h.bots[1].best_range = 1.;
+        h.bots[1].stalled = 480;
+        h.bots[1].hp = 5;
+        h.tick([0.; 3], 0);
+        assert_eq!((h.bots[1].stalled, h.bots[1].hp), (0, 5));
+        assert!(h.bots[1].xy().length() > 15.);
     }
 }
