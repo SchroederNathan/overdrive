@@ -126,7 +126,7 @@ impl Bot {
             1.0, 0.95, 1.95, 2.5, 1.25, 1.1, 1.85, 2.5, 2.15, 3., 1.5, 2.2, 6.6, 16., 24.,
         ][self.kind as usize]
     }
-    fn width(&self) -> f32 {
+    pub(crate) fn width(&self) -> f32 {
         [
             1.38, 1.2, 1.2, 1.7, 1.35, 1.6, 1.3, 1.9, 1.55, 2.8, 1.8, 2.2, 5., 12., 17.,
         ][self.kind as usize]
@@ -785,6 +785,15 @@ impl Bot {
         world::nearby(x, y, self.width() * 0.3).fold(world::ground(x, y), |h, b| h.max(b.top))
     }
 
+    pub(crate) fn target_span([x, y, z]: [f32; 3]) -> Option<&'static world::Span> {
+        if z <= world::floor(x, y) {
+            return None;
+        }
+        world::span_below(x, y, z + 0.05)
+            .filter(|&(_, top)| z - top < 3.)
+            .map(|(span, _)| span)
+    }
+
     fn travel(&mut self, next: Vec2, [px, py, target_z]: [f32; 3], phase: f32) {
         let mut x = next.x.clamp(-499.9, 499.9);
         let mut y = next.y.clamp(-139.9, 859.9);
@@ -805,10 +814,8 @@ impl Bot {
         // Climb the player's span at its edge, using the same jet speed as
         // a ledge. Someone travelling underneath must leave the lower route open.
         let mut deck = None;
-        if !self.flies() && target_z > world::floor(px, py) {
-            if let Some((span, _)) =
-                world::span_below(px, py, target_z + 0.05).filter(|&(_, z)| target_z - z < 3.)
-            {
+        if !self.flies() {
+            if let Some(span) = Self::target_span([px, py, target_z]) {
                 // Keep the winch anchored at the first point of contact.
                 // Lateral movement resumes only once the feet reach the deck.
                 if self.climbing()

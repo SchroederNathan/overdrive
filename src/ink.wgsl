@@ -82,7 +82,8 @@ fn transform(v:Vertex,line:bool)->Painted{
         let t=atlas[exact_record(v.instance).word0];
         model=t.size.w;
         o.params=t.params;
-        let scale=t.size.xyz;
+        let creature=model<14. || model==60.;
+        let scale=select(t.size.xyz,vec3f(t.size.x),creature);
         if model>=32.&&model<35.{
             id=1.;
             if line {p+=v.hull.xyz*.102;}
@@ -104,7 +105,7 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let thickness=clamp(length(t.at.xyz-eye())*stroke,.006,.115);
                 p+=v.hull.xyz*thickness/max(scale,vec3f(.01));
             }
-            if model<14. || model==60. {
+            if creature {
                 let pose=creaturePose(p,n,color,id,model,t,tm);
                 p=pose.p; n=pose.n; color=pose.color;
                 if game.reserved.z>=242. {
@@ -161,7 +162,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             }
             p*=scale;
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
-            if model==15. || model==53. || (model>=42. && model<=47. && model!=45.) || (model==30. && t.params.x==9.) {
+            if model==15. || model==53. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
             }
             n=n/max(scale,vec3f(.01));
@@ -184,8 +185,17 @@ fn transform(v:Vertex,line:bool)->Painted{
     o.world=p;o.color=color;o.normal=n;
     return o;
 }
+// A warm scanning edge resolves each silhouette from its feet upward.
+// Use the same rest-space pattern for the ink hull and the paint pass.
+fn arrival(o:Painted)->f32{
+    let cell=floor(o.local*24.);
+    let stipple=hash(cell.xy+cell.z*vec2f(17.,7.));
+    let stagger=fract(o.info.y*.618)*3.;
+    return (game.clock.w-stagger)/15.-o.local.z+.12*(stipple-.5);
+}
 @fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
     if face||o.info.z<=0. {discard;}
+    if game.clock.w<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}
     return vec4f(fog(tone,o.world,length(o.world-eye())),1.);
@@ -317,6 +327,12 @@ fn sunlight(uv:vec2f)->vec3f {
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
         rgb=mix(rgb,vec3f(1.,.862,.526),min(f32(u32(o.params.x)&15u)*.066,.44));
+        if game.clock.w<24. {
+            let sweep=arrival(o);
+            if sweep<0. {discard;}
+            let flare=mix(vec3f(1.,.33,.028),vec3f(1.,.97,.69),1.-smoothstep(.02,.085,sweep));
+            rgb=mix(flare,rgb,smoothstep(.08,.23,sweep));
+        }
     }else if model==18. || model==25. || model==26. || model==56. || (model>=48. && model<=51.) || model==24. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
         let rock=noise(uv*vec2f(.36,.71));

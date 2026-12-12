@@ -1,4 +1,5 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
+mod contact;
 use crate::{Scene, State};
 use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
@@ -285,7 +286,12 @@ impl Producer for Ink {
                 s.time as f32 / 60.,
                 s.flash as f32,
                 s.shots as f32,
-                s.ammo as f32,
+                // Basin enemies phase in together. The Court has its own reveal.
+                if s.in_court() || s.gate != 0 {
+                    24.
+                } else {
+                    s.round_age.min(24) as f32
+                },
             ],
             [s.sway_x, s.sway_y, s.stride, s.walk],
             [
@@ -469,9 +475,10 @@ impl Ink {
                 continue;
             }
             let id = if b.kind == 14 { 60 } else { b.kind as usize };
-            let mut t = Item::place(id, [b.x, b.y, b.z], [b.height(); 3], b.yaw, b.flash as f32);
-            t.0[8..12].copy_from_slice(&b.animation());
-            sorted[id].push(t);
+            sorted[id].push(contact::creature(b, id));
+            if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
+                sorted[31].push(line);
+            }
             if b.charge > 0 && b.kind >= 9 {
                 let [x, y, _] = b.aim;
                 let r = b.blast_radius() * 2.17;
@@ -545,13 +552,13 @@ impl Ink {
                         .slope(slope_x, slope_y),
                     );
                 }
-                items.push(Item::place(
-                    30,
-                    [x, y, world::floor(x, y) + 0.035],
-                    [k, k, 1.],
-                    0.,
-                    4.,
-                ));
+                let (floor, [sx, sy]) = if id < 14 {
+                    contact::surface(x, y, t.0[2], t.0[4])
+                } else {
+                    (world::floor(x, y), [0.; 2])
+                };
+                items
+                    .push(Item::place(30, [x, y, floor + 0.035], [k, k, 1.], 0., 4.).slope(sx, sy));
             }
         }
         append(batches, &art.shade, start, items.len());

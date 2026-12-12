@@ -16,14 +16,58 @@ fn pan(b:Creature,at:vec2f,angle:f32)->Creature{
     return Creature(vec3f(at+rotate(b.p.xy-at,angle),b.p.z),vec3f(rotate(b.n.xy,angle),b.n.z),b.color);
 }
 
+// Carry the mechanical chassis (or just the boot) on an orthonormal basis.
+// Keep the sole on the sampled plane and rotate the lighting with it.
+fn followGrade(link:Creature,grade:vec2f)->Creature{
+    let up=normalize(vec3f(-grade,1.));
+    let right=normalize(vec3f(1.,0.,grade.x));
+    let axes=mat3x3f(right,cross(up,right),up);
+    return Creature(axes*link.p,axes*link.n,link.color);
+}
+
+// Swing a rigid link about its root from rest to its solved direction.
+fn aimLink(link:Creature,root:vec3f,restAxis:vec3f,goalAxis:vec3f)->Creature{
+    let a=normalize(restAxis);let b=normalize(goalAxis);
+    let axis=cross(a,b);
+    let k=1./max(.001,1.+dot(a,b));
+    let v=link.p-root;
+    let p=link.p+cross(axis,v+k*cross(axis,v));
+    let n=link.n+cross(axis,link.n+k*cross(axis,link.n));
+    return Creature(p,n,link.color);
+}
+
+// Opposite diagonal legs share a stance. Solve the knee outwards in the
+// plane through hip, planted toe and rest knee, leaving the heel on the dirt.
+fn crawlerLeg(link:Creature,lower:bool,side:f32,front:f32,phase:f32,pace:f32,bob:f32)->Creature{
+    let hip=vec3f(0.,front*.31,.48);
+    let knee=vec3f(-side*.74,front*.61,.74);
+    let toe=vec3f(-side*.93,front*.82,0.);
+    let lift=max(0.,cos(phase))*pace;
+    let foot=toe+vec3f(0.,.28*sin(phase)*pace,.021+.21*lift-bob);
+    let d=distance(hip,foot);
+    let dir=(foot-hip)/d;
+    let a=knee-hip;let b=toe-knee;
+    let along=(dot(a,a)-dot(b,b)+d*d)/(2.*d);
+    let out=normalize(a-dir*dot(a,dir));
+    let bend=hip+along*dir+out*sqrt(max(0.,dot(a,a)-along*along));
+    if lower {
+        var limb=aimLink(link,knee,b,foot-bend);
+        limb.p+=bend-knee;
+        return limb;
+    }
+    return aimLink(link,hip,a,bend-hip);
+}
+
 // Solve the two rigid link angles from the hip and ankle. The sole follows a
 // level stance stroke, lifting only on its return. Crouching during a charge
 // moves the knee instead of pulling the feet off the ground.
-fn leg(link:Creature,j:u32,phase:f32,pace:f32,squat:f32)->Creature {
+fn leg(link:Creature,j:u32,phase:f32,pace:f32,squat:f32,x:f32,grade:vec2f,climb:f32)->Creature {
     let hip=vec2f(0.,.97);
     let restKnee=vec2f(.079,.51);
     let restFoot=vec2f(-.05,.16);
-    let ankle=restFoot+vec2f(.218*sin(phase)*pace,.185*max(0.,cos(phase))*pace+squat);
+    let swing=max(0.,cos(phase))*pace;
+    let y=restFoot.x+.256*sin(phase)*pace+.18*climb;
+    let ankle=vec2f(y,min(.85,restFoot.y+squat+(.185+.13*climb)*swing+dot(grade,vec2f(x,y))));
     let axis=ankle-hip;
     let d=length(axis);
     let a=distance(restKnee,hip);
@@ -33,7 +77,10 @@ fn leg(link:Creature,j:u32,phase:f32,pace:f32,squat:f32)->Creature {
     let knee=hip+(along*axis+across*vec2f(-axis.y,axis.x))/d;
     var limb=link;
     if j>=13u {
-        limb.p+=vec3f(0.,ankle-restFoot);
+        let pivot=vec3f(x,restFoot.x,0.);
+        limb.p-=pivot;
+        limb=followGrade(limb,grade);
+        limb.p+=pivot+vec3f(0.,ankle-restFoot);
     }else if j>=3u {
         let v=ankle-knee;
         limb=nod(link,restKnee,atan2(v.x,-v.y)-atan2(-.129,.35));
@@ -52,6 +99,8 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
     let stride=f32((packed>>8u)&255u)*.024543693;
     let pace=f32((packed>>16u)&31u)/31.;
     let rage=f32((packed>>21u)&1u);
+    let climb=f32((packed>>22u)&1u)*pace;
+    let grade=rotate(t.size.yz,t.at.w);
     let brace=smoothstep(0.,.6,t.params.y)+recoil*recoil;
     let drive=smoothstep(.47,1.,t.params.y)+recoil;
     let side=select(-1.,1.,(j&1u)!=0u);
@@ -88,7 +137,8 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         body.p*=.25;
     }else if model==4. {
         if j==1u {body=nod(body,vec2f(0.,.5),-stride);}
-        body=bank(body,vec2f(0.,.14),.098*sin(stride)*pace);
+        body=bank(body,vec2f(0.,.14),.044*sin(stride)*pace);
+        body.p.z-=.014;
     }else if model==0. || model==1. || model==7. {
         let span=select(select(1.12,1.22,model==7.),.88,model==0.);
         let base=select(select(.54,.61,model==7.),.39,model==0.);
@@ -112,23 +162,26 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
             body=nod(body,vec2f(0.,.61),.116*brace+.22*recoil);
             body.p.y-=.139*recoil;
         }else if j>0u {
-            body.p.z+=.012*pace*sin(phase*7.);
+            body.p.z+=.003*pace*sin(phase*7.)-.004;
         }
     }else if model==5. || model==6. || model==10. || model==11. {
         let span=select(select(1.,1.17,model==6.),select(1.52,1.48,model==11.),model>=10.);
         body.p*=span;
         let hovering=model>=10.;
+        let bob=.032*pace*abs(sin(stride))-.054*drive;
         if j>=1u && j<=8u {
             let front=select(-1.,1.,((j-1u)&2u)!=0u);
             let cycle=phase+select(0.,3.14159265,front>0.);
-            let lift=max(0.,cos(cycle))*pace;
-            if j>4u {
-                body=nod(body,vec2f(front*.61,select(.74,1.28,hovering)),
-                    front*(.279*lift+.157*drive+.116*recoil));
+            if hovering {
+                let lift=max(0.,cos(cycle))*pace;
+                if j>4u {
+                    body=nod(body,vec2f(front*.61,1.28),front*(.279*lift+.157*drive+.116*recoil));
+                }
+                body=nod(body,vec2f(front*.31,.48),.198*sin(cycle+tm*2.21)+front*.105*brace);
+                body=bank(body,vec2f(0.,.48),-side*.087*lift);
+            }else{
+                body=crawlerLeg(body,j>4u,side,front,cycle,pace,bob);
             }
-            let swing=select(.263*sin(cycle)*pace,.198*sin(cycle+tm*2.21),hovering);
-            body=nod(body,vec2f(front*.31,.48),swing+front*.105*brace);
-            body=bank(body,vec2f(0.,.48),-side*.087*lift);
         }else if j==9u {
             body=pan(body,vec2f(0.,.19),.154*idle*(1.-brace));
             body=nod(body,vec2f(0.,.54),.187*brace+.265*recoil);
@@ -136,14 +189,20 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
             if model==10. {body=bank(body,vec2f(0.,1.),tm*2.8+drive*.64);}
             else {body=pan(body,vec2f(0.,-.5),.419*idle);}
         }
-        body.p.z+=.032*pace*abs(sin(stride))-.054*drive;
+        body.p.z+=bob;
         body.p/=span;
     }else{
         let span=select(select(2.,2.12,model==8. || model==12.),2.17,model==13.);
-        let squat=.043*pace*(1.+sin(stride)*sin(stride))+.024*(1.-idle)+.13*brace;
+        // Keep the torso upright while the downhill leg extends. The foot
+        // centres use the widths of the exported hip rigs in frontier.py.
+        let width=select(select(.88,1.29,model==3.),.79,model==8.);
+        let stepX=.237*1.42*select(width,select(1.37,1.47,model==13.),model>=12.);
+        let slope=grade*min(1.,.50/max(.001,length(grade)));
+        let drop=min(.22,abs(slope.x)*stepX+abs(slope.y)*.21);
+        let squat=.043*pace*(1.+sin(stride)*sin(stride))+.024*(1.-idle)+.13*brace+drop+.06*climb;
         body.p*=span;
         if (j>=1u && j<=4u) || j>=13u {
-            body=leg(body,j,phase,pace,squat);
+            body=leg(body,j,phase,pace,squat,side*stepX,slope,climb);
         }else{
             if j==9u {
                 body=pan(body,vec2f(0.,.052),.157*idle*(1.-brace));
@@ -151,14 +210,18 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
             }else if j>=5u {
                 if j>=11u {body=bank(body,vec2f(.9605*side,.91),side*(tm*6.4+drive*3.7));}
                 if j>=7u {body=nod(body,vec2f(-.035,1.04),.108+.313*brace-.298*recoil);}
-                let swing=-sin(phase)*.482*pace;
+                let swing=-sin(phase)*.482*pace+climb*(1.42-.32*sin(phase));
                 body=nod(body,vec2f(0.,1.52),swing+.071*idle+.357*drive+.221*recoil);
             }
             body=pan(body,vec2f(0.),.091*pace*sin(stride));
-            body=nod(body,vec2f(0.,.97),-.104*pace+.091*brace+.166*hit);
+            body=nod(body,vec2f(0.,.97),-.104*pace+.091*brace+.166*hit-.24*climb);
         }
         body.p.z-=squat;
         body.p/=span;
+    }
+    if model==4. || model==5. || model==6. || model==9. {
+        body=followGrade(body,grade);
+        if climb>0. {body=nod(body,vec2f(0.,.45),1.02*climb);}
     }
     if pigment.r>.85 && pigment.b<.53 {
         let pulse=drive*(.57+.24*sin(tm*24.));
