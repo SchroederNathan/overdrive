@@ -1,15 +1,18 @@
-//! A first-person practice range. One simulation drives the window and capture.
+//! Overdrive. One simulation drives the window and capture.
 #![forbid(unsafe_code)]
 pub mod audio;
+pub mod enemies;
+pub mod motion;
 mod render;
 mod sim;
+pub mod world;
 use exact_game_core::{math::Pose, *};
 use exact_game_web::{Renderer, WebGame};
 pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xa9e5_59c9_8436_66fa,
+    logic: 0xd7d1_011e_ad04_0001,
     content: 0,
 };
 
@@ -36,17 +39,27 @@ impl Game for TheGame {
         )
     }
     fn setup(w: &mut World, _: &Args) {
-        w.insert_resource(State::default());
+        let seed = w.roll(0u64, "overdrive.run") as u32;
+        let mut s = State::default();
+        s.seed = seed;
+        w.insert_resource(s);
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {
+        let time = w.resource::<State>().time;
         let (shot, hit) = w.resource_mut::<State>().step(input);
-        let reload = w.resource::<State>().reload;
-        audio::tick(w, shot, hit, reload);
+        let s = *w.resource::<State>();
+        if time != s.time {
+            audio::tick(w, shot, hit, s.reload);
+        }
+        if s.events != 0 {
+            audio::events(w, s.events, s.body.mode());
+        }
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {
         audio::present(p);
         p.global(|out| {
-            out.instance("range").look(Scene(*w.resource::<State>()));
+            out.instance("overdrive")
+                .look(Scene(*w.resource::<State>()));
         });
     }
     fn view(_: &Read, v: &mut ViewTick) {

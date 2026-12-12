@@ -15,45 +15,61 @@ fn start() -> Start {
 
 /// The portable drive used by `./game prove` includes a save point mid-animation.
 pub fn drive() -> Scenario {
-    Scenario::new("fire, inspect, reload and switch targets", start())
-        .step(Step::hold(P, "fire", 15))
-        .step(Step::press(P, "inspect"))
-        .step(Step::advance(35))
-        .step(Step::press(P, "reload"))
-        .step(Step::advance(60))
-        .expect(Expect::pin(Pin::default()))
-        .step(Step::advance(54))
-        .step(Step::axis(P, "look", [-0.47, 0.045]))
-        .step(Step::axis(P, "look", [0.0, 0.0]))
-        .step(Step::press(P, "fire"))
-        .expect(Expect::world(Condition::new(
-            "three center hits and one left hit",
-            |read| {
-                let s = *read.resource::<State>();
-                ConditionValue::new(
-                    s.shots == 4 && s.hits == 4 && s.ammo == 23 && s.impact[0] == 0,
-                    format!("{s:?}"),
-                )
-            },
-        )))
-        .expect(Expect::pin(Pin::default()))
-        .step(Step::advance(7))
-        .step(Step::axis(P, "look", [0.47, -0.045]))
-        .step(Step::axis(P, "look", [FRAC_PI_2, 0.0]))
-        .step(Step::advance(1))
-        .step(Step::axis(P, "look", [0.0; 2]))
-        .step(Step::press(P, "fire"))
-        .expect(Expect::world(Condition::new(
-            "after a half turn the targets are behind the camera",
-            |read| {
-                let s = *read.resource::<State>();
-                ConditionValue::new(
-                    (s.yaw.abs() - PI).abs() < 0.0001 && s.shots == 5 && s.hits == 4,
-                    format!("{s:?}"),
-                )
-            },
-        )))
-        .expect(Expect::pin(Pin::default()))
+    Scenario::new(
+        "wake the patrol, reload, jump and reverse direction",
+        start(),
+    )
+    .step(Step::hold(P, "fire", 15))
+    .step(Step::press(P, "inspect"))
+    .step(Step::advance(35))
+    .step(Step::press(P, "reload"))
+    .step(Step::advance(60))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::advance(54))
+    .step(Step::axis(P, "look", [-0.47, 0.045]))
+    .step(Step::axis(P, "look", [0.0, 0.0]))
+    .step(Step::press(P, "fire"))
+    .expect(Expect::world(Condition::new(
+        "the patrol is pursuing during a reload",
+        |read| {
+            let s = *read.resource::<State>();
+            ConditionValue::new(
+                s.shots == 4 && s.ammo == 23 && s.horde.remaining() > 0 && s.wave == 1,
+                format!("{s:?}"),
+            )
+        },
+    )))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::advance(7))
+    .step(Step::axis(P, "look", [0.47, -0.045]))
+    .step(Step::axis(P, "look", [FRAC_PI_2, 0.0]))
+    .step(Step::advance(1))
+    .step(Step::axis(P, "look", [0.0; 2]))
+    .step(Step::press(P, "fire"))
+    .expect(Expect::world(Condition::new(
+        "a half turn preserves the shot clock",
+        |read| {
+            let s = *read.resource::<State>();
+            ConditionValue::new(
+                (s.yaw.abs() - PI).abs() < 0.0001 && s.shots == 5,
+                format!("{s:?}"),
+            )
+        },
+    )))
+    .step(Step::axis(P, "move", [0.0, 1.0]))
+    .step(Step::hold(P, "sprint", 18))
+    .step(Step::press(P, "slide"))
+    .step(Step::advance(4))
+    .step(Step::press(P, "jump"))
+    .step(Step::advance(8))
+    .expect(Expect::world(Condition::new(
+        "slide jump travels south",
+        |read| {
+            let s = *read.resource::<State>();
+            ConditionValue::new(s.body.y < -2. && !s.body.grounded, format!("{:?}", s.body))
+        },
+    )))
+    .expect(Expect::pin(Pin::default()))
 }
 
 #[test]
@@ -136,9 +152,9 @@ fn sustained_fire_waits_seven_ticks_and_resumes_after_auto_reload() {
     let mut sim = game();
     input(&mut sim, InputKind::Pressed("fire".into()));
     let s = step(&mut sim, 7);
-    assert_eq!((s.shots, s.flash, s.impact[1]), (1, 6, 6));
+    assert_eq!((s.shots, s.flash), (1, 6));
     let s = step(&mut sim, 1);
-    assert_eq!((s.shots, s.hits, s.flash), (2, 2, 0));
+    assert_eq!((s.shots, s.flash), (2, 0));
     let s = step(&mut sim, 154);
     assert_eq!((s.shots, s.ammo, s.flash), (24, 0, 0));
     let last = step(&mut sim, 6);
@@ -148,7 +164,7 @@ fn sustained_fire_waits_seven_ticks_and_resumes_after_auto_reload() {
     let s = step(&mut sim, 1);
     assert_eq!((s.reload, s.ammo), (72, 24));
     let s = step(&mut sim, 32);
-    assert_eq!((s.reload, s.shots, s.hits), (104, 24, 24));
+    assert_eq!((s.reload, s.shots), (104, 24));
     let s = step(&mut sim, 1);
     assert_eq!((s.reload, s.shots, s.ammo), (0, 25, 23));
 }
@@ -177,7 +193,7 @@ fn walking_and_vertical_look_stay_bounded_and_settle_after_release() {
     let mut sim = game();
     input(&mut sim, InputKind::Axis("move".into(), [1.0, 1.0]));
     let s = step(&mut sim, 90);
-    assert_eq!((s.x, s.y), (2.0, 1.5));
+    assert!(s.body.x > 2. && s.body.y > 1.5);
     assert!(s.stride > 0.0);
     input(&mut sim, InputKind::Axis("move".into(), [0.0; 2]));
     input(&mut sim, InputKind::Axis("look".into(), [1.0, -1.0]));
@@ -215,31 +231,30 @@ fn turning_across_the_wrap_keeps_sway_in_the_direction_of_motion() {
     }
 }
 
-fn right_target(look: [f32; 2]) -> Scenario {
-    Scenario::new("one tap at the right target", start())
-        .step(Step::axis(P, "look", look))
-        .step(Step::axis(P, "look", [0.0; 2]))
-        .step(Step::press(P, "fire"))
+fn reach_relay(forward: f32) -> Scenario {
+    Scenario::new("leave the drop zone", start())
+        .step(Step::axis(P, "move", [0., forward]))
+        .step(Step::hold(P, "tactical", 85))
         .expect(Expect::world(Condition::new(
-            "only target 3 was hit",
+            "running north has started the ambush",
             |read| {
                 let s = *read.resource::<State>();
                 ConditionValue::new(
-                    s.hits == 1 && s.impact[2] == 0 && s.impact[0] > 0 && s.impact[1] > 0,
-                    format!("{s:?}"),
+                    s.wave == 1 && s.body.y > 12. && s.horde.remaining() > 0,
+                    format!("{:?}", s.body),
                 )
             },
         )))
 }
 
 #[test]
-fn hitting_the_right_target_requires_both_look_axes() {
-    right_target([0.425, 0.077]).run::<TheGame>().assert();
+fn moving_starts_the_first_encounter() {
+    reach_relay(1.).run::<TheGame>().assert();
 }
 
 #[test]
-fn seeded_ray_below_the_target_is_refused() {
-    assert!(!right_target([0.425, 0.0]).run::<TheGame>().passed());
+fn seeded_standstill_is_refused() {
+    assert!(!reach_relay(0.).run::<TheGame>().passed());
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -259,7 +274,8 @@ fn captured_motion_aims_for_one_tick_and_focus_loss_releases_fire() -> Result<()
     host.apply(Event::Button(PointerButton::Left, true))?;
     host.session.advance(1)?;
     let hit = *host.sim().world().resource::<State>();
-    assert_eq!((hit.shots, hit.hits, hit.impact[2]), (1, 1, 0));
+    assert_eq!(hit.shots, 1);
+    assert!((hit.yaw - 0.425).abs() < 0.0001 && (hit.pitch - 0.0775).abs() < 0.0001);
     host.session.advance(1)?;
     host.apply(Event::Focus(false))?;
     host.session.advance(12)?;
@@ -328,4 +344,32 @@ fn interrupting_a_stretch_brings_the_smg_back_before_a_tap_fires() {
         (1, 23, 0, 0)
     );
     assert_eq!(step(&mut sim, 10).shots, 1);
+}
+
+#[test]
+fn salvage_is_unique_and_can_be_swapped_without_refilling() {
+    let mut sim = game();
+    input(&mut sim, InputKind::Axis("move".into(), [0.37, 1.]));
+    let s = step(&mut sim, 78);
+    assert_eq!(s.nearby_chest(), Some(0));
+    let loot = tap(&mut sim, "use");
+    assert_eq!(loot.opened, 1);
+    assert_ne!(loot.weapon, 0);
+    assert_eq!(tap(&mut sim, "use").opened, 1);
+    let left = tap(&mut sim, "fire").ammo;
+    assert_eq!(tap(&mut sim, "cycle").weapon, 0);
+    let back = tap(&mut sim, "cycle");
+    assert_eq!((back.weapon, back.ammo), (loot.weapon, left));
+}
+
+#[test]
+fn run_pause_stops_all_motion_and_the_director() {
+    let mut sim = game();
+    input(&mut sim, InputKind::Axis("move".into(), [0., 1.]));
+    step(&mut sim, 20);
+    let stop = tap(&mut sim, "pause");
+    assert!(stop.paused);
+    assert_eq!(step(&mut sim, 150), stop);
+    assert!(!tap(&mut sim, "pause").paused);
+    assert!(step(&mut sim, 10).body.y > stop.body.y);
 }

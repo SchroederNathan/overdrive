@@ -114,7 +114,7 @@ impl Producer for Ink {
     fn frame(&mut self, _: &FrameAt, out: &mut FrameData<'_>) {
         let s = self.state;
         let mut params = [[0_f32; 4]; 8];
-        params[0] = [s.x, s.y, s.yaw, s.pitch];
+        params[0] = [s.body.x, s.body.y, s.yaw, s.pitch];
         params[1] = [
             s.time as f32 / 60.,
             s.flash as f32,
@@ -126,10 +126,10 @@ impl Producer for Ink {
             s.reload as f32,
             s.inspect as f32,
             s.hits as f32,
-            *s.impact.iter().min().unwrap() as f32,
+            s.hit_age as f32,
         ];
-        for (i, [x, y, z]) in s.targets().into_iter().enumerate() {
-            params[4 + i] = [x, y, z, s.impact[i] as f32];
+        for (i, [x, y, z]) in s.effects.iter().map(|e| e.pos).take(3).enumerate() {
+            params[4 + i] = [x, y, z, s.effects[i].age as f32];
         }
         params[7][0] = s.gloves as f32;
         params[7][1] = s.recovery as f32;
