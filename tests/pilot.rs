@@ -596,3 +596,47 @@ fn every_district_has_ordinary_run_entries_and_a_local_first_pack() {
             .all(|b| s.distance([b.x, b.y]) < 40.));
     }
 }
+
+#[test]
+fn looking_back_during_a_retreat_keeps_the_same_pursuers_in_sight() {
+    let mut p = Pilot::start();
+    p.hold(&["KeyW", "ShiftLeft"], 120);
+    // Turn through half a circle during the slide, then watch the pack
+    // well beyond the old eight-second recovery timeout.
+    for frame in 0..30 {
+        let turn = if frame == 29 { 39 } else { 42 };
+        p.event(&format!("motion {turn} 0"));
+        p.frame(&["KeyC"]);
+    }
+    let mut seen = 0;
+    for t in 0..630 {
+        let before = p.state();
+        p.frame(if t < 450 { &["KeyS"] } else { &[] });
+        let after = p.state();
+        assert_eq!((after.wave, after.horde.remaining()), (1, 6));
+        for (i, b) in before
+            .horde
+            .bots
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.hp > 0)
+        {
+            let next = after.horde.bots[i];
+            let in_front = b.y < before.body.y && world::clear(before.eye(), b.center());
+            seen += usize::from(in_front);
+            if in_front || before.distance([b.x, b.y]) < 82. {
+                assert!(
+                    (next.x - b.x).abs() < 0.25
+                        && (next.y - b.y).abs() < 0.25
+                        && (next.z - b.z).abs() <= 0.49,
+                    "slot {i} jumped at frame {}",
+                    p.tick
+                );
+            }
+        }
+    }
+    assert!(seen > 600, "the camera lost the chase");
+    assert!(p.state().health > 0 && p.state().body.y > 50.);
+    p.check_replay();
+    p.record("pursuit");
+}
