@@ -159,42 +159,34 @@ impl Pilot {
         let i = priority
             .iter()
             .find_map(|p| cards.iter().position(|v| v == p))
-            .unwrap();
+            .unwrap_or(0);
         self.hold(&[], 12);
         self.frame(&[["Digit1", "Digit2", "Digit3"][i]]);
         let current = self.state();
-        assert!(!current.choosing && current.has(cards[i]));
+        assert!(!current.choosing && current.level() == s.level() + 1);
+        if cards[i] < 9 {
+            assert!(current.has(cards[i]));
+        }
         assert_eq!(current.health, current.max_health());
     }
 
-    fn travel(&mut self) {
+    fn scavenge(&mut self) {
         let s = self.state();
-        if s.at_relay() {
-            self.frame(&["KeyE"]);
-            return;
-        }
-        let mut buttons = vec![];
-        if s.wave == 1 && s.opened == 0 && s.nearby_chest() == Some(0) {
-            if s.reload == 0 {
-                buttons.push("KeyE");
-            }
-        } else {
-            let [x, y] = if s.wave == 1 && s.opened == 0 {
-                world::CHESTS[0]
-            } else {
-                world::GOALS[s.objective()]
-            };
-            if self.face([x, y, world::ground(x, y) + 1.65]) && s.wait == 0 {
-                buttons.extend(["KeyW", "KeyV"]);
-                if s.body.grounded && s.body.speed() < 0.5 {
-                    buttons.push("Space");
+        let mut keys = Vec::new();
+        if s.opened == 0 {
+            let [x, y] = world::CHESTS[0];
+            if s.nearby_chest() == Some(0) {
+                if s.reload == 0 {
+                    keys.push("KeyE");
                 }
-            }
-            if s.ammo < s.capacity() && s.reload == 0 {
-                buttons.push("KeyR");
+            } else if self.face([x, y, world::floor(x, y) + 1.65]) {
+                keys.extend(["KeyW", "KeyV"]);
             }
         }
-        self.frame(&buttons);
+        if s.opened != 0 && s.ammo < s.capacity() && s.reload == 0 {
+            keys.push("KeyR");
+        }
+        self.frame(&keys);
     }
 
     fn check_replay(&self) {
@@ -228,43 +220,74 @@ impl Pilot {
     }
 }
 
-fn complete(seed: u64, priority: &[usize]) -> State {
+fn complete(seed: u64, priority: &[usize], last: u32) -> State {
     let mut p = Pilot::seeded(seed);
-    p.frame(&["MouseLeft"]);
     let mut home = [0.; 2];
     let mut active = 0;
-    let mut milestones = [false; 2];
+    let mut seen = 0;
+    let mut gate_ticks = 0;
+    let mut next = 1;
     let mut start = 0;
     let mut boss_shot = false;
-    let mut seen = 0;
-    let mut losses = 0;
-    for _ in 0..60 * 300 {
+    for _ in 0..60 * 1200 {
         let s = p.state();
-        if s.won || s.health == 0 {
+        if s.health == 0 {
             break;
         }
+        if s.gate > 0 {
+            if gate_ticks == 0 {
+                assert_eq!(s.wave, 30);
+                p.record("seal");
+            }
+            gate_ticks += 1;
+            if s.gate == 104 {
+                p.record("gate");
+            }
+            if s.gate == 220 {
+                p.record("open");
+            }
+            if s.gate == 334 {
+                p.record("king");
+            }
+            p.frame(&[]);
+            continue;
+        }
         if s.wave != active {
-            assert_eq!(s.wave, active + 1);
+            assert_eq!(s.wave, next);
+            assert!(s.horde.remaining() > 0);
             active = s.wave;
+            next += 1;
+            home = [s.body.x, s.body.y];
             start = p.tick;
             boss_shot = false;
-            home = [s.body.x, s.body.y];
+            let boss = s
+                .horde
+                .bots
+                .iter()
+                .find(|b| b.hp > 0 && b.kind >= 12)
+                .map(|b| b.kind);
+            assert_eq!(
+                boss,
+                match active {
+                    30 => Some(14),
+                    20 => Some(13),
+                    n if n % 5 == 0 => Some(12),
+                    _ => None,
+                }
+            );
             eprintln!(
-                "seed {seed} wave {active} frame={} home={home:?} weapon={} hp={}",
+                "seed {seed} round {active} frame={} home={home:?} weapon={} hp={} boss={boss:?}",
                 p.tick, s.weapon, s.health
             );
-            for b in s.horde.bots.iter().filter(|b| b.hp > 0) {
-                seen += 1;
-                if b.kind >= 12 {
-                    milestones[(b.kind - 12) as usize] = true;
-                }
+            if active > last {
+                break;
             }
+            seen += s.horde.remaining();
         }
-        if p.tick == start + 9 {
+        if active > 0 && p.tick == start + 9 {
             p.record(&format!("wave-{active}"));
         }
         if !boss_shot
-            && s.horde.remaining() == 1
             && s.horde
                 .bots
                 .iter()
@@ -278,52 +301,49 @@ fn complete(seed: u64, priority: &[usize]) -> State {
         } else if s.horde.remaining() > 0 {
             p.fight(home);
         } else {
-            p.travel();
-        }
-        if p.state().health < s.health {
-            losses += 1;
+            p.scavenge();
         }
         if !s.choosing && p.state().choosing {
             p.record(&format!("clear-{active}"));
         }
     }
     let s = p.state();
-    assert!(
-        s.won,
-        "frame {} wave {} at {:?}, {} left, {} kills, {} HP, {} shots, {} hits, {} damage events",
-        p.tick,
+    assert_eq!(
         s.wave,
+        last + 1,
+        "frame {} at {:?}, {} left, {} kills, {} HP, {} shots, {} hits, perks {:x}",
+        p.tick,
         s.eye(),
         s.horde.remaining(),
         s.kills,
         s.health,
         s.shots,
         s.hits,
-        losses
+        s.perks
     );
-    assert_eq!((s.wave, s.kills, s.horde.remaining()), (8, seen, 0));
-    assert_eq!(milestones, [true, true]);
+    assert_eq!(s.kills, seen);
+    if last >= 30 {
+        assert!(gate_ticks > 330);
+        assert!(!s.in_court() && s.body.y < 650.);
+        assert_eq!(s.boosts.iter().sum::<u32>(), 2);
+    }
     assert_eq!(s.perks.count_ones(), 7);
-    assert!(s.inventory.count_ones() > 1);
-    assert!(s.gadget != 0);
+    assert!(s.inventory.count_ones() > 1 && s.gadget != 0);
     p.check_replay();
     p.record("victory");
     s
 }
 
 #[test]
-fn all_four_relays_and_the_world_breaker_using_device_input() {
-    // Three starts deal distinct first caches. Follow different builds so
-    // every ability is selected and every field device sees live combat.
+fn automatic_rounds_beat_the_king_and_resume_in_the_basin() {
     let mut inventory = 0;
     let mut perks = 0;
-    for (seed, priority) in [
-        (SEED, [5, 3, 1, 4, 6, 8, 2, 0, 7]), // burst damage and chain hits
-        (3, [0, 2, 7, 1, 4, 5, 6, 8, 3]),    // mobility and recovery
-        (5, [8, 6, 4, 7, 5, 1, 3, 0, 2]),    // frequent deploys and frost
+    for (seed, priority, last) in [
+        (SEED, [5, 3, 1, 4, 6, 8, 2, 0, 7], 30),
+        (3, [0, 2, 7, 1, 4, 5, 6, 8, 3], 16),
+        (5, [8, 6, 4, 7, 5, 1, 3, 0, 2], 16),
     ] {
-        let s = complete(seed, &priority);
-        assert_eq!(s.gadget, s.weapon);
+        let s = complete(seed, &priority, last);
         perks |= s.perks;
         inventory |= s.inventory;
     }
@@ -350,12 +370,13 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
     }
     let lost = p.state();
     assert_eq!((lost.health, lost.wave, lost.kills), (0, 1, 0));
-    assert!(!lost.won);
     p.hold(&["MouseLeft", "KeyW", "KeyE"], 12);
     assert_eq!(p.state().time, lost.time);
     p.frame(&["Enter"]);
     let fresh = p.state();
     assert_ne!(fresh.seed, lost.seed);
+    assert_ne!(fresh.entry, lost.entry);
+    assert_ne!([fresh.body.x, fresh.body.y], [lost.body.x, lost.body.y]);
     assert_eq!(
         (fresh.wave, fresh.health, fresh.perks, fresh.opened),
         (0, 100, 0, 0)
@@ -475,7 +496,7 @@ fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
     }
     assert!(p.state().body.tether.is_none());
     p.frame(&["MouseLeft"]);
-    for _ in 0..600 {
+    for _ in 0..1000 {
         if p.state().choosing {
             break;
         }
@@ -500,4 +521,48 @@ fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
     let release = p.state().body;
     assert!(release.tether.is_none() && release.vz > 5.);
     assert!(release.speed() >= swing.speed() - 0.2);
+}
+
+#[test]
+fn cards_time_out_and_never_block_the_next_wave() {
+    let mut p = Pilot::start();
+    p.hold(&[], 60);
+    for _ in 0..1200 {
+        if p.state().choosing {
+            break;
+        }
+        p.fight([0., 0.]);
+    }
+    let s = p.state();
+    assert!(s.choosing);
+    assert_eq!(s.wait, 420);
+    p.hold(&[], 419);
+    assert!(p.state().choosing);
+    p.frame(&[]);
+    assert!(p.state().has(s.deck()[0]));
+    p.hold(&[], 120);
+    assert_eq!(p.state().wave, 2);
+    assert!(p.state().horde.remaining() > 0);
+    p.check_replay();
+}
+
+#[test]
+fn every_district_has_ordinary_run_entries_and_a_local_first_pack() {
+    for (entry, point) in world::STARTS.iter().enumerate() {
+        let args = Args {
+            entry: entry as u32,
+            ..Args::default()
+        };
+        let mut sim = exact_game_core::Sim::new::<TheGame>(args, SEED, IDENTITY).unwrap();
+        sim.step(60);
+        let s = *sim.world().resource::<State>();
+        assert_eq!([s.body.x, s.body.y], *point);
+        assert_eq!(s.wave, 1);
+        assert!(s
+            .horde
+            .bots
+            .iter()
+            .filter(|b| b.hp > 0)
+            .all(|b| s.distance([b.x, b.y]) < 40.));
+    }
 }

@@ -16,7 +16,7 @@ fn start() -> Start {
 /// The portable drive used by `./game prove` includes a save point mid-animation.
 pub fn drive() -> Scenario {
     Scenario::new(
-        "wake the patrol, reload, jump and reverse direction",
+        "enter the arena, reload, jump and reverse direction",
         start(),
     )
     .step(Step::hold(P, "fire", 15))
@@ -231,12 +231,12 @@ fn turning_across_the_wrap_keeps_sway_in_the_direction_of_motion() {
     }
 }
 
-fn reach_relay(forward: f32) -> Scenario {
-    Scenario::new("leave the drop zone", start())
+fn movement_trial(forward: f32) -> Scenario {
+    Scenario::new("cross the junction", start())
         .step(Step::axis(P, "move", [0., forward]))
         .step(Step::hold(P, "tactical", 85))
         .expect(Expect::world(Condition::new(
-            "running north has started the ambush",
+            "the first pack has converged",
             |read| {
                 let s = *read.resource::<State>();
                 ConditionValue::new(
@@ -248,13 +248,13 @@ fn reach_relay(forward: f32) -> Scenario {
 }
 
 #[test]
-fn moving_starts_the_first_encounter() {
-    reach_relay(1.).run::<TheGame>().assert();
+fn players_can_move_through_the_opening_encounter() {
+    movement_trial(1.).run::<TheGame>().assert();
 }
 
 #[test]
 fn seeded_standstill_is_refused() {
-    assert!(!reach_relay(0.).run::<TheGame>().passed());
+    assert!(!movement_trial(0.).run::<TheGame>().passed());
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -375,15 +375,23 @@ fn run_pause_stops_all_motion_and_the_director() {
 }
 
 #[test]
-fn defend_the_current_relay_until_the_last_hostile_is_gone() {
-    let mut s = State::default();
-    for i in 0..4 {
-        s.wave = (i + 1) * 2;
-        s.horde.spawn(s.wave, [0.; 3], 0);
-        assert_eq!(s.objective(), i as usize);
-        s.horde = Default::default();
-        assert_eq!(s.objective(), (i + 1).min(3) as usize);
-    }
+fn the_arena_starts_even_if_the_player_stands_still() {
+    let trial = |ticks| {
+        Scenario::new("automatic first round", start())
+            .step(Step::advance(ticks))
+            .expect(Expect::world(Condition::new(
+                "round one arrives on the countdown",
+                |r| {
+                    let s = *r.resource::<State>();
+                    ConditionValue::new(
+                        s.wave == 1 && s.horde.remaining() >= 6,
+                        format!("wave {}", s.wave),
+                    )
+                },
+            )))
+    };
+    assert!(!trial(59).run::<TheGame>().passed());
+    trial(60).run::<TheGame>().assert();
 }
 
 #[test]

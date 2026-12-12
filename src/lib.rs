@@ -1,5 +1,6 @@
 //! Overdrive. One simulation drives the window and capture.
 #![forbid(unsafe_code)]
+pub mod arena;
 pub mod audio;
 pub mod enemies;
 mod grapple;
@@ -23,6 +24,7 @@ pub const IDENTITY: Identity = Identity {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct Args {
     pub paused: bool,
+    pub entry: u32,
 }
 
 #[derive(Clone, PartialEq)]
@@ -37,7 +39,7 @@ pub const PANEL: Publication<u8> = Publication::named("panel");
 fn panel(s: &State) -> u8 {
     if s.map {
         1
-    } else if s.won || s.health == 0 {
+    } else if s.health == 0 {
         3
     } else if s.choosing {
         2
@@ -58,11 +60,9 @@ impl Game for TheGame {
                 .list(exact_game_render_core::list()),
         )
     }
-    fn setup(w: &mut World, _: &Args) {
+    fn setup(w: &mut World, args: &Args) {
         let seed = w.roll(0u64, "overdrive.run") as u32;
-        let mut s = State::default();
-        s.seed = seed;
-        w.insert_resource(s);
+        w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {
         let time = w.resource::<State>().time;
@@ -119,9 +119,6 @@ mod touch_tests {
         s.choosing = true;
         assert_eq!(panel(&s), 2);
         s.choosing = false;
-        s.won = true;
-        assert_eq!(panel(&s), 3);
-        s.won = false;
         s.health = 0;
         assert_eq!(panel(&s), 3);
     }

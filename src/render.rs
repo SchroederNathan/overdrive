@@ -299,7 +299,7 @@ impl Producer for Ink {
                 world::sector(p.x, p.y) as f32,
             ],
             [
-                (s.paused || s.map || s.won || s.choosing || s.health == 0) as u8 as f32,
+                (s.paused || s.map || s.gate != 0 || s.choosing || s.health == 0) as u8 as f32,
                 p.tether.is_some() as u8 as f32,
                 s.grapple() as u8 as f32,
                 p.wet as u8 as f32,

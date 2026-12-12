@@ -1,5 +1,6 @@
-//! The four relays. The director, player, build and transient effects all survive a save.
+//! The endless arena. The director, player, build and transient effects all survive a save.
 use crate::{
+    arena,
     enemies::Horde,
     motion::{Control, Motion},
     world,
@@ -14,7 +15,7 @@ use std::f32::consts::{PI, TAU};
 const NEVER: u32 = 999;
 const MAX_PITCH: f32 = 89. * PI / 180.;
 pub const NAMES: [&str; 4] = ["YELLOWJACKET", "ARC COMET", "SOLAR FLARE", "VOID PRISM"];
-pub const PERKS: [(&str, &str); 9] = [
+pub const PERKS: [(&str, &str); 12] = [
     ("AIR STEP", "Jump again in midair"),
     ("SIPHON", "Recover 6 HP per kill"),
     ("REDLINE", "Move 20% faster"),
@@ -24,6 +25,9 @@ pub const PERKS: [(&str, &str); 9] = [
     ("CRYO CELL", "Slow targets on contact"),
     ("FIELD KIT", "Heal 2x faster"),
     ("CAPACITOR", "Halve deploy cooldown"),
+    ("AMPLIFIER", "Gain 10% base damage"),
+    ("PLATING", "Gain 15 maximum HP"),
+    ("RECLAIM", "Heal 2 more HP per kill"),
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
@@ -69,9 +73,13 @@ pub struct State {
     pub hurt: u32,
     pub kills: u32,
     pub wave: u32,
+    pub round_age: u32,
     pub horde: Horde,
     pub choosing: bool,
-    pub won: bool,
+    pub gate: u32,
+    pub return_at: [f32; 5],
+    pub entry: u32,
+    pub boosts: [u32; 3],
     pub paused: bool,
     pub map: bool,
     pub discovered: u32,
@@ -117,13 +125,17 @@ impl Default for State {
             hurt: NEVER,
             kills: 0,
             wave: 0,
+            round_age: 0,
             horde: Horde::default(),
             choosing: false,
-            won: false,
+            gate: 0,
+            return_at: [0.; 5],
+            entry: 0,
+            boosts: [0; 3],
             paused: false,
             map: false,
             discovered: 0,
-            wait: 0,
+            wait: 60,
             perks: 0,
             opened: 0,
             weapon: 0,
@@ -156,13 +168,21 @@ impl State {
         let dy = y - self.body.y;
         sqrt(dx * dx + dy * dy)
     }
-    pub fn objective(&self) -> usize {
-        let advance = if self.horde.remaining() == 0 {
-            self.wave
-        } else {
-            self.wave.saturating_sub(1)
+    pub fn district(&self) -> usize {
+        world::sector(self.body.x, self.body.y)
+    }
+    pub fn run(seed: u32, entry: u32) -> Self {
+        let mut s = Self {
+            seed,
+            entry,
+            ..Self::default()
         };
-        (advance / 2).min(3) as usize
+        let [x, y] = world::STARTS[entry as usize % world::STARTS.len()];
+        s.place_at(x, y, world::floor(x, y));
+        s
+    }
+    pub fn level(&self) -> u32 {
+        1 + self.perks.count_ones() + self.boosts.iter().sum::<u32>()
     }
     pub fn nearby_chest(&self) -> Option<usize> {
         world::CHESTS.iter().enumerate().position(|(i, &[x, y])| {
@@ -171,13 +191,6 @@ impl State {
                 && (world::floor(x, y) - self.body.z).abs() < 2.2
         })
     }
-    pub fn at_relay(&self) -> bool {
-        let [x, y] = world::GOALS[self.objective()];
-        self.wave % 2 == 1
-            && self.horde.remaining() == 0
-            && self.distance([x, y]) < 5.
-            && (self.body.z - world::ground(x, y)).abs() < 4.
-    }
     pub fn capacity(&self) -> u32 {
         [24, 16, 10, 8][self.weapon as usize]
     }
@@ -185,11 +198,7 @@ impl State {
         self.perks & (1 << id) != 0
     }
     pub fn max_health(&self) -> u32 {
-        if self.has(4) {
-            145
-        } else {
-            100
-        }
+        100 + u32::from(self.has(4)) * 45 + self.boosts[1] * 15
     }
     pub fn grapple(&self) -> bool {
         self.wave > 1 || self.wave == 1 && self.horde.remaining() == 0
@@ -199,7 +208,7 @@ impl State {
         let mut deck = [0; 3];
         let mut seen = self.perks;
         if seen.count_ones() > 6 {
-            return deck;
+            return [9, 10, 11];
         }
         let mut v = self.seed.wrapping_add(self.wave.wrapping_mul(0x9e37));
         for card in &mut deck {
@@ -214,7 +223,12 @@ impl State {
         deck
     }
     fn activate(&mut self) {
-        self.wave += 1;
+        self.wave = self.wave.saturating_add(1);
+        self.round_age = 0;
+        if arena::royal(self.wave) {
+            self.gate = 1;
+            return;
+        }
         let p = self.body;
         self.horde.spawn(
             self.wave,
@@ -222,6 +236,37 @@ impl State {
             self.seed.wrapping_add(self.wave),
         );
         self.events |= 1024;
+    }
+    fn clear_round(&mut self) {
+        self.choosing = matches!(self.wave, 1 | 2 | 3 | 5 | 8 | 12 | 16)
+            || self.wave.is_multiple_of(5) && self.wave >= 20 && !arena::royal(self.wave);
+        self.wait = if self.choosing {
+            420
+        } else if arena::royal(self.wave) {
+            210
+        } else {
+            145
+        };
+        self.events |= if arena::royal(self.wave) { 4096 } else { 128 };
+        let heal = if self.wave.is_multiple_of(5) {
+            self.max_health()
+        } else {
+            32
+        };
+        self.health = (self.health + heal).min(self.max_health());
+    }
+    fn take_card(&mut self, index: usize) {
+        let card = self.deck()[index];
+        if card < 9 {
+            self.perks |= 1 << card;
+        } else {
+            let value = &mut self.boosts[card - 9];
+            *value = (*value + 1).min(1000);
+        }
+        self.choosing = false;
+        self.health = self.max_health();
+        self.wait = 120;
+        self.events |= 64;
     }
     fn equip(&mut self, id: usize) {
         self.stock[self.weapon as usize] = self.ammo;
@@ -292,6 +337,8 @@ impl State {
             air_jump: self.has(0),
             haste: self.has(2),
         });
+        let court = self.in_court();
+        arena::confine(&mut self.body, court);
         let p = self.body;
         let speed = p.speed();
         let travel = if p.grounded || p.mode() == "WALL RUN" {
@@ -332,9 +379,7 @@ impl State {
     }
     fn inventory(&mut self, input: &Input) {
         let c = input.player(Player(0));
-        if c.pressed("use") && self.at_relay() {
-            self.activate();
-        } else if c.pressed("use") && self.reload == 0 {
+        if c.pressed("use") && self.reload == 0 {
             if let Some(i) = self.nearby_chest() {
                 self.opened |= 1 << i;
                 let id = 1 + ((self.seed.wrapping_add(i as u32)) % 3) as usize;
@@ -398,13 +443,10 @@ impl State {
     }
     pub fn step(&mut self, input: &Input) -> (bool, bool) {
         let c = input.player(Player(0));
-        if self.health == 0 || self.won {
+        if self.health == 0 {
             self.events = 0;
             if c.pressed("retry") {
-                *self = Self {
-                    seed: self.seed.wrapping_add(1),
-                    ..Self::default()
-                };
+                *self = Self::run(self.seed.wrapping_add(1), self.entry.wrapping_add(3));
             }
             return (false, false);
         }
@@ -424,14 +466,12 @@ impl State {
         }
         self.events = 0;
         if self.choosing {
-            if let Some(i) = ["one", "two", "three"].iter().position(|a| c.pressed(a)) {
-                self.perks |= 1 << self.deck()[i];
-                self.choosing = false;
-                self.health = self.max_health();
-                self.events |= 64;
-                if self.wave % 2 == 0 {
-                    self.wait = 180;
-                }
+            self.wait = self.wait.saturating_sub(1);
+            let choice = ["one", "two", "three"]
+                .iter()
+                .position(|key| c.pressed(key));
+            if choice.is_some() || self.wait == 0 {
+                self.take_card(choice.unwrap_or(0));
             }
             return (false, false);
         }
@@ -443,19 +483,28 @@ impl State {
         self.hit_age = (self.hit_age + 1).min(NEVER);
         self.flash = (self.flash + 1).min(NEVER);
         self.notice = self.notice.saturating_sub(1);
+        if self.gate != 0 {
+            self.cross_gate();
+            return (false, false);
+        }
+        self.round_age = self.round_age.saturating_add(1);
         self.update_motion(input);
         for (i, &p) in world::CHESTS.iter().enumerate() {
             if self.discovered & (1 << i) == 0 && self.distance(p) < 48. {
                 self.discovered |= 1 << i;
             }
         }
-        if self.wave == 0 && (self.body.speed() > 0.1 || c.pressed("fire") || c.pressed("jump")) {
-            self.activate();
-        }
         if self.wait > 0 {
             self.wait -= 1;
+            if self.wait == 65 && arena::royal(self.wave) {
+                self.leave_court();
+            }
             if self.wait == 0 {
                 self.activate();
+                if self.gate != 0 {
+                    self.cross_gate();
+                    return (false, false);
+                }
             }
         }
         self.inventory(input);
@@ -482,6 +531,7 @@ impl State {
         if fire {
             let dmg = [20, 22, 48, 85][self.weapon as usize]
                 * (100
+                    + self.boosts[0] * 10
                     + 20 * (self.tier[self.weapon as usize] - 1)
                     + if self.has(5) { 35 } else { 0 })
                 / 100;
@@ -529,10 +579,11 @@ impl State {
         let left = self.horde.remaining();
         let dead = before.remaining() - left;
         if dead > 0 {
-            self.kills += dead;
+            self.kills = self.kills.saturating_add(dead);
             self.events |= 256;
-            if self.has(1) && self.health > 0 {
-                self.health = (self.health + dead * 6).min(self.max_health());
+            if self.health > 0 {
+                let siphon = 6 * u32::from(self.has(1)) + self.boosts[2] * 2;
+                self.health = (self.health + dead * siphon).min(self.max_health());
             }
             for (i, b) in before.bots.iter().enumerate() {
                 if b.hp > 0 && self.horde.bots[i].hp == 0 {
@@ -540,13 +591,7 @@ impl State {
                 }
             }
             if left == 0 && self.health > 0 {
-                if self.wave == 8 {
-                    self.won = true;
-                    self.events |= 4096;
-                } else {
-                    self.choosing = true;
-                    self.events |= 128;
-                }
+                self.clear_round();
             }
         }
         (fire && self.weapon == 0, hit)
