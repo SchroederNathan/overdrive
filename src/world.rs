@@ -18,9 +18,9 @@ pub const CHESTS: [[f32; 2]; 24] = [
     [-333., 268.],
     [175., 225.],
     [18., 416.],
-    [59., 494.],
-    [126., 535.],
-    [159., 479.],
+    [61., 506.],
+    [123., 540.],
+    [167., 513.],
     [336., 502.],
     [-224., 525.],
     [64., 650.],
@@ -34,7 +34,7 @@ pub const FALLS: [[f32; 2]; 6] = [
     [-14., 30.],
     [31., 93.],
     [-170., 123.],
-    [-50., 253.],
+    [-40., 253.],
     [-75., 765.],
     [58., 785.],
 ];
@@ -90,7 +90,7 @@ fn course_x(y: f32) -> f32 {
 
 // Each plunge pool flows south to a different length before disappearing
 // underground. The ellipse has a slightly winding centreline.
-fn basin(i: usize, x: f32, y: f32) -> f32 {
+fn basin(i: usize, x: f32, y: f32) -> (f32, f32) {
     let [bx, by] = FALLS[i];
     let (width, length) = [
         (8., 16.),
@@ -102,7 +102,7 @@ fn basin(i: usize, x: f32, y: f32) -> f32 {
     ][i];
     let dy = (y - by) / length;
     let dx = (x - bx) / width - 0.16 * sin(6. * dy);
-    dx * dx + (dy + 0.45) * (dy + 0.45)
+    (dx * dx + (dy + 0.45) * (dy + 0.45), width)
 }
 
 fn lake_level(i: usize) -> f32 {
@@ -127,14 +127,17 @@ fn sample(x: f32, y: f32) -> f32 {
         + (hills + rim + quarry) * influence
         + outer * (36. + 9. * sin(x * 0.037 + y * 0.052));
     for (i, [bx, by]) in FALLS.into_iter().enumerate() {
-        if (x - bx).abs() > 32. || (y - by).abs() > 86. {
+        if (x - bx).abs() > 90. || (y - by).abs() > 180. {
             continue;
         }
-        let d = basin(i, x, y);
-        if d < 2.25 {
-            let floor = lake_level(i) - 0.95 + 1.37 * smooth(0.5, 1.3, d);
-            z += (floor - z) * (1. - smooth(1.26, 2.25, d)) * smooth(8., 12., x.abs());
-        }
+        let (d, width) = basin(i, x, y);
+        let bed = lake_level(i) - 0.95 + 1.37 * smooth(0.5, 1.3, d);
+        let bank = (sqrt(d) - 1.15) * width;
+        // Wide aprons around the high caldera prevent a sheer drop into
+        // otherwise knee-deep pools, including between mesh samples.
+        let apron = [10., 18., 32., 31., 49., 54.][i];
+        let protect_road = smooth(8., if i == 0 { 12. } else { 24. }, lateral);
+        z += (bed - z) * (1. - smooth(0., apron, bank)) * protect_road;
     }
     z
 }
@@ -173,7 +176,7 @@ pub fn ground(x: f32, y: f32) -> f32 {
 /// Liquid surface elevation, excluding walls and rock protruding through it.
 pub fn water(x: f32, y: f32) -> Option<f32> {
     for (i, [bx, by]) in FALLS.into_iter().enumerate() {
-        if (x - bx).abs() <= 32. && (y - by).abs() <= 86. && basin(i, x, y) < 1.26 {
+        if (x - bx).abs() <= 32. && (y - by).abs() <= 86. && basin(i, x, y).0 < 1.26 {
             let level = lake_level(i);
             if floor(x, y) < level {
                 return Some(level);
@@ -679,6 +682,32 @@ mod tests {
                 count += 1;
             }
             assert_eq!(hits.len(), count);
+        }
+    }
+
+    #[test]
+    fn shoreline_depth_remains_walkable_and_caches_do_not_clip_into_cliffs() {
+        for [cx, cy] in FALLS {
+            for i in -32..=32 {
+                for j in -80..=24 {
+                    let (x, y) = (cx + i as f32, cy + j as f32);
+                    if let Some(surface) = water(x, y) {
+                        let depth = surface - ground(x, y);
+                        assert!(depth <= 1.2, "unmarked deep water at {x},{y}: {depth}");
+                    }
+                }
+            }
+        }
+        for [x, y] in CHESTS {
+            let h = floor(x, y);
+            for dx in [-0.8, 0.8] {
+                for dy in [-0.8, 0.8] {
+                    assert!(
+                        (floor(x + dx, y + dy) - h).abs() < 0.15,
+                        "uneven cache support at {x},{y}"
+                    );
+                }
+            }
         }
     }
 }
