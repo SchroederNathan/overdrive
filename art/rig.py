@@ -348,8 +348,8 @@ class Rig:
     def palette(self):
         matrices = {}
         for o in self.joints:
+            # Blender's live matrix changes on the next pose. Snapshot the
+            # roots too so frame-to-frame checks use a consistent palette.
             m = o.matrix_basis
-            if o.parent:
-                m = matrices[o.parent] @ m
-            matrices[o] = m
+            matrices[o] = matrices[o.parent] @ m if o.parent else m.copy()
         return matrices

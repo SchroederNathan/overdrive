@@ -95,6 +95,11 @@ def geometry(name, objects):
     print(name, len(vertices) // 48, "vertices", len(indices) // 12, "triangles")
 
 
+def turn_degrees(a, b):
+    angle = degrees(a.to_quaternion().rotation_difference(b.to_quaternion()).angle)
+    return min(angle, 360 - angle)
+
+
 def check_hands(actor, pose, previous, frame):
     # Check the world transforms consumed by the renderer, including the
     # off-camera parts of each arc. Angles and travel are per 60 Hz sample.
@@ -106,20 +111,33 @@ def check_hands(actor, pose, previous, frame):
             raise ValueError(f"{where}: excessive wrist bend; fix: check the elbow target")
         if previous:
             travel = (arm.translation - previous[sleeve].translation).length
-            turn = palm.to_quaternion().rotation_difference(previous[hand].to_quaternion())
-            angle = degrees(turn.angle)
-            if travel > 6 or min(angle, 360 - angle) > 13:
+            if travel > 6 or turn_degrees(previous[hand], palm) > 13:
                 raise ValueError(f"{where}: wrist jump; fix: blend through the passing pose")
 
-        # Compare the thumb pad to the three segments of the index finger
-        # in palm space so the clearance is independent of character scale.
-        fingers, _, _, tip = digits
+        # The nail should follow the plane of the knuckle. Only the base
+        # rolls into opposition, even when both hands turn in camera space.
+        fingers, base, knuckle, tip = digits
+        if degrees(pose[knuckle].col[2].xyz.angle(pose[tip].col[2].xyz)) > 1:
+            raise ValueError(f"{where}: thumb twist; fix: keep the tip on its hinge axis")
+        for parent, joint in pairwise((hand, base, knuckle, tip)):
+            if joint != base and degrees(pose[parent].col[1].xyz.angle(pose[joint].col[1].xyz)) > 60:
+                raise ValueError(f"{where}: thumb bend; fix: distribute the curl over both joints")
+            if previous:
+                before = previous[parent].inverted() @ previous[joint]
+                after = pose[parent].inverted() @ pose[joint]
+                if turn_degrees(before, after) > 13:
+                    raise ValueError(f"{where}: thumb jump; fix: ease the change in thumb pose")
+
+        # Test both phalanges against the index in palm space so the
+        # clearance is independent of character scale.
         local = palm.inverted()
         thumb = local @ pose[tip]
         index = [local @ pose[link].translation for link in fingers[0]]
         index.append(local @ (pose[fingers[0][-1]] @ Vector((0, 1.8, 0))))
-        for distance in (0, 1.3, 2.6):
-            pad = thumb @ Vector((0, distance, 0))
+        joint_pos = local @ pose[knuckle].translation
+        pads = [joint_pos, joint_pos.lerp(thumb.translation, 0.5)]
+        pads.extend(thumb @ Vector((0, distance, 0)) for distance in (0, 1.3, 2.6))
+        for pad in pads:
             for start, end in pairwise(index):
                 axis = end - start
                 t = max(0, min(1, (pad - start).dot(axis) / axis.length_squared))
