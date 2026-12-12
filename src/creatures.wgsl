@@ -26,8 +26,8 @@ fn followGrade(link:Creature,grade:vec2f)->Creature{
 }
 
 // Swing a rigid link about its root from rest to its solved direction.
-fn aimLink(link:Creature,root:vec3f,restAxis:vec3f,goalAxis:vec3f)->Creature{
-    let a=normalize(restAxis);let b=normalize(goalAxis);
+fn aimLink(link:Creature,root:vec3f,rest:vec3f,goal:vec3f)->Creature{
+    let a=normalize(rest);let b=normalize(goal);
     let axis=cross(a,b);
     let k=1./max(.001,1.+dot(a,b));
     let v=link.p-root;
