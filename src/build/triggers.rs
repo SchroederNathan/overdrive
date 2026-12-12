@@ -37,6 +37,75 @@ mod tests {
     }
 
     #[test]
+    fn fire_jumps_from_a_burning_ko_to_visible_neighbours_only() {
+        let mut s = ember_pack();
+        for b in &mut s.horde.bots[1..3] {
+            b.burn = 0;
+        }
+        s.horde.bots[2].y = 9.;
+        let before = s.horde;
+        s.horde.bots[0].hp = 0;
+        s.settle(&before);
+        assert_eq!(s.horde.bots[1].burn, 60);
+        assert_eq!(s.horde.bots[2].burn, 0);
+        assert_eq!(s.credits, 106);
+        let mut behind_cover = ember_pack();
+        for (bot, x) in behind_cover.horde.bots[..2].iter_mut().zip([4., 7.]) {
+            bot.x = x;
+            bot.y = 12.;
+            bot.burn = 0;
+        }
+        let before = behind_cover.horde;
+        behind_cover.horde.bots[0].burn = 60;
+        behind_cover.horde.bots[0].hp = 0;
+        behind_cover.settle(&before);
+        assert_eq!(behind_cover.horde.bots[1].burn, 0);
+    }
+
+    #[test]
+    fn reactive_mods_pay_for_each_trigger_once_and_respect_cooldowns() {
+        let mut s = ember_pack();
+        s.perks = (1 << 3) | (1 << 4) | (1 << 5) | (1 << 15);
+        s.horde.bots[0].hp = 200;
+        for (event, hp) in [(2, 166), (4, 121), (16, 81)] {
+            s.events = event;
+            s.apply_mods(false);
+            assert_eq!(s.horde.bots[0].hp, hp);
+            s.apply_mods(false);
+            assert_eq!(s.horde.bots[0].hp, hp);
+        }
+        assert_eq!(s.barrier, 8);
+        s.events = 0;
+        for _ in 0..60 {
+            s.apply_mods(false);
+        }
+        assert_eq!(s.barrier, 0);
+        s.overclock = 3;
+        for expected in [200, 200, 200, 400] {
+            s.events = 1 << 19;
+            s.deploy = 400;
+            s.apply_mods(false);
+            assert_eq!(s.deploy, expected);
+        }
+    }
+
+    #[test]
+    fn shield_and_last_stand_apply_in_order_and_revive_only_once() {
+        let mut s = ember_pack();
+        s.perks = 1 << 16;
+        s.health = 1;
+        s.barrier = 30;
+        s.take_damage(28);
+        assert_eq!((s.barrier, s.health, s.wounded), (2, 1, false));
+        s.hurt = 12;
+        s.take_damage(40);
+        assert_eq!((s.barrier, s.health, s.wounded), (0, 35, true));
+        s.hurt = 12;
+        s.take_damage(40);
+        assert_eq!(s.health, 0);
+    }
+
+    #[test]
     fn trading_health_for_time_costs_the_flawless_bonus() {
         let mut s = ember_pack();
         s.perks = 1 << 17;
@@ -91,7 +160,27 @@ impl State {
             self.credit(value + 5 * u32::from(close));
             self.kills = self.kills.saturating_add(1);
             self.events |= 256;
-            self.effect(b.center(), 2, b.max_hp);
+            let burst = self.effect(b.center(), 2, b.max_hp);
+            if b.burn > 0 {
+                burst.element = 2;
+                // Spread heat, never instant kills. The next generation can
+                // only jump when another foe dies while still burning.
+                let origin = b.center();
+                for target in &mut self.horde.bots {
+                    if target.hp == 0 || target.burn >= 60 {
+                        continue;
+                    }
+                    let to = target.center();
+                    let dist2 = (to[0] - origin[0]) * (to[0] - origin[0])
+                        + (to[1] - origin[1]) * (to[1] - origin[1])
+                        + (to[2] - origin[2]) * (to[2] - origin[2]);
+                    if dist2 <= 16. && world::clear(origin, to) {
+                        target.burn = 60;
+                    }
+                }
+            } else if b.freeze > 0 {
+                burst.element = 3;
+            }
             if self.has(13) && b.freeze > 0 {
                 self.discharge(b.center(), 6., 32, 3);
             }

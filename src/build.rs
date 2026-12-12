@@ -159,7 +159,7 @@ impl State {
                 POWERS[id],
                 [
                     "Pull enemies in, then implode.",
-                    "Erupt on impact and burn the area.",
+                    "Burn the area. KOs spread fire.",
                     "Lightning staggers up to six foes.",
                 ][i],
                 ["VORTEX", "INFERNO", "CHAIN"][i],
