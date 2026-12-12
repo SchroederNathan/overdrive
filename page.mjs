@@ -1,7 +1,7 @@
 export default {
   name: 'rogue-shooter-exact',
   package: 'rogue-shooter-exact',
-  title: 'Overdrive — Break the Cycle',
+  title: 'Overdrive — Endless Arena',
   tier: 'whole',
   devices: true,
   html: 'web/index.html',

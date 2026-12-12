@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101822">
-<title>Overdrive — Break the Cycle</title>
+<title>Overdrive — Endless Arena</title>
 <style>
   :root {
     --gold: #ffca2a;
@@ -261,7 +261,7 @@
       <use href="#word" fill="url(#paint)"/>
       <use href="#word" fill="url(#dots)" opacity=".26"/>
     </svg>
-    <div id="chapter">BREAK THE CYCLE</div>
+    <div id="chapter">ENDLESS ARENA</div>
   </header>
   <main id="start">
     <button id="play" class="primary" disabled>
@@ -468,7 +468,7 @@ function pause(reason) {
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   menu.hidden = false;
-  $('#chapter').textContent = started ? 'RUN PAUSED' : 'BREAK THE CYCLE';
+  $('#chapter').textContent = started ? 'RUN PAUSED' : 'ENDLESS ARENA';
   label(started ? 'Resume' : 'Play');
   notice.hidden = !reason;
   if (reason) notice.textContent = 'Mouse capture was blocked. Click again or use the keyboard.';
