@@ -173,12 +173,13 @@ def ambient():
     return np.roll(loop, -np.argmin(abs(loop) + abs(np.roll(loop, 1))))
 
 
-def save(name, x, peak):
+def save(name, x, peak, rate=RATE):
     if name != "ambient":
-        x[-960:] *= np.linspace(1, 0, 960)
+        fade = rate // 50
+        x[-fade:] *= np.linspace(1, 0, fade)
     x *= peak / np.abs(x).max()
     with wave.open(str(BANK / f"{name}.wav"), "wb") as out:
-        out.setparams((1, 2, RATE, x.size, "NONE", "not compressed"))
+        out.setparams((1, 2, rate, x.size, "NONE", "not compressed"))
         out.writeframes(np.rint(32767 * x).astype("<i2").tobytes())
 
 
@@ -327,6 +328,81 @@ def machines():
     save("void", room(t, rng, dry), .55)
 
 
+def hollow_gate():
+    """Score the seal, doors and king on the one-based cross_gate timeline."""
+    rng = np.random.default_rng(3014)
+    t = clock(350 / 60)
+    cues = []
+
+    def at(frame, gain, sound):
+        cues.append(((frame - 1) / 60, gain, sound))
+
+    def horn(hz, decay):
+        # A slow brass swell with detuned upper partials and a falling lip bend.
+        u = clock(2)
+        phase = TAU * hz * (u - .011 * np.exp(-u / .093))
+        phase += .13 * np.sin(TAU * 4.5 * u) + .08 * band(u, rng, 2, 13)
+        voice = sum(np.sin(i * phase + rng.uniform(-1, 1) * u) / i ** .85
+                    for i in range(1, 15))
+        release = np.clip((2 - u) / .15, 0, 1)
+        return np.tanh(voice) * env(u, decay, .062) * release
+
+    def strike(frame, gain, pitch):
+        u = clock(1.2)
+        metal = ring(u, [(pitch * n, a) for n, a in
+                         [(1, .64), (2.76, .34), (4.18, .29), (7.1, .14)]], .29)
+        sub = bend(u, 142, 36, .038) * env(u, .265)
+        shock = band(u, rng, 78, 1040) * env(u, .045)
+        at(frame, gain, metal + 1.2 * sub + .61 * shock)
+        at(frame, gain * 1.6, take("lock", pitch / 510))
+        at(frame + 2, gain, take("rattle", pitch / 345))
+
+    def rails(first, last, gain):
+        # Acceleration drives both the chain and the pitch of the bowed metal.
+        u = clock((last - first) / 60)
+        speed = np.sin(np.pi * u / u[-1])
+        hz = 66 + 51 * speed + 5 * band(u, rng, 2, 10)
+        phase = TAU * np.cumsum(hz) / RATE
+        growl = np.sin(phase) + .47 * np.sin(phase * 2.61) + .14 * np.sin(phase * 7.36)
+        grit = band(u, rng, 50, 450) + .36 * band(u, rng, 1000, 3800)
+        at(first, gain, speed ** .4 * (growl + .77 * grit))
+        for tooth in np.linspace(-.96, .96, 17):
+            frame = first + (last - first) * np.arccos(-tooth) / np.pi
+            at(frame, 2 * gain, take("catch", rng.uniform(.28, .44)))
+
+    # Suction into the blackout. A distant warning answers the camera cut.
+    breath = clock(.35)
+    at(1, .34, (band(breath, rng, 63, 720) * env(breath, .12, .01))[::-1])
+    at(22, .93, horn(73.42, .55))
+    at(27, .57, horn(109.5, .51))
+    at(22, .83, bend(t, 96, 34, .11) * env(t, .54, .013))
+    at(61, .62, take("latch", .27))
+    strike(77, .56, 203)
+    strike(94, .82, 141)
+    rails(103, 222, .32)
+    at(132, .74, horn(77.78, .60))
+    strike(221, .43, 172)
+
+    # Leave a breath between the open stop and the king's descending chord.
+    strike(242, .81, 110)
+    for frame, hz, gain in [(242, 36.71, 1.2), (243, 72.8, .95),
+                            (245, 109.7, .76), (249, 155.56, .45)]:
+        at(frame, gain, horn(hz, .83))
+    rails(290, 340, .24)
+    strike(340, 1.14, 123)
+
+    dry = np.tanh(.69 * layers(t, *cues))
+    court = room(t, rng, dry) + .19 * delay(dry, .147) + .11 * delay(dry, .223)
+    court[-960:] *= np.linspace(1, 0, 960)
+    # This long, low-register cue only needs a 6 kHz bandwidth. Taper the
+    # spectrum before decimating so the metal transients cannot alias.
+    hz = np.fft.rfftfreq(t.size, 1 / RATE)
+    tone = np.interp(hz, [0, 24, 4650, 6000], [0, 1, 1, 0])
+    reduced = np.fft.irfft(np.fft.rfft(court) * tone)[::4]
+    reduced[:120] *= np.linspace(0, 1, 120)
+    save("gate", reduced, .58, RATE // 4)
+
+
 if __name__ == "__main__":
     save("shot", shot(), .66)
     save("hit", hit(), .24)
@@ -337,3 +413,4 @@ if __name__ == "__main__":
     movement()
     objectives()
     machines()
+    hollow_gate()

@@ -12,23 +12,26 @@ const AMBIENT: &str = "ambient";
 
 /// Only the canonical mono PCM files written by sound/synthesize.py enter this bank.
 fn sample(wav: &[u8]) -> Source {
-    const RATE: u32 = 48_000;
+    let rate = wav
+        .get(24..28)
+        .and_then(|bytes| bytes.try_into().ok())
+        .map_or(0, u32::from_le_bytes);
     assert!(
         wav.len() > 44
             && wav.starts_with(b"RIFF")
             && &wav[8..16] == b"WAVEfmt "
             && wav[20..22] == 1_u16.to_le_bytes() // PCM
             && wav[22..24] == 1_u16.to_le_bytes() // mono
-            && wav[24..28] == RATE.to_le_bytes()
+            && matches!(rate, 12_000 | 48_000)
             && wav[34..36] == 16_u16.to_le_bytes()
             && &wav[36..40] == b"data"
             && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
             && wav.len().is_multiple_of(2),
-        "Expected 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py"
+        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py"
     );
     let (frames, _) = wav[44..].as_chunks::<2>();
     let pcm: Vec<_> = frames.iter().copied().map(i16::from_le_bytes).collect();
-    Source::Samples(Samples::mono(RATE, pcm))
+    Source::Samples(Samples::mono(rate, pcm))
 }
 
 // Entries follow the event bits from least to most significant. Their names
@@ -39,7 +42,7 @@ macro_rules! cue {
     };
 }
 
-const CUES: [(&str, &[u8]); 18] = [
+const CUES: [(&str, &[u8]); 19] = [
     cue!("jump"),
     cue!("dodge"),
     cue!("land"),
@@ -58,6 +61,7 @@ const CUES: [(&str, &[u8]); 18] = [
     cue!("arc"),
     cue!("solar"),
     cue!("void"),
+    cue!("gate"),
 ];
 
 pub fn sounds() -> Audio {
@@ -108,7 +112,7 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
         return;
     }
     let headroom = 1.0 / exact_game_core::math::sqrt(code.count_ones() as f32);
-    // Keep score chimes on pitch. Vary footsteps and machinery slightly so
+    // Keep chimes on pitch and the gate on time. Vary footsteps slightly so
     // an extended run or a burst retains natural changes in timing and tone.
     let variation = ((w.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
     for (bit, &(name, _)) in CUES.iter().enumerate() {
@@ -119,7 +123,7 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
             ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
             ("step", "WALK") => (name, 0.67, 0.94 + variation),
             ("step", "WALL RUN" | "OVERDRIVE") => (name, 1.0, 1.10 + variation),
-            ("loot" | "relay" | "level" | "win", _) => (name, 1.0, 1.0),
+            ("loot" | "relay" | "level" | "win" | "gate", _) => (name, 1.0, 1.0),
             ("arc" | "solar" | "void", _) => (name, 1.0, 1.0 + variation * 0.45),
             _ => (name, 1.0, 1.0 + variation),
         };
@@ -164,6 +168,10 @@ mod tests {
     }
 
     fn mix(flags: u32, wade: bool, combat: bool) -> Rendered {
+        mix_for(flags, wade, combat, if combat { 90 } else { 18 })
+    }
+
+    fn mix_for(flags: u32, wade: bool, combat: bool, ticks: u64) -> Rendered {
         let mut sim = Sim::new::<Audition>(
             Audition {
                 flags,
@@ -176,7 +184,7 @@ mod tests {
         .unwrap();
         let mut delivery = Delivery::new(sim.lifetime());
         let from = sim.tick();
-        sim.step(if combat { 90 } else { 18 });
+        sim.step(ticks);
         let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
         let mut stream = Stream::begin(1, from, 48_000, 60);
         let mut mixer = Mixer::new(48_000, &sounds());
@@ -197,7 +205,7 @@ mod tests {
     fn traversal_and_encounter_events_reach_the_mixer_on_the_expected_bits() {
         for (bit, name) in [
             "jump", "dodge", "land", "splash", "grapple", "slide", "loot", "level", "break",
-            "hurt", "relay", "deploy", "win", "enemy", "step", "arc", "solar", "void",
+            "hurt", "relay", "deploy", "win", "enemy", "step", "arc", "solar", "void", "gate",
         ]
         .iter()
         .enumerate()
@@ -215,6 +223,21 @@ mod tests {
             SoundId::named("splash")
         );
         assert!(mix(0, false, false).sounds.is_empty());
+    }
+
+    #[test]
+    fn gate_plays_once_in_sync_with_the_hollow_court() {
+        let audio = mix_for(1 << 18, false, false, 360);
+        assert_eq!(audio.sounds.len(), 1);
+        let cue = &audio.sounds[0];
+        assert_eq!(cue.sound, SoundId::named("gate"));
+        assert_eq!(cue.end, Some(cue.onset + 350 * 800));
+        // Cut to seal, unlock, moving rails, reveal and final slam.
+        for tick in [22, 77, 94, 150, 242, 340] {
+            let accent = &audio.master()[tick - 1..tick + 3];
+            assert!(accent.iter().any(|l| l.rms > 0.03), "missing beat {tick}");
+        }
+        assert!(audio.master()[350..].iter().all(|l| l.silent));
     }
 
     #[test]
