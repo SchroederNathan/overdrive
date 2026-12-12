@@ -3,7 +3,6 @@
 use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
-pub const GOALS: [[f32; 2]; 4] = [[0., 82.], [-116., 290.], [96., 514.], [-8., 748.]];
 /// Legal run entries at eight ordinary crossroads, two in each district.
 pub const STARTS: [[f32; 2]; 8] = [
     [0., 0.],
@@ -106,7 +105,7 @@ pub fn sector(x: f32, y: f32) -> usize {
         .count()
 }
 
-fn survey(x: f32, y: f32) -> [f32; 2] {
+pub(crate) fn survey(x: f32, y: f32) -> [f32; 2] {
     [
         x + 13. * sin(0.022 * y) + 4.7 * sin(0.059 * y) - 2.3 * sin(0.118 * y)
             + 1.75 * sin(0.039 * (x - y)),

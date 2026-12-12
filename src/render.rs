@@ -22,9 +22,9 @@ fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
 
 use crate::{landscape, world};
 const SLOTS: usize = 6144;
-fn hud_slots(s: &State) -> usize {
+pub(crate) fn hud_slots(s: &State) -> usize {
     if s.map {
-        850
+        1320
     } else {
         512
     }

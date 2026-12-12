@@ -5,7 +5,7 @@ use crate::{
     sim::{NAMES, PERKS},
     world, State,
 };
-use exact_game_core::math::{atan2, sin, sin_cos, sqrt};
+use exact_game_core::math::{atan2, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
 #[path = "map.rs"]
@@ -23,40 +23,36 @@ const RED: u32 = 0xFF5048;
 const VIOLET: u32 = 0xD5A8FF;
 
 const DISTRICTS: [&str; 4] = ["OASIS FALLS", "CLOUD-REACH", "RUST RIDGE", "TITAN GATE"];
-const RELAYS: [&str; 4] = ["PUMP", "UPLINK", "QUARRY", "GATE"];
-const MISSIONS: [&str; 4] = [
-    "RETAKE THE PUMP",
-    "RELIGHT THE UPLINK",
-    "TAKE GOLIATH'S KEY",
-    "BREACH TITAN GATE",
-];
-const DEFEND: [&str; 4] = [
-    "PROTECT THE PUMP",
-    "HOLD THE UPLINK",
-    "BREAK GOLIATH",
-    "STOP WORLD-BREAKER",
-];
-
 fn wave_label(s: &State) -> String {
-    let wave = if s.wait > 0 {
-        s.wave + 1
-    } else {
-        s.wave.max(1)
-    };
-    format!("WAVE {wave:02}/08")
+    format!("ROUND {:02}", s.wave.max(1))
 }
-
 fn mission_title(s: &State, boss: bool) -> &'static str {
-    let defending = s.horde.remaining() > 0 && s.wave.is_multiple_of(2);
-    let sector = s.objective();
-    match (defending, sector, boss) {
-        (false, _, _) => MISSIONS[sector],
-        (true, 2, false) => "SECURE THE QUARRY",
-        (true, 3, false) => "SECURE TITAN GATE",
-        _ => DEFEND[sector],
+    if s.wave == 0 {
+        "SURVIVE THE SWARM"
+    } else if s.wait > 0 {
+        if crate::arena::royal(s.wave) {
+            "THE KING HAS FALLEN"
+        } else if crate::arena::royal(s.wave.saturating_add(1)) {
+            "THE SEAL IS BREAKING"
+        } else if s.wave % 5 == 4 {
+            "TITAN INBOUND"
+        } else {
+            "ROUND CLEAR"
+        }
+    } else if boss {
+        if s.in_court() {
+            "BREAK THE CROWN"
+        } else if s.wave.is_multiple_of(20) {
+            "SLAY WORLD-BREAKER"
+        } else {
+            "BRING DOWN GOLIATH"
+        }
+    } else if s.wave.is_multiple_of(5) {
+        "CLEAR THE ESCORT"
+    } else {
+        "THIN THE SWARM"
     }
 }
-
 pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     let scale = (900. * aspect / 760.).min(1.);
     let mut hud = Hud {
@@ -69,15 +65,19 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
         hud.map(s);
         return;
     }
-    if s.paused || s.choosing || s.won || s.health == 0 {
+    if s.paused || s.choosing || s.health == 0 {
         hud.shape([0., 0., hud.w, hud.h], INK, 0.71, 0, 0.);
         if s.paused {
             hud.controls(s);
-        } else if s.won || s.health == 0 {
+        } else if s.health == 0 {
             hud.ending(s);
         } else {
             hud.upgrade(s);
         }
+        return;
+    }
+    if s.gate != 0 {
+        hud.cinematic(s);
         return;
     }
     hud.targets(s, aspect);
@@ -86,6 +86,12 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     hud.vitals(s);
     hud.loadout(s);
     hud.prompts(s);
+    if crate::arena::royal(s.wave) && s.wait > 0 {
+        let fade = 1. - crate::arena::ease((s.wait as f32 - 65.).abs(), 2., 24.);
+        if fade > 0. {
+            hud.shape([0., 0., hud.w, hud.h], INK, fade, 0, 0.);
+        }
+    }
 }
 
 struct Hud<'a> {
@@ -176,25 +182,47 @@ impl Hud<'_> {
         }
     }
 
+    fn cinematic(&mut self, s: &State) {
+        use crate::arena::ease;
+        let t = s.gate as f32;
+        let bar = 74. * ease(t, 0., 22.) * (1. - ease(t, 316., 350.));
+        self.shape([0., 0., self.w, bar], INK, 1., 0, 0.);
+        self.shape([0., self.h - bar, self.w, bar], INK, 1., 0, 0.);
+        let fade = ease(t, 1., 20.) * (1. - ease(t, 24., 53.));
+        self.shape([0., 0., self.w, self.h], 0x050814, fade, 0, 0.);
+        if (47. ..154.).contains(&t) {
+            let text = format!("ROUND {}     /     THE HOLLOW COURT", s.wave);
+            self.centered(self.w * 0.5, self.h - 48., 20., GOLD, &text);
+        }
+        if (247. ..329.).contains(&t) {
+            let size = 34. + 15. * ease(t, 247., 268.);
+            let mid = self.w * 0.5;
+            let y = self.h - 115.;
+            self.shape([mid - 300., y - 14., 600., 78.], INK, 0.88, 3, 0.);
+            for dir in [-1., 1.] {
+                let x = mid + dir * 266.;
+                self.line([x - dir * 35., y + 24.], [x, y + 24.], 3., GOLD);
+                self.mark(x, y + 24., 14., RED, 2);
+            }
+            self.centered(mid, y + (49. - size) * 0.5, size, WHITE, "THE HOLLOW KING");
+        }
+    }
+
     fn mission(&mut self, s: &State) {
         let left = s.horde.remaining();
-        let sector = s.objective();
+        let sector = s.district();
         let boss = s.horde.bots.iter().find(|b| b.kind >= 12 && b.hp > 0);
         let title = mission_title(s, boss.is_some());
         let detail = if s.wave == 0 {
-            "WORLD-BREAKER IS DRAINING THE OASIS".to_owned()
+            "HOSTILES INBOUND".to_owned()
         } else if left > 0 {
             format!("{} HOSTILE{} LEFT", left, if left == 1 { "" } else { "S" })
-        } else if s.wait > 0 {
-            format!("NEXT WAVE IN {}S", s.wait.div_ceil(60))
         } else {
-            [
-                "RESTART THE WATER SUPPLY",
-                "RESTORE THE SIGNAL",
-                "DRAW GOLIATH OUT",
-                "OPEN THE GATE",
-            ][sector]
-                .to_owned()
+            format!(
+                "ROUND {} IN {}S",
+                s.wave.saturating_add(1),
+                s.wait.div_ceil(60)
+            )
         };
         let panel_w = 292_f32
             .max(width(16., &detail) + 55.)
@@ -205,7 +233,7 @@ impl Hud<'_> {
         self.slab(30., 21., 171., 27., GOLD);
         self.fit(116., 26., 17., 150., WHITE, DISTRICTS[sector]);
         self.slab(200., 21., 115., 28., INK);
-        self.centered(257., 27., 15., WHITE, &wave_label(s));
+        self.fit(257., 27., 15., 108., WHITE, &wave_label(s));
         self.label(50., 59., 24., WHITE, title);
         self.label(48., 94., 16., if left > 0 { GOLD } else { COOL }, &detail);
 
@@ -218,10 +246,10 @@ impl Hud<'_> {
             } else {
                 30.
             };
-            let name = if bot.kind == 12 {
-                "MECH-TITAN  /  GOLIATH"
-            } else {
-                "WORLD-BREAKER"
+            let name = match bot.kind {
+                12 => "MECH-TITAN  /  GOLIATH",
+                13 => "WORLD-BREAKER",
+                _ => "THE HOLLOW KING",
             };
             self.panel(x - w * 0.5, y - 7., w, 53.);
             self.centered(x, y, 21., WHITE, name);
@@ -264,11 +292,6 @@ impl Hud<'_> {
                 self.mark(u, v, 9., CYAN, 6);
             }
         }
-        let sector = s.objective();
-        let goal = world::GOALS[sector];
-        let [u, v] = map(goal[0], goal[1]);
-        self.mark(u, v, 18., INK, 2);
-        self.mark(u, v, 14., GOLD, 6);
         let left = s.horde.remaining();
         if left <= 10 {
             for b in s.horde.bots.iter().filter(|b| b.hp > 0) {
@@ -284,7 +307,7 @@ impl Hud<'_> {
         let label = if left > 10 {
             "UAV  /  LAST 10".to_string()
         } else {
-            format!("{}   {} M", RELAYS[sector], s.distance(goal) as u32)
+            format!("{}   KILLS", s.kills)
         };
         self.slab(x - 74., 187., 148., 29., INK);
         self.fit(x, 193., 16., 130., GOLD, &label);
@@ -296,13 +319,7 @@ impl Hud<'_> {
         let color = if s.health < 28 { RED } else { GREEN };
         self.panel(26., y, 323., 65.);
         self.slab(38., y - 29., 79., 30., INK);
-        self.centered(
-            78.,
-            y - 23.,
-            17.,
-            GOLD,
-            &format!("LV {:02}", s.perks.count_ones() + 1),
-        );
+        self.centered(78., y - 23., 17., GOLD, &format!("LV {:02}", s.level()));
         let status = format!("{}   /   {} M/S", p.mode(), (p.speed() + 0.5) as u32);
         self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
         self.label(128., y - 20., 15., COOL, &status);
@@ -388,32 +405,6 @@ impl Hud<'_> {
     fn targets(&mut self, s: &State, aspect: f32) {
         let k = self.scale;
         let screen = |p: [f32; 3]| project(s, aspect, p).map(|[x, y]| [x / k, y / k]);
-        let [x, y] = world::GOALS[s.objective()];
-        let travel = s.horde.remaining() == 0 || s.wave % 2 == 1;
-        if travel && !s.at_relay() && s.body.tether.is_none() {
-            if let Some([u, v]) = screen([x, y, world::ground(x, y) + 7.5]) {
-                let v = if (v - self.h * 0.5).abs() < 50. && (u - self.w * 0.5).abs() < 60. {
-                    self.h * 0.5 - 56.
-                } else {
-                    v
-                };
-                if v > 40. && u > 20. && u < self.w - 20. {
-                    let d = 28. + 2. * sin(s.time as f32 * 0.07);
-                    self.mark(u, v, d + 7., INK, 2);
-                    self.mark(u, v, d, GOLD, 6);
-                    self.mark(u, v, 8., WHITE, 2);
-                    if s.horde.remaining() == 0 && s.wave > 0 {
-                        self.centered(
-                            u,
-                            v - 41.,
-                            17.,
-                            GOLD,
-                            &format!("{} M", s.distance([x, y]) as u32),
-                        );
-                    }
-                }
-            }
-        }
         for (i, &[x, y]) in world::CHESTS.iter().enumerate() {
             if s.opened & (1 << i) != 0 || !(3.0..32.0).contains(&s.distance([x, y])) {
                 continue;
@@ -465,19 +456,7 @@ impl Hud<'_> {
         let x = self.w * 0.5;
         let y = self.h * 0.76;
         let p = &s.body;
-        if s.at_relay() {
-            self.tag(
-                x,
-                y,
-                GOLD,
-                [
-                    "E   RESTART PUMP",
-                    "E   LIGHT UPLINK",
-                    "E   DRAW OUT GOLIATH",
-                    "E   OPEN TITAN GATE",
-                ][s.objective()],
-            );
-        } else if let Some(i) = s.nearby_chest() {
+        if let Some(i) = s.nearby_chest() {
             if s.reload == 0 {
                 self.tag(
                     x,
@@ -522,23 +501,13 @@ impl Hud<'_> {
     fn ending(&mut self, s: &State) {
         let x = self.w * 0.5;
         let y = self.h * 0.5 - 224.;
-        if s.won {
-            self.title(
-                y,
-                "TITAN GATE   /   08 OF 08",
-                "CYCLE BROKEN",
-                "WORLD-BREAKER FELL. WATER FLOWS THROUGH THE OASIS AGAIN.",
-                GREEN,
-            );
-        } else {
-            self.title(
-                y,
-                "SIGNAL LOST",
-                "RUN ENDED",
-                "THE PUMPS ARE STILL SILENT. TRY A NEW BUILD.",
-                RED,
-            );
-        }
+        self.title(
+            y,
+            "SIGNAL LOST",
+            "RUN ENDED",
+            "DODGE THE FLASH. CHANGE YOUR BUILD. GO AGAIN.",
+            RED,
+        );
         let minutes = s.time / 3600;
         let seconds = s.time / 60 % 60;
         let line = format!(
@@ -575,7 +544,7 @@ impl Hud<'_> {
             ("R", "RELOAD"),
             ("X", "SWAP WEAPON"),
             ("T", "DEPLOY FIELD"),
-            ("E", "INTERACT"),
+            ("E", "OPEN CACHE"),
             ("F / G", "INSPECT"),
             ("1 2 3", "CHOOSE UPGRADE"),
         ]
@@ -603,23 +572,21 @@ impl Hud<'_> {
     fn upgrade(&mut self, s: &State) {
         let x = self.w * 0.5;
         let y = self.h * 0.5;
-        let story = [
-            "THE OASIS IS RUNNING DRY.",
-            "GRAPPLE ONLINE! HOLD RMB ON A BLUE RING TO SWING.",
-            "PUMP RESTORED. RELIGHT THE SPIRE UPLINK TO TRACE THE DRAIN.",
-            "THE UPLINK IS IN REACH. RECONNECT IT.",
-            "SIGNAL TRACED TO THE QUARRY. GOLIATH HAS THE GATE KEY.",
-            "THE QUARRY IS CLEAR. CALL OUT GOLIATH AT THE RELAY.",
-            "KEY RECOVERED. BREACH TITAN GATE TO STOP THE DRAIN.",
-            "THE GATE IS EXPOSED. OPEN IT AND BRING DOWN WORLD-BREAKER.",
-        ][s.wave.min(7) as usize];
+        let story = match s.wave {
+            1 => "GRAPPLE ONLINE! HOLD RMB ON A BLUE RING TO SWING.",
+            2 => "THE SWARM CAN TRACK YOU ACROSS THE BASIN.",
+            3 => "EVERY FIFTH ROUND DRAWS A TITAN INTO THE FIGHT.",
+            5 => "GOLIATH WAS ONLY THE FIRST. KEEP MOVING.",
+            8 => "LOOK FOR BLUE CACHE MARKERS ON YOUR RADAR.",
+            12 => "THE KING IS CALLING HIS MACHINES HOME.",
+            16 => "WORLD-BREAKER WAKES ON ROUND 20.",
+            20 => "THE FIRST SEAL IS BROKEN. THE COURT OPENS AT 30.",
+            25 => "FIVE ROUNDS UNTIL THE KING OPENS HIS GATES.",
+            _ => "OVERCHARGE YOUR BUILD. THESE BONUSES STACK.",
+        };
         self.title(
             y - 314.,
-            &format!(
-                "WAVE {:02} CLEAR   /   LEVEL {:02}",
-                s.wave,
-                s.perks.count_ones() + 2
-            ),
+            &format!("WAVE {:02} CLEAR   /   LEVEL {:02}", s.wave, s.level() + 1),
             "PICK AN UPGRADE",
             story,
             if s.wave == 1 { CYAN } else { GOLD },
@@ -634,7 +601,7 @@ impl Hud<'_> {
         for (i, perk) in s.deck().into_iter().enumerate() {
             let (title, detail) = PERKS[perk];
             let accent = [
-                CYAN, GREEN, GOLD, CYAN, GREEN, 0xFF8D43, CYAN, GREEN, VIOLET,
+                CYAN, GREEN, GOLD, CYAN, GREEN, 0xFF8D43, CYAN, GREEN, VIOLET, GOLD, CYAN, GREEN,
             ][perk];
             let u = if stack {
                 x
@@ -666,7 +633,10 @@ impl Hud<'_> {
             x,
             y + if stack { 354. } else { 240. },
             GOLD,
-            "PRESS   1   /   2   /   3",
+            &format!(
+                "1   /   2   /   3      AUTO-PICK 1 IN {}S",
+                s.wait.div_ceil(60)
+            ),
         );
     }
 
@@ -732,22 +702,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn map_fits_every_route_stage_and_full_inventory() {
+    fn map_fits_all_boss_rounds_and_full_inventory() {
         let mut s = State::default();
         s.map = true;
         let mut items = Vec::new();
         for aspect in [16. / 9., 4. / 3., 1., 9. / 16.] {
-            for mask in [0, 0b1010_1001, 0xff_ffff] {
-                for wave in 0..=8 {
+            for mask in [0, 0b1010_1001, u32::MAX] {
+                for wave in [0, 1, 4, 5, 10, 20, 30, 101] {
                     s.wave = wave;
                     s.horde.spawn(wave, [0.; 3], 74);
                     s.perks = (1u32 << wave.min(7)) - 1;
                     s.discovered = mask;
-                    s.opened = if wave == 8 { mask } else { mask & 0xa5_5aa5 };
+                    s.opened = if wave == 30 { mask } else { mask & 0xa5_5aa5 };
                     items.clear();
                     compose(&s, aspect, &mut items);
                     assert!(
-                        (350..850).contains(&items.len()),
+                        (350..crate::render::hud_slots(&s)).contains(&items.len()),
                         "map at wave {wave} has {} items",
                         items.len()
                     );
@@ -764,7 +734,7 @@ mod tests {
                 items.clear();
                 compose(s, aspect, &mut items);
                 assert!(
-                    (20..850).contains(&items.len()),
+                    (20..crate::render::hud_slots(s)).contains(&items.len()),
                     "wave {} has {} quads",
                     s.wave,
                     items.len()
@@ -772,8 +742,12 @@ mod tests {
             };
             let mut s = State::default();
             check(&s);
-            for wave in 1..=8 {
+            for wave in [1, 5, 7, 10, 20, 30, 35, 101] {
                 s.wave = wave;
+                s.wait = 0;
+                if wave >= 20 {
+                    s.perks = 127;
+                }
                 s.horde.spawn(wave, [0.; 3], 42);
                 for (i, fx) in s.effects.iter_mut().enumerate() {
                     fx.age = i as u32;
@@ -789,9 +763,6 @@ mod tests {
             s.paused = true;
             check(&s);
             s.paused = false;
-            s.won = true;
-            check(&s);
-            s.won = false;
             s.health = 0;
             check(&s);
         }

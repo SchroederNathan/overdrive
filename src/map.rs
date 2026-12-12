@@ -1,4 +1,4 @@
-//! North-up survey of the playable kilometre. The route, terrain profiles,
+//! North-up survey of the playable kilometre. The court, terrain profiles,
 //! cache pins and player marker all use the gameplay coordinate system.
 use super::*;
 use exact_game_core::math::floor;
@@ -43,7 +43,7 @@ impl Hud<'_> {
             self.label(left + 288., top - 43., 17., COOL, "RUN PAUSED");
         }
         self.terrain(chart);
-        self.route(chart, s);
+        self.court(chart, s);
         self.pins(chart, s);
         self.key(chart);
         if stacked {
@@ -102,23 +102,35 @@ impl Hud<'_> {
             self.shape([x - w * 0.5 + 1., y - h * 0.5 + 3., w, h], INK, 0.51, k, 0.);
             self.shape([x - w * 0.5, y - h * 0.5, w, h], COOL, 0.21, k, 0.);
         }
-        let [gx, gy] = c.pin(world::GOALS[3]);
-        self.shape(
-            [gx - unit * 111., gy - unit * 111., unit * 222., unit * 222.],
-            VIOLET,
-            0.2,
-            4,
-            0.,
-        );
-        let [qx, qy] = c.pin(world::GOALS[2]);
-        for x in [-66., 45.] {
-            self.shape(
-                [qx + unit * x, qy - unit * 53., unit * 21., unit * 106.],
-                INK,
-                0.33,
-                0,
-                0.,
-            );
+        // Draw the track network by sampling the exact terrain material.
+        // Each segment links neighbouring samples of the same warped contour.
+        for along_x in [false, true] {
+            for lane in -5..=9 {
+                let mut prev = None;
+                for i in 0..=20 {
+                    let axis = (if along_x { -500. } else { -140. }) + 50. * i as f32;
+                    let base = 96. * lane as f32;
+                    let mut side = base;
+                    for _ in 0..4 {
+                        let [u, v] = if along_x {
+                            world::survey(axis, side)
+                        } else {
+                            world::survey(side, axis)
+                        };
+                        side += base - if along_x { v } else { u };
+                    }
+                    let [x, y] = if along_x { [axis, side] } else { [side, axis] };
+                    if !(-500. ..=500.).contains(&x) || !(-140. ..=860.).contains(&y) {
+                        prev = None;
+                        continue;
+                    }
+                    let pt = c.pin([x, y]);
+                    if let Some(prev) = prev {
+                        self.line(prev, pt, 1.65, 0x799391);
+                    }
+                    prev = Some(pt);
+                }
+            }
         }
         for [x, y] in world::FALLS {
             let depth = (1..80)
@@ -154,35 +166,13 @@ impl Hud<'_> {
         self.centered(x - 50. * unit, y - 23., 15., WHITE, "100 M");
     }
 
-    fn route(&mut self, c: Chart, s: &State) {
-        let current = s.objective();
-        let trace = |i: usize| {
-            if i < current {
-                GREEN
-            } else if i == current {
-                GOLD
-            } else {
-                COOL
-            }
-        };
-        let mut from = c.pin([0., 0.]);
-        for (i, &goal) in world::GOALS.iter().enumerate() {
-            let to = c.pin(goal);
-            let color = trace(i);
-            self.line(from, to, 8., INK);
-            self.line(from, to, 4., color);
-            from = to;
-        }
-        for (i, &goal) in world::GOALS.iter().enumerate() {
-            let [x, y] = c.pin(goal);
-            let color = trace(i);
-            if i == current {
-                self.mark(x, y, 47., GOLD, 6);
-            }
-            self.mark(x, y, 34., INK, 2);
-            self.mark(x, y, 29., color, 6);
-            self.centered(x, y - 6., 12., WHITE, &(i + 1).to_string());
-        }
+    fn court(&mut self, c: Chart, s: &State) {
+        let [x, y] = c.pin(crate::arena::CENTRE);
+        let d = c.side * 0.122;
+        let color = if s.in_court() { RED } else { GOLD };
+        self.shape([x - d * 0.5, y - d * 0.5, d, d], INK, 0.95, 0, 0.);
+        self.mark(x, y, d * 0.78, color, 6);
+        self.centered(x, y - 9., 18., WHITE, "30");
     }
 
     fn pins(&mut self, c: Chart, s: &State) {
@@ -203,12 +193,8 @@ impl Hud<'_> {
                 }
                 continue;
             }
-            // Separate neighbouring pins at the spawn and busy relays.
-            for [u, v] in world::GOALS
-                .map(|g| c.pin(g))
-                .into_iter()
-                .chain([c.pin([0., 0.]), [px, py]])
-            {
+            // Keep cache marks clear of the current position.
+            for [u, v] in [[px, py]] {
                 let (dx, dy) = (x - u, y - v);
                 let d = sqrt(dx * dx + dy * dy);
                 if d < 24. {
@@ -249,7 +235,7 @@ impl Hud<'_> {
     fn key(&mut self, c: Chart) {
         let y = c.top + c.side + 26.;
         let size = 16_f32.min(c.side / 38.);
-        for (i, name) in ["RELAY", "CACHE", "OPENED", "SEARCH", "FALLS"]
+        for (i, name) in ["COURT", "CACHE", "OPENED", "SEARCH", "FALLS"]
             .into_iter()
             .enumerate()
         {
@@ -265,24 +251,19 @@ impl Hud<'_> {
     }
 
     fn journal(&mut self, x: f32, y: f32, w: f32, h: f32, s: &State, compact: bool) {
-        let sector = s.objective();
+        let sector = s.district();
         let boss = s.horde.bots.iter().any(|b| b.kind >= 12 && b.hp > 0);
         let objective = mission_title(s, boss);
-        let goal = world::GOALS[sector];
-        let heading = format!(
-            "0{}   /   {}    {} M",
-            sector + 1,
-            DISTRICTS[sector],
-            s.distance(goal) as u32
-        );
+        let heading = format!("{}   /   {}", DISTRICTS[sector], wave_label(s));
         let known = world::CHESTS
             .iter()
             .enumerate()
             .filter(|(i, p)| (s.discovered | s.opened) & (1 << i) != 0 || s.distance(**p) < 48.)
             .count();
         let caches = format!(
-            "{} OF 24 FOUND    /    {} OPENED",
+            "{} OF {} FOUND    /    {} OPENED",
             known,
+            world::CHESTS.len(),
             s.opened.count_ones()
         );
         self.shape([x - 4., y - 4., w + 8., h + 8.], INK, 1., 0, 0.);
@@ -293,18 +274,10 @@ impl Hud<'_> {
         self.fit(x + col * 0.5, y + 60., 29., col - 30., WHITE, objective);
         if !compact {
             let story = [
-                [
-                    "WORLD-BREAKER DRAINS THE OASIS.",
-                    "RESTART THE PUMP AT THE FALLS.",
-                ],
-                ["FOLLOW THE SIGNAL UP THE SPIRE.", "CONNECT THE UPLINK."],
-                ["GOLIATH HOLDS THE GATE KEY.", "DRAW HIM INTO THE QUARRY."],
-                [
-                    "THE KEY OPENS TITAN GATE.",
-                    "STOP WORLD-BREAKER AT THE SOURCE.",
-                ],
-            ][sector];
-            let status = format!("{}    /    RELAYS {}/4", wave_label(s), sector);
+                "A TITAN ARRIVES EVERY FIVE ROUNDS.",
+                "THE HOLLOW COURT OPENS EVERY 30.",
+            ];
+            let status = format!("{} KILLS   /   {} HOSTILES", s.kills, s.horde.remaining());
             self.fit(x + col * 0.5, y + 186., 16., col - 42., WHITE, &status);
             for (i, line) in story.into_iter().enumerate() {
                 self.fit(
@@ -321,7 +294,7 @@ impl Hud<'_> {
         self.fit(x + col * 0.5, row, 18., col - 32., CYAN, &caches);
         self.meter(
             [x + 22., row + 35., col - 44., 10.],
-            known as f32 / 24.,
+            known as f32 / world::CHESTS.len() as f32,
             CYAN,
             6,
         );
@@ -331,7 +304,7 @@ impl Hud<'_> {
         } else {
             (x, y + 303.)
         };
-        let level = s.perks.count_ones() + 1;
+        let level = s.level();
         self.fit(
             u + col * 0.5,
             v,
