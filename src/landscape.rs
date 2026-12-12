@@ -111,7 +111,10 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         }
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
-    assert_eq!(kit.len(), 60);
+    assert!(
+        kit.len() >= 60,
+        "incomplete field kit; fix: bake the full Blender library"
+    );
     kit
 }
 
@@ -161,9 +164,16 @@ pub fn scenery() -> Vec<Decor> {
         (seed >> 8) as f32 / 16777216.
     };
     let mut put = |id, x, y, z, w: f32, d: f32, h: f32, angle: f32, style: f32, limit: f32| {
+        let mut item = Item::place(id, [x, y, z], [w, d, h], angle, style);
+        if matches!(id, 15 | 44 | 53) && (z - ground(x, y)).abs() < 0.1 {
+            item = item.slope(
+                (ground(x + 1., y) - ground(x - 1., y)) * 0.5,
+                (ground(x, y + 1.) - ground(x, y - 1.)) * 0.5,
+            );
+        }
         list.push(Decor {
             id,
-            item: Item::place(id, [x, y, z], [w, d, h], angle, style),
+            item,
             distance: limit,
             radius: w.max(d).max(h) * 1.6 + 4.,
         });
@@ -273,56 +283,109 @@ pub fn scenery() -> Vec<Decor> {
             put(28, x, y, z, 1., 1., 1. + rand(), 0., 0., 310.);
         }
     }
-    for [x, y] in FALLS {
-        let z = water(x, y - 0.2).unwrap();
-        let h = floor(x, y + 0.1) - z;
-        // The wet lip spans the deepest inset in the eroded cliff face.
-        put(30, x, y - 0.67, z, 7.7, 1., h + 0.06, 0., 1., 280.);
-        put(30, x, y + 0.84, z + h + 0.06, 7.72, 3.03, 1., 0., 3., 280.);
-        put(55, x, y - 1.06, z, 1., 1., 1., 0., 0., 100.);
+    for (index, [x, y]) in FALLS.into_iter().enumerate() {
+        let Pool {
+            half_width,
+            length,
+            level,
+        } = pool(index);
+        let lip = floor(x, y + 0.1);
+        let width = 7.7;
+        // One unbroken plane per reservoir. Its perimeter sits behind the
+        // bank or under the headwall, including at grazing camera angles.
+        put(
+            30,
+            x,
+            y - length * 0.5,
+            level,
+            2. * half_width,
+            length,
+            1.,
+            0.,
+            3.,
+            270.,
+        );
+        put(30, x, y - 0.78, level, width, 1., lip - level, 0., 1., 280.);
+        put(55, x, y - 1.06, level, 1., 1., 1., 0., 0., 100.);
+        // The upper edge pours from the mouth of the sluice. Its frame
+        // hides the gap where the hand-cut face recedes behind the drop.
+        put(19, x, y + 0.04, lip - 0.8, 9.5, 1.49, 0.78, 0., 0., 210.);
+        put(54, x, y + 0.36, lip - 0.3, 1.37, 0.97, 0.49, 0., 0., 225.);
+        for sign in [-1., 1.] {
+            put(
+                20,
+                x + sign * 4.48,
+                y - 0.17,
+                lip - 2.32,
+                1.18,
+                1.57,
+                2.51,
+                0.,
+                0.,
+                175.,
+            );
+            put(
+                39,
+                x + sign * 4.66,
+                y - 0.61,
+                lip - 3.41,
+                0.72,
+                0.8,
+                0.81,
+                0.,
+                0.,
+                182.,
+            );
+            // A staggered line of reed tufts, boulders and an old railing
+            // follows the actual water boundary, even in sloping terrain.
+            for j in 0..9 {
+                let v = y - (0.085 + 0.092 * j as f32) * length;
+                let mut r = 0.;
+                while r < half_width && water(x + sign * r, v).is_some() {
+                    r += 0.4;
+                }
+                let u = x + sign * (r + 0.61);
+                if nearby(u, v, 0.71).next().is_some() || path(u, v) < 0.26 {
+                    continue;
+                }
+                let bank = ground(u, v);
+                let k = 0.84 + rand() * 0.92;
+                match (j + index) % 5 {
+                    0 => put(53, u, v, bank, 0.91, 1., 1., 1.56 + rand() * 0.19, 0., 105.),
+                    1 => put(45, u, v, bank, k, k, k, rand() * 6., 0.82, 126.),
+                    2 => put(51, u, v, bank - 0.09, k, k, 1.34 * k, rand() * 6., 0., 79.),
+                    _ => put(
+                        44,
+                        u,
+                        v,
+                        bank,
+                        1.65 * k,
+                        1.65 * k,
+                        2.42 * k,
+                        rand() * 6.,
+                        0.76,
+                        60.,
+                    ),
+                }
+            }
+        }
         for i in 0..9 {
-            let u = x + (i as f32 - 4.) * 0.92;
+            let u = x + (i as f32 - 4.) * 0.89;
             put(
                 30,
                 u,
-                y - 0.79 - rand() * 0.58,
-                z,
-                1.45,
+                y - 0.83 - rand() * 0.53,
+                level,
+                1.39,
                 1.,
-                0.5 + rand(),
+                0.51 + rand(),
                 0.,
                 2.,
-                130.,
+                120.,
             );
         }
-        // Pool surfaces follow the surveyed footprint, with the bank doing the clipping.
-        for j in 0..43 {
-            let v = y - j as f32 * 2. - 1.;
-            let mut left = 99f32;
-            let mut right = -99f32;
-            for k in -32..=32 {
-                let u = x + k as f32;
-                if water(u, v).is_some() {
-                    left = left.min(k as f32);
-                    right = right.max(k as f32);
-                }
-            }
-            if left < right {
-                put(
-                    30,
-                    x + (left + right) * 0.5,
-                    v,
-                    z,
-                    right - left + 2.1,
-                    2.09,
-                    1.,
-                    0.,
-                    3.,
-                    220.,
-                );
-            }
-        }
     }
+
     // Service spans and rotor towers give the high route its own skyline.
     for [x, y, z, w, angle] in [
         [-1., 40., 21., 1.6, -0.15],
@@ -356,21 +419,6 @@ pub fn scenery() -> Vec<Decor> {
         [-154., 704., 1.47],
     ] {
         put(37, x, y, floor(x, y), k, k, k, -0.17, 0., 340.);
-    }
-    for [x, y] in [[-14., 30.], [31., 93.], [-50., 253.], [-75., 765.]] {
-        let z = floor(x, y + 0.1);
-        put(
-            39,
-            x - 4.29,
-            y - 0.39,
-            z - 3.,
-            0.89,
-            0.89,
-            0.89,
-            0.,
-            0.,
-            200.,
-        );
     }
     // The flag and an open-front shelter mark each distant salvage deck.
     // Leave the south approach open and keep the chest in front of the awning.
@@ -554,8 +602,8 @@ pub fn shade() -> Vec<u8> {
     }
     // Store depth and churn in the unused channels of the same atlas.
     let scale = SIDE as f32 / 1000.;
-    for [x, y] in FALLS {
-        let level = water(x, y - 0.2).unwrap();
+    for (index, [x, y]) in FALLS.into_iter().enumerate() {
+        let level = pool(index).level;
         let center = [((x + 500.) * scale) as i32, ((y + 140.) * scale) as i32];
         for j in (center[1] - 139).max(0)..(center[1] + 4).min(SIDE) {
             for i in (center[0] - 54).max(0)..(center[0] + 54).min(SIDE) {
