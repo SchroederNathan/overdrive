@@ -43,6 +43,31 @@ impl Chart {
         }
         Some(self.pin([u, v]))
     }
+
+    fn cache_pin(self, at: [f32; 2], [px, py]: [f32; 2], used: &[[f32; 2]]) -> [f32; 2] {
+        let clear = |[x, y]: [f32; 2]| {
+            (self.left + 9. ..=self.left + self.side - 9.).contains(&x)
+                && (self.top + 9. ..=self.top + self.side - 9.).contains(&y)
+                && (x - px) * (x - px) + (y - py) * (y - py) >= 24. * 24.
+                && used
+                    .iter()
+                    .all(|&[a, b]| (x - a) * (x - a) + (y - b) * (y - b) >= 19. * 19.)
+        };
+        if clear(at) {
+            return at;
+        }
+        // A second discovered cache can lie on the same bearing. Fan its
+        // badge out with a short leader back to the precise location.
+        let angle = atan2(at[1] - py, at[0] - px);
+        for step in [0., 1., -1., 2., -2., 3., -3., 4.] {
+            let (a, b) = sin_cos(angle + step * TAU / 8.);
+            let next = [at[0] + 25. * b, at[1] + 25. * a];
+            if clear(next) {
+                return next;
+            }
+        }
+        at
+    }
 }
 
 impl Hud<'_> {
@@ -212,8 +237,9 @@ impl Hud<'_> {
 
     fn pins(&mut self, c: Chart, s: &State) {
         let [px, py] = c.pin([s.body.x, s.body.y]);
+        let mut used = [[0.; 2]; world::CHESTS.len()];
+        let mut count = 0;
         for (i, &p) in world::CHESTS.iter().enumerate() {
-            let [mut x, mut y] = c.pin(p);
             let mask = 1 << i;
             if (s.discovered | s.opened) & mask == 0 && s.distance(p) >= 48. {
                 // Only hint at the remote caches. Their region is revealed
@@ -224,17 +250,12 @@ impl Hud<'_> {
                 }
                 continue;
             }
-            // Keep cache marks clear of the current position.
-            let (dx, dy) = (x - px, y - py);
-            let d = sqrt(dx * dx + dy * dy);
-            if d < 24. {
-                let out = if d > 0.1 {
-                    [px + 25. * dx / d, py + 25. * dy / d]
-                } else {
-                    [x + 25., y]
-                };
-                self.line([x, y], out, 1.5, COOL);
-                [x, y] = out;
+            let at = c.pin(p);
+            let [x, y] = c.cache_pin(at, [px, py], &used[..count]);
+            used[count] = [x, y];
+            count += 1;
+            if at != [x, y] {
+                self.line(at, [x, y], 1.5, COOL);
             }
             self.cache(x, y, s.opened & mask != 0);
         }
@@ -401,6 +422,35 @@ impl Hud<'_> {
                 COOL,
                 "GET WITHIN 48 M TO MARK A CACHE.",
             );
+        }
+    }
+}
+
+#[test]
+fn adjacent_caches_and_the_player_keep_separate_marks() {
+    let c = Chart {
+        left: 0.,
+        top: 0.,
+        side: 555.,
+    };
+    for location in [
+        [0., 0.],
+        [-25., 0.],
+        [100., 35.],
+        world::CHESTS[0],
+        world::CHESTS[1],
+    ] {
+        let player = c.pin(location);
+        let mut used = Vec::new();
+        for point in world::CHESTS {
+            let [x, y] = c.cache_pin(c.pin(point), player, &used);
+            let distance = |&[a, b]: &[f32; 2]| sqrt((x - a) * (x - a) + (y - b) * (y - b));
+            assert!(distance(&player) >= 24.);
+            assert!(
+                used.iter().all(|p| distance(p) >= 18.),
+                "cache {point:?} blocked at {location:?}"
+            );
+            used.push([x, y]);
         }
     }
 }
