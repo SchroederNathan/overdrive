@@ -234,8 +234,8 @@ fn trail(uv:vec2f)->f32 {
             if hash(floor(o.local.yz*9.))>.989 {rgb*=.78;}
         }
         rgb+=vec3f(.81,.43,.12)*max(0.,1.-game.clock.y/3.)*smoothstep(6.,22.,o.local.y);
-        if id==1. && c.r>.9 && c.b>.74 {rgb=mix(rgb,c,.75);}
-        if id==f32(SPARK_JOINT)||c.g>.79&&c.b>.82&&c.r<.72 {rgb=c;}
+        if id==1.&&c.r>.9 && c.b>.74 {rgb=mix(rgb,c,.75);}
+        if id==f32(SPARK_JOINT)||(c.g>.79&&c.b>.82&&c.r<.72) {rgb=c;}
         return vec4f(rgb+grain*.015,1.);
     }
     let band=.33*smoothstep(-.23,-.19,l)+.48*smoothstep(.12,.15,l)+.19*smoothstep(.58,.62,l);
