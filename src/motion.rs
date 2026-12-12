@@ -1,0 +1,778 @@
+//! Player traversal, in metres and seconds, at a fixed 60 Hz.
+//! Position is at the feet. All transitions (including the camera) survive saves.
+use crate::world;
+use exact_game_core::{
+    math::{sin_cos, Vec2, Vec3},
+    Data,
+};
+
+const DT: f32 = 1.0 / 60.0;
+const RADIUS: f32 = 0.32;
+const STEP: f32 = 0.34;
+const EYE: f32 = 1.65;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Control {
+    pub yaw: f32,
+    pub pitch: f32,
+    pub side: f32,
+    pub forward: f32,
+    pub sprint: bool,
+    pub tactical: bool,
+    pub slide: bool,
+    pub dodge: bool,
+    pub jump: bool,
+    pub jump_held: bool,
+    pub grapple: bool,
+    pub unlocked: bool,
+    pub air_jump: bool,
+    pub haste: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub struct Motion {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub vz: f32,
+    pub grounded: bool,
+    pub wet: bool,
+    pub tether: Option<[f32; 3]>,
+    pub dodge_cooldown: u8,
+    pub roll: f32,
+    pub fov: f32,
+    height: f32,
+    slide: u8,
+    slide_cooldown: u8,
+    jump_buffer: u8,
+    coyote: u8,
+    spent_jump: bool,
+    short_hop: bool,
+    wall: Vec2,
+    wall_ticks: u8,
+    wall_lock: u8,
+    rope: f32,
+    detached: bool,
+    mantle: u8,
+    start: Vec3,
+    end: Vec3,
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            z: world::ground(0.0, 0.0),
+            vx: 0.0,
+            vy: 0.0,
+            vz: 0.0,
+            grounded: true,
+            wet: false,
+            tether: None,
+            dodge_cooldown: 0,
+            roll: 0.0,
+            fov: 0.0,
+            height: EYE,
+            slide: 0,
+            slide_cooldown: 0,
+            jump_buffer: 0,
+            coyote: 0,
+            spent_jump: false,
+            short_hop: false,
+            wall: Vec2::ZERO,
+            wall_ticks: 0,
+            wall_lock: 0,
+            rope: 0.0,
+            detached: false,
+            mantle: 0,
+            start: Vec3::ZERO,
+            end: Vec3::ZERO,
+        }
+    }
+}
+
+impl Motion {
+    pub fn eye(&self) -> f32 {
+        self.z + self.height
+    }
+    pub fn speed(&self) -> f32 {
+        Vec2::new(self.vx, self.vy).length()
+    }
+    pub fn dodging(&self) -> bool {
+        self.dodge_cooldown > 33
+    }
+    pub fn mode(&self) -> &'static str {
+        if self.mantle > 0 {
+            return "MANTLE";
+        }
+        if self.tether.is_some() {
+            return "GRAPPLE";
+        }
+        if self.dodging() {
+            return "DODGE";
+        }
+        if self.wall != Vec2::ZERO {
+            return "WALL RUN";
+        }
+        if self.wet {
+            return "WADE";
+        }
+        if !self.grounded {
+            return "AIR";
+        }
+        if self.slide > 0 {
+            return "SLIDE";
+        }
+        match self.speed() {
+            s if s > 11.7 => "OVERDRIVE",
+            s if s > 7.0 => "SPRINT",
+            s if s > 0.1 => "WALK",
+            _ => "IDLE",
+        }
+    }
+
+    pub fn step(&mut self, control: Control) {
+        let (s, c) = sin_cos(control.yaw);
+        let forward = Vec2::new(s, c);
+        let right = Vec2::new(c, -s);
+        let input = forward * control.forward + right * control.side;
+        let wish = input / input.length().max(1.0);
+        let mut v = Vec2::new(self.vx, self.vy);
+        self.slide = self.slide.saturating_sub(1);
+        self.slide_cooldown = self.slide_cooldown.saturating_sub(1);
+        self.dodge_cooldown = self.dodge_cooldown.saturating_sub(1);
+        self.wall_lock = self.wall_lock.saturating_sub(1);
+        self.jump_buffer = if control.jump {
+            7
+        } else {
+            self.jump_buffer.saturating_sub(1)
+        };
+        if !control.grapple {
+            self.detached = false;
+        }
+        if self.mantle > 0 {
+            self.climb();
+            self.camera(right);
+            return;
+        }
+        if self.grounded {
+            self.spent_jump = false;
+            self.coyote = 6;
+            self.wall_ticks = 0;
+        } else {
+            self.coyote = self.coyote.saturating_sub(1);
+        }
+        // An early release shortens an ordinary jump, never a pad or a swing.
+        if self.short_hop && !control.jump_held {
+            if self.vz > 0.0 {
+                self.vz *= 0.71;
+            }
+            self.short_hop = false;
+        }
+        self.hook(control, forward, &mut v);
+        self.wall = Vec2::ZERO;
+        if !self.grounded && self.tether.is_none() && !self.dodging() {
+            self.find_wall(control, forward, wish, v);
+            if self.mantle > 0 {
+                self.camera(right);
+                return;
+            }
+        }
+
+        if self.jump_buffer > 0 {
+            if self.tether.is_some() {
+                self.tether = None;
+                self.detached = true;
+                self.launch(self.vz.max(7.8), false);
+            } else if self.wall != Vec2::ZERO {
+                v += self.wall * (8.0 - v.dot(self.wall));
+                self.wall_lock = 14;
+                self.launch(9.2, false);
+            } else if self.coyote > 0 || (control.air_jump && !self.spent_jump) {
+                self.spent_jump = self.coyote == 0;
+                self.launch(8.9, true);
+            }
+        }
+        if control.dodge && self.dodge_cooldown == 0 {
+            let dir = if wish == Vec2::ZERO {
+                forward
+            } else {
+                wish.normalize_or_zero()
+            };
+            v = dir * 19.5 + v * 0.3;
+            self.vz = self.vz.max(-2.0);
+            self.dodge_cooldown = 42;
+            self.slide = 0;
+            self.wall = Vec2::ZERO;
+        }
+        if self.grounded
+            && control.slide
+            && self.slide_cooldown == 0
+            && v.length() > 4.0
+            && !self.wet
+            && !self.dodging()
+        {
+            v += v.normalize_or_zero() * 4.4;
+            self.slide = 42;
+            self.slide_cooldown = 56;
+        }
+        let pace = if control.tactical {
+            13.2
+        } else if control.sprint {
+            9.6
+        } else {
+            5.6
+        };
+        let pace = pace * if control.haste { 1.2 } else { 1.0 };
+        if !self.dodging() {
+            if self.slide > 0 {
+                // Friction bleeds speed, steering turns the existing impulse.
+                let speed = (v.length() - 6.0 * DT).max(0.0);
+                v = (v + wish * (15.0 * DT)).normalize_or_zero() * speed;
+            } else if self.wall != Vec2::ZERO {
+                let tangent = (wish - self.wall * wish.dot(self.wall)).normalize_or_zero();
+                v = tangent * (v.dot(tangent) + DT * 14.0).min(v.length().max(12.0));
+                self.wall_ticks += 1;
+            } else if self.grounded && self.tether.is_none() {
+                // Carry excess speed through a landing when steering with it.
+                let speed = (v.dot(wish) - 12.0 * DT).max(pace);
+                let change = wish * speed - v;
+                v += change.normalize_or_zero() * change.length().min(63.0 * DT);
+            } else {
+                // Only add speed that is missing along the requested direction.
+                // Releasing the controls in the air never applies ground drag.
+                let impulse = (pace - v.dot(wish)).clamp(0.0, 19.0 * DT);
+                v += wish * impulse;
+            }
+        }
+
+        let gravity = if self.wall != Vec2::ZERO {
+            5.0
+        } else if self.tether.is_some() {
+            16.0
+        } else {
+            26.0
+        };
+        self.vz = (self.vz - gravity * DT).max(-42.0);
+        if let Some(surface) = world::water(self.x, self.y) {
+            let depth = (surface - self.z).clamp(0.0, 1.2);
+            v *= 1.0 - 0.155 * depth;
+            self.vz += (24.0 - self.vz * 5.0) * depth * DT;
+        }
+        if let Some(point) = self.tether {
+            self.swing(point, wish, &mut v);
+        }
+        let scale = 32.0 / v.length().max(32.0);
+        self.vx = v.x * scale;
+        self.vy = v.y * scale;
+        self.move_and_land();
+        self.camera(right);
+    }
+
+    fn launch(&mut self, vz: f32, variable: bool) {
+        self.vz = vz;
+        self.grounded = false;
+        self.jump_buffer = 0;
+        self.coyote = 0;
+        self.short_hop = variable;
+        self.slide = 0;
+        self.wall = Vec2::ZERO;
+    }
+
+    fn hook(&mut self, control: Control, forward: Vec2, v: &mut Vec2) {
+        if !control.unlocked || !control.grapple || self.detached {
+            self.tether = None;
+            return;
+        }
+        if let Some(hook) = self.tether {
+            if !world::clear([self.x, self.y, self.eye()], hook) {
+                self.tether = None;
+                self.detached = true;
+            }
+            return;
+        }
+        let (rise, run) = sin_cos(control.pitch);
+        let ray = [forward.x * run, forward.y * run, rise];
+        if let Some(hook) = world::anchor(self.x, self.y, self.eye(), ray) {
+            let delta = self.to_hook(hook);
+            let pull = delta.normalize_or_zero();
+            self.rope = delta.length();
+            self.tether = Some(hook);
+            *v += Vec2::new(pull.x, pull.y) * 5.0;
+            self.launch(self.vz.max(8.5 + 4.0 * pull.z), false);
+        }
+    }
+
+    fn to_hook(&self, hook: [f32; 3]) -> Vec3 {
+        Vec3::new(hook[0] - self.x, hook[1] - self.y, hook[2] - self.z - 1.2)
+    }
+
+    fn swing(&mut self, hook: [f32; 3], wish: Vec2, v: &mut Vec2) {
+        let delta = self.to_hook(hook);
+        let distance = delta.length();
+        let axis = delta.normalize_or_zero();
+        let mut velocity = Vec3::new(v.x, v.y, self.vz);
+        let aim = Vec3::new(wish.x, wish.y, 0.0);
+        // Pump perpendicular to the line. A retracting winch accelerates the
+        // approach, then takes up slack as the player swings under the hook.
+        let tangent = aim - axis * axis.dot(aim);
+        velocity += tangent * (16.0 * DT);
+        self.rope = (self.rope - 8.0 * DT).min(distance + 0.45).max(7.0);
+        let radial = velocity.dot(axis);
+        let pull = ((24.0 - radial) * 1.8 * ((distance - 6.0) * 0.25).clamp(0.0, 1.0))
+            .clamp(0.0, 38.0)
+            * DT;
+        // Only remove outward radial speed at full extension. The tangential
+        // component is preserved through the low point and on trigger release.
+        let tension = ((distance - self.rope) * 7.0 - radial).clamp(0.0, 160.0 * DT);
+        velocity += axis * pull.max(tension);
+        *v = Vec2::new(velocity.x, velocity.y);
+        self.vz = velocity.z.clamp(-32.0, 32.0);
+    }
+
+    fn camera(&mut self, right: Vec2) {
+        let target = if self.slide > 0 {
+            0.86
+        } else if self.mantle > 0 {
+            1.32
+        } else {
+            EYE
+        };
+        self.height += (target - self.height) * 0.24;
+        let lean = if self.wall != Vec2::ZERO {
+            self.wall.dot(right) * 0.155
+        } else {
+            -(Vec2::new(self.vx, self.vy).dot(right) * 0.003).clamp(-0.07, 0.07)
+        };
+        self.roll += (lean - self.roll) * 0.16;
+        let widen = ((self.speed() - 5.6) * 0.012).clamp(0.0, 0.20);
+        self.fov += (widen - self.fov) * 0.12;
+    }
+
+    fn find_wall(&mut self, control: Control, forward: Vec2, wish: Vec2, v: Vec2) {
+        for b in world::nearby(self.x, self.y, RADIUS + 0.24) {
+            let dx = self.x - b.x;
+            let dy = self.y - b.y;
+            let normal = if dy.abs() <= b.hy && dx.abs() >= b.hx {
+                Vec2::X * dx.signum()
+            } else if dx.abs() <= b.hx && dy.abs() >= b.hy {
+                Vec2::Y * dy.signum()
+            } else {
+                continue;
+            };
+            let rise = b.top - self.z;
+            if (0.07..1.52).contains(&rise)
+                && (control.jump_held || self.vz > 0.0)
+                && control.forward > 0.35
+                && forward.dot(normal) < -0.70
+                && wish.dot(normal) < -0.50
+            {
+                // Keep the body outside the face until the feet clear the lip.
+                let destination = Vec2::new(self.x, self.y) - normal * 0.98;
+                if support(destination.x, destination.y) != b.top {
+                    continue;
+                }
+                self.start = Vec3::new(self.x, self.y, self.z);
+                self.end = Vec3::new(destination.x, destination.y, b.top);
+                self.mantle = 16;
+                self.wall = Vec2::ZERO;
+                self.jump_buffer = 0;
+                self.vz = 0.0;
+                self.short_hop = false;
+                return;
+            }
+            let along = wish - normal * wish.dot(normal);
+            if rise > 0.6
+                && self.wall_lock == 0
+                && self.wall_ticks < 72
+                && v.dot(along) > 3.4
+                && along.length() > 0.60
+                && wish.dot(normal) < 0.2
+            {
+                self.wall = normal;
+                self.vz = self.vz.clamp(-1.2, 3.4);
+                self.short_hop = false;
+            }
+        }
+    }
+
+    fn climb(&mut self) {
+        self.mantle -= 1;
+        let t = 1.0 - self.mantle as f32 / 16.0;
+        let ease = |k: f32| {
+            let s = k.clamp(0.0, 1.0);
+            s * s * (3.0 - 2.0 * s)
+        };
+        let progress = self.start + (self.end - self.start) * ease(t * 2.0 - 1.0);
+        self.x = progress.x;
+        self.y = progress.y;
+        self.z = self.start.z + (self.end.z - self.start.z) * ease(t * 2.0);
+        if self.mantle == 0 {
+            self.grounded = true;
+            self.z = self.end.z;
+        }
+    }
+
+    fn move_and_land(&mut self) {
+        // The maximum single tick is 32 / 60 m, less than the 0.64 m hull.
+        // Resolve axes separately so the unblocked component can keep sliding.
+        let high = self.z + if self.grounded { STEP } else { 0.0 };
+        let mut x = (self.x + self.vx * DT).clamp(-500.0, 500.0);
+        for b in world::nearby(x, self.y, RADIUS) {
+            if b.top > high && (self.y - b.y).abs() < b.hy + RADIUS - 0.0001 {
+                x = clip_axis(self.x, x, b.x, b.hx + RADIUS);
+            }
+        }
+        let mut y = (self.y + self.vy * DT).clamp(-140.0, 860.0);
+        for b in world::nearby(x, y, RADIUS) {
+            if b.top > high && (x - b.x).abs() < b.hx + RADIUS - 0.0001 {
+                y = clip_axis(self.y, y, b.y, b.hy + RADIUS);
+            }
+        }
+        if x != self.x + self.vx * DT {
+            self.vx = 0.0;
+        }
+        if y != self.y + self.vy * DT {
+            self.vy = 0.0;
+        }
+        self.x = x;
+        self.y = y;
+        let floor = support(x, y);
+        let next = self.z + self.vz * DT;
+        if next <= floor || (self.grounded && self.z - floor <= STEP && self.vz <= 0.0) {
+            if self.grounded {
+                self.height -= (floor - self.z).clamp(-STEP, STEP);
+            } else {
+                self.height -= (-self.vz * 0.012).clamp(0.0, 0.21);
+            }
+            self.height = self.height.clamp(0.75, 1.95);
+            self.z = floor;
+            self.vz = 0.0;
+            self.grounded = true;
+            self.wall = Vec2::ZERO;
+            if world::pads().iter().any(|&[px, py, pz]| {
+                let dx = px - x;
+                let dy = py - y;
+                dx * dx + dy * dy <= 1.35 * 1.35 && (pz - floor).abs() < 0.55
+            }) {
+                self.launch(23.5, false);
+            }
+        } else {
+            self.z = next;
+            self.grounded = false;
+            self.slide = 0;
+        }
+        self.wet = world::water(x, y).is_some_and(|water| water > self.z + 0.05);
+        if self.wet {
+            self.slide = 0;
+        }
+    }
+}
+
+fn clip_axis(old: f32, new: f32, center: f32, radius: f32) -> f32 {
+    if old < center {
+        new.min(center - radius)
+    } else {
+        new.max(center + radius)
+    }
+}
+
+fn support(x: f32, y: f32) -> f32 {
+    world::nearby(x, y, RADIUS - 0.0001).fold(world::ground(x, y), |z, b| z.max(b.top))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use exact_game_core::data;
+    use std::f32::consts::{FRAC_PI_2, PI};
+
+    fn at(x: f32, y: f32) -> Motion {
+        Motion {
+            x,
+            y,
+            z: world::floor(x, y),
+            ..Motion::default()
+        }
+    }
+
+    fn advance(p: &mut Motion, c: Control, ticks: usize) {
+        for _ in 0..ticks {
+            p.step(c);
+        }
+    }
+
+    const RUN: Control = Control {
+        forward: 1.0,
+        sprint: true,
+        tactical: false,
+        side: 0.0,
+        yaw: 0.0,
+        pitch: 0.0,
+        slide: false,
+        jump: false,
+        jump_held: false,
+        dodge: false,
+        grapple: false,
+        unlocked: false,
+        air_jump: false,
+        haste: false,
+    };
+
+    #[test]
+    fn accelerate_steer_and_settle_without_a_diagonal_boost() {
+        let mut p = Motion::default();
+        let walk = Control {
+            forward: 1.0,
+            ..Control::default()
+        };
+        p.step(walk);
+        assert!((0.1..2.0).contains(&p.speed()));
+        advance(&mut p, walk, 20);
+        let mut diagonal = Motion::default();
+        advance(&mut diagonal, Control { side: 1.0, ..walk }, 21);
+        assert!((p.speed() - diagonal.speed()).abs() < 0.001);
+        assert_eq!(p.mode(), "WALK");
+        advance(&mut p, RUN, 16);
+        assert_eq!(p.mode(), "SPRINT");
+        let fast = Control {
+            tactical: true,
+            ..RUN
+        };
+        advance(&mut p, fast, 18);
+        assert_eq!(p.mode(), "OVERDRIVE");
+        let speed = p.speed();
+        advance(
+            &mut p,
+            Control {
+                haste: true,
+                ..fast
+            },
+            15,
+        );
+        assert!(p.speed() > speed && p.fov > 0.05);
+        advance(&mut p, Control::default(), 90);
+        assert!(p.speed() < 0.01 && p.fov < 0.001 && p.roll.abs() < 0.001);
+        p.step(Control {
+            yaw: FRAC_PI_2,
+            ..walk
+        });
+        assert!(p.vx > 0.0 && p.vy.abs() < 0.001);
+    }
+
+    #[test]
+    fn slide_lowers_view_then_jump_preserves_boost_and_dodge_can_redirect() {
+        let mut p = Motion::default();
+        p.step(Control {
+            slide: true,
+            ..Control::default()
+        });
+        assert_ne!(p.mode(), "SLIDE");
+        advance(&mut p, RUN, 24);
+        let entry = p.speed();
+        p.step(Control { slide: true, ..RUN });
+        advance(&mut p, RUN, 8);
+        assert_eq!(p.mode(), "SLIDE");
+        assert!(p.eye() < 1.18 && p.speed() > entry);
+        let boosted = p.speed();
+        p.step(Control { jump: true, ..RUN });
+        assert!(p.vz > 7.0 && p.speed() >= boosted - 0.1 && !p.grounded);
+        p.step(Control {
+            side: -1.0,
+            dodge: true,
+            ..Control::default()
+        });
+        assert!(p.dodging() && p.vx < -15.0);
+        p.step(Control {
+            side: 1.0,
+            dodge: true,
+            ..Control::default()
+        });
+        assert!(p.vx < -15.0, "no second dodge during cooldown");
+        advance(&mut p, Control::default(), 44);
+        assert!(p.grounded && p.dodge_cooldown == 0);
+    }
+
+    #[test]
+    fn jumps_have_variable_height_a_single_unlockable_air_jump_and_input_buffering() {
+        let jump = Control {
+            jump: true,
+            jump_held: true,
+            ..Control::default()
+        };
+        let hold = Control {
+            jump: false,
+            ..jump
+        };
+        let mut p = Motion::default();
+        p.step(jump);
+        let mut tapped = p;
+        advance(&mut p, hold, 19);
+        advance(&mut tapped, Control::default(), 19);
+        assert!(p.z > 1.3 && tapped.z + 0.25 < p.z);
+        p.step(jump);
+        assert!(p.vz < 1.0);
+        p.step(Control {
+            air_jump: true,
+            ..jump
+        });
+        assert!(p.vz > 7.0);
+        advance(&mut p, hold, 8);
+        let before = p.vz;
+        p.step(Control {
+            air_jump: true,
+            ..jump
+        });
+        assert!(p.vz < before);
+        for _ in 0..60 {
+            if p.vz < 0.0 && p.z < 0.35 {
+                break;
+            }
+            p.step(hold);
+        }
+        assert!(!p.grounded);
+        p.step(jump);
+        advance(&mut p, hold, 4);
+        assert!(p.vz > 5.0, "jump tapped just before landing should fire");
+    }
+
+    #[test]
+    fn ledge_requires_facing_the_edge_and_jump_intent() {
+        let mut p = at(-6.0, 2.5);
+        advance(&mut p, RUN, 20);
+        assert!(p.y < 4.0 && p.grounded && p.z < 0.3);
+        let mut strafing = p;
+        let side = Control {
+            yaw: FRAC_PI_2,
+            side: -1.0,
+            jump_held: true,
+            ..Control::default()
+        };
+        strafing.step(Control { jump: true, ..side });
+        advance(&mut strafing, side, 42);
+        assert!(strafing.y < 4.0 && strafing.grounded);
+        p.step(Control { jump: true, ..RUN });
+        advance(
+            &mut p,
+            Control {
+                jump_held: true,
+                ..RUN
+            },
+            5,
+        );
+        assert_eq!(p.mode(), "MANTLE");
+        let mut loaded = data::decode::<Motion>(&data::encode(&p)).unwrap();
+        for m in [&mut loaded, &mut p] {
+            advance(m, RUN, 20);
+        }
+        assert_eq!(loaded, p);
+        assert!(p.grounded && p.y > 4.0 && (p.z - 1.6).abs() < 0.001);
+        for _ in 0..45 {
+            p.step(RUN);
+            if !p.grounded {
+                break;
+            }
+        }
+        assert!(!p.grounded);
+        advance(&mut p, RUN, 2);
+        p.step(Control { jump: true, ..RUN });
+        assert!(p.vz > 7.0, "coyote jump after stepping off a ledge");
+    }
+
+    #[test]
+    fn wall_run_works_in_both_directions_and_kicks_away() {
+        for (y, yaw) in [(6.0, 0.0), (22.0, PI)] {
+            let mut p = at(4.1, y);
+            let input = Control { yaw, ..RUN };
+            advance(&mut p, input, 15);
+            p.step(Control {
+                jump: true,
+                ..input
+            });
+            advance(&mut p, input, 30);
+            assert_eq!(p.mode(), "WALL RUN");
+            assert!(p.roll.abs() > 0.06 && p.z > 0.4);
+            p.step(Control {
+                jump: true,
+                ..input
+            });
+            assert!(p.vx < -5.0 && p.vz > 7.0 && p.mode() == "AIR");
+        }
+    }
+
+    #[test]
+    fn grapple_needs_an_unlock_and_aim_then_swings_and_carries_momentum() {
+        let mut p = Motion::default();
+        let cast = Control {
+            grapple: true,
+            unlocked: true,
+            pitch: 0.42,
+            ..RUN
+        };
+        p.step(Control {
+            unlocked: false,
+            ..cast
+        });
+        assert_eq!(p.tether, None);
+        p.step(Control {
+            pitch: -FRAC_PI_2,
+            ..cast
+        });
+        assert_eq!(p.tether, None);
+        advance(&mut p, cast, 28);
+        let anchor = p.tether.unwrap();
+        assert!(p.speed() > 12.0 && p.z > 0.6);
+        let mut loaded = data::decode::<Motion>(&data::encode(&p)).unwrap();
+        for m in [&mut p, &mut loaded] {
+            advance(
+                m,
+                Control {
+                    side: -0.45,
+                    ..cast
+                },
+                35,
+            );
+        }
+        assert_eq!(p, loaded);
+        assert!(p.x < 0.0 && p.y > anchor[1] - 6.0);
+        let speed = p.speed();
+        let mut launch = p;
+        p.step(RUN);
+        assert!(p.tether.is_none() && p.speed() >= speed - 0.15);
+        launch.step(Control { jump: true, ..cast });
+        assert!(launch.tether.is_none() && launch.vz > 5.0);
+        advance(&mut launch, cast, 3);
+        assert!(
+            launch.tether.is_none(),
+            "release trigger before casting again"
+        );
+    }
+
+    #[test]
+    fn wading_slows_travel_and_pads_launch_even_without_jump_held() {
+        let mut water = at(-14.0, 21.0);
+        advance(&mut water, RUN, 10);
+        assert!(water.wet && water.mode() == "WADE" && water.speed() < 8.0);
+        let mut p = at(3.0, 26.0);
+        let base = p.z;
+        p.step(RUN);
+        assert!(p.vz > 20.0 && !p.grounded);
+        advance(&mut p, RUN, 50);
+        assert!((9.0..12.0).contains(&(p.z - base)));
+    }
+
+    #[test]
+    fn collision_catches_high_speed_dashes_and_preserves_motion_along_the_wall() {
+        let mut p = at(3.8, 10.0);
+        p.vx = 30.0;
+        p.vy = 9.0;
+        for _ in 0..20 {
+            p.step(Control { side: 1.0, ..RUN });
+            assert!(p.x <= 4.5 - RADIUS + 0.001 && p.z < 0.1);
+        }
+        assert!(p.y > 11.0 && p.vx == 0.0);
+    }
+}
