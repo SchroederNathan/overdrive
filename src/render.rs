@@ -387,8 +387,17 @@ impl Ink {
         }
         let (sn, cs) = s.yaw.sin_cos();
         let view_width = aspect / focal(&s);
+        let court = s.in_court() || s.gate >= 22;
         for d in &self.scenery {
             let i = d.item;
+            // The sealed walls occlude the entire lower basin from the court.
+            // Keep its own swing points and the distant skyline above the wall.
+            if court
+                && d.distance < 1000.
+                && !(d.id == 16 && i.0[0].abs() < 62. && (i.0[1] - 752.).abs() < 62.)
+            {
+                continue;
+            }
             let x = i.0[0] - p.x;
             let y = i.0[1] - p.y;
             let dist = x * x + y * y;
@@ -418,7 +427,7 @@ impl Ink {
             sorted[id].push(item);
         }
         crate::court::fill(&s, sorted);
-        if !s.in_court() && s.gate < 22 {
+        if !court {
             crate::meadow::fill(&p, sorted);
         }
         // The vertical planes are invariant across viewport widths. Include
@@ -443,7 +452,7 @@ impl Ink {
             });
         }
         for (i, [x, y]) in world::CHESTS.into_iter().enumerate() {
-            if s.distance([x, y]) > 135. {
+            if court || s.distance([x, y]) > 135. {
                 continue;
             }
             let opened = s.opened & (1 << i) != 0;

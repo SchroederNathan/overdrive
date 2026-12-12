@@ -629,6 +629,18 @@ pub fn anchors() -> &'static [[f32; 3]] {
         for [x, y] in CHESTS.into_iter().skip(2) {
             points.push([x, y, floor(x, y) + 10.]);
         }
+        // Two staggered arcs keep a free line down the centre for the reveal.
+        // The threshold pair is reachable before taking the first step.
+        for side in [-1., 1.] {
+            for [x, y, z] in [
+                [26., 722., 37.],
+                [42., 752., 35.],
+                [26., 782., 37.],
+                [14., 752., 43.],
+            ] {
+                points.push([x * side, y, z]);
+            }
+        }
         points
     })
 }
@@ -757,6 +769,15 @@ mod tests {
             Some([1., 21., 11.])
         );
         assert_eq!(anchor(eye[0], eye[1], eye[2], [0., 0., 0.]), None);
+    }
+
+    #[test]
+    fn king_can_be_flanked_by_swinging_in_both_directions_from_the_threshold() {
+        for x in [-26., 26.] {
+            let hook = anchor(0., 699., 19.65, [x, 23., 17.35]);
+            assert_eq!(hook, Some([x, 722., 37.]));
+            assert!(!clear([0., 681., 19.65], hook.unwrap()));
+        }
     }
 
     #[test]
