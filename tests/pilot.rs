@@ -100,9 +100,8 @@ impl Pilot {
 
     fn fight(&mut self, home: [f32; 2]) {
         let s = self.state();
-        let mut buttons = vec![];
+        let mut buttons = vec!["KeyV"];
         let live = s.horde.bots.iter().filter(|b| b.hp > 0);
-        // Prefer near, wounded targets. Finish the escort before the boss.
         let target = live
             .clone()
             .filter(|b| world::clear(s.eye(), b.center()))
@@ -115,78 +114,128 @@ impl Pilot {
             });
         if let Some(bot) = target {
             let mut point = bot.center();
-            point[2] += bot.height() * 0.30;
+            point[2] += bot.height() * 0.32;
             if self.face(if world::clear(s.eye(), point) {
                 point
             } else {
                 bot.center()
             }) {
                 buttons.push("MouseLeft");
+                if s.power > 0 && s.deploy == 0 && s.cast.kind == 0 {
+                    buttons.push("KeyT");
+                }
             }
         }
-        if s.weapon != 0 && s.deploy == 0 && s.wave > 1 {
-            buttons.push("KeyT");
+        // Circle the fight while aiming independently. Discretize the
+        // desired world direction to the nearest of eight WASD combinations.
+        let (u, v) = sin_cos(s.time as f32 * 0.021);
+        let dx = home[0] + 8. * u - s.body.x;
+        let dy = home[1] + 8. * v - s.body.y;
+        let (a, b) = sin_cos(s.yaw);
+        let right = dx * b - dy * a;
+        let forward = dx * a + dy * b;
+        if forward.abs() > 0.414 * right.abs() {
+            buttons.push(if forward > 0. { "KeyW" } else { "KeyS" });
+        }
+        if right.abs() > 0.414 * forward.abs() {
+            buttons.push(if right > 0. { "KeyD" } else { "KeyA" });
+        }
+        let hazard = s.horde.danger([s.body.x, s.body.y, s.body.z]);
+        let jump = matches!(hazard, Some((0..=15, true))) && s.body.grounded;
+        if jump || self.held.contains(&"Space") && s.body.vz > 0. {
+            buttons.push("Space");
         }
         let threatened = live
-            .clone()
-            .any(|b| (1..=5).contains(&b.charge) && s.distance([b.aim[0], b.aim[1]]) < 4.6);
-        if threatened && s.body.dodge_cooldown == 0 {
-            let (a, b) = sin_cos(s.yaw);
-            let dx = home[0] - s.body.x;
-            let dy = home[1] - s.body.y;
-            let right = dx * b - dy * a;
-            let forward = dx * a + dy * b;
-            buttons.push(if forward.abs() > right.abs() {
-                if forward > 0. {
-                    "KeyW"
-                } else {
-                    "KeyS"
-                }
-            } else if right > 0. {
-                "KeyD"
-            } else {
-                "KeyA"
-            });
+            .filter(|b| b.kind < 12)
+            .any(|b| (1..=5).contains(&b.charge) && s.distance([b.aim[0], b.aim[1]]) < 3.3);
+        if s.body.dodge_cooldown == 0 && (threatened || matches!(hazard, Some((0..=5, _)))) {
             buttons.push("KeyQ");
         }
         self.frame(&buttons);
     }
 
-    fn choose(&mut self, priority: &[usize]) {
-        let s = self.state();
-        let cards = s.deck();
-        assert!(cards.iter().all(|&id| !s.has(id)));
-        let i = priority
-            .iter()
-            .find_map(|p| cards.iter().position(|v| v == p))
-            .unwrap_or(0);
-        self.hold(&[], 12);
-        self.frame(&[["Digit1", "Digit2", "Digit3"][i]]);
-        let current = self.state();
-        assert!(!current.choosing && current.level() == s.level() + 1);
-        if cards[i] < 9 {
-            assert!(current.has(cards[i]));
+    fn tab(&mut self, tab: u8) {
+        if !self.state().choosing {
+            self.frame(&["KeyB"]);
+            assert!(self.state().choosing);
         }
-        assert_eq!(current.health, current.max_health());
+        match (3 + tab - self.state().shop.tab) % 3 {
+            1 => self.frame(&["KeyE"]),
+            2 => self.frame(&["KeyQ"]),
+            _ => (),
+        }
+        assert_eq!(self.state().shop.tab, tab);
+        self.frame(&[]);
     }
 
-    fn scavenge(&mut self) {
+    fn buy(&mut self, slot: usize) {
+        let before = self.state();
+        let offer = before.offer(slot);
+        assert!(before.choosing && offer.price > 0 && before.credits >= offer.price);
+        self.frame(&[["Digit1", "Digit2", "Digit3"][slot]]);
+        let after = self.state();
+        assert_eq!(
+            before.credits - after.credits,
+            offer.price,
+            "{}",
+            offer.name
+        );
+        assert_eq!(after.time, before.time);
+        assert_eq!(after.earned, before.earned);
+        if before.shop.tab != 0 || offer.id < 18 {
+            assert_eq!(after.level(), before.level() + 1);
+        }
+        self.frame(&[]);
+    }
+
+    fn shop(&mut self, build: Build) {
         let s = self.state();
-        let mut keys = Vec::new();
-        if s.opened == 0 {
-            let [x, y] = world::CHESTS[0];
-            if s.nearby_chest() == Some(0) {
-                if s.reload == 0 {
-                    keys.push("KeyE");
-                }
-            } else if self.face([x, y, world::floor(x, y) + 1.65]) {
-                keys.extend(["KeyW", "KeyV"]);
+        for (tab, id, rank) in [
+            (1, build.weapon, s.tier[build.weapon]),
+            (2, build.power, s.power_tier[build.power]),
+        ] {
+            if rank == 3 || tab == 2 && rank > 0 && s.perks.count_ones() < 6 {
+                continue;
+            }
+            self.tab(tab);
+            if self.state().offer(id - 1).price <= self.state().credits {
+                self.buy(id - 1);
             }
         }
-        if s.opened != 0 && s.ammo < s.capacity() && s.reload == 0 {
-            keys.push("KeyR");
+        if self.state().credits >= 60 && self.state().power != 0 {
+            self.tab(0);
+            let s = self.state();
+            if s.perks.count_ones() < 8 {
+                let slot = (0..3)
+                    .min_by_key(|&i| {
+                        let id = s.offer(i).id;
+                        assert!(!s.has(id));
+                        build.mods.iter().position(|&m| m == id).unwrap_or(99)
+                    })
+                    .unwrap();
+                let offer = s.offer(slot);
+                if offer.price <= s.credits
+                    && (s.perks.count_ones() < 2
+                        || s.tier[build.weapon] == 3
+                        || build.mods[..3].contains(&offer.id))
+                {
+                    self.buy(slot);
+                }
+            } else {
+                for (slot, needed) in [s.health <= 75, s.barrier == 0, s.overclock == 0]
+                    .into_iter()
+                    .enumerate()
+                {
+                    if needed && self.state().credits >= s.offer(slot).price {
+                        self.buy(slot);
+                    }
+                }
+            }
         }
-        self.frame(&keys);
+        if self.state().choosing {
+            self.frame(&["KeyB"]);
+            assert!(!self.state().choosing);
+        }
     }
 
     fn check_replay(&self) {
@@ -220,9 +269,39 @@ impl Pilot {
     }
 }
 
-fn complete(seed: u64, priority: &[usize], last: u32) -> State {
+#[derive(Clone, Copy)]
+struct Build {
+    weapon: usize,
+    power: usize,
+    mods: [usize; 8],
+}
+
+// Cluster enemies for the Arc Comet, stack area burns with Solar Flare,
+// or stack stun and Shatter with the Void Prism.
+const ARC: Build = Build {
+    weapon: 1,
+    power: 1,
+    mods: [11, 1, 17, 8, 9, 10, 4, 3],
+};
+const FIRE: Build = Build {
+    weapon: 2,
+    power: 2,
+    mods: [10, 9, 17, 8, 11, 1, 2, 4],
+};
+const FROST: Build = Build {
+    weapon: 3,
+    power: 3,
+    mods: [13, 1, 11, 9, 4, 3, 6, 17],
+};
+
+fn complete(seed: u64, build: Build, last: u32) -> State {
     let mut p = Pilot::seeded(seed);
-    let mut home = [0.; 2];
+    p.shop(build);
+    let mut hits_taken = 0;
+    let mut low_hp = 100;
+    let mut casts = 0;
+    let mut jumps = 0;
+    let mut dodges = 0;
     let mut active = 0;
     let mut seen = 0;
     let mut gate_ticks = 0;
@@ -266,7 +345,7 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
             }
             active = s.wave;
             next += 1;
-            home = [s.body.x, s.body.y];
+            let home = [s.body.x, s.body.y];
             start = p.tick;
             boss_shot = false;
             let boss = s
@@ -285,8 +364,8 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
                 }
             );
             eprintln!(
-                "seed {seed} round {active} frame={} home={home:?} weapon={} hp={} boss={boss:?}",
-                p.tick, s.weapon, s.health
+                "seed {seed} round {active} frame={} home={home:?} weapon={} hp={} boss={boss:?} cr={} perks={:x}",
+                p.tick, s.weapon, s.health, s.credits, s.perks
             );
             if active > last {
                 break;
@@ -305,15 +384,23 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
             p.record(&format!("boss-{active}"));
             boss_shot = true;
         }
-        if s.choosing {
-            p.choose(priority);
-        } else if s.horde.remaining() > 0 {
-            p.fight(home);
+        if s.horde.remaining() > 0 {
+            p.fight(if s.in_court() { [0., 710.] } else { [0., -6.] });
+            let after = p.state();
+            hits_taken += u32::from(after.events & 512 != 0);
+            low_hp = low_hp.min(after.health);
+            casts += u32::from(after.cast.age == 1);
+            jumps += u32::from(after.events & 1 != 0);
+            dodges += u32::from(after.events & 2 != 0);
+            if after.horde.remaining() == 0 && after.health > 0 {
+                assert!(after.wait > 0 && after.round_pay > 0 && !after.choosing);
+                p.record(&format!("clear-{active}"));
+                p.shop(build);
+            }
+        } else if s.ammo < s.capacity() && s.reload == 0 {
+            p.frame(&["KeyR"]);
         } else {
-            p.scavenge();
-        }
-        if !s.choosing && p.state().choosing {
-            p.record(&format!("clear-{active}"));
+            p.frame(&[]);
         }
     }
     let s = p.state();
@@ -334,12 +421,25 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
     if last >= 30 {
         assert_eq!(gates, last / 30);
         assert!(!s.in_court() && s.body.y < 650.);
-        let stacks = (20..=last).step_by(5).filter(|n| n % 30 != 0).count();
-        assert_eq!(s.boosts.iter().sum::<u32>() as usize, stacks);
+        assert_eq!(s.power_tier[build.power], 3);
+        assert_eq!(s.perks.count_ones(), 8);
     }
-    assert_eq!(s.perks.count_ones(), 7);
-    assert!(s.inventory.count_ones() > 1 && s.gadget != 0);
+    assert_eq!(s.tier[build.weapon], 3);
+    assert_eq!(
+        (s.weapon, s.power),
+        (build.weapon as u32, build.power as u32)
+    );
+    assert!((8..=11).any(|id| s.has(id)), "missing power synergy");
+    assert!(s.power_tier[build.power] > 0 && s.perks.count_ones() >= 4);
+    assert!(
+        casts > 0 && jumps > 0 && dodges > 0,
+        "{casts} casts, {jumps} jumps, {dodges} dodges"
+    );
     p.check_replay();
+    eprintln!(
+        "seed {seed} through {last}: {hits_taken} hits taken, {low_hp} minimum HP, {casts} casts, {jumps} jumps, {dodges} dodges, {} earned, {} spent",
+        s.earned, s.earned + 100 - s.credits
+    );
     p.record("victory");
     s
 }
@@ -347,23 +447,18 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
 #[test]
 fn automatic_rounds_beat_the_king_and_resume_in_the_basin() {
     let mut inventory = 0;
-    let mut perks = 0;
-    for (seed, priority, last) in [
-        (SEED, [5, 3, 1, 4, 6, 8, 2, 0, 7], 30),
-        (3, [0, 2, 7, 1, 4, 5, 6, 8, 3], 16),
-        (5, [8, 6, 4, 7, 5, 1, 3, 0, 2], 16),
-    ] {
-        let s = complete(seed, &priority, last);
-        perks |= s.perks;
+    let mut powers = 0;
+    for (seed, build, last) in [(SEED, ARC, 30), (3, FIRE, 16), (5, FROST, 16)] {
+        let s = complete(seed, build, last);
         inventory |= s.inventory;
+        powers |= 1 << s.power;
     }
-    assert_eq!((inventory, perks), (0b1111, 0x1ff));
+    assert_eq!((inventory, powers), (0b1111, 0b1110));
 }
 
 #[test]
 fn the_second_court_overrides_the_world_breaker_and_returns_to_round_61() {
-    let s = complete(3, &[5, 3, 1, 4, 6, 8, 2, 0, 7, 10, 9], 60);
-    assert_eq!(s.boosts, [0, 7, 0]);
+    complete(3, ARC, 60);
 }
 
 #[test]
@@ -371,13 +466,21 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
     let mut p = Pilot::start();
     p.frame(&["KeyE", "KeyT"]);
     assert_eq!((p.state().wave, p.state().deploy), (0, 0));
-    p.frame(&["KeyW"]);
+    p.tab(2);
+    p.buy(0);
+    p.frame(&["KeyB"]);
+    p.frame(&["KeyW", "KeyT"]);
+    let deployed = p.state();
+    assert_eq!((deployed.cast.kind, deployed.cast.age), (1, 1));
     p.frame(&["KeyP"]);
     let s = p.state();
     assert!(s.paused);
     p.hold(&["KeyW", "MouseLeft", "KeyE"], 120);
     assert_eq!(p.state(), s);
     p.frame(&["KeyP"]);
+    p.frame(&["KeyT"]);
+    assert_eq!(p.state().deploy, deployed.deploy - 2);
+    assert_eq!(p.state().cast.age, 3);
     for _ in 0..60 * 120 {
         if p.state().health == 0 {
             break;
@@ -385,7 +488,8 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
         p.frame(&[]);
     }
     let lost = p.state();
-    assert_eq!((lost.health, lost.wave, lost.kills), (0, 1, 0));
+    assert_eq!((lost.health, lost.wave, lost.shots), (0, 1, 0));
+    assert_eq!(lost.horde.remaining() + lost.kills, 6);
     p.hold(&["MouseLeft", "KeyW", "KeyE"], 12);
     assert_eq!(p.state().time, lost.time);
     p.frame(&["Enter"]);
@@ -394,8 +498,15 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
     assert_ne!(fresh.entry, lost.entry);
     assert_ne!([fresh.body.x, fresh.body.y], [lost.body.x, lost.body.y]);
     assert_eq!(
-        (fresh.wave, fresh.health, fresh.perks, fresh.opened),
-        (0, 100, 0, 0)
+        (
+            fresh.wave,
+            fresh.health,
+            fresh.perks,
+            fresh.credits,
+            fresh.inventory,
+            fresh.power
+        ),
+        (0, 100, 0, 100, 1, 0)
     );
 }
 
@@ -423,7 +534,7 @@ fn walk_double_tap_slide_jump_and_air_dodge_chain() {
 }
 
 #[test]
-fn ledge_cache_requires_approach_and_cannot_duplicate_ammo() {
+fn shop_on_a_ledge_equips_a_purchase_and_cannot_duplicate_ammo() {
     let mut p = Pilot::start();
     p.hold(&["KeyA"], 62);
     p.hold(&["KeyW", "ShiftLeft"], 39);
@@ -433,17 +544,18 @@ fn ledge_cache_requires_approach_and_cannot_duplicate_ammo() {
     p.record("mantle");
     p.hold(&["KeyW"], 20);
     let s = p.state();
-    assert!(s.body.grounded && s.body.z > 1.5 && s.nearby_chest() == Some(1));
-    p.frame(&["KeyE"]);
+    assert!(s.body.grounded && s.body.z > 1.5);
+    p.tab(1);
+    p.buy(0);
     let loot = p.state();
-    assert!(loot.weapon > 0 && loot.opened == 2 && loot.inventory.count_ones() == 2);
-    p.frame(&["MouseLeft", "KeyT"]);
-    assert!(p.state().field_active());
-    let cooldown = p.state().deploy;
-    p.frame(&["KeyE"]);
-    p.frame(&["KeyX", "KeyT"]);
+    assert_eq!((loot.weapon, loot.credits, loot.inventory), (1, 10, 3));
+    p.frame(&["Digit2"]);
+    assert_eq!(p.state().shop.message(), "NOT ENOUGH CR");
+    assert_eq!(p.state().inventory, loot.inventory);
+    p.frame(&["KeyB"]);
+    p.frame(&["MouseLeft"]);
+    p.frame(&["KeyX"]);
     assert_eq!(p.state().weapon, 0);
-    assert_eq!(p.state().deploy, cooldown - 2);
     p.frame(&[]);
     p.frame(&["KeyX"]);
     let back = p.state();
@@ -513,13 +625,11 @@ fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
     assert!(p.state().body.tether.is_none());
     p.frame(&["MouseLeft"]);
     for _ in 0..1000 {
-        if p.state().choosing {
+        if p.state().grapple() {
             break;
         }
-        p.fight([0., 0.]);
+        p.fight([0., -6.]);
     }
-    assert!(p.state().choosing);
-    p.choose(&[0, 1, 2, 3, 4, 5, 6, 7, 8]);
     assert!(p.state().grapple());
     // Different flanks can force a last-second dodge behind the wall.
     // Step back into the open lane before aiming for the original hook.
@@ -554,23 +664,31 @@ fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
 }
 
 #[test]
-fn cards_time_out_and_never_block_the_next_wave() {
+fn shop_freezes_the_countdown_until_the_player_closes_it() {
     let mut p = Pilot::start();
     p.hold(&[], 60);
     for _ in 0..1200 {
-        if p.state().choosing {
+        if p.state().grapple() {
             break;
         }
-        p.fight([0., 0.]);
+        p.fight([0., -6.]);
     }
     let s = p.state();
-    assert!(s.choosing);
-    assert_eq!(s.wait, 420);
-    p.hold(&[], 419);
+    assert!(!s.choosing);
+    assert_eq!(s.wait, 160);
+    p.tab(0);
+    p.hold(&[], 480);
     assert!(p.state().choosing);
+    assert_eq!(p.state().time, s.time);
+    assert_eq!(p.state().wait, s.wait);
+    assert_eq!((p.state().credits, p.state().perks), (s.credits, 0));
+    p.frame(&["KeyR"]);
+    assert_eq!(p.state().credits, s.credits - s.reroll_price());
+    assert!((0..3).all(|i| (0..3).all(|j| p.state().offer(i).id != s.offer(j).id)));
+    p.frame(&["KeyB"]);
+    p.hold(&[], s.wait as usize - 1);
+    assert_eq!(p.state().wave, 1);
     p.frame(&[]);
-    assert!(p.state().has(s.deck()[0]));
-    p.hold(&[], 120);
     assert_eq!(p.state().wave, 2);
     assert!(p.state().horde.remaining() > 0);
     p.check_replay();
