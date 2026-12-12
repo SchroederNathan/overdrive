@@ -171,6 +171,29 @@ fn verge(x: f32, y: f32, r: f32) -> bool {
             .any(|&[u, v, _]| (x - u).abs() < r + 1.68 && (y - v).abs() < r + 1.68)
 }
 
+// Outlet centre and width in metres, measured along each lip in FALLS.
+// The falling sheets, splash particles and foam atlas share this survey.
+const SPILLWAYS: [&[[f32; 2]]; FALLS.len()] = [
+    &[[0., 7.7]],
+    &[[-1.41, 5.1], [3.11, 1.89]],
+    &[[-0.49, 6.25]],
+    &[[-3.38, 1.38], [0., 3.56], [3.38, 1.38]],
+    &[[-3.36, 1.66], [1.51, 5.26]],
+    &[[0., 8.42]],
+    &[[-2.2, 3.14], [2.13, 3.4]],
+    &[[0., 3.87]],
+    &[[-3.26, 1.29], [0., 2.37], [3.26, 1.29]],
+    &[[-2.71, 2.45], [2.53, 2.76]],
+    &[[0., 6.42]],
+    &[[-1.95, 4.07], [3., 1.44]],
+    &[[-3., 2.], [0., 2.], [3., 2.]],
+    &[[0., 7.24]],
+    &[[-2.76, 2.6], [2.76, 2.6]],
+    &[[0., 5.78]],
+    &[[-3.4, 1.15], [0., 3.2], [3.4, 1.15]],
+    &[[-2.51, 2.99], [2.51, 2.99]],
+];
+
 pub fn scenery() -> Vec<Decor> {
     let mut list = Vec::new();
     use std::f32::consts::{FRAC_PI_2, PI};
@@ -430,7 +453,6 @@ pub fn scenery() -> Vec<Decor> {
             level,
         } = pool(index);
         let lip = floor(x, y + 0.1);
-        let width = 7.7;
         // One unbroken plane per reservoir. Its perimeter sits behind the
         // bank or under the headwall, including at grazing camera angles.
         put(
@@ -445,37 +467,242 @@ pub fn scenery() -> Vec<Decor> {
             3.,
             270.,
         );
-        put(30, x, y - 0.78, level, width, 1., lip - level, 0., 1., 280.);
-        put(55, x, y - 1.06, level, 1., 1., 1., 0., 0., 100.);
-        // The upper edge pours from the mouth of the sluice. Its frame
-        // hides the gap where the hand-cut face recedes behind the drop.
-        put(19, x, y + 0.04, lip - 0.8, 9.5, 1.49, 0.78, 0., 0., 210.);
-        put(54, x, y + 0.36, lip - 0.3, 1.37, 0.97, 0.49, 0., 0., 225.);
+        let streams = SPILLWAYS[index];
+        let district = sector(x, y);
+        let drop = lip - level;
+        for &[offset, width] in streams {
+            let u = x + offset;
+            put(30, u, y - 0.78, level, width, 1., drop, 0., 1., 270.);
+            put(55, u, y - 1.06, level, width / 7.7, 1., 1., 0., 0., 100.);
+            let count = 9 / streams.len();
+            let step = width / count as f32;
+            for i in 0..count {
+                let pos = u - width * 0.5 + (i as f32 + 0.5) * step;
+                put(
+                    30,
+                    pos,
+                    y - 0.83 - rand() * 0.53,
+                    level,
+                    step * 1.56,
+                    1.,
+                    0.51 + rand(),
+                    0.,
+                    2.,
+                    116.,
+                );
+            }
+        }
+        // The ledge seals the small gap between the falling sheet and the
+        // cut rock. Above it each district controls the water differently.
+        put(
+            [48, 19, 20, 21][district],
+            x,
+            y + 0.04,
+            lip - 0.81,
+            10.5,
+            1.61,
+            0.8,
+            0.,
+            0.,
+            270.,
+        );
+        match district {
+            0 if index % 2 != 0 => {
+                put(56, x, y + 0.11, lip - 0.32, 4.78, 5.79, 3.7, 0., 0., 246.);
+                for j in 0..6 {
+                    let u = x + j as f32 * 1.62 - 4.96;
+                    let k = 1. + (j * 7 % 4) as f32 * 0.21;
+                    put(38, u, y - 0.65, lip, 1.04, 1., k, 0., 0., 112.);
+                }
+            }
+            3 => {
+                for j in 0..3 {
+                    let step = j as f32;
+                    put(
+                        21,
+                        x,
+                        y + 0.14,
+                        lip + 2.1 + step * 0.84,
+                        12.8 - 3.16 * step,
+                        2.06,
+                        0.89,
+                        0.,
+                        0.,
+                        250.,
+                    );
+                }
+                put(70, x, y + 0.14, lip + 4.65, 1.36, 1.36, 1.56, 0., 0., 237.);
+            }
+            _ => put(
+                54,
+                x,
+                y + 0.36,
+                lip - 0.3,
+                1.37,
+                0.97,
+                if district == 2 { 0.98 } else { 0.49 },
+                0.,
+                0.,
+                228.,
+            ),
+        }
         for sign in [-1., 1.] {
-            put(
-                20,
-                x + sign * 4.48,
-                y - 0.17,
-                lip - 2.32,
-                1.18,
-                1.57,
-                2.51,
-                0.,
-                0.,
-                175.,
-            );
-            put(
-                39,
-                x + sign * 4.66,
-                y - 0.61,
-                lip - 3.41,
-                0.72,
-                0.8,
-                0.81,
-                0.,
-                0.,
-                182.,
-            );
+            let u = x + sign * 4.99;
+            let face = y - 0.42;
+            let side = usize::from(sign > 0.);
+            match district {
+                0 if index % 2 != 0 => {
+                    let k = 0.83 + 0.18 * ((index + side) % 3) as f32;
+                    put(45, u, y + 0.93, lip, k, k, k, sign, 0.85, 177.);
+                    put(38, u - 0.73, face - 0.21, lip, 1.2, 1.1, 2.31, 0., 0., 121.);
+                }
+                0 => {
+                    put(20, u, face, lip - 2.32, 1.37, 1.57, 2.51, 0., 0., 175.);
+                    put(
+                        39,
+                        u,
+                        face - 0.51,
+                        lip - 3.41,
+                        0.72,
+                        0.8,
+                        0.81,
+                        0.,
+                        0.,
+                        182.,
+                    );
+                    put(
+                        59,
+                        u,
+                        y + 0.41,
+                        lip,
+                        0.78,
+                        0.83,
+                        0.87 + sign * 0.2,
+                        sign * 0.32,
+                        0.,
+                        175.,
+                    );
+                }
+                1 => {
+                    let height = drop + 4.13 + ((index + side) % 3) as f32 * 1.32;
+                    put(57, u, face, level - 0.47, 0.72, 0.77, height, 0., 0., 228.);
+                    let k = 0.83 + 0.33 * side as f32;
+                    put(
+                        68,
+                        u,
+                        face,
+                        level + height - 0.52,
+                        k,
+                        k,
+                        k,
+                        sign * 0.17,
+                        0.,
+                        240.,
+                    );
+                    put(
+                        59,
+                        u,
+                        face - 0.66,
+                        level + drop * 0.39,
+                        0.84,
+                        0.84,
+                        0.77,
+                        1.57 * (sign - 1.),
+                        0.,
+                        145.,
+                    );
+                }
+                2 => {
+                    put(
+                        19,
+                        u,
+                        face,
+                        level - 0.3,
+                        1.5,
+                        2.14,
+                        drop + 0.3,
+                        0.,
+                        0.,
+                        217.,
+                    );
+                    for f in [0.35, 0.77] {
+                        put(
+                            39,
+                            u,
+                            face - 1.,
+                            level + drop * f,
+                            0.56,
+                            0.8,
+                            0.91,
+                            0.,
+                            0.,
+                            168.,
+                        );
+                    }
+                    put(
+                        28,
+                        u,
+                        y + 1.43,
+                        lip,
+                        0.54,
+                        0.54,
+                        0.47 + side as f32 * 0.19,
+                        0.,
+                        0.,
+                        245.,
+                    );
+                }
+                _ => {
+                    put(
+                        21,
+                        u,
+                        face,
+                        level - 0.4,
+                        1.64,
+                        2.28,
+                        (drop + 2.61) / 1.02,
+                        0.,
+                        0.,
+                        249.,
+                    );
+                    put(
+                        21,
+                        u,
+                        face,
+                        level + drop * 0.82,
+                        2.05,
+                        2.74,
+                        0.94,
+                        0.,
+                        0.,
+                        182.,
+                    );
+                    put(
+                        21,
+                        u,
+                        face - 0.63,
+                        level + drop * 0.14,
+                        2.05,
+                        3.93,
+                        0.94,
+                        0.,
+                        0.,
+                        182.,
+                    );
+                    put(
+                        70,
+                        u,
+                        face - 1.77,
+                        level + drop * 0.14 + 0.95,
+                        0.87,
+                        1.,
+                        0.93,
+                        0.,
+                        0.,
+                        168.,
+                    );
+                }
+            }
             // A staggered line of reed tufts, boulders and an old railing
             // follows the actual water boundary, even in sloping terrain.
             for j in 0..9 {
@@ -508,21 +735,6 @@ pub fn scenery() -> Vec<Decor> {
                     ),
                 }
             }
-        }
-        for i in 0..9 {
-            let u = x + (i as f32 - 4.) * 0.89;
-            put(
-                30,
-                u,
-                y - 0.83 - rand() * 0.53,
-                level,
-                1.39,
-                1.,
-                0.51 + rand(),
-                0.,
-                2.,
-                120.,
-            );
         }
     }
 
@@ -931,7 +1143,10 @@ pub fn shade() -> Vec<u8> {
                 let u = (i as f32 + 0.5) / scale - 500.;
                 let v = (j as f32 + 0.5) / scale - 140.;
                 let k = ((i + j * SIDE) * 4) as usize;
-                let dx = ((u - x).abs() - 3.6).max(0.);
+                let dx = SPILLWAYS[index]
+                    .iter()
+                    .map(|&[offset, width]| ((u - x - offset).abs() - width * 0.468).max(0.))
+                    .fold(f32::INFINITY, f32::min);
                 let dy = v - y + 0.87;
                 rgba[k + 1] = ((level - ground(u, v)) * 255.).clamp(0., 255.) as u8;
                 rgba[k + 2] = ((dx * dx + dy * dy) * 19.).min(255.) as u8;
@@ -945,7 +1160,10 @@ pub fn shade() -> Vec<u8> {
 fn the_whole_basin_has_working_settlements() {
     let props = scenery();
     let count = |id| props.iter().filter(|p| p.id == id).count();
-    assert_eq!(count(55), FALLS.len());
+    assert_eq!(
+        count(55),
+        SPILLWAYS.iter().map(|entry| entry.len()).sum::<usize>()
+    );
     assert!(count(52) >= 50, "sparse market lighting");
     assert!(count(37) >= 24, "wind farm lost its turbines");
     assert!(count(27) >= 12, "ore valley lost its cranes");
@@ -977,4 +1195,25 @@ fn all_routes_reach_furnished_ground_in_every_district() {
             "empty crossroads {x},{y}"
         );
     }
+}
+
+#[test]
+fn each_waterfall_catches_every_stream_and_its_spray() {
+    let mut variety = [false; 3];
+    for (i, [x, y]) in FALLS.into_iter().enumerate() {
+        let channels = SPILLWAYS[i];
+        variety[channels.len() - 1] = true;
+        let mut edge = -5.;
+        for &[offset, width] in channels {
+            let left = offset - width * 0.5;
+            assert!(width > 0. && left > edge && offset + width * 0.5 < 5.);
+            edge = left + width;
+            for k in 0..=32 {
+                let u = x + left + width * k as f32 / 32.;
+                assert_eq!(water(u, y - 0.78), Some(pool(i).level));
+                assert_eq!(water(u, y - 1.06), Some(pool(i).level));
+            }
+        }
+    }
+    assert!(variety.into_iter().all(|v| v));
 }
