@@ -188,6 +188,11 @@ impl Producer for Ink {
             [512, 512],
             include_bytes!("../assets/surfaces.rgba").to_vec(),
         );
+        r.texture(
+            7,
+            [1152, 384],
+            include_bytes!("../assets/store.rgba").to_vec(),
+        );
         r.shader(concat!(
             include_str!("basin.wgsl"),
             include_str!("abilities.wgsl"),

@@ -258,12 +258,21 @@ struct Overlay {
     o.uv=uv;o.paint=t.size;
     return o;
 }
+// Three columns per row, arsenal first and then powers.
+@group(1) @binding(7) var storeArt: texture_2d<f32>;
 @fragment fn label(o:Overlay)->@location(0) vec4f{
     let pixel=max(fwidth(o.uv),vec2f(.0001));
     let k=u32(o.paint.z);var c=unpack(o.paint.x);var a=o.paint.y;
     let p=o.uv*2.-1.;
     let dist=length(p);
     let taxi=abs(p.x)+abs(p.y);
+    if k>=10u && k<=15u {
+        let i=k-10u;
+        let cell=vec2f(f32(i%3u),f32(i/3u));
+        let uv=(cell+o.uv)/vec2f(3.,2.);
+        let icon=textureSampleLevel(storeArt,linear_sampler,uv,0.);
+        return vec4f(icon.rgb,icon.a*a);
+    }
     if k>=32u {
         let i=k-32u;
         let cell=vec2i(i32(i%16u),i32(i/16u));
