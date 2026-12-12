@@ -2,8 +2,8 @@
 #![forbid(unsafe_code)]
 pub mod arena;
 pub mod audio;
-pub mod enemies;
 mod court;
+pub mod enemies;
 mod grapple;
 mod hud;
 mod landscape;
