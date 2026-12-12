@@ -8,21 +8,54 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 ## Your first run
 
-Select **Play** in a WebGPU browser with hardware acceleration enabled. Each run begins at one of eight crossroads. The first pack arrives after one second. From there, waves find you automatically, wherever you go. Watch for a flash of orange as machines appear around the basin. Drones hover above the trails. Ground units follow the slopes and winch themselves onto ledges and bridges. The radar tracks the last ten hostiles.
+Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. For a first taste of the powers, press **Q** to switch from Mods to Powers, **1** to buy Gravity Bomb, then **B** to resume. Press **T** to cast it when the pack closes in.
 
-**Choose a route.** Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Land on top of a cable bridge or stone arch for a high route, or sprint underneath. Press **M** to pause and check your heading, cache history and build. Search the `?` zones. Passing within 48 m of a cache marks it on the map. Each of the 32 caches restores up to 25 HP and equips a weapon. Arc Comet, Solar Flare and Void Prism each have a different field you can deploy with **T**.
+The first six machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
-**Build momentum.** Clear round one to unlock the grapple. Aim at a blue ring and hold the right mouse button. Your left hand reaches out and casts the line. Steer through the swing, then release to keep your speed or jump to launch. Hold **C** as you touch down to slide. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
+Clear round one to unlock the grapple. Aim at a blue ring and hold the right mouse button. Steer through the swing, then release to keep your speed or jump to launch. Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
 
-**Build your character.** Take one of three upgrades after rounds 1, 2, 3, 5, 8, 12 and 16. If you leave the cards alone, the first card is picked after seven seconds. Starting at round 20, clearing a boss in the basin lets you stack extra damage, health or healing per kill.
+## Build your run
 
-| Round | Encounter |
-| --- | --- |
-| Every 5 | Goliath closes the distance and speeds up at half health. |
-| Every 20 | The 16-metre World-Breaker and its escort take Goliath’s place. |
-| Every 30 | The seal opens and carries you into the Hollow Court. Use the high rings to evade the Hollow King and his guard. |
+Open **Build** during a fight or between rounds. The action and the next wave's countdown stop until you resume. Regular enemies pay **6 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
 
-The Court takes priority when the schedules overlap. Defeat the King to return to your previous location with your build intact. The next wave keeps coming. The run ends when you fall.
+![Round 16 in the Powers tab with six installed mods, a Mk 2 Gravity Bomb and 171 credits](docs/build.jpg)
+
+### Arsenal and Powers
+
+Buy weapons in **Arsenal** and equip one independent ability in **Powers**. Each purchase equips the item. Switch back to anything you own for free. Weapon ammo and the shared power cooldown survive a swap. Select an equipped purchase again to upgrade it to Mk 2 for 180 CR, then Mk 3 for 310 CR. Each upgrade adds 20% of the item's base damage.
+
+| Item | Price | Effect |
+| --- | ---: | --- |
+| Arc Comet | 90 CR | Lightning jumps to two more nearby enemies. |
+| Solar Flare | 95 CR | Ignites targets. A burning enemy that falls spreads fire to others within 4 m and in line of sight. |
+| Void Prism | 100 CR | Heavy frost hits slow enemies and set up Shatter. |
+| Gravity Bomb | 100 CR | Pulls regular enemies together for 1.2 seconds before imploding. Recharges in 10 seconds. |
+| Fire Bomb | 85 CR | Erupts on impact and burns the area for 3 seconds. Recharges in 8 seconds. |
+| Storm Grenade | 95 CR | Chains lightning through up to six enemies and interrupts regular attacks. Recharges in 9 seconds. |
+
+### Mods and services
+
+Choose up to **eight mods** from a pool of 18. Three cards appear at a time. Each installed mod adds 15 CR to the price of the next one. Rerolling costs 20 CR, then 10 CR more each time up to 100 CR. Each clear deals fresh cards and resets the reroll price. Your level counts installed mods and every rank of the weapons and powers you own.
+
+- **Slide into a crowd** with Frost Trail. Shatter makes frozen enemies explode on defeat, and Overdraft pays 5 extra CR for each close kill.
+- **Chain wall runs and dodges** with Slipstream. Each wall run refreshes your dodge. Static Dash shocks enemies and Kinetic Guard grants a brief shield when you dodge.
+- **Keep casting** with Capacitor and Recycle. Capacitor cuts the base cooldown by 25% and every kill takes another half-second off the remaining time. Add Supernova for 35% more radius or Aftershock for a second, weaker pulse.
+
+Once all eight slots are full, **Services** replaces Mods. Pit Stop heals up to 25 HP for 75 CR, Reserve sets your shield to 30 HP for 110 CR, and Overclock halves the cooldown of your next three casts for 130 CR. Each service restocks after a clear.
+
+## Survive the waves
+
+Ordinary packs grow to 16 enemies. Health keeps scaling after the pack fills, and later waves pursue faster and rest less between attacks. From round three, support machines can lead your movement. Change direction after their aim locks. Watch the charge, the incoming streak and the impact ring.
+
+Bosses alternate between two attacks and speed up at half health. The warning names the attack and suggests a move. A **red countdown** shows when the attack would hit your current position. Moving clear removes the clock.
+
+| Round | Boss and defeat reward | How to evade the attacks |
+| --- | --- | --- |
+| Every 5 | Goliath · 50 CR | Jump the expanding **Seismic Slam** wave. Dodge sideways out of the **Fault Line** lanes. |
+| Every 20 | World-Breaker · 85 CR | Leave the **Starfall** circles. Jump over **Crush Ring** as it closes around you. |
+| Every 30 | Hollow King · 125 CR | Jump or grapple over the rotating **Crown Sweep**. Dodge diagonally between the crossing lanes of **Royal Decree**. |
+
+The World-Breaker replaces Goliath every 20 rounds. The Court takes priority over both, including on round 60. When the seal opens, it carries you into the Hollow Court. Defeat the King and his guard to return to your previous location with your build intact. The run continues until you fall.
 
 ## Controls
 
@@ -36,18 +69,22 @@ The Court takes priority when the schedules overlap. Defeat the King to return t
 | Q | Dodge on the ground or in midair |
 | Mouse or arrow keys | Aim |
 | Left click or J | Fire. Hold for repeated shots. |
-| Right click or K | Hold to grapple after wave one |
+| Right click or K | Hold to grapple after round one |
 | R | Reload early. Empty weapons reload automatically. |
-| E | Open a cache |
-| X / T | Cycle weapons / deploy the equipped weapon’s field |
+| X / T | Cycle owned weapons / cast your power |
 | F / G | Inspect the weapon / check the gloves |
-| 1 / 2 / 3 | Pick an upgrade and refill health |
+| B | Open Build or resume play |
+| Q / E in Build | Browse tabs |
+| 1 / 2 / 3 in Build | Buy, equip or upgrade the corresponding card |
+| R in Mods | Pay to reroll the three offers |
 | M | Open or close the map |
 | P | Pause or resume |
 | Esc in the browser | Pause and release the pointer |
 | Enter after defeat | Start a fresh run with a new seed |
 
-If the browser blocks pointer capture, click again or select the keyboard option. For touch controls, drag on the left to move and on the right to look. Push farther to sprint and past the stick’s edge for tactical sprint. Hold **Hook** to grapple, tap **Use** at a cache, and tap **Map** again to close the map.
+You can also move the mouse in Build and click a tab, card, Reroll or Resume. If the browser blocks pointer capture, click again or select the keyboard option.
+
+On touchscreens, drag on the left to move and on the right to look. Push farther to sprint and past the stick's edge for tactical sprint. Hold **Hook** to grapple. Tap **Build**, then a tab and a card. Tap **Resume** to return to the fight, **Power** to cast and **Swap** to switch weapons.
 
 ## Run locally
 
@@ -87,7 +124,9 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context s
 
 The native window, web game and offline capture share the same 60 Hz [simulation](src/sim.rs). [Movement](src/motion.rs) and [enemy navigation](src/enemies.rs) use the same [terrain](src/world.rs). The [renderer](src/render.rs) combines the [landscape](src/landscape.rs), [ink shader](src/ink.wgsl), [effects](src/effects.wgsl) and [HUD](src/hud.rs).
 
-The [pilot](tests/pilot.rs) drives keyboard and mouse input through three seeded runs. It verifies the first 30 rounds, all three bosses, the return to the basin in round 31, the nine base perks across the three runs and all three elemental loadouts. A longer run checks that the Court takes precedence on round 60 and combat resumes on round 61. Separate scenarios cover the eight entries, traversal, card timeouts, death, retry and inventory changes.
+The [pilot](tests/pilot.rs) plays through the native keyboard and mouse input path. It buys gear, spends credits on mods, casts powers and reacts to incoming attacks. The Arc Comet and Gravity Bomb run clears the Court and enters round 31. Two other runs clear 16 rounds with Solar Flare and Fire Bomb, then Void Prism and Storm Grenade. A longer run verifies the second Court and the return to the basin in round 61. Each of these runs replays the same input and compares final state hashes.
+
+Separate scenarios cover the eight entries, traversal, shop pauses, rejected purchases, death and retry. The [build tests](src/build.rs) cover stock, upgrades and service eligibility. [Mod tests](src/build/triggers.rs) check chain reactions and payouts. The [power tests](src/powers/tests.rs) cover charge, flight, impact and cooldowns, and the [boss tests](src/enemies/boss.rs) check all six attack patterns and their counters.
 
 | Command | What it checks |
 | --- | --- |
@@ -104,7 +143,7 @@ bun web/check-shell.mjs
 bun web/replay.mjs
 ```
 
-The first two Bun checks exercise WebAssembly input and the page lifecycle. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
+The first two Bun checks exercise WebAssembly input and the page lifecycle, including touch navigation in Build. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
 
 To check enemy movement, run `./game test looking_back_during_a_retreat`. The pilot sprints, slides through a half turn, and backs up while watching the pack. It checks every tick for sudden jumps by nearby or visible enemies. After recording the pilot, use `target/pilot/pursuit.script` and 780 frames in the capture command below to watch the same chase.
 
@@ -140,18 +179,23 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 
 Overdrive uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then adds painted cracks and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed mesh edges so the ink follows the animation. The [sky shader](src/effects.wgsl) combines four moving cloud layers into sunlit crowns and blue undersides.
 
+The [power effects](src/powers/visual.rs) and [ability shader](src/abilities.wgsl) follow the [saved cast](src/powers.rs) from the glove to the impact point. They draw the gravity vortex, ground fire and linked lightning. [Enemy strikes](src/enemies/strikes.rs) and [boss warnings](src/enemies/telegraphs.rs) use the attack clocks and target positions from the simulation.
+
 Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) and use its FPS camera. The 60 fps timeline contains Ready (frame 1), Fire (2–9), Reload (10–113), Inspect (114–257) and Gloves (258–413).
 
 [Frontier.blend](assets/Frontier.blend) contains 71 editable meshes in seven collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
+
+[Store.blend](assets/Store.blend) contains six editable miniatures in the Arsenal and Powers collections. The [store bake](art/store.py) generates that library and six orthographic illustrations in one 1152 × 384 [RGBA atlas](assets/store.rgba). The [shop](src/hud/market.rs) animates the illustrations over halftone panels. Only the atlas ships with the game.
 
 Save manual edits separately before rebuilding. The [rig bake](art/bake.py) rewrites the Blender scene, glTF export, meshes and joint poses. The [frontier bake](art/frontier.py) builds the robots, equipment and landmarks, calls [biome.py](art/biome.py) for vegetation and scenery and [arena.py](art/arena.py) for the Court and district props, then writes `assets/frontier.bin` and the Blender library.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P art/bake.py
 blender -b --factory-startup --python-exit-code 1 -P art/frontier.py
+blender -b --factory-startup --python-exit-code 1 -P art/store.py
 ```
 
-On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the atlas step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
+On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
 
 ```sh
 uv run --with pillow python art/surfaces.py
@@ -159,4 +203,4 @@ uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.tt
 uv run sound/synthesize.py
 ```
 
-The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. The rest of the bank runs at 48 kHz. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
+The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The remaining cues run at 48 kHz. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
