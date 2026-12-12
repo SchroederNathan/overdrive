@@ -319,12 +319,19 @@ impl Hud<'_> {
         let art = [x, y, art_w, art_h];
         self.shape(art, tint, 1., 7, 0.);
         let birth = crate::arena::ease(s.shop.age as f32, 1. + i as f32 * 2., 15. + i as f32 * 2.);
+        let lift = if s.shop.tab == 0 {
+            4. + (1. - birth) * 6.
+        } else {
+            // Keep the tallest model below the number and category ribbons.
+            15. + (1. - birth) * 3.
+        };
         self.illustration(
             s.shop.tab,
             item.id,
             x + art_w * 0.5,
-            y + art_h * 0.5 + 8. + (1. - birth) * 18.,
+            y + art_h * 0.5 + lift,
             age,
+            narrow,
         );
         self.slab(x + 10., y + 10., 41., 39., INK);
         self.centered(x + 31., y + 17., 24., WHITE, &(i + 1).to_string());

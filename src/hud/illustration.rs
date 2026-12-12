@@ -1,5 +1,5 @@
-//! The silhouettes are built from ink, enamel and a single specular colour.
-//! Each motif is centred in the same 140-unit print area.
+//! Animated mod and service emblems share a print area with the six
+//! cel-shaded gear illustrations baked by art/store.py.
 use super::*;
 
 const HOT: u32 = 0xFF7136;
@@ -17,24 +17,48 @@ pub(super) fn accent(tab: u8, item: usize) -> u32 {
 }
 
 impl Hud<'_> {
-    pub(super) fn illustration(&mut self, tab: u8, item: usize, x: f32, y: f32, age: f32) {
+    pub(super) fn illustration(
+        &mut self,
+        tab: u8,
+        item: usize,
+        x: f32,
+        y: f32,
+        age: f32,
+        narrow: bool,
+    ) {
         let tint = accent(tab, item);
         let (wave, tilt) = sin_cos(age * 0.044 + item as f32);
         let y = y + 2.8 * wave;
-        if tab == 1 {
-            self.emitter(x, y, tint, item, tilt);
-            return;
-        }
+        let (span, size) = match (tab, narrow) {
+            (0, _) => (82., 22.),
+            (_, true) => (92., 14.),
+            (_, false) => (162., 22.),
+        };
         // Brisk cel-shaded satellite accents. The orbit tilts without
         // changing the recognisable outline of the item itself.
         for sign in [-1., 1.] {
-            let [a, b] = [x + sign * (82. + 3. * wave), y - sign * (26. + 5. * tilt)];
-            self.mark(a, b, 22., INK, 2);
-            self.mark(a, b, 14., WHITE, 2);
-            self.mark(x + sign * 73., y + sign * (37. - 3. * tilt), 10., tint, 2);
+            let [a, b] = [x + sign * (span + 3. * wave), y - sign * (26. + 5. * tilt)];
+            self.mark(a, b, size, INK, 2);
+            self.mark(a, b, size * 0.64, WHITE, 2);
+            self.mark(
+                x + sign * (span - 9.),
+                y + sign * (37. - 3. * tilt),
+                10.,
+                tint,
+                2,
+            );
         }
-        if tab == 2 {
-            self.core(x, y, tint, item, age);
+        if tab != 0 {
+            // The first row of the atlas is the arsenal, the second powers.
+            let glyph = 10 + u32::from(tab - 1) * 3 + item as u32 - 1;
+            let w = if narrow { 199. } else { 314. };
+            self.shape(
+                [x - w * 0.5, y - w * 0.25, w, w * 0.5],
+                WHITE,
+                1.,
+                glyph,
+                0.,
+            );
             return;
         }
         self.mark(x + 1., y + 7., 133., INK, 2);
@@ -170,111 +194,5 @@ impl Hud<'_> {
                 color,
             );
         }
-    }
-
-    fn core(&mut self, x: f32, y: f32, tint: u32, item: usize, age: f32) {
-        let (u, v) = sin_cos(age * 0.041);
-        match item {
-            1 => {
-                self.mark(x, y, 107., INK, 1);
-                self.mark(x, y, 96., tint, 4);
-                self.mark(x, y, 65., NAVY, 1);
-                self.mark(x, y, 41., INK, 1);
-                // Two broken ellipses read as a tilted accretion disc.
-                for direction in [1., -1.] {
-                    let a = -0.37 + u * 0.15;
-                    self.shape([x - 74., y - 16., 148., 32.], tint, 1., 4, a);
-                    self.line(
-                        [x + direction * 27., y - direction * 11.],
-                        [x + direction * 74., y - direction * 25.],
-                        4.,
-                        WHITE,
-                    );
-                }
-                self.mark(x + 65. * u, y + 18. * v - 23. * u, 11., WHITE, 2);
-            }
-            2 => {
-                for (u, v, length) in [(-26., -14., 41.), (-7., -26., 67.), (16., -7., 54.)] {
-                    self.shape(
-                        [x + u - 10., y + v - length * 0.5, 22., length],
-                        INK,
-                        1.,
-                        0,
-                        0.26,
-                    );
-                    self.shape(
-                        [x + u - 5., y + v - length * 0.42, 13., length * 0.87],
-                        tint,
-                        1.,
-                        0,
-                        0.26,
-                    );
-                }
-                self.mark(x, y + 10., 96., INK, 1);
-                self.mark(x, y + 10., 77., tint, 1);
-                self.mark(x, y + 9., 63., 0xFFD04C, 5);
-                self.mark(x, y + 10., 35., WHITE, 2);
-                self.mark(x + 40., y - 35. + 6. * v, 17., WHITE, 2);
-                self.mark(x - 41., y - 46. + 4. * u, 9., GOLD, 2);
-            }
-            _ => {
-                self.mark(x, y, 135., INK, 5);
-                self.mark(x, y, 109., tint, 5);
-                self.mark(x, y, 81., INK, 1);
-                self.bolt(x, y, WHITE, 1.);
-                for i in 0..3 {
-                    let (a, b) = sin_cos(age * 0.042 + i as f32 * TAU / 3.);
-                    self.mark(x + a * 63., y + b * 58., 17., INK, 1);
-                    self.mark(x + a * 63., y + b * 58., 10., WHITE, 1);
-                }
-            }
-        }
-    }
-
-    fn emitter(&mut self, x: f32, y: f32, tint: u32, item: usize, tilt: f32) {
-        // Chunky silhouettes and exposed luminous cells echo the in-game kit.
-        let angle = -0.21 + tilt * 0.022;
-        let (u, v) = sin_cos(angle);
-        let mut plate = |dx: f32, dy: f32, w: f32, h: f32, color: u32, extra: f32| {
-            self.shape(
-                [
-                    x + dx * v - dy * u - w * 0.5,
-                    y + dx * u + dy * v - h * 0.5,
-                    w,
-                    h,
-                ],
-                color,
-                1.,
-                0,
-                angle + extra,
-            );
-        };
-        let span = [0., 134., 111., 156.][item];
-        plate(-39., 31., 25., 48., INK, 0.35);
-        plate(-39., 31., 12., 34., STEEL, 0.35);
-        plate(-62., -2., 59., 35., INK, 0.);
-        plate(-68., -3., 32., 20., STEEL, 0.);
-        plate(64., -5., 72., 28., INK, 0.);
-        plate(77., -5., 33., 13., tint, 0.);
-        plate(91., -5., 11., 30., INK, 0.);
-        if item == 3 {
-            plate(-3., -33., 49., 19., INK, 0.);
-            plate(14., -33., 12., 25., INK, 0.);
-            plate(15., -33., 5., 16., tint, 0.);
-        }
-        if item == 2 {
-            plate(21., 18., 53., 35., INK, 0.);
-            plate(21., 18., 40., 25., HOT, 0.);
-        }
-        plate(0., -4., span, 52., INK, 0.);
-        plate(-2., -6., span - 14., 33., STEEL, 0.);
-        plate(8., -8., span - 37., 28., tint, 0.);
-        plate(8., -19., span - 37., 4., WHITE, 0.);
-        for j in 0..3 {
-            plate(-20. + 10. * j as f32, -4., 6., 16., INK, 0.23);
-        }
-        plate(27., -6., 20., 18., INK, 0.);
-        plate(27., -6., 10., 9., WHITE, 0.);
-        plate(-52., -6., 9., 16., INK, 0.);
     }
 }
