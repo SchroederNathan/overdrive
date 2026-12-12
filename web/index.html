@@ -123,10 +123,108 @@
     #help { padding: 4px 8px; }
     dl { font-size: 11px; }
   }
+  #touch {
+    --size: clamp(41px, 11vmin, 61px);
+    position: fixed; inset: 0;
+    touch-action: none;
+  }
+  #touch button {
+    height: var(--size);
+    padding: 0;
+    background: #0c1723ae;
+    border: 2px solid #fff8ddd1;
+    border-radius: 50%;
+    box-shadow: 0 2px 0 #09121de0;
+    font: 900 clamp(10px, 2.5vmin, 13px)/1 var(--face);
+    text-transform: uppercase;
+  }
+  #touch .held { background: var(--gold); color: var(--ink); }
+  #stick {
+    position: absolute;
+    width: calc(var(--size) * 2.6);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    background: #0c172361;
+    border: 2px solid #ffffffa6;
+    left: max(13%, calc(env(safe-area-inset-left) + var(--size) * 1.6));
+    top: 62%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  #stick i {
+    display: block;
+    width: 40%; height: 40%;
+    margin: 30%;
+    border-radius: 50%;
+    background: #fff8ddba;
+    border: 2px solid var(--ink);
+  }
+  #stick[data-pace="sprint"] i { background: #76eef3; }
+  #stick[data-pace="boost"] i { background: var(--gold); }
+  #actions, #runKeys {
+    position: absolute;
+    display: grid;
+    grid-template-columns: repeat(4, var(--size));
+    gap: calc(var(--size) * .12);
+    bottom: 16%; right: max(2.5%, env(safe-area-inset-right));
+  }
+  #actions [data-key="KeyJ"] {
+    grid-column: 4;
+    grid-row: 2 / 4;
+    height: 100%;
+    color: var(--ink);
+    background: #ffcf36df;
+    border-color: var(--ink);
+    border-radius: 5em;
+    font-size: 1em;
+  }
+  #actions [data-key="KeyJ"].held { background: var(--paper); }
+  #actions [data-key="KeyK"] { border-color: #78fcff; }
+  #runKeys {
+    left: 50%; right: auto;
+    bottom: max(1%, env(safe-area-inset-bottom));
+    grid-template-columns: repeat(5, var(--size));
+    transform: translateX(-50%);
+  }
+  #runKeys button { height: calc(var(--size) * .92); border-radius: 7px; }
+  #touchHelp { display: none; max-width: 38em; margin: 1em auto; text-align: left; }
+  @media (pointer: coarse) {
+    .bindings { display: none; }
+    #touchHelp { display: block; font-size: clamp(12px, 3.3vmin, 16px); }
+  }
+  @media (orientation: portrait) {
+    #actions { grid-template-columns: repeat(3, var(--size)); bottom: 19%; }
+    #actions [data-key="KeyJ"] { grid-column: 3; }
+    #runKeys { bottom: 11%; }
+    #stick { left: 21%; top: 70%; }
+  }
 </style>
 </head>
 <body>
 <canvas tabindex="0" aria-label="Overdrive. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<div id="touch" hidden>
+  <div id="stick" aria-hidden="true"><i></i></div>
+  <div id="actions">
+    <button data-key="KeyX">Swap</button>
+    <button data-key="KeyR">Load</button>
+    <button data-key="KeyT">Skill</button>
+    <button data-key="KeyE">Use</button>
+    <button data-key="KeyG">Gear</button>
+    <button data-key="KeyF">Check</button>
+    <button data-key="KeyK">Hook</button>
+    <button data-key="KeyJ">Fire</button>
+    <button data-key="KeyC">Slide</button>
+    <button data-key="KeyQ">Dodge</button>
+    <button data-key="Space">Jump</button>
+  </div>
+  <div id="runKeys">
+    <button id="touchPause" aria-label="Pause">Ⅱ</button>
+    <button data-key="Digit1">1</button>
+    <button data-key="Digit2">2</button>
+    <button data-key="Digit3">3</button>
+    <button data-key="Enter">Retry</button>
+  </div>
+</div>
 <div id="menu">
   <header id="masthead">
     <svg id="logo" viewBox="0 0 427 88" role="img" aria-label="Overdrive" fill-rule="evenodd">
@@ -169,6 +267,11 @@
   </main>
   <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
+    <div id="touchHelp">
+      <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
+      <p>Hold Jump toward a ledge to climb. After the first wave, hold Hook toward a blue anchor to swing. Use opens a cache or activates a relay.</p>
+      <p>Pick upgrades with 1, 2 or 3. Retry starts a new run after defeat. Turn your phone sideways for the widest view.</p>
+    </div>
     <div class="bindings">
       <dl>
         <dt>Movement</dt>
@@ -207,8 +310,110 @@ const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#s
 let game, playing = false, requesting = false, started = false, failed = false;
 const ratio = () => Math.min(1.5, Math.sqrt(1440000 / (innerWidth * innerHeight)));
 const label = value => { $('#play span').textContent = value; };
+const touch = $('#touch'), stick = $('#stick'), thumb = $('#stick i');
+const fingers = new Map(), held = new Set();
+let lastDevice = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+document.addEventListener('pointerdown', e => { lastDevice = e.pointerType || lastDevice; }, true);
+if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right aim';
+
+// Only the touch surface owns contacts. Keep them separate so a second
+// thumb can aim or use an ability without cancelling movement or firing.
+function setKey(code, down) {
+  if (held.has(code) === down) return;
+  if (down) held.add(code); else held.delete(code);
+  canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, cancelable: true }));
+}
+
+function steer(dx, dy, radius) {
+  const distance = Math.hypot(dx, dy), travel = distance / radius;
+  const threshold = Math.max(7, distance * .38);
+  setKey('KeyW', dy < -threshold);
+  setKey('KeyS', dy > threshold);
+  setKey('KeyA', dx < -threshold);
+  setKey('KeyD', dx > threshold);
+  setKey('ShiftLeft', travel > .64);
+  setKey('KeyV', travel > 1.05);
+  stick.dataset.pace = travel > 1.05 ? 'boost' : travel > .64 ? 'sprint' : 'walk';
+  const scale = 1 / Math.max(1, travel);
+  thumb.style.transform = 'translate(' + dx * scale + 'px,' + dy * scale + 'px)';
+}
+
+function releaseFinger(id) {
+  const f = fingers.get(id);
+  if (!f) return;
+  fingers.delete(id);
+  if (f.moving) {
+    steer(0, 0, 1);
+    stick.style.left = stick.style.top = '';
+  }
+  if (f.button && ![...fingers.values()].some(other => other.button === f.button)) {
+    f.button.classList.remove('held');
+    setKey(f.button.dataset.key, false);
+  }
+  if (f.aiming && ![...fingers.values()].some(other => other.aiming)) setKey('KeyL', false);
+}
+
+function clearTouch() {
+  for (const id of fingers.keys()) releaseFinger(id);
+  touch.hidden = true;
+}
+
+touch.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  const button = e.target.closest('button');
+  if (button === $('#touchPause')) return pause();
+  if (!playing) return;
+  touch.setPointerCapture(e.pointerId);
+  const f = { button, x: e.clientX, y: e.clientY };
+  fingers.set(e.pointerId, f);
+  if (button) {
+    button.classList.add('held');
+    setKey(button.dataset.key, true);
+  }
+  if (!button && f.x < innerWidth * .44 && ![...fingers.values()].some(other => other.moving)) {
+    const box = stick.getBoundingClientRect();
+    const x = box.left + box.width / 2, y = box.top + box.height / 2;
+    f.moving = true;
+    f.radius = box.width * .36;
+    if (Math.hypot(x - f.x, y - f.y) <= box.width * .5) {
+      steer(f.x - x, f.y - y, f.radius);
+      f.x = x; f.y = y;
+    } else {
+      stick.style.left = f.x + 'px';
+      stick.style.top = f.y + 'px';
+    }
+  } else if (!button || ['KeyJ', 'KeyK'].includes(button.dataset.key)) {
+    f.aiming = true;
+    setKey('KeyL', true);
+  }
+});
+
+touch.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  const dx = e.clientX - f.x, dy = e.clientY - f.y;
+  if (f.moving) steer(dx, dy, f.radius);
+  if (!f.aiming || (!dx && !dy)) return;
+  f.x = e.clientX; f.y = e.clientY;
+  // Exact coalesces consecutive moves within a tick and ignores unowned
+  // moves. One button-free contact per delta preserves every sample. Restore
+  // the surface's capture before the next native pointer event.
+  const point = { pointerType: 'touch', pointerId: e.pointerId, buttons: 0,
+    clientX: innerWidth / 2 + dx, clientY: innerHeight / 2 + dy };
+  for (const phase of ['pointerdown', 'pointermove', 'pointerup']) {
+    canvas.dispatchEvent(new PointerEvent(phase, point));
+  }
+  touch.setPointerCapture(e.pointerId);
+});
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  touch.addEventListener(name, e => {
+    if (name === 'lostpointercapture' && (e.target !== touch || touch.hasPointerCapture(e.pointerId))) return;
+    releaseFinger(e.pointerId);
+  });
+}
 
 function error(reason) {
+  clearTouch();
   playing = requesting = false;
   failed = true;
   console.error(reason);
@@ -229,6 +434,7 @@ function guide(visible) {
 
 function pause(reason) {
   if (!game || failed || (!playing && !requesting)) return;
+  clearTouch();
   const wasPlaying = playing;
   playing = requesting = false;
   if (wasPlaying) game.clock('held').catch(error);
@@ -253,6 +459,10 @@ function run() {
 function begin(event) {
   if (failed) return location.reload();
   if (!game || playing || requesting) return;
+  if ((event.pointerType || lastDevice) !== 'mouse') {
+    touch.hidden = false;
+    return run();
+  }
   // Ask within the user gesture, but leave the clock held until the browser
   // actually grants capture. The opening click never reaches the weapon.
   requesting = true;
