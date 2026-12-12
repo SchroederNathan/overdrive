@@ -95,6 +95,9 @@
     position: absolute;
     top: 50%; left: 50%;
     width: min(95vw, 820px);
+    max-height: 95%;
+    overflow-y: auto;
+    touch-action: pan-y;
     transform: translate(-50%, -50%);
     padding: clamp(12px, 3vh, 28px);
     border: 3px solid #090f16;
@@ -181,7 +184,9 @@
     font-size: 1em;
   }
   #actions [data-key="KeyJ"].held { background: var(--paper); }
-  #actions [data-key="KeyK"] { border-color: #78fcff; }
+  #actions [data-key="KeyK"], #actions [data-key="KeyT"] { border-color: #78fcff; }
+  #actions [data-key="KeyB"] { border-color: var(--gold); color: var(--gold); }
+  #actions [data-key="KeyB"].held { color: var(--ink); }
   #runKeys {
     left: 50%; right: auto;
     bottom: max(1%, env(safe-area-inset-bottom));
@@ -211,8 +216,8 @@
   <div id="actions">
     <button data-key="KeyX">Swap</button>
     <button data-key="KeyR">Load</button>
-    <button data-key="KeyT">Skill</button>
-    <button data-key="KeyE">Use</button>
+    <button data-key="KeyT">Power</button>
+    <button data-key="KeyB">Build</button>
     <button data-key="KeyG">Gear</button>
     <button data-key="KeyF">Check</button>
     <button data-key="KeyK">Hook</button>
@@ -224,9 +229,6 @@
   <div id="runKeys">
     <button id="touchPause" aria-label="Pause">Ⅱ</button>
     <button id="survey" data-key="KeyM">Map</button>
-    <button id="pick1" data-key="Digit1" hidden>1</button>
-    <button id="pick2" data-key="Digit2" hidden>2</button>
-    <button id="pick3" data-key="Digit3" hidden>3</button>
     <button id="retry" data-key="Enter" hidden>Retry</button>
   </div>
 </div>
@@ -273,12 +275,12 @@
   </main>
   <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
-    <p>Survive endless rounds. The next wave finds you wherever you go. A boss arrives every five rounds.</p>
+    <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
       <p>Hold Jump toward a ledge to climb. Hold Slide before landing to slide on impact. After round one, hold Hook toward a blue anchor to swing.</p>
-      <p>Tap Use near a cache to open it. Tap Skill to deploy your new weapon’s field.</p>
-      <p>Map freezes the run until you tap it again. Pick upgrades with 1, 2 or 3. Retry starts a new run after defeat. Turn sideways for the widest view.</p>
+      <p>Tap Build, then Mods, Arsenal or Powers. Tap a card to buy, equip or upgrade it. Reroll costs credits. Tap Resume to return.</p>
+      <p>Tap Power to cast and Swap to switch weapons. Map pauses the run. Retry starts a new run after defeat.</p>
     </div>
     <div class="bindings">
       <dl>
@@ -297,14 +299,16 @@
         <dd><kbd>Hold RMB / K</kbd>Grapple</dd>
         <dd><kbd>R</kbd>Reload</dd>
         <dd><kbd>X</kbd>Swap weapon</dd>
-        <dd><kbd>T</kbd>Deploy field</dd>
+        <dd><kbd>T</kbd>Cast power</dd>
+        <dd><kbd>F / G</kbd>Inspect / gloves</dd>
       </dl>
       <dl>
-        <dt>Run</dt>
-        <dd><kbd>E</kbd>Open cache</dd>
-        <dd><kbd>1 &nbsp;2 &nbsp;3</kbd>Upgrade</dd>
+        <dt>Build &amp; run</dt>
+        <dd><kbd>B</kbd>Build / resume</dd>
+        <dd><kbd>Q / E</kbd>Change tab</dd>
+        <dd><kbd>1 &nbsp;2 &nbsp;3</kbd>Buy, equip, upgrade</dd>
+        <dd><kbd>R</kbd>Reroll mods</dd>
         <dd><kbd>M</kbd>Open / close map</dd>
-        <dd><kbd>F / G</kbd>Inspect / gloves</dd>
         <dd><kbd>Esc / P</kbd>Pause</dd>
         <dd><kbd>Enter</kbd>Retry on defeat</dd>
       </dl>
@@ -322,6 +326,7 @@ const ratio = () => Math.min(1.5, Math.sqrt(1440000 / (innerWidth * innerHeight)
 const label = value => { $('#play span').textContent = value; };
 const touch = $('#touch'), stick = $('#stick'), thumb = $('#stick i');
 const fingers = new Map(), held = new Set();
+let currentPanel, shopTab = 0;
 let lastDevice = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
 document.addEventListener('pointerdown', e => { lastDevice = e.pointerType || lastDevice; }, true);
 if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right aim';
@@ -362,21 +367,44 @@ function releaseFinger(id) {
     steer(0, 0, 1);
     stick.style.left = stick.style.top = '';
   }
-  if (f.button && ![...fingers.values()].some(other => other.button === f.button)) {
-    f.button.classList.remove('held');
-    setKey(f.button.dataset.key, false);
+  if (f.code && ![...fingers.values()].some(other => other.code === f.code)) {
+    f.button?.classList.remove('held');
+    setKey(f.code, false);
   }
   if (f.aiming && ![...fingers.values()].some(other => other.aiming)) setKey('KeyL', false);
 }
 
 function screenChanged(name, panel) {
-  if (name !== 'panel') return;
-  if (panel !== 0) for (const id of fingers.keys()) releaseFinger(id);
+  if (name === 'tab') shopTab = panel;
+  if (name !== 'panel' || panel === currentPanel) return;
+  currentPanel = panel;
+  for (const id of fingers.keys()) releaseFinger(id);
   $('#actions').hidden = stick.hidden = panel !== 0;
+  $('#runKeys').hidden = panel === 2;
   $('#survey').hidden = panel > 1;
   $('#survey').textContent = panel === 1 ? 'Close' : 'Map';
   $('#retry').hidden = panel !== 3;
-  for (const n of [1, 2, 3]) $('#pick' + n).hidden = panel !== 2;
+}
+
+// Invert the centered sheet in src/hud/market.rs. The cards themselves
+// are the controls, so nothing covers the item art, prices or feedback.
+function shopKey(clientX, clientY) {
+  const narrow = innerWidth / innerHeight < 1.04;
+  const [w, h] = narrow ? [790, 1340] : [1280, 900];
+  const scale = Math.min(innerWidth / w, innerHeight / h);
+  const x = (clientX - innerWidth / 2) / scale + w / 2;
+  const y = (clientY - innerHeight / 2) / scale + h / 2;
+  const hit = (u, v, width, height) => x >= u && x <= u + width && y >= v && y <= v + height;
+  if (narrow ? hit(565, 48, 177, 65) : hit(1050, 48, 179, 65)) return 'KeyB';
+  if (shopTab === 0 && (narrow ? hit(460, 1024, 275, 60) : hit(954, 728, 277, 60))) return 'KeyR';
+  for (let i = 0; i < 3; i++) {
+    if (narrow ? hit(53 + 230*i, 151, 220, 67) : hit(56 + 392*i, 153, 384, 65)) {
+      if (i !== shopTab) return i === (shopTab + 1) % 3 ? 'KeyE' : 'KeyQ';
+    }
+    if (narrow ? hit(51, 244 + 255*i, 688, 236) : hit(52 + 399*i, 245, 378, 454)) {
+      return 'Digit' + (i + 1);
+    }
+  }
 }
 
 function clearTouch() {
@@ -388,15 +416,16 @@ touch.addEventListener('pointerdown', e => {
   e.preventDefault();
   const button = e.target.closest('button');
   if (button === $('#touchPause')) return pause();
-  if (!playing || (stick.hidden && !button)) return;
+  const code = currentPanel === 2 ? shopKey(e.clientX, e.clientY) : button?.dataset.key;
+  if (!playing || (stick.hidden && !code)) return;
   touch.setPointerCapture(e.pointerId);
-  const f = { button, x: e.clientX, y: e.clientY };
+  const f = { button, code, x: e.clientX, y: e.clientY };
   fingers.set(e.pointerId, f);
-  if (button) {
-    button.classList.add('held');
-    setKey(button.dataset.key, true);
+  if (code) {
+    button?.classList.add('held');
+    setKey(code, true);
   }
-  if (!button && f.x < innerWidth * .44 && ![...fingers.values()].some(other => other.moving)) {
+  if (!code && f.x < innerWidth * .44 && ![...fingers.values()].some(other => other.moving)) {
     const box = stick.getBoundingClientRect();
     const x = box.left + box.width / 2, y = box.top + box.height / 2;
     f.moving = true;
@@ -408,7 +437,7 @@ touch.addEventListener('pointerdown', e => {
       stick.style.left = f.x + 'px';
       stick.style.top = f.y + 'px';
     }
-  } else if (!button || ['KeyJ', 'KeyK'].includes(button.dataset.key)) {
+  } else if (!code || ['KeyJ', 'KeyK'].includes(code)) {
     f.aiming = true;
     setKey('KeyL', true);
   }

@@ -11,7 +11,11 @@ assert.deepEqual(page.start({ paused: true, entry: 0xffffffff }), { paused: true
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const html = read('dist/index.html');
-const { actions } = await import('./dist/schema.mjs');
+assert.doesNotMatch(html, /open cache|near a cache|deploy field/i);
+assert.match(html, /data-key="KeyB">Build</);
+assert.match(html, /data-key="KeyT">Power</);
+const { actions, publications } = await import('./dist/schema.mjs');
+assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab');
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const sent = [];
 let worker;
@@ -161,7 +165,7 @@ assert.deepEqual(contacts[1].slice(0, 2), [662, 379]);
 const edges = key => devices().filter(e => e.name === 'Key' && e[0] === key).map(e => e[1]);
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true]);
 for (const code of [
-  'Space', 'KeyJ', 'KeyK', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyX', 'KeyT',
+  'Space', 'KeyJ', 'KeyK', 'KeyQ', 'KeyC', 'KeyR', 'KeyX', 'KeyT',
   'KeyG', 'KeyF',
 ]) {
   point('pointerdown', 3, 0, 0, $(code));
@@ -178,7 +182,7 @@ const panel = mode => {
   assert.equal($('#stick').hidden, mode !== 0);
   assert.equal($('#survey').hidden, mode > 1);
   assert.equal($('#retry').hidden, mode !== 3);
-  for (const n of [1,2,3]) assert.equal($('#pick' + n).hidden, mode !== 2);
+  assert.equal($('#runKeys').hidden, mode === 2);
 };
 panel(0);
 for (const mode of [1, 0]) {
@@ -187,19 +191,77 @@ for (const mode of [1, 0]) {
   point('pointerup', 6);
 }
 assert.deepEqual(actionEdges('map'), [true, false, true, false]);
-for (const [code, action] of [['Digit1','one'],['Digit2','two'],['Digit3','three'],['Enter','retry']]) {
-  panel(code === 'Enter' ? 3 : 2);
-  point('pointerdown', 7, 0, 0, $(code));
-  point('pointerup', 7);
-  assert.deepEqual(actionEdges(action), [true, false]);
-  panel(0);
+panel(3);
+point('pointerdown', 7, 0, 0, $('Enter'));
+point('pointerup', 7);
+assert.deepEqual(actionEdges('retry'), [true, false]);
+panel(0);
+
+// Opening the shop releases all combat inputs, even a held look + fire.
+sent.length = 0;
+point('pointerdown', 1, 135, 405);
+point('pointermove', 1, 135, 326);
+point('pointerdown', 2, 0, 0, $('KeyJ'));
+point('pointerdown', 3, 0, 0, $('KeyB'));
+panel(2);
+for (const code of ['KeyW', 'KeyV', 'KeyL', 'KeyJ', 'KeyB']) {
+  assert.deepEqual(edges(code), [true, false], code);
 }
+const tap = (x, y) => {
+  point('pointerdown', 8, x, y);
+  point('pointerup', 8);
+};
+for (const [width, height, narrow] of [[812,375,false], [393,852,true], [1024,768,false]]) {
+  sent.length = 0;
+  env.innerWidth = width;
+  env.innerHeight = height;
+  const [w, h] = narrow ? [790,1340] : [1280,900];
+  const k = Math.min(width/w, height/h);
+  const hit = (x, y) => tap(width/2 + (x-w/2)*k, height/2 + (y-h/2)*k);
+  tap(2, 2);
+  hit(w/2, 120);
+  screenChanged('tab', 0);
+  hit(narrow ? 165 : 245, 185); // Already selected.
+  assert.equal(devices().length, 0, 'dead space and current tab must be inert');
+  hit(w/2, 185);
+  screenChanged('tab', 1);
+  hit(narrow ? 595 : 1080, narrow ? 1050 : 755); // No reroll on Arsenal.
+  hit(narrow ? 626 : 1030, 185);
+  screenChanged('tab', 2);
+  hit(w/2, 185);
+  screenChanged('tab', 1);
+  hit(narrow ? 165 : 245, 185);
+  screenChanged('tab', 0);
+  assert.deepEqual(edges('KeyE'), [true, false, true, false]);
+  assert.deepEqual(edges('KeyQ'), [true, false, true, false]);
+  hit(narrow ? 595 : 1080, narrow ? 1050 : 755);
+  assert.deepEqual(edges('KeyR'), [true, false]);
+  for (const [i, action] of ['one', 'two', 'three'].entries()) {
+    if (narrow) hit(395, 361 + i*255);
+    else hit(241 + i*399, 467);
+    assert.deepEqual(actionEdges(action), [true, false], action);
+  }
+  hit(narrow ? 650 : 1140, 80);
+  assert.deepEqual(edges('KeyB'), [true, false]);
+  assert.equal(devices().length, 18, 'shop taps must not move, aim or fire');
+}
+// Closing before finger-up cannot leave a held key or a moving contact.
+point('pointerdown', 8, 912, 64);
+panel(2);
+assert.equal(edges('KeyB').at(-1), true);
+panel(0);
+assert.equal(edges('KeyB').at(-1), false);
+const count = devices().length;
+point('pointermove', 8, 670, 380);
+point('pointerup', 8);
+assert.equal(devices().length, count);
+sent.length = 0;
 point('pointerdown', 4, 0, 0, $('KeyJ'));
 point('pointerdown', 5, 0, 0, $('#touchPause'));
 assert.equal(touch.hidden, true);
-assert.deepEqual(edges('KeyJ'), [true, false, true, false]);
+assert.deepEqual(edges('KeyJ'), [true, false]);
 await turns();
 await game.barrier();
 await game.close();
 assert(!worker.messages.some(m => m.type === 'failure' || m.error));
-console.log('Passed held startup, mouse capture and retry, pause and resize, and independent touch actions.');
+console.log('Passed held startup, mouse capture and retry, pause and resize, independent touch actions and both shop layouts.');

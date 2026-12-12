@@ -38,6 +38,7 @@ pub struct TheGame;
 /// Touch controls follow the same screen as the in-game HUD, even when a
 /// keyboard, focus change or encounter switches screens during a gesture.
 pub const PANEL: Publication<u8> = Publication::named("panel");
+pub const TAB: Publication<u8> = Publication::named("tab");
 
 fn panel(s: &State) -> u8 {
     if s.map {
@@ -83,6 +84,7 @@ impl Game for TheGame {
         p.global(|out| {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));
+            out.look(Publish::new(TAB, &s.shop.tab));
             out.instance("overdrive").look(Scene(s));
         });
     }
