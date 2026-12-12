@@ -1,7 +1,9 @@
 //! One saved cast per player. A swap changes the next cast only, even if
 //! the current one is still in the glove or between two links of an arc.
-use crate::{enemies::Bot, render::Item, world, State};
+use crate::{enemies::Bot, world, State};
+mod visual;
 use exact_game_core::{math::Vec3, Data};
+pub(crate) use visual::{draw, uniform};
 
 const GRAVITY: u32 = 1;
 const FIRE: u32 = 2;
@@ -259,10 +261,6 @@ pub(crate) fn tick(s: &mut State, pressed: bool) {
     s.cast = c;
 }
 
-pub(crate) fn draw(_: &State, _: &mut [Vec<Item>]) {}
-pub(crate) fn uniform(_: &State) -> [f32; 4] {
-    [0.; 4]
-}
 #[cfg(test)]
 #[path = "powers/tests.rs"]
 mod tests;

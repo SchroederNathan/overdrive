@@ -84,6 +84,12 @@ fn transform(v:Vertex,line:bool)->Painted{
         o.params=t.params;
         let creature=model<14. || model==60.;
         let scale=select(t.size.xyz,vec3f(t.size.x),creature);
+        if model==30. && t.params.x>=30. {
+            o.clip=powerPlate(t,p);
+            o.info=vec3f(id,model,0.);
+            o.normal=vec3f(0.,0.,1.);
+            return o;
+        }
         if model>=32.&&model<35.{
             id=1.;
             if line {p+=v.hull.xyz*.102;}
@@ -252,6 +258,7 @@ fn sunlight(uv:vec2f)->vec3f {
     let band=cel(l,width);
     let grain=hash(o.clip.xy)-.5;
     var rgb=c;
+    if model==30. && o.params.x>=30. { return powerPaint(o); }
     if id>0. {
         let view=normalize(-pos);
         let rim=(1.-plate(abs(dot(view,n)),.24,.039))*plate(l,.03,.032);
@@ -427,8 +434,6 @@ fn sunlight(uv:vec2f)->vec3f {
                 rgb=mix(rgb,vec3f(.53,.913,.974),plate(height,.25,.022));
             }
         }
-    }else if model==14. || model==41. {
-        rgb=cachePaint(o,rgb);
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }

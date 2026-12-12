@@ -118,3 +118,31 @@ fn radius_and_cooldown_mods_are_independent_of_the_equipped_slot() {
         assert_eq!(s.cast, Cast::default());
     }
 }
+
+#[test]
+fn every_cast_has_a_charge_flight_and_a_bounded_impact() {
+    for kind in 1..=3 {
+        let mut s = arena(kind);
+        let mut seen = [false; 3];
+        for i in 0..130 {
+            tick(&mut s, i == 0);
+            let mut items = vec![Vec::new(); 32];
+            draw(&s, &mut items);
+            let total = items.iter().map(Vec::len).sum::<usize>();
+            assert!(total <= 100);
+            if total > 0 {
+                let stage = if s.cast.impact > 0 {
+                    2
+                } else {
+                    usize::from(s.cast.age >= RELEASE)
+                };
+                seen[stage] = true;
+                assert_eq!(uniform(&s)[3] > 0., stage == 2);
+            }
+        }
+        assert!(
+            seen.iter().all(|v| *v),
+            "missing phase for {kind}: {seen:?}"
+        );
+    }
+}
