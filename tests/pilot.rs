@@ -8,9 +8,9 @@ use exact_game_native::{held, Start, World, VIEW};
 use rogue_shooter_exact::{bindings, world, Args, State, TheGame, IDENTITY, SEED};
 use std::f32::consts::{PI, TAU};
 
-fn host() -> World {
+fn host(seed: u64) -> World {
     let mut session = Start::<TheGame>::new(IDENTITY, Args::default())
-        .seed(SEED)
+        .seed(seed)
         .session(None)
         .unwrap();
     session.attach(VIEW, [1280., 720.], 1.).unwrap();
@@ -21,6 +21,7 @@ fn host() -> World {
 }
 
 struct Pilot {
+    seed: u64,
     host: World,
     tick: u64,
     held: Vec<&'static str>,
@@ -29,8 +30,12 @@ struct Pilot {
 
 impl Pilot {
     fn start() -> Self {
+        Self::seeded(SEED)
+    }
+    fn seeded(seed: u64) -> Self {
         let mut p = Self {
-            host: host(),
+            seed,
+            host: host(seed),
             tick: 0,
             held: vec![],
             script: String::new(),
@@ -147,11 +152,10 @@ impl Pilot {
         self.frame(&buttons);
     }
 
-    fn choose(&mut self) {
+    fn choose(&mut self, priority: &[usize]) {
         let s = self.state();
         let cards = s.deck();
         assert!(cards.iter().all(|&id| !s.has(id)));
-        let priority = [5, 3, 1, 4, 6, 8, 2, 0, 7];
         let i = priority
             .iter()
             .find_map(|p| cards.iter().position(|v| v == p))
@@ -194,7 +198,7 @@ impl Pilot {
     }
 
     fn check_replay(&self) {
-        let mut replay = host();
+        let mut replay = host(self.seed);
         let mut events = held::script(&self.script).unwrap().into_iter().peekable();
         for tick in 0..self.tick {
             while let Some((_, held::Line::Event(event))) = events.next_if(|(at, _)| *at == tick) {
@@ -207,7 +211,7 @@ impl Pilot {
     }
 
     fn record(&self, name: &str) {
-        if std::env::var_os("OVERDRIVE_RECORD").is_none() {
+        if self.seed != SEED || std::env::var_os("OVERDRIVE_RECORD").is_none() {
             return;
         }
         std::fs::create_dir_all("target/pilot").unwrap();
@@ -217,9 +221,8 @@ impl Pilot {
     }
 }
 
-#[test]
-fn all_four_relays_and_the_world_breaker_using_device_input() {
-    let mut p = Pilot::start();
+fn complete(seed: u64, priority: &[usize]) -> State {
+    let mut p = Pilot::seeded(seed);
     p.frame(&["MouseLeft"]);
     let mut home = [0.; 2];
     let mut active = 0;
@@ -240,7 +243,7 @@ fn all_four_relays_and_the_world_breaker_using_device_input() {
             boss_shot = false;
             home = [s.body.x, s.body.y];
             eprintln!(
-                "wave {active} frame={} home={home:?} weapon={} hp={}",
+                "seed {seed} wave {active} frame={} home={home:?} weapon={} hp={}",
                 p.tick, s.weapon, s.health
             );
             for b in s.horde.bots.iter().filter(|b| b.hp > 0) {
@@ -264,7 +267,7 @@ fn all_four_relays_and_the_world_breaker_using_device_input() {
             boss_shot = true;
         }
         if s.choosing {
-            p.choose();
+            p.choose(priority);
         } else if s.horde.remaining() > 0 {
             p.fight(home);
         } else {
@@ -298,6 +301,26 @@ fn all_four_relays_and_the_world_breaker_using_device_input() {
     assert!(s.gadget != 0);
     p.check_replay();
     p.record("victory");
+    s
+}
+
+#[test]
+fn all_four_relays_and_the_world_breaker_using_device_input() {
+    // Three starts deal distinct first caches. Follow different builds so
+    // every ability is selected and every field device sees live combat.
+    let mut inventory = 0;
+    let mut perks = 0;
+    for (seed, priority) in [
+        (SEED, [5, 3, 1, 4, 6, 8, 2, 0, 7]), // burst damage and chain hits
+        (3, [0, 2, 7, 1, 4, 5, 6, 8, 3]),    // mobility and recovery
+        (5, [8, 6, 4, 7, 5, 1, 3, 0, 2]),    // frequent deploys and frost
+    ] {
+        let s = complete(seed, &priority);
+        assert_eq!(s.gadget, s.weapon);
+        perks |= s.perks;
+        inventory |= s.inventory;
+    }
+    assert_eq!((inventory, perks), (0b1111, 0x1ff));
 }
 
 #[test]
@@ -452,7 +475,7 @@ fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
         p.fight([0., 0.]);
     }
     assert!(p.state().choosing);
-    p.choose();
+    p.choose(&[0, 1, 2, 3, 4, 5, 6, 7, 8]);
     assert!(p.state().grapple());
     for _ in 0..30 {
         let facing = p.face(hook);
