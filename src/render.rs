@@ -27,6 +27,7 @@ struct Ink {
 }
 
 pub fn register(renderer: &mut Renderer) {
+    renderer.msaa(SampleCount::Four);
     renderer.add(Ink::default());
 }
 
@@ -34,6 +35,7 @@ impl Producer for Ink {
     fn register(&mut self, r: &mut Registrar<'_>) {
         r.name("yellowjacket");
         r.look::<Scene>();
+        r.deadline();
         r.frame_buffer(1, (HEADER + PALETTE) as u64, Stages::VertexFragment);
         r.shader(include_str!("ink.wgsl"));
         let field = mesh(r, include_bytes!("../assets/yard.bin"));
@@ -67,6 +69,11 @@ impl Producer for Ink {
             Batch::new(solid, arms).keys(0..1),
             Batch::new(hud, screen).keys(0..1),
         ];
+    }
+
+    fn until(&self, _: exact_game_core::ViewId) -> Option<exact_game_core::Tick> {
+        // Breathing and hovering continue even if an idle frame settles between two ticks.
+        Some(exact_game_core::Tick(u64::MAX))
     }
 
     fn sync(&mut self, changes: &Changes<'_>, out: &mut Records<'_>) {

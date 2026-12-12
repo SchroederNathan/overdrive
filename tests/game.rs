@@ -192,3 +192,22 @@ fn glove_check_returns_to_ready_and_does_not_consume_ammo() {
     let shot = tap(&mut sim, "fire");
     assert_eq!((shot.gloves, shot.ammo), (0, 23));
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn idle_motion_requests_another_native_frame() -> Result<(), String> {
+    use exact_game_native::{World, VIEW};
+    use exact_game_web::WebGame;
+    let mut session = exact_game_native::Start::<TheGame>::new(IDENTITY, Args::default())
+        .seed(SEED)
+        .producers(TheGame::producers)
+        .session(None)?;
+    session.attach(VIEW, [640.0, 360.0], 1.0)?;
+    let mut host = World::new(session, Some(bindings()), Box::new(()))?;
+    host.arrive()?;
+    host.resume_live()?;
+    host.session.advance(1)?;
+    host.draw(1.0, false, &mut |_| {})?;
+    assert!(host.session.wants_frame(VIEW)?);
+    Ok(())
+}
