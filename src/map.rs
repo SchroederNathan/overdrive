@@ -90,7 +90,7 @@ impl Hud<'_> {
         self.pins(chart, s);
         self.key(chart);
         if stacked {
-            self.journal(left, top + side + 58., side, 188., s, true);
+            self.journal(left, top + side + 58., side, 174., s, true);
         } else {
             self.journal(left + side + 25., top, 381., side, s, false);
         }
@@ -304,14 +304,15 @@ impl Hud<'_> {
         if !compact {
             let story = [
                 "A TITAN ARRIVES EVERY FIVE ROUNDS.",
+                "WORLD-BREAKER RISES EVERY 20.",
                 "THE HOLLOW COURT OPENS EVERY 30.",
             ];
             let status = format!("{} KILLS   /   {} HOSTILES", s.kills, s.horde.remaining());
-            self.fit(x + col * 0.5, y + 186., 16., col - 42., WHITE, &status);
+            self.fit(x + col * 0.5, y + 195., 16., col - 42., WHITE, &status);
             for (i, line) in story.into_iter().enumerate() {
                 self.fit(
                     x + col * 0.5,
-                    y + 116. + i as f32 * 26.,
+                    y + 107. + i as f32 * 24.,
                     17.,
                     col - 44.,
                     COOL,
@@ -329,7 +330,7 @@ impl Hud<'_> {
         );
 
         let (u, v) = if compact {
-            (x + col, y + 20.)
+            (x + col, y + 17.)
         } else {
             (x, y + 303.)
         };
@@ -352,7 +353,7 @@ impl Hud<'_> {
                 16.,
                 col - 35.,
                 CYAN,
-                "WAVE 1 UNLOCKS THE GRAPPLE.",
+                "ROUND 1 UNLOCKS THE GRAPPLE.",
             );
         }
         if s.perks == 0 {
@@ -362,23 +363,24 @@ impl Hud<'_> {
                 17.,
                 col - 36.,
                 COOL,
-                "CLEAR A WAVE TO LEVEL UP.",
+                "CLEAR A ROUND TO LEVEL UP.",
             );
         }
-        for (n, (name, _)) in PERKS
-            .iter()
-            .enumerate()
-            .filter(|(i, _)| s.has(*i))
-            .map(|(_, p)| p)
-            .enumerate()
-        {
+        let step = if compact {
+            24.
+        } else {
+            ((h - 455.) * 0.25).min(31.)
+        };
+        let first = v + if compact { 32. } else { 37. };
+        let slots = perks(s).count();
+        for (n, name) in perks(s).map(str::to_owned).chain(boosts(s)).enumerate() {
             self.fit(
                 u + col * (0.25 + 0.5 * (n % 2) as f32),
-                v + 37. + (n / 2) as f32 * 31.,
+                first + (n / 2) as f32 * step,
                 17.,
                 col * 0.5 - 20.,
-                WHITE,
-                name,
+                if n < slots { WHITE } else { CYAN },
+                &name,
             );
         }
         if !compact {

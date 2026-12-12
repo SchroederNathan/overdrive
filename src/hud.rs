@@ -26,6 +26,23 @@ const DISTRICTS: [&str; 4] = ["OASIS FALLS", "CLOUD-REACH", "RUST RIDGE", "TITAN
 fn wave_label(s: &State) -> String {
     format!("ROUND {:02}", s.wave.max(1))
 }
+
+fn perks(s: &State) -> impl Iterator<Item = &'static str> + '_ {
+    PERKS
+        .iter()
+        .enumerate()
+        .filter_map(|(i, (name, _))| s.has(i).then_some(*name))
+}
+
+fn boosts(s: &State) -> impl Iterator<Item = String> + '_ {
+    let first = PERKS.len() - s.boosts.len();
+    PERKS[first..]
+        .iter()
+        .zip(s.boosts)
+        .filter(|(_, count)| *count > 0)
+        .map(|((name, _), count)| format!("{name} X{count}"))
+}
+
 fn mission_title(s: &State, boss: bool) -> &'static str {
     if s.wave == 0 {
         "SURVIVE THE SWARM"
@@ -34,6 +51,8 @@ fn mission_title(s: &State, boss: bool) -> &'static str {
             "THE KING HAS FALLEN"
         } else if crate::arena::royal(s.wave.saturating_add(1)) {
             "THE SEAL IS BREAKING"
+        } else if s.wave % 20 == 19 {
+            "WORLD-BREAKER INBOUND"
         } else if s.wave % 5 == 4 {
             "TITAN INBOUND"
         } else {
@@ -511,7 +530,7 @@ impl Hud<'_> {
         let minutes = s.time / 3600;
         let seconds = s.time / 60 % 60;
         let line = format!(
-            "WAVE {:02}   /   KILLS {}   /   CACHES {}   /   {:02}:{:02}",
+            "ROUND {:02}   /   KILLS {}   /   CACHES {}   /   {:02}:{:02}",
             s.wave,
             s.kills,
             s.opened.count_ones(),
@@ -558,13 +577,12 @@ impl Hud<'_> {
             self.label(u + 99., v + 6., 18., WHITE, action);
         }
         if s.perks != 0 {
-            let build = PERKS
-                .iter()
-                .enumerate()
-                .filter_map(|(i, (name, _))| s.has(i).then_some(*name))
-                .collect::<Vec<_>>()
-                .join("   /   ");
-            self.fit(x, y + 567., 17., self.w - 90., GOLD, &build);
+            let build = perks(s).collect::<Vec<_>>().join("   /   ");
+            self.fit(x, y + 556., 17., self.w - 90., GOLD, &build);
+        }
+        if s.boosts != [0; 3] {
+            let stacks = boosts(s).collect::<Vec<_>>().join("   /   ");
+            self.fit(x, y + 584., 17., self.w - 90., CYAN, &stacks);
         }
         self.tag(x, y + 615., GOLD, "P   RESUME");
     }
@@ -579,14 +597,14 @@ impl Hud<'_> {
             5 => "GOLIATH WAS ONLY THE FIRST. KEEP MOVING.",
             8 => "LOOK FOR BLUE CACHE MARKERS ON YOUR RADAR.",
             12 => "THE KING IS CALLING HIS MACHINES HOME.",
-            16 => "WORLD-BREAKER WAKES ON ROUND 20.",
+            16 => "WORLD-BREAKER WAKES EVERY 20 ROUNDS.",
             20 => "THE FIRST SEAL IS BROKEN. THE COURT OPENS AT 30.",
             25 => "FIVE ROUNDS UNTIL THE KING OPENS HIS GATES.",
             _ => "OVERCHARGE YOUR BUILD. THESE BONUSES STACK.",
         };
         self.title(
             y - 314.,
-            &format!("WAVE {:02} CLEAR   /   LEVEL {:02}", s.wave, s.level() + 1),
+            &format!("ROUND {:02} CLEAR   /   LEVEL {:02}", s.wave, s.level() + 1),
             "PICK AN UPGRADE",
             story,
             if s.wave == 1 { CYAN } else { GOLD },
@@ -619,6 +637,14 @@ impl Hud<'_> {
             self.slab(l + 20., v + 12., 47., 40., INK);
             self.slab(l + 20., v + 12., 5., 40., accent);
             self.centered(l + 44., v + 20., 22., accent, &(i + 1).to_string());
+            let count = perk
+                .checked_sub(PERKS.len() - s.boosts.len())
+                .map_or(0, |j| s.boosts[j]);
+            if count > 0 {
+                let label = format!("OWNED X{count}");
+                let y = v + if stack { 34. } else { 26. };
+                self.fit(l + w - 75., y, 16., 104., accent, &label);
+            }
             if stack {
                 self.emblem(l + 129., v + 59., accent, perk);
                 self.label(l + 202., v + 26., 29., WHITE, title);
@@ -689,6 +715,35 @@ impl Hud<'_> {
                     self.mark(x + a * 21., y + b * 21., 8., color, 2);
                 }
             }
+            9 => {
+                // Amplifier, three rising signal bars.
+                for (i, h) in [13., 23., 33.].into_iter().enumerate() {
+                    self.shape(
+                        [x - 18. + i as f32 * 12., y + 12. - h, 8., h],
+                        color,
+                        1.,
+                        0,
+                        0.,
+                    );
+                }
+            }
+            10 => {
+                // Plating, two reinforced chevrons under the top plate.
+                self.line([x - 17., y - 13.], [x + 17., y - 13.], 6., color);
+                for dy in [-3., 9.] {
+                    for side in [-1., 1.] {
+                        self.line([x + side * 16., y + dy - 3.], [x, y + dy + 6.], 6., color);
+                    }
+                }
+            }
+            11 => {
+                // Reclaim, a rising plus.
+                self.line([x - 11., y - 8.], [x + 11., y - 8.], 7., color);
+                self.line([x, y - 19.], [x, y + 3.], 7., color);
+                for side in [-1., 1.] {
+                    self.line([x + side * 15., y + 9.], [x, y + 18.], 6., color);
+                }
+            }
             _ => {
                 self.mark(x, y, 44., color, 4);
                 self.line([x, y], [x, y - 14.], 5., color);
@@ -702,16 +757,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn summaries_distinguish_stack_counts_and_the_next_boss() {
+        let mut s = State::default();
+        s.boosts = [2, 0, 5];
+        assert_eq!(
+            boosts(&s).collect::<Vec<_>>(),
+            ["AMPLIFIER X2", "RECLAIM X5"]
+        );
+        s.wait = 60;
+        for (wave, title) in [
+            (4, "TITAN INBOUND"),
+            (19, "WORLD-BREAKER INBOUND"),
+            (59, "THE SEAL IS BREAKING"),
+        ] {
+            s.wave = wave;
+            assert_eq!(mission_title(&s, false), title);
+        }
+    }
+
+    #[test]
     fn map_fits_all_boss_rounds_and_full_inventory() {
         let mut s = State::default();
         s.map = true;
         let mut items = Vec::new();
-        for aspect in [16. / 9., 4. / 3., 1., 9. / 16.] {
+        for aspect in [16. / 9., 4. / 3., 980. / 900., 1., 9. / 16.] {
             for mask in [0, 0b1010_1001, u32::MAX] {
                 for wave in [0, 1, 4, 5, 10, 20, 30, 101] {
                     s.wave = wave;
                     s.horde.spawn(wave, [0.; 3], 74);
                     s.perks = (1u32 << wave.min(7)) - 1;
+                    s.boosts = if wave >= 20 { [1000; 3] } else { [0; 3] };
                     s.discovered = mask;
                     s.opened = if wave == 30 { mask } else { mask & 0xa5_5aa5 };
                     items.clear();
@@ -747,6 +822,7 @@ mod tests {
                 s.wait = 0;
                 if wave >= 20 {
                     s.perks = 127;
+                    s.boosts = [1000; 3];
                 }
                 s.horde.spawn(wave, [0.; 3], 42);
                 for (i, fx) in s.effects.iter_mut().enumerate() {
