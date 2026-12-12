@@ -1,12 +1,15 @@
 {
   "rogue-shooter-exact-stable": {
     "total": 3477734,
-    "grow": [],
-    "tierAllowance": {"bytes": 3153920, "for": "Embedded Blender meshes, articulated hand poses, field textures, HUD glyphs and 48 kHz sound bank."}
+    "grow": [{"bytes": 8498, "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."}],
+    "tierAllowance": {"bytes": 3159040, "for": "Embedded Blender meshes, articulated hand poses, field textures, cel shaders and edge detection, HUD glyphs and 48 kHz sound bank."}
   },
   "rogue-shooter-exact-nightly": {
     "total": 3444254,
-    "grow": [{"bytes": 1214, "for": "Disambiguate the WGSL glow condition for Dawn and WebGPU shader validation."}],
+    "grow": [
+      {"bytes": 1214, "for": "Disambiguate the WGSL glow condition for Dawn and WebGPU shader validation."},
+      {"bytes": 3891, "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."}
+    ],
     "tierAllowance": {"bytes": 3153920, "for": "Embedded Blender meshes, articulated hand poses, field textures, HUD glyphs and 48 kHz sound bank."}
   }
 }
