@@ -236,7 +236,9 @@ pub(crate) fn warning(s: &State) -> Option<(&'static str, &'static str)> {
     })
 }
 
-pub(crate) fn draw_attacks(_s: &State, _sorted: &mut [Vec<Item>]) {}
+#[path = "telegraphs.rs"]
+mod telegraphs;
+pub(crate) use telegraphs::draw_attacks;
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,6 +288,33 @@ mod tests {
                         assert_eq!(h.tick(p, t), 0, "one hit per hazard");
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn every_attack_has_bounded_world_markers_and_releases_them_on_death() {
+        let mut items = vec![Vec::new(); 32];
+        let mut state = State::default();
+        for kind in 12..=14 {
+            for second in [false, true] {
+                let (h, _) = locked(kind, second, true);
+                state.horde = h;
+                let hazard = h.hazard.unwrap();
+                for tick in 0..=hazard.windup + hazard.duration() + 8 {
+                    state.horde.hazard.as_mut().unwrap().age = tick;
+                    items[31].clear();
+                    draw_attacks(&state, &mut items);
+                    assert!(
+                        (1..=180).contains(&items[31].len()),
+                        "markers at {kind}, {second}, {tick}: {}",
+                        items[31].len()
+                    );
+                }
+                state.horde.bots[0].hp = 0;
+                items[31].clear();
+                draw_attacks(&state, &mut items);
+                assert!(items[31].is_empty());
             }
         }
     }
