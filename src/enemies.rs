@@ -313,7 +313,7 @@ impl Bot {
 }
 
 // Metres per second, acquisition range, windup ticks, recovery ticks,
-// blast radius and damage. Players can see the impact point from windup to strike.
+// blast radius and damage. Aim stays fixed from windup through the strike.
 #[derive(Clone, Copy)]
 struct Attack {
     speed: f32,
@@ -672,10 +672,17 @@ mod tests {
     #[test]
     fn chain_selects_live_neighbours_and_cannot_arc_through_cover() {
         let mut h = line();
-        h.bots[2] = unit(2, 11., 12.);
+        h.bots[2] = unit(2, 9., 12.);
         for b in &mut h.bots[..3] {
             b.hp = 5;
         }
+        // Mirror the third body into an exposed lane to prove that range and
+        // energy permit two jumps when there is no wall in the way.
+        let mut exposed = h;
+        exposed.bots[2].x = -9.;
+        exposed.bots[2].z = world::floor(-9., 12.);
+        let jump = exposed.shoot([0., 0., 1.], [0., 1., 0.], 20, 3).unwrap();
+        assert_eq!((jump.kills, jump.damage, exposed.remaining()), (3, 15, 0));
         let hit = h.shoot([0., 0., 1.], [0., 1., 0.], 20, 3).unwrap();
         assert_eq!((hit.kills, hit.damage, h.remaining()), (2, 10, 1));
         assert_eq!(h.bots[2].hp, 5);
