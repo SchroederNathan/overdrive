@@ -8,7 +8,7 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 ## Your first run
 
-Select **Play** in a WebGPU browser with hardware acceleration enabled. Each run begins at one of eight crossroads. The first pack arrives after one second. From there, waves find you automatically, wherever you go. Enemies spread out, chase you onto ledges and regroup if they fall too far behind. The radar tracks the last ten hostiles.
+Select **Play** in a WebGPU browser with hardware acceleration enabled. Each run begins at one of eight crossroads. The first pack arrives after one second. From there, waves find you automatically, wherever you go. Watch for a flash of orange as machines appear around the basin. Drones hover above the trails. Ground units follow the slopes and winch themselves onto ledges and bridges. The radar tracks the last ten hostiles.
 
 **Choose a route.** Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Land on top of a cable bridge or stone arch for a high route, or sprint underneath. Press **M** to pause and check your heading, cache history and build. Search the `?` zones. Passing within 48 m of a cache marks it on the map. Each of the 32 caches restores up to 25 HP and equips a weapon. Arc Comet, Solar Flare and Void Prism each have a different field you can deploy with **T**.
 
@@ -105,6 +105,8 @@ bun web/replay.mjs
 ```
 
 The first two Bun checks exercise WebAssembly input and the page lifecycle. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
+
+To check enemy movement, run `./game test looking_back_during_a_retreat`. The pilot sprints, slides through a half turn, and backs up while watching the pack. It checks every tick for sudden jumps by nearby or visible enemies. After recording the pilot, use `target/pilot/pursuit.script` and 780 frames in the capture command below to watch the same chase.
 
 ### Check the WebGPU renderer
 
