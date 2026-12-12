@@ -414,7 +414,7 @@ impl Horde {
     /// Standalone simulations use the default north-facing view.
     pub fn tick(&mut self, player: [f32; 3], time: u32) -> u32 {
         let [x, y, z] = player;
-        self.tick_in_view(player, time, [x, y, z + 1.65], [0., 1., 0.])
+        self.tick_in_view(player, time, [x, y, z + 1.65], [0., 1., 0.], [0.; 2])
     }
 
     /// Advance the whole pack from the same snapshot for separation. Delayed
@@ -425,6 +425,7 @@ impl Horde {
         time: u32,
         eye: [f32; 3],
         forward: [f32; 3],
+        velocity: [f32; 2],
     ) -> u32 {
         let sight = Sight {
             eye,
@@ -451,7 +452,7 @@ impl Horde {
                     }
                 }
             }
-            damage += b.pursue(player, time, i, &pack);
+            damage += b.pursue(player, time, i, &pack, velocity);
             // Wall travel advances the gait too. A real free fall folds
             // the stride back toward rest instead of running in mid-air.
             let distance = if b.flies() {
@@ -647,7 +648,38 @@ impl Bot {
         }
     }
 
-    fn pursue(&mut self, player: [f32; 3], time: u32, i: usize, pack: &[Bot]) -> u32 {
+    // Support attacks display a moving lead marker, then fix it in place
+    // for the last 22 ticks. A change of direction after lock beats the shot.
+    fn lead(&mut self, chest: [f32; 3], [vx, vy]: [f32; 2]) {
+        if !(9..=11).contains(&self.kind) || self.charge < 22 {
+            return;
+        }
+        let velocity = Vec2::new(vx, vy);
+        let dt = self.charge as f32 / 60.;
+        let lead = velocity * (dt * 15. / velocity.length().max(15.));
+        let x = chest[0] + lead.x;
+        let y = chest[1] + lead.y;
+        let z = world::span_support(x, y, chest[2]).unwrap_or_else(|| world::floor(x, y));
+        let mark = [x, y, (z + 1.).max(chest[2] - 2.)];
+        self.aim = if mark[2] <= chest[2] + 2.
+            && world::clear(chest, mark)
+            && world::clear(self.center(), mark)
+        {
+            mark
+        } else {
+            chest
+        };
+        self.yaw = atan2(self.aim[0] - self.x, self.aim[1] - self.y);
+    }
+
+    fn pursue(
+        &mut self,
+        player: [f32; 3],
+        time: u32,
+        i: usize,
+        pack: &[Bot],
+        velocity: [f32; 2],
+    ) -> u32 {
         let [px, py, pz] = player;
         let target = Vec2::new(px, py);
         let chest = [px, py, pz + 1.];
@@ -658,6 +690,7 @@ impl Bot {
         self.cooldown = self.cooldown.saturating_sub(1);
         if self.charge > 0 {
             self.charge -= 1;
+            self.lead(chest, velocity);
             if self.charge == 0 {
                 self.strike = 9;
                 self.cooldown = attack.recovery;
@@ -687,6 +720,7 @@ impl Bot {
             }
             self.charge = self.attack().windup;
             self.aim = chest;
+            self.lead(chest, velocity);
             self.stalled = 0;
             return 0;
         }
@@ -1375,6 +1409,50 @@ mod tests {
             warm.tick([0.; 3], t);
         }
         assert!(cold.bots[0].y > warm.bots[0].y + 1.0);
+    }
+
+    #[test]
+    fn specialists_catch_a_predictable_sprint_but_commit_before_impact() {
+        use crate::motion::{Control, Motion};
+        for kind in 9..=11 {
+            for reverse in [false, true] {
+                let mut runner = Motion::default();
+                runner.x = -5.;
+                runner.y = -8.;
+                runner.vx = 9.6;
+                let mut h = Horde::default();
+                h.bots[0] = unit(kind, 0., 0.);
+                let mut locked = None;
+                let windup = h.bots[0].attack().windup;
+                for tick in 0..=windup {
+                    let harm = h.tick_in_view(
+                        [runner.x, runner.y, runner.z],
+                        tick,
+                        [runner.x, runner.y, runner.eye()],
+                        [0., 1., 0.],
+                        [runner.vx, runner.vy],
+                    );
+                    let b = h.bots[0];
+                    if let Some(mark) = locked {
+                        assert_eq!(b.aim, mark, "retargeted during the final 22 ticks");
+                    }
+                    if b.charge == 22 {
+                        locked = Some(b.aim);
+                    }
+                    assert_eq!(
+                        harm > 0,
+                        !reverse && tick == windup,
+                        "kind {kind} reverse {reverse} tick {tick}"
+                    );
+                    runner.step(Control {
+                        side: if reverse && locked.is_some() { -1. } else { 1. },
+                        sprint: true,
+                        ..Control::default()
+                    });
+                }
+                assert!(locked.is_some());
+            }
+        }
     }
 
     #[test]

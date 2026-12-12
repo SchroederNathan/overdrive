@@ -424,9 +424,13 @@ impl State {
         crate::powers::tick(self, c.pressed("deploy"));
         self.apply_mods(was_running);
         let p = self.body;
-        let damage =
-            self.horde
-                .tick_in_view([p.x, p.y, p.z], self.time, self.eye(), self.direction());
+        let damage = self.horde.tick_in_view(
+            [p.x, p.y, p.z],
+            self.time,
+            self.eye(),
+            self.direction(),
+            [p.vx, p.vy],
+        );
         if self.horde.bots.iter().any(|b| b.hp > 0 && b.strike == 9) {
             self.events |= 8192;
         }
