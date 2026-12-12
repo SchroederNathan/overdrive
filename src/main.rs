@@ -9,7 +9,17 @@ fn main() -> std::process::ExitCode {
     use exact_game_web::WebGame;
     use rogue_shooter_exact::{bindings, Args, TheGame, IDENTITY, SEED};
 
-    let start = Start::new(IDENTITY, Args::default())
+    // Only a plain interactive launch varies. Captures, scripts and held
+    // runs always start at the same crossroads as the replay pilot.
+    let mut args = Args::default();
+    if std::env::args_os().nth(1).is_none() {
+        let micros = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_micros();
+        args.entry = (micros ^ (micros >> 16)) as u32;
+    }
+    let start = Start::new(IDENTITY, args)
         .seed(SEED)
         .producers(<TheGame as WebGame>::producers)
         .consumer(|run, reader| {

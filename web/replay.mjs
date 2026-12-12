@@ -1,4 +1,4 @@
-// Compare a complete native device-input victory with the same run in the delivered WebAssembly.
+// Replay the native pilot through round 30 and back into the basin in WebAssembly.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ const put = bytes => {
 function call(method, ...args) {
   assert.equal(game[method](session, ...args), 0, method);
 }
-const args = encode({ paused: false }, argumentsShape);
+const args = encode({ paused: false, entry: 0 }, argumentsShape);
 const start = Buffer.alloc(args.length + 8);
 start.set(args);
 start.writeBigUInt64LE(seed, args.length);
@@ -63,4 +63,4 @@ assert.equal(result, hash, 'WebAssembly and the native run diverged');
 assert.equal(game.panicked(session), 0);
 if (gpu) await gpu.close();
 else game.session_free(session);
-console.log('Native and web victory agree over', ticks, 'frames and', i, 'device events. Hash', result);
+console.log('Native and web runs agree over', ticks, 'frames and', i, 'device events. Hash', result);

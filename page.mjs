@@ -12,5 +12,5 @@ export default {
     nightly: ['Args', 'Down', 'Entity', 'Motion', 'Move', 'Pointer', 'Pose', 'Quat', 'Scene', 'Vec2', 'Vec3'],
     stable: ['Args', 'Axis', 'Down', 'Entity', 'Motion', 'Move', 'Pointer', 'Pose', 'Quat', 'Scene', 'State', 'Vec2', 'Vec3', 'WorldPose'],
   },
-  start: options => ({ paused: !!options.paused }),
+  start: options => ({ paused: !!options.paused, entry: options.entry ?? 0 }),
 };

@@ -24,7 +24,7 @@ for (const [width, height, ratio] of sizes) {
     put(new TextEncoder().encode(code));
     request('devices_key', +down);
   };
-  const args = encode({ paused: false }, argumentsShape);
+  const args = encode({ paused: false, entry: 0 }, argumentsShape);
   const start = Buffer.alloc(args.length + 8);
   start.set(args);
   start.writeBigUInt64LE(seed, args.length);

@@ -103,6 +103,7 @@
     cursor: default;
   }
   #guide h2 { margin: 0; font: italic 900 clamp(20px, 4vh, 30px)/1 var(--face); text-transform: uppercase; }
+  #guide > p { margin: 1vh 0; color: var(--gold); font-size: clamp(12px, 1.3vw, 16px); }
   .bindings { display: grid; grid-template-columns: repeat(3,1fr); gap: 2vw; margin: 2.5vh 0; }
   dl { margin: 0; text-align: left; font-size: clamp(12px, 1.35vw, 16px); }
   dt { color: var(--gold); text-transform: uppercase; font-weight: 900; letter-spacing: .08em; }
@@ -272,9 +273,11 @@
   </main>
   <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
+    <p>Survive endless rounds. The next wave finds you wherever you go. A boss arrives every five rounds.</p>
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
-      <p>Hold Jump toward a ledge to climb. After the first wave, hold Hook toward a blue anchor to swing. Use opens a cache or activates a relay.</p>
+      <p>Hold Jump toward a ledge to climb. Hold Slide before landing to slide on impact. After round one, hold Hook toward a blue anchor to swing.</p>
+      <p>Tap Use near a cache to open it. Tap Skill to deploy your new weapon’s field.</p>
       <p>Map freezes the run until you tap it again. Pick upgrades with 1, 2 or 3. Retry starts a new run after defeat. Turn sideways for the widest view.</p>
     </div>
     <div class="bindings">
@@ -284,21 +287,21 @@
         <dd><kbd>Shift</kbd>Sprint</dd>
         <dd><kbd>V</kbd>Tactical sprint</dd>
         <dd><kbd>Space</kbd>Jump / mantle</dd>
-        <dd><kbd>C</kbd>Slide</dd>
+        <dd><kbd>Hold C</kbd>Slide on landing</dd>
         <dd><kbd>Q</kbd>Dodge</dd>
       </dl>
       <dl>
         <dt>Combat</dt>
         <dd><kbd>Mouse / ↑↓←→</kbd>Aim</dd>
         <dd><kbd>Left click</kbd>Fire</dd>
-        <dd><kbd>Right click</kbd>Grapple</dd>
+        <dd><kbd>Hold RMB / K</kbd>Grapple</dd>
         <dd><kbd>R</kbd>Reload</dd>
         <dd><kbd>X</kbd>Swap weapon</dd>
-        <dd><kbd>T</kbd>Ability</dd>
+        <dd><kbd>T</kbd>Deploy field</dd>
       </dl>
       <dl>
         <dt>Run</dt>
-        <dd><kbd>E</kbd>Open / activate</dd>
+        <dd><kbd>E</kbd>Open cache</dd>
         <dd><kbd>1 &nbsp;2 &nbsp;3</kbd>Upgrade</dd>
         <dd><kbd>M</kbd>Open / close map</dd>
         <dd><kbd>F / G</kbd>Inspect / gloves</dd>
@@ -519,7 +522,14 @@ window.addEventListener('keydown', event => {
 window.addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-window.game = open(canvas, { held: true, maxPixelRatio: ratio(), onPointerLockLost: pause, onPublish: screenChanged, onError: error }).then(host => {
+window.game = open(canvas, {
+  held: true,
+  entry: Math.floor(Math.random() * 4294967296),
+  maxPixelRatio: ratio(),
+  onPointerLockLost: pause,
+  onPublish: screenChanged,
+  onError: error,
+}).then(host => {
   game = host;
   document.addEventListener('pointerlockchange', () => {
     if (requesting && document.pointerLockElement === canvas) run();

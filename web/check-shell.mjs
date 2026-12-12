@@ -4,6 +4,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile, gameWorker, turns } from '../engine/game/web/tests/lifecycle-cases.mjs';
+import page from '../page.mjs';
+
+assert.deepEqual(page.start({}), { paused: false, entry: 0 });
+assert.deepEqual(page.start({ paused: true, entry: 0xffffffff }), { paused: true, entry: 0xffffffff });
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const html = read('dist/index.html');
@@ -76,6 +80,7 @@ canvas.requestPointerLock = grant;
 document.exitPointerLock = () => lock(null);
 const env = {
   actions, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
+  Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),
   devicePixelRatio: 2, KeyboardEvent: PageEvent, PointerEvent: PageEvent,
   record: (type, fields) => ({ type, ...fields }),
   ResizeObserver: class { observe() {} disconnect() {} },
@@ -96,6 +101,7 @@ const devices = () => sent.filter(m => m.type === 'device').map(m => m.event);
 const clocks = () => sent.filter(m => m.type === 'clock').map(m => m.value);
 
 assert.equal(sent[0].options.held, true);
+assert.equal(sent[0].options.entry, 0xffffffff, 'send the full unsigned entry to the worker');
 assert.equal(worker.submits(), 1, 'show the world before play');
 assert.equal(worker.frames.size, 0, 'wait for capture before advancing');
 assert.equal($('#play span').textContent, 'Play');
