@@ -217,6 +217,13 @@ impl Pilot {
         std::fs::create_dir_all("target/pilot").unwrap();
         let path = format!("target/pilot/{name}.script");
         std::fs::write(&path, &self.script).unwrap();
+        if name == "victory" {
+            std::fs::write(
+                "target/pilot/victory.hash",
+                format!("{} {:016x}\n", self.tick, self.host.sim().hash()),
+            )
+            .unwrap();
+        }
         eprintln!("{name}: {} frames, {path}", self.tick);
     }
 }
