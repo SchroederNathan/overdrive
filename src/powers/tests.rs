@@ -1,0 +1,124 @@
+use super::*;
+
+fn arena(kind: u32) -> State {
+    let mut s = State {
+        power: kind,
+        power_tier: [1; 4],
+        ..State::default()
+    };
+    for i in 0..8 {
+        let b = &mut s.horde.bots[i];
+        b.kind = 2;
+        b.hp = 300;
+        b.max_hp = 300;
+        b.y = 6. + i as f32 * 2.;
+    }
+    s
+}
+
+fn wait_for_impact(s: &mut State) {
+    tick(s, true);
+    for _ in 0..120 {
+        tick(s, false);
+        if s.cast.impact > 0 {
+            return;
+        }
+    }
+    panic!("orb did not reach the pack");
+}
+
+#[test]
+fn a_cast_uses_the_original_tier_and_one_charge_through_a_swap() {
+    let mut s = arena(2);
+    s.power_tier[2] = 3;
+    tick(&mut s, true);
+    assert_eq!(s.deploy, 480);
+    s.power = 1;
+    for _ in 0..14 {
+        tick(&mut s, true);
+    }
+    assert_eq!(s.cast.kind, 2);
+    assert_eq!(s.cast.impact, 0);
+    wait_for_impact(&mut s);
+    assert_eq!(s.horde.bots[0].hp, 233);
+    assert!(s.horde.bots[0].burn > 0);
+    assert_eq!(s.horde.bots[7].hp, 300);
+    assert_eq!(s.deploy + s.cast.age, 481);
+}
+
+#[test]
+fn storm_arcs_stagger_six_distinct_targets_and_leave_bosses_in_control() {
+    let mut s = arena(3);
+    for b in &mut s.horde.bots[..8] {
+        b.charge = 10;
+    }
+    s.horde.bots[3].kind = 12;
+    wait_for_impact(&mut s);
+    for _ in 0..20 {
+        tick(&mut s, false);
+    }
+    let first = &s.horde.bots[..6];
+    assert!(first.iter().all(|b| b.hp == 234));
+    assert!(first[0].freeze > 0 && first[0].charge == 0);
+    assert_eq!(first[3].charge, 10);
+    assert_eq!(s.horde.bots[6].hp, 300);
+}
+
+#[test]
+fn gravity_pulls_before_collapsing_and_echoes_only_with_the_mod() {
+    for echo in [false, true] {
+        let mut s = arena(1);
+        if echo {
+            s.perks |= 1 << 10;
+        }
+        wait_for_impact(&mut s);
+        for _ in 0..50 {
+            tick(&mut s, false);
+        }
+        assert!(s.horde.bots[3].y < 11.);
+        assert_eq!(s.horde.bots[3].hp, 300);
+        for _ in 0..55 {
+            tick(&mut s, false);
+        }
+        assert_eq!(s.horde.bots[3].hp, if echo { 171 } else { 214 });
+        assert_eq!(s.horde.bots[7].hp, 300);
+    }
+}
+
+#[test]
+fn throw_and_blast_are_blocked_by_solid_cover() {
+    let mut s = State {
+        power: 2,
+        power_tier: [1; 4],
+        yaw: std::f32::consts::FRAC_PI_2,
+        ..State::default()
+    };
+    s.body.y = 14.;
+    let b = &mut s.horde.bots[0];
+    b.kind = 2;
+    b.hp = 30;
+    b.y = 14.;
+    b.x = 10.;
+    wait_for_impact(&mut s);
+    assert!(s.cast.center.x > 3. && s.cast.center.x < 4.51);
+    assert_eq!(s.horde.bots[0].hp, 30);
+    assert_eq!(s.horde.bots[0].burn, 0);
+}
+
+#[test]
+fn radius_and_cooldown_mods_are_independent_of_the_equipped_slot() {
+    for wide in [false, true] {
+        let mut s = arena(2);
+        if wide {
+            s.perks |= 1 << 9;
+        }
+        s.perks |= 1 << 8;
+        assert_eq!(cooldown(&s), 360);
+        wait_for_impact(&mut s);
+        assert_eq!(s.horde.bots[5].burn > 0, wide);
+        for _ in 0..300 {
+            tick(&mut s, false);
+        }
+        assert_eq!(s.cast, Cast::default());
+    }
+}
