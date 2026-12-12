@@ -135,6 +135,8 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 
 ## Art and sound
 
+Overdrive uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then adds painted cracks and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed mesh edges so the ink follows the animation. The [sky shader](src/effects.wgsl) combines four moving cloud layers into sunlit crowns and blue undersides.
+
 Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) and use its FPS camera. The 60 fps timeline contains Ready (frame 1), Fire (2–9), Reload (10–113), Inspect (114–257) and Gloves (258–413).
 
 [Frontier.blend](assets/Frontier.blend) contains 60 editable meshes in six collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
