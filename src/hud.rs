@@ -10,6 +10,8 @@ use std::f32::consts::TAU;
 
 #[path = "map.rs"]
 mod map;
+mod market;
+pub(crate) use market::shop_hit;
 
 const INK: u32 = 0x080F1C;
 const NAVY: u32 = 0x132337;
