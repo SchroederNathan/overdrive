@@ -694,6 +694,30 @@ pub fn clear(a: [f32; 3], b: [f32; 3]) -> bool {
         return false;
     }
     let [dx, dy, dz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    // The seal opens only during the scripted crossing. Use four planes
+    // instead of enclosing the interior in a solid, so both combatants
+    // in the court have clear lines of sight to one another.
+    if a[1].max(b[1]) >= 690. && a[1].min(b[1]) <= 814. {
+        for (x, y, hx, hy) in [
+            (-62., 752., 0., 62.),
+            (62., 752., 0., 62.),
+            (0., 690., 62., 0.),
+            (0., 814., 62., 0.),
+        ] {
+            let wall = Block {
+                x,
+                y,
+                hx,
+                hy,
+                base: 18.,
+                top: 64.,
+                kind: BASALT,
+            };
+            if wall.obstructs(a, [dx, dy, dz]) {
+                return false;
+            }
+        }
+    }
     let range = dx.abs().max(dy.abs()) * 0.5;
     for block in nearby(a[0] + dx * 0.5, a[1] + dy * 0.5, range) {
         if block.obstructs(a, [dx, dy, dz]) {
@@ -733,6 +757,24 @@ mod tests {
             Some([1., 21., 11.])
         );
         assert_eq!(anchor(eye[0], eye[1], eye[2], [0., 0., 0.]), None);
+    }
+
+    #[test]
+    fn sealed_court_blocks_crossing_sightlines_but_never_internal_ones() {
+        let centre = [0., 752., 23.];
+        for outside in [
+            [-65., 752., 23.],
+            [65., 752., 23.],
+            [0., 687., 23.],
+            [0., 817., 23.],
+        ] {
+            assert!(!clear(centre, outside));
+            assert!(!clear(outside, centre));
+        }
+        assert!(!clear([-65., 752., 23.], [65., 752., 23.]));
+        assert!(clear([-60., 693., 20.], [60., 811., 50.]));
+        assert!(clear([-65., 752., 65.], [65., 752., 65.]));
+        assert!(clear([65., 691., 24.], [65., 812., 24.]));
     }
 
     #[test]
