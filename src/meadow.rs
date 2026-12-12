@@ -12,7 +12,6 @@ const FIELD: usize = 46;
 const SHRUB: usize = 47;
 const STONE: usize = 24;
 const LIMIT: usize = 1860;
-const LANDMARK_TREE: f32 = 1.5;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Plant {
@@ -22,18 +21,6 @@ struct Plant {
     yaw: f32,
     style: f32,
     slope: [f32; 2],
-}
-
-fn spine(y: f32) -> f32 {
-    -116. * ((y - 82.) / 208.).clamp(0., 1.) + 212. * ((y - 290.) / 224.).clamp(0., 1.)
-        - 104. * ((y - 514.) / 234.).clamp(0., 1.)
-}
-
-/// Signed distance across the trail from its edge, negative on dirt. Kept
-/// in step with the ground material so the grass starts at the painted bank.
-pub(crate) fn path(x: f32, y: f32) -> f32 {
-    let center = spine(y) + 1.4 * sin(0.075 * y) - 0.65 * sin(0.176 * y);
-    (x - center).abs() - (1.75 + 0.22 * sin(0.223 * y) + 0.13 * sin(0.53 * y))
 }
 
 struct Seeds(u32);
@@ -59,10 +46,11 @@ fn shoreline(x: f32, y: f32) -> bool {
 }
 
 fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut seed: Seeds) {
-    let edge = path(x, y);
+    let edge = world::path(x, y);
     let tree = id == TREE;
     if edge < 0.16
-        || (tree && (edge <= 2.8 || (x - spine(y)).abs() < 4.7))
+        || (tree && edge <= 2.8)
+        || world::reserved(x, y, if tree { 4. } else { 1.2 })
         || x.abs() > 500.
         || !(-140. ..=860.).contains(&y)
     {
@@ -73,10 +61,6 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
     if world::pads()
         .iter()
         .any(|&[px, py, _]| (x - px).abs() < pad && (y - py).abs() < pad)
-        || world::GOALS.iter().any(|&[px, py]| {
-            let r = if tree { 11. } else { 1.5 };
-            (x - px).abs() < r && (y - py).abs() < r
-        })
         || world::CHESTS.iter().any(|&[px, py]| {
             let r = if tree { 3. } else { 0.86 };
             (x - px).abs() < r && (y - py).abs() < r
@@ -102,7 +86,7 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
         patch
     };
     let density = match id {
-        TREE => [0.7, 0.47, 0.08, 0.2][sector],
+        TREE => [0.75, 0.58, 0.28, 0.43][sector],
         STONE => {
             if cliff || wet {
                 0.95
@@ -110,14 +94,15 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
                 0.11
             }
         }
-        SHRUB => [0.72, 0.58, 0.11, 0.32][sector],
-        _ => [1., 0.87, 0.23, 0.46][sector],
+        SHRUB => [0.81, 0.72, 0.56, 0.74][sector],
+        FLOWERS | FERN => [1., 1., 0.76, 0.91][sector],
+        _ => [1., 0.94, 0.65, 0.84][sector],
     };
-    if seed.next() > density * lush && growth != LANDMARK_TREE {
+    if seed.next() > density * lush {
         return;
     }
 
-    let size = growth.min(1.45) * (0.83 + seed.next() * 0.42);
+    let size = growth * (0.83 + seed.next() * 0.42);
     let radius = match id {
         GRASS => 0.82,
         FIELD => 1.60,
@@ -204,21 +189,14 @@ fn grow(out: &mut Vec<Plant>, layer: usize, i: i32, j: i32, side: f32) {
         _ => {
             let u = x + side * (0.125 + seed.next() * 0.75);
             let v = y + side * (0.125 + seed.next() * 0.75);
-            if u.abs() > 15. || !(-3. ..=39.).contains(&v) {
-                plant(TREE, u, v, 0.78 + seed.next() * 0.54, &mut seed);
-            }
-            // Frame the first waterfall while keeping the pad and vault clear.
-            for (u, v) in [
-                (-6.8, 11.5),
-                (-6.6, 26.),
-                (10.8, 27.),
-                (8.1, 35.),
-                (-17., 8.),
-            ] {
-                if u >= x && u < x + side && v >= y && v < y + side {
-                    plant(TREE, u, v, LANDMARK_TREE, &mut seed);
-                }
-            }
+            // Occasional broad canopies break up the low scrub. Shoreline
+            // ironwoods and neighbouring saplings share the same root tile.
+            let size = if shoreline(u, v) || seed.next() < 0.16 {
+                1.52
+            } else {
+                0.68 + seed.next() * 0.62
+            };
+            plant(TREE, u, v, size, &mut seed);
         }
     }
 }
@@ -324,36 +302,35 @@ mod tests {
     }
 
     #[test]
-    fn landing_strip_has_two_grassy_verges_and_open_sightlines() {
-        let all = plants(0., 0.);
-        let count = |id| all.iter().filter(|p| p.id == id).count();
-        assert!(count(GRASS) > 200 && count(FIELD) > 100);
-        assert!(count(TREE) > 12 && count(FLOWERS) > 8 && count(FERN) > 7 && count(SHRUB) > 8);
-        for side in [-1., 1.] {
-            for y in 3..=10 {
-                assert!(
-                    all.iter().any(|p| p.id == GRASS
-                        && p.at[0] * side > 0.
-                        && path(p.at[0], p.at[1]) < 1.6
-                        && (p.at[1] - y as f32).abs() < 1.2),
-                    "missing grass on side {side} near y={y}"
-                );
-            }
+    fn every_crossing_has_foliage_and_room_to_move() {
+        for [x, y] in world::STARTS {
+            let all = plants(x, y);
+            let count = |id| all.iter().filter(|p| p.id == id).count();
+            assert!(
+                count(GRASS) > 80 && count(FIELD) > 110,
+                "empty crossing at {x},{y}"
+            );
+            assert!(
+                count(TREE) > 8 && count(FLOWERS) > 3 && count(FERN) > 3 && count(SHRUB) > 7,
+                "missing canopy or understory at {x},{y}"
+            );
+            assert!(all.iter().all(|p| !world::reserved(p.at[0], p.at[1], 0.)));
         }
-        let [x, y] = world::GOALS[2];
-        assert!(plants(x, y).iter().filter(|p| p.id == GRASS).count() < count(GRASS));
+        assert!(plants(0., 752.)
+            .iter()
+            .all(|p| !world::reserved(p.at[0], p.at[1], 0.)));
     }
 
     #[test]
     fn plants_never_spawn_in_the_road_cliff_faces_or_water() {
-        for [x, y] in world::GOALS.into_iter().chain(world::FALLS) {
+        for [x, y] in world::STARTS.into_iter().chain(world::FALLS) {
             for p in plants(x, y) {
                 let [u, v, z] = p.at;
-                assert!(path(u, v) > 0. && world::water(u, v).is_none());
+                assert!(world::path(u, v) > 0. && world::water(u, v).is_none());
                 assert!(world::nearby(u, v, 0.).next().is_none());
                 assert!(z <= world::ground(u, v) + 0.001 && z >= world::ground(u, v) - 0.32);
                 if p.id == TREE {
-                    assert!(path(u, v) > 2.8);
+                    assert!(world::path(u, v) > 2.8);
                 }
                 assert!(p.size.into_iter().all(|s| s.is_finite() && s > 0.));
             }
