@@ -79,7 +79,7 @@ impl Game for TheGame {
         audio::events(w, audio::cues(&s, time != s.time), s.body.mode());
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {
-        audio::present(p);
+        audio::present(p, &w.resource::<State>());
         p.global(|out| {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));

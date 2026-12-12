@@ -1,4 +1,6 @@
-//! Transient cues follow simulation ticks. Ambient wind persists across draws.
+//! Transient cues follow simulation ticks. Wind and the score persist across draws.
+
+mod score;
 
 use exact_game_audio::{play, Audio, Gain, Pitch, Samples, SoundId, Source, Voice};
 use exact_game_core::{Present, Registration, World};
@@ -10,7 +12,7 @@ const IN: &str = "in";
 const READY: &str = "ready";
 const AMBIENT: &str = "ambient";
 
-/// Only the canonical mono PCM files written by sound/synthesize.py enter this bank.
+/// The cue generators write canonical mono PCM WAV files.
 fn sample(wav: &[u8]) -> Source {
     let rate = wav
         .get(24..28)
@@ -27,10 +29,14 @@ fn sample(wav: &[u8]) -> Source {
             && &wav[36..40] == b"data"
             && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
             && wav.len().is_multiple_of(2),
-        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py"
+        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py and uv run sound/score.py"
     );
     let (frames, _) = wav[44..].as_chunks::<2>();
-    let pcm: Vec<_> = frames.iter().copied().map(i16::from_le_bytes).collect();
+    // Reserve 2 dB for the music when several effects land on the same beat.
+    let pcm: Vec<_> = frames
+        .iter()
+        .map(|&bytes| (i32::from(i16::from_le_bytes(bytes)) * 4 / 5) as i16)
+        .collect();
     Source::Samples(Samples::mono(rate, pcm))
 }
 
@@ -42,7 +48,7 @@ macro_rules! cue {
     };
 }
 
-const CUES: [(&str, &[u8]); 24] = [
+const CUES: [(&str, &[u8]); 25] = [
     cue!("jump"),
     cue!("dodge"),
     cue!("land"),
@@ -67,6 +73,7 @@ const CUES: [(&str, &[u8]); 24] = [
     cue!("eruption"),
     cue!("thunder"),
     cue!("vortex"),
+    cue!("overdrive"),
 ];
 
 pub fn sounds() -> Audio {
@@ -80,7 +87,7 @@ pub fn sounds() -> Audio {
     for (name, bytes) in CUES {
         bank = bank.sound(name, sample(bytes));
     }
-    bank
+    score::register(bank)
 }
 
 pub fn register(reg: Registration) -> Registration {
@@ -104,10 +111,14 @@ pub fn tick(w: &mut World, shot: bool, hit: bool, reload: u32) {
     play(w, SoundId::named(cue));
 }
 
-pub fn present(p: &mut Present) {
+pub fn present(p: &mut Present, s: &crate::State) {
     p.global(|out| {
         out.instance(AMBIENT)
             .look(Voice::new(SoundId::named(AMBIENT)));
+        for (name, gain) in score::parts(s) {
+            out.instance(name)
+                .look(Voice::new(SoundId::named(name)).gain(gain));
+        }
     });
 }
 
@@ -142,7 +153,7 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
             ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
             ("step", "WALK") => (name, 0.67, 0.94 + variation),
             ("step", "WALL RUN" | "OVERDRIVE") => (name, 1.0, 1.10 + variation),
-            ("loot" | "relay" | "level" | "win" | "gate", _) => (name, 1.0, 1.0),
+            ("loot" | "relay" | "level" | "win" | "gate" | "overdrive", _) => (name, 1.0, 1.0),
             ("arc" | "solar" | "void", _) => (name, 1.0, 1.0 + variation * 0.45),
             _ => (name, 1.0, 1.0 + variation),
         };
@@ -247,6 +258,7 @@ mod tests {
             "eruption",
             "thunder",
             "vortex",
+            "overdrive",
         ]
         .iter()
         .enumerate()
