@@ -2,9 +2,12 @@
 
 import struct
 import sys
+from itertools import pairwise
+from math import degrees
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -92,6 +95,38 @@ def geometry(name, objects):
     print(name, len(vertices) // 48, "vertices", len(indices) // 12, "triangles")
 
 
+def check_hands(actor, pose, previous, frame):
+    # Check the world transforms consumed by the renderer, including the
+    # off-camera parts of each arc. Angles and travel are per 60 Hz sample.
+    for hand, sleeve, digits in ((actor.left, actor.la, actor.L), (actor.right, actor.ra, actor.R)):
+        palm = pose[hand]
+        arm = pose[sleeve]
+        where = f"{frame} / {hand.name}"
+        if degrees(palm.col[1].xyz.angle(-arm.col[2].xyz)) > 42:
+            raise ValueError(f"{where}: excessive wrist bend; fix: check the elbow target")
+        if previous:
+            travel = (arm.translation - previous[sleeve].translation).length
+            turn = palm.to_quaternion().rotation_difference(previous[hand].to_quaternion())
+            angle = degrees(turn.angle)
+            if travel > 6 or min(angle, 360 - angle) > 13:
+                raise ValueError(f"{where}: wrist jump; fix: blend through the passing pose")
+
+        # Compare the thumb pad to the three segments of the index finger
+        # in palm space so the clearance is independent of character scale.
+        fingers, _, tip = digits
+        local = palm.inverted()
+        thumb = local @ pose[tip]
+        index = [local @ pose[link].translation for link in fingers[0]]
+        index.append(local @ (pose[fingers[0][-1]] @ Vector((0, 1.8, 0))))
+        for distance in (0, 1.3, 2.6):
+            pad = thumb @ Vector((0, distance, 0))
+            for start, end in pairwise(index):
+                axis = end - start
+                t = max(0, min(1, (pad - start).dot(axis) / axis.length_squared))
+                if (pad - start.lerp(end, t)).length < 1.75:
+                    raise ValueError(f"{where}: thumb inside index; fix: adjust the thumb fold")
+
+
 def clips(actor, save):
     data = bytearray()
     scene = SCENE
@@ -107,10 +142,14 @@ def clips(actor, save):
         ("Gloves", 1, 156),
     ]:
         scene.timeline_markers.new(name, frame=n + 1)
+        previous = None
         for t in range(start, start + length):
             actor.act(name, t)
             n += 1
-            for ob, m in actor.palette().items():
+            palette = actor.palette()
+            check_hands(actor, palette, previous, f"{name} {t}")
+            previous = palette
+            for ob, m in palette.items():
                 data.extend(struct.pack("<12f", *(v for row in list(m)[:3] for v in row)))
                 if save:
                     # Preserve quaternion hemisphere at the 180 degree crossing.
