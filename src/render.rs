@@ -286,18 +286,18 @@ impl Producer for Ink {
                 s.time as f32 / 60.,
                 s.flash as f32,
                 s.shots as f32,
+                s.ammo as f32,
+            ],
+            [s.sway_x, s.sway_y, s.stride, s.walk],
+            [
+                s.reload as f32,
+                s.inspect as f32,
                 // Basin enemies phase in together. The Court has its own reveal.
                 if s.in_court() || s.gate != 0 {
                     24.
                 } else {
                     s.round_age.min(24) as f32
                 },
-            ],
-            [s.sway_x, s.sway_y, s.stride, s.walk],
-            [
-                s.reload as f32,
-                s.inspect as f32,
-                s.hits as f32,
                 s.hit_age as f32,
             ],
             [p.eye(), p.roll, focal(&s), s.weapon as f32],

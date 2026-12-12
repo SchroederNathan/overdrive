@@ -191,11 +191,11 @@ fn arrival(o:Painted)->f32{
     let cell=floor(o.local*24.);
     let stipple=hash(cell.xy+cell.z*vec2f(17.,7.));
     let stagger=fract(o.info.y*.618)*3.;
-    return (game.clock.w-stagger)/15.-o.local.z+.12*(stipple-.5);
+    return (game.action.z-stagger)/15.-o.local.z+.12*(stipple-.5);
 }
 @fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
     if face||o.info.z<=0. {discard;}
-    if game.clock.w<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
+    if game.action.z<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}
     return vec4f(fog(tone,o.world,length(o.world-eye())),1.);
@@ -327,7 +327,7 @@ fn sunlight(uv:vec2f)->vec3f {
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
         rgb=mix(rgb,vec3f(1.,.862,.526),min(f32(u32(o.params.x)&15u)*.066,.44));
-        if game.clock.w<24. {
+        if game.action.z<24. {
             let sweep=arrival(o);
             if sweep<0. {discard;}
             let flare=mix(vec3f(1.,.33,.028),vec3f(1.,.97,.69),1.-smoothstep(.02,.085,sweep));

@@ -64,6 +64,7 @@ for (const [width, height, ratio] of sizes) {
     return {
       yaw: frame.readFloatLE(index - 8),
       pitch: frame.readFloatLE(index - 4),
+      arrival: frame.readFloatLE(index + 40),
       speed: frame.readFloatLE(index + 68),
     };
   }
@@ -101,6 +102,10 @@ for (const [width, height, ratio] of sizes) {
   request('devices_lock', 1);
   request('devices_motion', -8000, 0);
   assert(Math.abs(advance(1, 21, 1, 23).yaw - shot.yaw) < 1e-5);
+  // The first wave resets the arrival clock without changing the ammo counter.
+  assert.equal(advance(20, 41, 1, 23).arrival, 0);
+  assert.equal(advance(8, 49, 1, 23).arrival, 8);
+  assert.equal(advance(20, 69, 1, 23).arrival, 24);
   for (const mode of [1, 0]) {
     for (const edge of [1, 0]) {
       put(new TextEncoder().encode('map'));
