@@ -240,7 +240,7 @@ impl State {
             self.effect(pos, if damage == 0 { 0 } else { 1 }, damage)
                 .element = element;
         }
-        self.effect(from, 5, element as u32);
+        self.effect(from, 5, radius as u32).element = element;
     }
 
     pub(crate) fn apply_mods(&mut self, was_running: bool) {

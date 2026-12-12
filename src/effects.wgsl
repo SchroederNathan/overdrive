@@ -55,7 +55,7 @@ struct Spark {
     let large=kind==2.;
     let wet=kind==3.;
     let charge=kind==4. || kind==5.;
-    let element=select(data.size.z,data.size.y,charge);
+    let element=select(data.size.z,data.size.y,kind==4.);
     let r=hash(vec2f(f32(i),mark.x+mark.z));
     let t=mark.w;
     let life=select(11.+8.*r,22.+11.*r,large||charge);
@@ -84,6 +84,15 @@ struct Spark {
         let center=vec2f(orbit*radius,(.16+1.47*r)*(2.*u-u*u));
         offset=center+corner*vec2f(.059,.112)*shrink*(.61+r);
         depth=.33*axis.y;
+    }else if element==2. && !wet && i%3u==1u {
+        // Scorched enamel lifts off in bright, wind-bent tongues. Leave
+        // the gaps between them open as the next targets come into view.
+        mode=6.;
+        let spread=(.19+.94*r)*(1.-(1.-u)*(1.-u));
+        let drift=axis*spread+vec2f(.16*sin(9.*u+27.*r),u*(.89+1.15*r));
+        let size=vec2f(.15+.09*r,.31+.29*r)*shrink;
+        offset=(drift+corner*size)*power;
+        depth=-.13;
     }else if large && i%4u==0u {
         mode=3.;
         let center=axis*(.22+u*(.66+r)) + vec2f(0.,u*.95);
@@ -98,9 +107,12 @@ struct Spark {
             span=vec2f(.32+.36*r,.126);
             drop*=.36;
         }else if element==3. && !wet {
-            travel=(1.-u)*(1.+r);
-            span=vec2f(.094+r*.09,.061);
-            drop=0.;
+            mode=7.;
+            // The small shards contract on contact. A frozen knockout
+            // reverses the motion into a spray of tumbling facets.
+            travel=select(1.-u,u*(2.-u),large)*(1.+r);
+            span=vec2f(.126+r*.14,.082+r*.034);
+            drop=select(0.,u*u*.87,large);
         }
         if wet {
             mode=5.;
@@ -157,6 +169,18 @@ struct Spark {
         rgb=select(tint,hot,dist<.111*(1.-q.x));
     }else if mode==5. {
         rgb=select(vec3f(.46,.885,1.),vec3f(.923,1.,1.),r>.45);
+    }else if mode==6. {
+        let x=o.local.x+.19*sin(8.*u-5.*o.local.y+17.*r);
+        let line=abs(x)+abs(o.local.y+.28)*select(.85,.58,o.local.y> -.28);
+        if line>.57 {discard;}
+        rgb=select(ink,tint,line<.493);
+        if line<.31 {rgb=hot;}
+        if line<.14 {rgb=vec3f(1.,1.,.87);}
+    }else if mode==7. {
+        let rim=q.x+q.y;
+        rgb=select(ink,tint,rim<.86);
+        if o.local.y<.1*o.local.x && rim<.75 {rgb=hot;}
+        if q.y<.09 && rim<.7 {rgb=vec3f(.93,1.,1.);}
     }else if q.x+q.y>.837 && r<.46 {
         rgb=ink;
     }

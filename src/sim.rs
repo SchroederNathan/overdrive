@@ -49,6 +49,7 @@ pub struct State {
     pub ammo: u32,
     pub shots: u32,
     pub flash: u32,
+    pub arc: [Option<[f32; 3]>; 3],
     pub reload: u32,
     pub inspect: u32,
     pub gloves: u32,
@@ -114,6 +115,7 @@ impl Default for State {
             ammo: 24,
             shots: 0,
             flash: NEVER,
+            arc: [None; 3],
             reload: 0,
             inspect: 0,
             gloves: 0,
@@ -442,6 +444,7 @@ impl State {
         };
         let mut hit = false;
         if fire {
+            self.arc = [None; 3];
             let bonus = if self.hot_swap > 0 { 3 } else { 1 };
             self.hot_swap = 0;
             let dmg = [20, 22, 48, 85][self.weapon as usize]
@@ -455,6 +458,7 @@ impl State {
             let eye = self.eye();
             let dir = self.direction();
             if let Some(h) = self.horde.shoot(eye, dir, dmg, element) {
+                self.arc = h.arc;
                 hit = true;
                 self.hit_age = 0;
                 self.hits = self.hits.saturating_add(1);

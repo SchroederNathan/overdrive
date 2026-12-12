@@ -63,6 +63,7 @@ impl Sight {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
+    pub arc: [Option<[f32; 3]>; 3],
     pub pos: [f32; 3],
     pub kind: u8,
     pub kills: u32,
@@ -549,6 +550,7 @@ impl Horde {
             damage
         };
         let mut hit = Hit {
+            arc: [None; 3],
             pos,
             kind: b.kind,
             kills: 0,
@@ -560,6 +562,7 @@ impl Horde {
             1 => b.burn = 120,
             2 => b.freeze = 100,
             3 => {
+                hit.arc[0] = Some(origin);
                 let mut visited = 1u32 << i;
                 for energy in [damage / 2, damage / 4] {
                     if energy == 0 {
@@ -580,6 +583,7 @@ impl Horde {
                     let Some(j) = next else { break };
                     self.bots[j].hurt(energy, &mut hit);
                     origin = self.bots[j].center();
+                    hit.arc[visited.count_ones() as usize] = Some(origin);
                     visited |= 1 << j;
                 }
             }
@@ -1370,8 +1374,10 @@ mod tests {
         exposed.bots[2].z = world::floor(-9., 12.);
         let jump = exposed.shoot([0., 0., 1.], [0., 1., 0.], 20, 3).unwrap();
         assert_eq!((jump.kills, jump.damage, exposed.remaining()), (3, 15, 0));
+        assert_eq!(jump.arc[2], Some(exposed.bots[2].center()));
         let hit = h.shoot([0., 0., 1.], [0., 1., 0.], 20, 3).unwrap();
         assert_eq!((hit.kills, hit.damage, h.remaining()), (2, 10, 1));
+        assert!(hit.arc[0].is_some() && hit.arc[1].is_some() && hit.arc[2].is_none());
         assert_eq!(h.bots[2].hp, 5);
         let src = [0., 12., 1.];
         assert!(!world::clear(src, h.bots[2].center()));

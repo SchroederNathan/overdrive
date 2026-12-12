@@ -1,5 +1,6 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
 mod contact;
+mod reactions;
 use crate::{Scene, State};
 use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
@@ -477,6 +478,7 @@ impl Ink {
         crate::grapple::cable(&s, &mut sorted[31]);
         crate::enemies::draw_attacks(&s, sorted);
         crate::powers::draw(&s, sorted);
+        reactions::draw(&s, &mut sorted[30]);
         if s.weapon != 0 {
             let id = 31 + s.weapon as usize;
             sorted[id].push(Item::place(id, [0.; 3], [1.; 3], 0., 0.));
