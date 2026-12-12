@@ -21,6 +21,28 @@ impl Chart {
             self.top + (860. - y) * self.side / 1000.,
         ]
     }
+
+    fn district(self, index: usize) -> [f32; 2] {
+        // Reserve clear space between both the exact and approximate marks.
+        self.pin([-378., [17., 242., 578., 710.][index]])
+    }
+
+    fn search(self, [x, y]: [f32; 2]) -> Option<[f32; 2]> {
+        if x.abs() < 175. {
+            return None;
+        }
+        // Reveal the 100m survey cell only. Move the question mark within
+        // its cell if the waterfall symbol already occupies the centre.
+        let mut u = floor((x + 500.) / 100.) * 100. - 450.;
+        let v = floor((y + 140.) / 100.) * 100. - 90.;
+        for (i, [a, b]) in world::FALLS.into_iter().enumerate() {
+            if (a - u).abs() < 39. && v < b + 20. && v > b - world::pool(i).length - 20. {
+                u += if a > u { -30. } else { 30. };
+                break;
+            }
+        }
+        Some(self.pin([u, v]))
+    }
 }
 
 impl Hud<'_> {
@@ -37,11 +59,32 @@ impl Hud<'_> {
         let top = (self.h - side - if stacked { 155. } else { 35. }) * 0.5;
         let chart = Chart { left, top, side };
         self.shape([0., 0., self.w, self.h], INK, 0.83, 0, 0.);
-        self.label(left, top - 69., 45., WHITE, "BASIN MAP");
-        self.tag(left + span - 80., top - 61., GOLD, "M   CLOSE MAP");
+        self.label(
+            left,
+            top - 69.,
+            if stacked { 34. } else { 45. },
+            WHITE,
+            "BASIN MAP",
+        );
+        self.tag(left + span - 93., top - 61., GOLD, "M   CLOSE MAP");
         if !stacked {
-            self.label(left + 288., top - 43., 17., COOL, "RUN PAUSED");
+            self.label(left + 288., top - 45., 17., COOL, "RUN PAUSED");
         }
+        // North and the scale belong to the frame. No point in the playable
+        // area can draw over them, even on the narrow layout.
+        let x = left + side - if stacked { 216. } else { 16. };
+        let y = top - 32.;
+        self.centered(x, y - 34., 16., WHITE, "N");
+        for dir in [-1., 1.] {
+            self.line([x, y - 11.], [x + dir * 8., y + 3.], 4., WHITE);
+        }
+        let end = x - 40.;
+        let start = end - side / 10.;
+        self.line([start, y], [end, y], 3., WHITE);
+        for u in [start, end] {
+            self.line([u, y - 6.], [u, y + 3.], 3., WHITE);
+        }
+        self.centered((start + end) * 0.5, y - 28., 15., WHITE, "100 M");
         self.terrain(chart);
         self.court(chart, s);
         self.pins(chart, s);
@@ -149,21 +192,13 @@ impl Hud<'_> {
         }
 
         // The western edge leaves the central path free for moving icons.
-        for (i, y) in [126., 370., 586., 709.].into_iter().enumerate() {
-            let [u, v] = c.pin([-466., y]);
+        for i in 0..DISTRICTS.len() {
+            let [u, v] = c.district(i);
             let size = 17_f32.min(side * 0.027);
             let label = format!("0{}  {}", i + 1, DISTRICTS[i]);
             self.slab(u - 6., v - 8., width(size, &label) + 24., size + 16., INK);
             self.label(u + 6., v, size, ACCENT[i], &label);
         }
-        let x = left + side - 37.;
-        self.centered(x, top + 16., 16., WHITE, "N");
-        for direction in [-1., 1.] {
-            self.line([x, top + 40.], [x + direction * 9., top + 58.], 4., WHITE);
-        }
-        let y = top + side - 22.;
-        self.line([x - 100. * unit, y], [x, y], 4., WHITE);
-        self.centered(x - 50. * unit, y - 23., 15., WHITE, "100 M");
     }
 
     fn court(&mut self, c: Chart, s: &State) {
@@ -183,29 +218,23 @@ impl Hud<'_> {
             if (s.discovered | s.opened) & mask == 0 && s.distance(p) >= 48. {
                 // Only hint at the remote caches. Their region is revealed
                 // here, the exact position is recorded after exploration.
-                if p[0].abs() >= 175. {
-                    let [u, v] = c.pin([
-                        floor((p[0] + 500.) / 100.) * 100. - 450.,
-                        floor((p[1] + 140.) / 100.) * 100. - 90.,
-                    ]);
+                if let Some([u, v]) = c.search(p) {
                     self.mark(u, v, 24., INK, 1);
                     self.centered(u, v - 8., 16., COOL, "?");
                 }
                 continue;
             }
             // Keep cache marks clear of the current position.
-            for [u, v] in [[px, py]] {
-                let (dx, dy) = (x - u, y - v);
-                let d = sqrt(dx * dx + dy * dy);
-                if d < 24. {
-                    let out = if d > 0.1 {
-                        [u + 25. * dx / d, v + 25. * dy / d]
-                    } else {
-                        [x + 25., y]
-                    };
-                    self.line([x, y], out, 1.5, COOL);
-                    [x, y] = out;
-                }
+            let (dx, dy) = (x - px, y - py);
+            let d = sqrt(dx * dx + dy * dy);
+            if d < 24. {
+                let out = if d > 0.1 {
+                    [px + 25. * dx / d, py + 25. * dy / d]
+                } else {
+                    [x + 25., y]
+                };
+                self.line([x, y], out, 1.5, COOL);
+                [x, y] = out;
             }
             self.cache(x, y, s.opened & mask != 0);
         }
@@ -370,6 +399,33 @@ impl Hud<'_> {
                 COOL,
                 "GET WITHIN 48 M TO MARK A CACHE.",
             );
+        }
+    }
+}
+
+#[test]
+fn district_names_clear_both_search_areas_and_revealed_caches() {
+    for side in [555., 638., 690.] {
+        let chart = Chart {
+            left: 0.,
+            top: 0.,
+            side,
+        };
+        let size = 17_f32.min(side * 0.027);
+        for (i, name) in DISTRICTS.iter().enumerate() {
+            let [u, v] = chart.district(i);
+            let right = u + width(size, &format!("0{}  {name}", i + 1)) + 18.;
+            for p in world::CHESTS {
+                for ([x, y], r) in [(chart.pin(p), 9.)]
+                    .into_iter()
+                    .chain(chart.search(p).map(|q| (q, 12.)))
+                {
+                    assert!(
+                        x + r < u - 6. || x - r > right || y + r < v - 8. || y - r > v + size + 8.,
+                        "{name} touches the pin for {p:?} at width {side}"
+                    );
+                }
+            }
         }
     }
 }
