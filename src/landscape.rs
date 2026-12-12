@@ -79,16 +79,26 @@ pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     kit
 }
 
-// Held meshes use positive joint IDs in the shared palette. World meshes
-// use negative IDs to select the corresponding local animation channel.
-fn models(r: &mut Registrar<'_>, mut data: &[u8], held: bool) -> Vec<GeometryId> {
-    let mut kit = Vec::new();
-    while !data.is_empty() {
+fn parts(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+    std::iter::from_fn(move || {
+        if data.is_empty() {
+            return None;
+        }
         let count = |i| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
         let (n, m) = (count(0), count(4));
         let (source, rest) = data[8..].split_at(n * 16);
         let (faces, rest) = rest.split_at(m * 10);
         data = rest;
+        Some((source, faces))
+    })
+}
+
+// Held meshes use positive joint IDs in the shared palette. World meshes
+// use negative IDs to select the corresponding local animation channel.
+fn models(r: &mut Registrar<'_>, data: &[u8], held: bool) -> Vec<GeometryId> {
+    let mut kit = Vec::new();
+    for (source, faces) in parts(data) {
+        let (n, m) = (source.len() / 16, faces.len() / 10);
         let mut dst = Vec::with_capacity(m * 144);
         let sheets = !held && matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59);
         let borders = sheets.then(|| borders(n, faces));
@@ -219,6 +229,34 @@ fn place_scenery() -> Vec<Decor> {
     scene.0
 }
 
+// Bound the entire baked model about its base. A footprint alone loses
+// crane booms and turbine blades when looking up from below the landmark.
+fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
+    static RADII: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
+    let sizes = RADII.get_or_init(|| {
+        parts(include_bytes!("../assets/frontier.bin"))
+            .map(|(vertices, _)| {
+                vertices
+                    .chunks_exact(16)
+                    .map(|v| {
+                        let [x, y, z] =
+                            [0, 4, 8].map(|i| f32::from_le_bytes(v[i..i + 4].try_into().unwrap()));
+                        x * x + y * y + z * z
+                    })
+                    .fold(0., f32::max)
+                    .sqrt()
+            })
+            .collect()
+    });
+    // Allow for the swept rotor, spray, fabric, wind and ink expansion.
+    let extra = match id {
+        37 => 2.,
+        55 => 3.,
+        _ => 0.5,
+    };
+    (sizes[id] + extra) * w.max(d).max(h) + 0.25
+}
+
 struct Scenery(Vec<Decor>);
 
 impl Scenery {
@@ -245,14 +283,7 @@ impl Scenery {
             id,
             item,
             distance: limit,
-            radius: match id {
-                27 => w * 19.,
-                35 => w * 12.2,
-                37 => w * 7.3,
-                52 => w * 8.9,
-                54 => w * 4.4,
-                _ => w.max(d).max(h) * 1.6 + 4.,
-            },
+            radius: radius(id, [w, d, h]),
         });
     }
 
@@ -855,7 +886,7 @@ fn furnishings() -> Vec<Decor> {
             id,
             item: Item::place(id, at, size, yaw, 0.),
             distance,
-            radius: 6.,
+            radius: radius(id, size),
         })
     };
     for (
@@ -1005,4 +1036,24 @@ fn each_waterfall_catches_every_stream_and_its_spray() {
         }
     }
     assert!(variety.into_iter().all(|v| v));
+}
+
+#[test]
+fn tall_landmarks_keep_their_tops_after_the_base_leaves_the_frame() {
+    for (id, height) in [
+        (27, 26.5),
+        (28, 22.2),
+        (37, 18.9),
+        (54, 7.7),
+        (59, 7.5),
+        (68, 8.1),
+    ] {
+        let mut count = 0;
+        for d in scenery().iter().filter(|d| d.id == id) {
+            let scale = d.item.placement().2;
+            assert!(d.radius >= scale[2] * height, "clipped mesh {id}");
+            count += 1;
+        }
+        assert!(count > 0, "missing mesh {id}");
+    }
 }

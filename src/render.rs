@@ -162,6 +162,52 @@ fn focal(s: &State) -> f32 {
     let vertical = f32::from(s.prefs.fov).to_radians();
     1. / ((vertical + s.body.fov) * 0.5).tan()
 }
+// Use the same pitched and rolled camera as project(). When looking down,
+// a visible object below the player can be behind the horizontal heading.
+fn view_test(s: &State, aspect: f32) -> impl Fn(Item, f32) -> bool + '_ {
+    let (sn, cs) = s.yaw.sin_cos();
+    let (sp, cp) = s.pitch.sin_cos();
+    let (sr, cr) = s.body.roll.sin_cos();
+    let slope = 1. / focal(s);
+    let view_width = aspect * slope;
+    let plane = (1. + slope * slope).sqrt();
+    let side_plane = (1. + view_width * view_width).sqrt();
+    move |i, r| {
+        let x = i.0[0] - s.body.x;
+        let y = i.0[1] - s.body.y;
+        let z = i.0[2] - s.body.eye();
+        let front = x * sn + y * cs;
+        let depth = front * cp + z * sp;
+        let rise = z * cp - front * sp;
+        let across = x * cs - y * sn;
+        let up = across * sr + rise * cr;
+        let side = across * cr - rise * sr;
+        depth >= -r
+            && up.abs() <= depth * slope + r * plane
+            && side.abs() <= depth * view_width + r * side_plane
+    }
+}
+
+#[test]
+fn wide_airborne_view_keeps_the_lower_edge_while_pitching_down() {
+    let mut s = State::run(5, 0);
+    s.body.x = -28.;
+    s.body.y = 33.;
+    s.body.z += 38.71 - s.body.eye();
+    s.prefs.fov = 96;
+    s.body.fov = 0.2;
+    let at = [-7.39, 26.106, 0.61];
+    let tree = Item::place(45, at, [1.; 3], 0., 0.);
+    for pitch in [-0.8499, -0.85, -0.8501] {
+        s.pitch = pitch;
+        assert!(project(&s, 16. / 9., at).is_some());
+        assert!(
+            view_test(&s, 3.65)(tree, 5.6),
+            "lost visible tree at {pitch}"
+        );
+    }
+}
+
 pub(crate) fn project(s: &State, aspect: f32, [x, y, z]: [f32; 3]) -> Option<[f32; 2]> {
     let (a, b) = s.yaw.sin_cos();
     let (c, d) = s.pitch.sin_cos();
@@ -482,8 +528,7 @@ impl Ink {
         for bucket in sorted.iter_mut() {
             bucket.clear();
         }
-        let (sn, cs) = s.yaw.sin_cos();
-        let view_width = aspect / focal(&s);
+        let visible = view_test(&s, aspect);
         let court = s.in_court() || s.gate >= 22;
         for d in self.scenery {
             let i = d.item;
@@ -505,12 +550,7 @@ impl Ink {
             if dist > reach * reach {
                 continue;
             }
-            let forward = sn * x + cs * y;
-            if s.pitch.abs() < 0.85
-                && (forward < -r
-                    || (cs * x - sn * y).abs()
-                        > forward.max(0.) * view_width * 1.3 + r * 2. + s.pitch.abs() * 85.)
-            {
+            if !visible(i, r) {
                 continue;
             }
             let id = match d.id {
@@ -532,11 +572,6 @@ impl Ink {
         }
         // The vertical planes are invariant across viewport widths. Include
         // the full crown of each tree and allow for slope and wind deformation.
-        let (sp, cp) = s.pitch.sin_cos();
-        let (sr, cr) = p.roll.sin_cos();
-        let slope = 1. / focal(&s);
-        let plane = (1. + slope * slope).sqrt();
-        let side_plane = (1. + view_width * view_width).sqrt();
         for id in [24, 42, 43, 44, 45, 46, 47] {
             let bound = match id {
                 45 => 8.,
@@ -544,14 +579,8 @@ impl Ink {
                 _ => 2.6,
             };
             sorted[id].retain(|t| {
-                let [x, y, z] = [t.0[0] - p.x, t.0[1] - p.y, t.0[2] - p.eye()];
                 let r = t.0[4].max(t.0[6]) * bound + 0.16;
-                let front = x * sn + y * cs;
-                let depth = front * cp + z * sp;
-                let up = (x * cs - y * sn) * sr + (z * cp - front * sp) * cr;
-                let side = (x * cs - y * sn) * cr - (z * cp - front * sp) * sr;
-                depth >= -r && up.abs() <= depth * slope + r * plane
-                    && side.abs() <= depth * view_width + r * side_plane
+                visible(*t, r)
             });
         }
         for b in &s.horde.bots {
