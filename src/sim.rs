@@ -233,10 +233,11 @@ impl State {
             return;
         }
         let p = self.body;
-        self.horde.spawn(
+        self.horde.spawn_facing(
             self.wave,
             [p.x, p.y, p.z],
             self.seed.wrapping_add(self.wave),
+            self.yaw,
         );
         self.events |= 1024;
     }

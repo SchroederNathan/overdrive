@@ -52,6 +52,13 @@ struct Sight {
     forward: Vec3,
 }
 
+#[derive(Clone, Copy)]
+enum Arrival {
+    Encircle,
+    Reveal(f32),
+    Conceal(Sight),
+}
+
 impl Sight {
     fn sees(self, bot: &Bot, x: f32, y: f32, z: f32) -> bool {
         let center = [x, y, z + bot.height() * 0.5];
@@ -225,6 +232,10 @@ impl Horde {
         self.bots.iter().filter(|b| b.hp > 0).count() as u32
     }
     pub fn spawn(&mut self, wave: u32, player: [f32; 3], seed: u32) {
+        self.spawn_facing(wave, player, seed, 0.);
+    }
+
+    pub(crate) fn spawn_facing(&mut self, wave: u32, player: [f32; 3], seed: u32, yaw: f32) {
         *self = Self::default();
         if wave == 0 {
             return;
@@ -277,7 +288,11 @@ impl Horde {
                 pressure,
                 ..Bot::default()
             };
-            if !self.place(slot, player, roll, None) {
+            let arrival = match kind {
+                12 | 13 => Arrival::Reveal(yaw),
+                _ => Arrival::Encircle,
+            };
+            if !self.place(slot, player, roll, arrival) {
                 self.bots[slot] = Bot::default();
             }
         }
@@ -290,10 +305,10 @@ impl Horde {
         slot: usize,
         [px, py, pz]: [f32; 3],
         seed: u32,
-        conceal: Option<Sight>,
+        arrival: Arrival,
     ) -> Option<[f32; 3]> {
         let bot = self.bots[slot];
-        if bot.kind == 14 && conceal.is_none() {
+        if bot.kind == 14 && matches!(arrival, Arrival::Encircle) {
             return Some([0., 757., world::floor(0., 757.) + 2.35]);
         }
         let ring = match bot.kind {
@@ -307,11 +322,24 @@ impl Horde {
         // Each slot needs an independent starting bearing. Otherwise one
         // rejected sample walks directly onto the next slot's approach.
         let roll = draw(seed.wrapping_add(slot as u32));
-        let mut angle = (roll >> 16) as f32 * (std::f32::consts::TAU / 65536.);
+        let bearing_seed = (roll >> 16) as f32;
+        let mut angle = bearing_seed * (std::f32::consts::TAU / 65536.);
+        // Give the opening pose room in front of the player. If the player
+        // faces a wall or the rim, search around it without moving the camera.
+        let forward = if let Arrival::Reveal(yaw) = arrival {
+            angle = yaw + bearing_seed * (0.5 / 65536.) - 0.25;
+            let (sn, cs) = sin_cos(yaw);
+            Some(Vec2::new(sn, cs))
+        } else {
+            None
+        };
+        // A second ring gives the giant's wide stance another chance to
+        // clear scenery if the only nearby openings were behind the player.
+        let search = if forward.is_some() { 112 } else { 48 };
         let mut best = f32::INFINITY;
         let mut site = None;
         for attempt in 0..512u32 {
-            if attempt == 48 && site.is_some() {
+            if attempt >= 48 && site.is_some() && (attempt >= search || best < 7.) {
                 break;
             }
             let (dx, dy) = sin_cos(angle);
@@ -353,6 +381,9 @@ impl Horde {
             }
             let floor = world::floor(x, y);
             let mut score = crowd + attempt as f32 * 0.10 + (pz - floor).abs() * 0.6;
+            if let Some(facing) = forward {
+                score += (1. - facing.dot(bearing)) * 15.;
+            }
             if score >= best {
                 continue;
             }
@@ -364,17 +395,18 @@ impl Horde {
             } else {
                 bot.width() * 0.5
             };
-            if !bot.fits(x, y, z, clearance) || conceal.is_some_and(|view| view.sees(&bot, x, y, z))
+            if !bot.fits(x, y, z, clearance)
+                || matches!(arrival, Arrival::Conceal(view) if view.sees(&bot, x, y, z))
             {
                 continue;
             }
             if !world::clear([x, y, z + bot.height() * 0.5], [px, py, pz + 1.]) {
-                score += 6.;
+                score += if forward.is_some() { 35. } else { 6. };
             }
             if score < best {
                 best = score;
                 site = Some([x, y, z]);
-                if best < 2. || attempt >= 48 {
+                if best < 2. || attempt >= search {
                     break;
                 }
             }
@@ -382,11 +414,11 @@ impl Horde {
         site
     }
 
-    fn place(&mut self, slot: usize, player: [f32; 3], seed: u32, conceal: Option<Sight>) -> bool {
+    fn place(&mut self, slot: usize, player: [f32; 3], seed: u32, arrival: Arrival) -> bool {
         let n = slot as u32;
         let bot = self.bots[slot];
         let [px, py, _] = player;
-        let Some([x, y, z]) = self.site(slot, player, seed, conceal) else {
+        let Some([x, y, z]) = self.site(slot, player, seed, arrival) else {
             return false;
         };
         self.bots[slot] = Bot {
@@ -494,8 +526,12 @@ impl Horde {
                 if b.stalled <= 720 && sight.sees(&b, b.x, b.y, b.z) {
                     continue;
                 }
-                let conceal = (b.stalled <= 900).then_some(sight);
-                self.place(i, player, time, conceal);
+                let arrival = if b.stalled <= 900 {
+                    Arrival::Conceal(sight)
+                } else {
+                    Arrival::Encircle
+                };
+                self.place(i, player, time, arrival);
                 self.regroup = INTERVAL;
                 break;
             }
@@ -1234,6 +1270,32 @@ mod tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn an_open_boss_entrance_uses_the_players_heading_without_turning_them() {
+        use crate::State;
+        for wave in [5, 20] {
+            for seed in 0..16 {
+                let mut s = State::run(seed, 0);
+                s.wave = wave - 1;
+                s.wait = 1;
+                // The open southern slope has room for both titans.
+                let yaw = std::f32::consts::PI - 0.36;
+                s.yaw = yaw;
+                s.step(&exact_game_core::Input::default());
+                let b = s.horde.bots[0];
+                let (sn, cs) = sin_cos(yaw);
+                let towards = (b.xy() - Vec2::new(s.body.x, s.body.y)).normalize_or_zero();
+                assert!(
+                    towards.dot(Vec2::new(sn, cs)) > 0.75 && world::clear(s.eye(), b.center()),
+                    "wave {wave}, seed {seed}, bot {b:?}"
+                );
+                assert_eq!(s.yaw, yaw);
+                assert_eq!(s.round_age, 0);
+                assert_eq!(s.gate, 0);
             }
         }
     }
