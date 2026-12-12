@@ -167,6 +167,7 @@ struct Art {
 #[derive(Default)]
 struct Ink {
     state: State,
+    opening: bool,
     art: Option<Art>,
     scenery: Vec<landscape::Decor>,
     slots: bool,
@@ -289,7 +290,21 @@ impl Producer for Ink {
     fn sync(&mut self, changes: &Changes<'_>, out: &mut Records<'_>) {
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
-                self.state = scene.0;
+                self.state = scene.run;
+                self.opening = scene.opening;
+                if self.opening {
+                    // The web host holds the first frame behind Play. Use the
+                    // trailer's waterfall vista without moving the player or
+                    // playing a second establishing shot on retry.
+                    let body = &mut self.state.body;
+                    body.x = -401.;
+                    body.y = 724.34;
+                    body.z = world::ground(-396., 760.) + 5.88 - (body.eye() - body.z);
+                    body.roll = -0.045;
+                    body.fov = 0.962 - 1.166;
+                    self.state.yaw = 0.156;
+                    self.state.pitch = 0.106;
+                }
                 crate::court::camera(&mut self.state);
                 let [charge, surge, impact, _] = momentum(&self.state);
                 self.state.body.fov += 0.035 * charge + 0.055 * surge - 0.047 * impact;
@@ -378,7 +393,9 @@ impl Producer for Ink {
         out.write(1, HEADER as u64, &crate::grapple::palette(&s, POSES, pose));
         let items = &mut self.items;
         let start = items.len();
-        crate::hud::compose(&s, aspect, items);
+        if !self.opening {
+            crate::hud::compose(&s, aspect, items);
+        }
         assert!(items.len() - start <= hud_slots(&s));
         items.resize(start + hud_slots(&s), Item::default());
         self.bytes.clear();
@@ -585,6 +602,9 @@ impl Ink {
             }
         }
         append(batches, &art.particles, start, items.len());
+        if self.opening {
+            return;
+        }
         batches.extend_from_slice(&art.arms);
         for id in 32..35 {
             let start = items.len();

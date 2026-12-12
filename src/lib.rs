@@ -32,7 +32,10 @@ pub struct Args {
 }
 
 #[derive(Clone, PartialEq)]
-struct Scene(State);
+struct Scene {
+    run: State,
+    opening: bool,
+}
 components! { resources: [State], looks: [Scene] }
 pub struct TheGame;
 
@@ -84,7 +87,10 @@ impl Game for TheGame {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));
             out.look(Publish::new(TAB, &s.shop.tab));
-            out.instance("overdrive").look(Scene(s));
+            out.instance("overdrive").look(Scene {
+                run: s,
+                opening: w.before(Tick(1)),
+            });
         });
     }
     fn view(_: &Read, v: &mut ViewTick) {
