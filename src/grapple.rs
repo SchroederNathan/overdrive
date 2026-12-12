@@ -1,5 +1,6 @@
 //! Retarget the Blender glove squeeze onto a reaching arm. Only the support
 //! hand and its sleeve move independently of the active first-person clip.
+mod arsenal;
 use crate::{motion::REACH_TICKS, render::Item, State};
 use exact_game_core::math::{Lerp, Pose, Quat, Vec3};
 
@@ -41,6 +42,9 @@ fn ease(t: f32, start: f32, end: f32) -> f32 {
 pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
     let original = &poses[frame * SIZE..][..SIZE];
     let mut result: [u8; SIZE] = original.try_into().unwrap();
+    if s.weapon != 0 {
+        arsenal::apply(s, poses, frame, &mut result);
+    }
     let body = s.body;
     // An attached line owns the glove. While swinging, powers can still
     // launch from that exact socket without moving the end of the cable.
@@ -48,6 +52,10 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
     if !casting && body.reach == 0 {
         return result;
     }
+    // Retarget the actual held pose so each hand peels away from its
+    // authored grip. Keep this snapshot unchanged through the solo dip.
+    let held = result;
+    let original = &held;
     let tick = if casting {
         s.cast.age as f32
     } else {
@@ -199,6 +207,61 @@ pub fn cable(s: &State, items: &mut Vec<Item>) {
 mod tests {
     use super::*;
     const FRAMES: &[u8] = include_bytes!("../assets/poses.bin");
+
+    #[test]
+    fn the_seven_new_grips_have_distinct_stances_and_follow_both_wrists() {
+        let mut s = State::default();
+        let mut prior = vec![joint(FRAMES, 0).translation];
+        for weapon in 1..8 {
+            s.weapon = weapon;
+            let rest = palette(&s, FRAMES, 0);
+            let p = joint(&rest, 0).translation;
+            assert!(!prior.contains(&p), "duplicate stance {weapon}");
+            prior.push(p);
+            let check = |s: &State, frame| {
+                let sample = palette(s, FRAMES, frame);
+                for (hand, sleeve) in [(3, 35), (4, 36)] {
+                    let palm = joint(&sample, hand);
+                    let cuff = joint(&sample, sleeve);
+                    let gap = (palm.transform(WRIST) - cuff.translation).length();
+                    assert!(
+                        gap < 0.001,
+                        "grip {weapon}, frame {frame}, hand {hand}, gap {gap}"
+                    );
+                }
+                sample
+            };
+            // Long attacks outlast the original seven-frame finger motion.
+            for tier in [1, 3] {
+                s.tier[weapon as usize] = tier;
+                let period = s.fire_period();
+                for age in 0..=period {
+                    s.flash = age;
+                    let sample = check(&s, if age < 7 { (1 + age) as usize } else { 0 });
+                    if age == period {
+                        assert_eq!(sample, rest, "grip {weapon} failed to settle");
+                    }
+                }
+            }
+            for frame in 9..413 {
+                match frame {
+                    9..=112 => s.reload = frame as u32 - 8,
+                    113..=256 => s.inspect = frame as u32 - 112,
+                    257..=412 => s.gloves = frame as u32 - 256,
+                    _ => unreachable!(),
+                }
+                check(&s, frame);
+                s = State::default();
+                s.weapon = weapon;
+            }
+            s.body.cast_at = [0., 28., 12.];
+            s.body.reach = REACH_TICKS;
+            let reached = palette(&s, FRAMES, 0);
+            assert!((joint(&reached, CUFF).translation.x + 16.9).abs() < 0.01);
+            assert_eq!(joint(&reached, 4), joint(&rest, 4));
+            s.body.reach = 0;
+        }
+    }
 
     #[test]
     fn power_throw_keeps_the_cuff_joined_then_returns_to_the_grip() {
