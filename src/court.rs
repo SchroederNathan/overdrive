@@ -87,6 +87,48 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
     if !s.in_court() && gate < 22. {
         return;
     }
+    if (77. ..155.).contains(&gate) {
+        // The paired contacts arc across the widening gap, twice with
+        // the latch strikes, then break apart as the doors accelerate.
+        let gap = aperture * 16.12 + 0.7;
+        let power = arena::ease(gate, 77., 82.) * (1. - arena::ease(gate, 131., 155.));
+        for side in [-1., 1.] {
+            let mut last = [-gap, 686., 33.];
+            for i in 1..=10 {
+                let u = i as f32 * 0.1;
+                let bend = (u * PI).sin();
+                let ripple = (gate * 0.3 + side * u * 26.).sin();
+                let next = [
+                    (u * 2. - 1.) * gap,
+                    686. - bend * gap * 0.18,
+                    33. + side * bend * (0.27 + gap * (0.22 + ripple * 0.16)),
+                ];
+                meshes[31].push(Item::line(last, next, 0.185 * power, 0xffeb94));
+                last = next;
+            }
+        }
+    }
+    if (237. ..324.).contains(&gate) {
+        // Parallax over the molten rim, with the tallest tongues of
+        // flame kept behind the silhouette as the iris rises.
+        let open = arena::ease(gate, 237., 268.) * (1. - arena::ease(gate, 297., 324.));
+        for i in 0..96 {
+            let j = i as f32;
+            let age = (j * 0.619 + gate * (0.018 + 0.009 * j.sin())).fract();
+            let angle = j * 2.39996 + age * 0.36;
+            let (sx, sy) = angle.sin_cos();
+            let r = (15.5 + age * 3.8) * open;
+            let height = (7. + sy * 5.5) * age * open;
+            let k = (PI * age).sin() * open;
+            meshes[66].push(Item::place(
+                66,
+                [r * sx, 757. + r * sy, 18. + height],
+                [0.72 * k, 0.72 * k, k * (1.4 + sy)],
+                angle,
+                0.,
+            ));
+        }
+    }
     // Incandescent chips rise from the broken seal, then the inner rings.
     let release = arena::ease(gate, 89., 161.) * (1. - arena::ease(gate, 209., 249.));
     for i in 0..168 {

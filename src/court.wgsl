@@ -55,6 +55,22 @@ fn courtFloor(pos:vec2f)->vec3f {
     rock=mix(rock,molten,1.-plate(split,.66+.09*mark.r,.046));
     let wake=fract(.23*tm-.014*d);
     rock+=vec3f(.18,.83,1.)*(1.-plate(brass,.061,.02))*plate(wake,.74,.035);
+    // The floor opens beneath the King. Sweep the heat into the seams
+    // first, then a rim of white brass follows the widening eclipse.
+    let gate=game.reserved.z;
+    if gate>220. && gate<328. {
+        let radius=length(p-vec2f(0.,5.));
+        let charge=smoothstep(220.,242.,gate)*(1.-smoothstep(302.,328.,gate));
+        let open=smoothstep(237.,268.,gate)*(1.-smoothstep(297.,324.,gate));
+        let seam=radius-15.5*open+mark.r*.32;
+        let tint=vec3f(1.,.218,.047);
+        rock+=tint*charge*(1.-smoothstep(8.,31.,radius))*(.55+.55*heat);
+        let abyss=vec3f(.045,.021,.113)+tint*(.15+.28*heat)*smoothstep(-6.,-.6,seam);
+        rock=mix(rock,abyss,open*(1.-plate(seam,0.,.085)));
+        let rim=abs(seam);
+        rock+=tint*(1.-smoothstep(.21,3.4,rim))*charge;
+        rock=mix(rock,vec3f(1.,.97,.68),charge*(1.-plate(rim,.36,.16)));
+    }
     return rock;
 }
 
