@@ -1,6 +1,7 @@
 //! Render one RGBA frame per game tick to stdout, with held input applied before
 //! its frame. For mouse look, use `0 lock granted` then e.g. `12 motion 2 -1`.
 //! An optional WAV path captures the same ticks through Exact's offline player.
+//! Pass --entry N at the end to reproduce a particular basin entry.
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -17,9 +18,15 @@ fn main() -> Result<(), String> {
     use rogue_shooter_exact::{bindings, Args, TheGame, IDENTITY, SEED};
 
     const USAGE: &str =
-        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav]";
+        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N]";
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [width, height, count, path, rest @ ..] = args.as_slice() else {
+    let (args, entry) = match args.as_slice() {
+        [args @ .., flag, value] if flag == "--entry" => {
+            (args, value.parse::<u32>().map_err(|_| USAGE)?)
+        }
+        _ => (args.as_slice(), 0),
+    };
+    let [width, height, count, path, rest @ ..] = args else {
         return Err(USAGE.into());
     };
     let wav = match rest {
@@ -53,9 +60,15 @@ fn main() -> Result<(), String> {
         }
     }
 
-    let start = Start::<TheGame>::new(IDENTITY, Args::default())
-        .seed(SEED)
-        .producers(<TheGame as WebGame>::producers);
+    let start = Start::<TheGame>::new(
+        IDENTITY,
+        Args {
+            entry,
+            paused: false,
+        },
+    )
+    .seed(SEED)
+    .producers(<TheGame as WebGame>::producers);
     let mut session = start.session(None)?;
     let pixels = session.attach(VIEW, size.map(|n| n as f32), 1.0)?;
     let mut world = World::new(session, Some(bindings()), Box::new(Gpu::offscreen(pixels)?))?;
