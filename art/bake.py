@@ -184,6 +184,18 @@ def clips(actor, save):
     print(n, "frames", len(actor.joints), "joints")
 
 
+def clear_browser_paths():
+    # Blender stores the whole directory buffer, including bytes left after
+    # replacing an absolute home directory with a shorter relative path.
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            for space in area.spaces:
+                if space.type == "FILE_BROWSER" and space.params:
+                    params = space.params
+                    params.directory = b"/" * (params.bl_rna.properties["directory"].length_max - 1)
+                    params.directory = b"//"
+
+
 def run(save=False, level=True):
     # Only the disposable factory-startup scene passed to this script is used.
     scene = SCENE
@@ -223,6 +235,7 @@ def run(save=False, level=True):
         scene.display.shading.color_type = "MATERIAL"
         scene.display.shading.show_object_outline = True
         scene.display.shading.show_cavity = True
+        clear_browser_paths()
         bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "Yellowjacket.blend"), compress=True)
         exchange.export(OUT / "Yellowjacket.glb")
 
