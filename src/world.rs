@@ -176,7 +176,7 @@ pub fn ground(x: f32, y: f32) -> f32 {
 /// Liquid surface elevation, excluding walls and rock protruding through it.
 pub fn water(x: f32, y: f32) -> Option<f32> {
     for (i, [bx, by]) in FALLS.into_iter().enumerate() {
-        if (x - bx).abs() <= 32. && (y - by).abs() <= 86. && basin(i, x, y).0 < 1.26 {
+        if (x - bx).abs() <= 32. && (by - 86.0..=by).contains(&y) && basin(i, x, y).0 < 1.26 {
             let level = lake_level(i);
             if floor(x, y) < level {
                 return Some(level);
@@ -692,6 +692,7 @@ mod tests {
                 for j in -80..=24 {
                     let (x, y) = (cx + i as f32, cy + j as f32);
                     if let Some(surface) = water(x, y) {
+                        assert!(y <= cy, "invisible water behind the falls at {x},{y}");
                         let depth = surface - ground(x, y);
                         assert!(depth <= 1.2, "unmarked deep water at {x},{y}: {depth}");
                     }
