@@ -184,7 +184,7 @@
   #runKeys {
     left: 50%; right: auto;
     bottom: max(1%, env(safe-area-inset-bottom));
-    grid-template-columns: repeat(5, var(--size));
+    grid-template-columns: repeat(6, var(--size));
     transform: translateX(-50%);
   }
   #runKeys button { height: calc(var(--size) * .92); border-radius: 7px; }
@@ -220,6 +220,7 @@
   </div>
   <div id="runKeys">
     <button id="touchPause" aria-label="Pause">Ⅱ</button>
+    <button data-key="KeyM">Map</button>
     <button data-key="Digit1">1</button>
     <button data-key="Digit2">2</button>
     <button data-key="Digit3">3</button>
@@ -272,7 +273,7 @@
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
       <p>Hold Jump toward a ledge to climb. After the first wave, hold Hook toward a blue anchor to swing. Use opens a cache or activates a relay.</p>
-      <p>Pick upgrades with 1, 2 or 3. Retry starts a new run after defeat. Turn your phone sideways for the widest view.</p>
+      <p>Map freezes the run until you tap it again. Pick upgrades with 1, 2 or 3. Retry starts a new run after defeat. Turn sideways for the widest view.</p>
     </div>
     <div class="bindings">
       <dl>
@@ -297,6 +298,7 @@
         <dt>Run</dt>
         <dd><kbd>E</kbd>Open / activate</dd>
         <dd><kbd>1 &nbsp;2 &nbsp;3</kbd>Upgrade</dd>
+        <dd><kbd>M</kbd>Open / close map</dd>
         <dd><kbd>F / G</kbd>Inspect / gloves</dd>
         <dd><kbd>Esc / P</kbd>Pause</dd>
         <dd><kbd>Enter</kbd>Retry on defeat</dd>

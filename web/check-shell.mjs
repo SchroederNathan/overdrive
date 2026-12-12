@@ -155,7 +155,7 @@ const edges = key => devices().filter(e => e.name === 'Key' && e[0] === key).map
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true]);
 for (const code of [
   'Space', 'KeyJ', 'KeyK', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyX', 'KeyT',
-  'KeyG', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Enter',
+  'KeyG', 'KeyF', 'KeyM', 'Digit1', 'Digit2', 'Digit3', 'Enter',
 ]) {
   point('pointerdown', 3, 0, 0, $(code));
   point('pointerup', 3);
