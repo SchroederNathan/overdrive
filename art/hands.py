@@ -182,65 +182,128 @@ def hand(root, joint, side):
             parent = seg
             prev = L
         fingers.append(chain)
-    thenar = joint("Thumb base", root)
-    thenar.location = (side * 0.16, -2.21, 2.18)
-    skin = attach("Thumb pad", thenar)
-    skin.scale.x = side
+    return fingers, *make_thumb(root, joint, side)
+
+
+def make_thumb(root, joint, side):
+    # The metacarpal fans out of the web. The knuckle turns inside a
+    # separate glove panel so the cuff follows the proximal phalanx.
+    base = joint("Thumb metacarpal", root)
+    base.location = (side * 0.6, -2.3, 2.4)
+    knuckle = joint("Thumb knuckle", base)
+    knuckle.location = (0, 3.55, 0)
+    tip = joint("Thumb tip", knuckle)
+    tip.location = (0, 2.48, 0)
+
     loft(
-        skin,
-        "Thumb wrap",
-        [oval(y, 0, 0, w, w, 14) for y, w in [(-0.8, 1.19), (0.1, 1.77), (2.65, 1.48), (4.21, 1.27)]],
-        BLACK,
-        0.083,
-    )
-    box(skin, (-1.31, 2.33, 0.26), (0.63, 2.34, 1.76), SHELL, 0.3, 0.04, rot(z=-8))
-    loft(skin, "Thumb welt", [oval(y, 0, 0, w, w) for y, w in [(3.51, 1.46), (4.22, 1.37)]], INK, 0.035)
-    loft(
-        skin,
-        "Thumb",
+        base,
+        "Thumb web",
         [
-            oval(y, 0, 0, w, w * 0.91)
-            for y, w in [(3.74, 1.21), (4.29, 1.25), (5.18, 1.22), (5.9, 1.13)]
-        ],
-        SKIN,
-        0.057,
-    )
-    thumb = joint("Thumb tip", thenar)
-    thumb.location = (0, 5.45, 0)
-    loft(
-        thumb,
-        "Thumb end",
-        [
-            oval(y, 0, 0, w, w * 0.921)
-            for y, w in [
-                (-0.61, 0.9),
-                (0.32, 1.23),
-                (1.74, 1.14),
-                (2.51, 1.02),
-                (2.89, 0.69),
-                (3.04, 0.35),
+            oval(y, side * x, 0, w, h)
+            for y, x, w, h in [
+                (-1.3, 0, 1.09, 1.21),
+                (-0.45, 0, 1.47, 1.7),
+                (0.85, 0.12, 1.66, 1.77),
+                (2.17, 0.15, 1.52, 1.54),
+                (3.35, 0, 1.32, 1.31),
+                (3.97, 0, 1.08, 1.1),
+                (4.32, 0, 0.65, 0.7),
             ]
         ],
-        SKIN,
-        0.055,
+        BLACK,
+        0.06,
     )
-    orb(
-        thumb,
-        (-side * 0.972, 1.74, 0.2),
-        (0.195, 0.955, 0.692),
-        NAIL,
-        0.032,
-        rot(y=side * 10, z=-side * 4),
-        "Thumbnail",
+    sleeve = attach("Thumb glove", knuckle)
+    sleeve.scale.x = side
+    loft(
+        sleeve,
+        "Thumb gusset",
+        [
+            oval(y, x, 0, w, h)
+            for y, x, w, h in [
+                (-1.12, 0, 0.72, 0.75),
+                (-0.69, 0, 1.15, 1.16),
+                (-0.12, 0, 1.35, 1.33),
+                (0.52, 0.02, 1.32, 1.27),
+                (1.42, 0.02, 1.15, 1.13),
+                (1.96, 0, 1.09, 1.09),
+            ]
+        ],
+        BLACK,
+        0.046,
     )
-    for j in (0.35, 0.57):
-        stroke(
-            thumb,
-            [(-side * 0.87, j, -0.65), (-side * 1.22, j + 0.09, 0), (-side * 0.95, j, 0.64)],
-            0.045,
-            SEAM,
-        )
-    return fingers, thenar, thumb
+    box(sleeve, (-1.24, 0.34, 0), (0.34, 1.75, 1.22), SHELL, 0.16, 0.028, rot(z=-5))
+    loft(
+        sleeve,
+        "Thumb binding",
+        [oval(y, 0, 0, r, r) for y, r in [(1.34, 1.16), (1.45, 1.22), (1.95, 1.16), (2.06, 1.1)]],
+        INK,
+        0.038,
+    )
+    thumb_skin(tip, side)
+    return base, knuckle, tip
+
+
+def thumb_skin(tip, side):
+    # One continuous surface from inside the binding to the pad. The nail
+    # shares its boundary with the skin and follows the flatter dorsal side.
+    # Distance, nail-side depth, pad depth, half-width, nail half-span.
+    profile = [
+        (-1.17, 0.38, 0.35, 0.4, 0.52),
+        (-0.94, 0.68, 0.71, 0.69, 0.52),
+        (-0.52, 0.9, 0.93, 0.93, 0.52),
+        (-0.12, 1.02, 1.0, 1.03, 0.52),
+        (0.12, 1.03, 0.95, 1.04, 0.4),
+        (0.19, 1.02, 0.94, 1.03, 0.4),
+        (0.44, 0.97, 0.94, 0.99, 0.43),
+        (0.66, 0.91, 0.98, 0.96, 0.35),
+        (0.78, 0.88, 1.02, 0.94, 0.18),
+        (0.84, 0.865, 1.04, 0.93, 0.18),
+        (0.92, 0.85, 1.06, 0.93, 0.375),
+        (1.05, 0.83, 1.09, 0.925, 0.51),
+        (1.23, 0.8, 1.12, 0.92, 0.595),
+        (1.51, 0.76, 1.145, 0.91, 0.635),
+        (1.99, 0.67, 1.12, 0.87, 0.66),
+        (2.19, 0.61, 1.07, 0.83, 0.62),
+        (2.32, 0.56, 1.0, 0.79, 0.5),
+        (2.39, 0.51, 0.95, 0.75, 0.33),
+        (2.49, 0.41, 0.87, 0.66, 0.41),
+        (2.62, 0.23, 0.73, 0.48, 0.47),
+        (2.7, -0.02, 0.56, 0.29, 0.47),
+        (2.74, -0.19, 0.39, 0.11, 0.47),
+    ]
+    rings = []
+    for y, back, pad, radius, span in profile:
+        half = [span / 2, span, span + 0.06, 0.83, 0.93, 0.985, 1]
+        arc = [-s for s in reversed(half)] + [0] + half
+        # Keep the widest part of the cross section halfway between the
+        # pad and the nail as the tip curves in toward the fingers.
+        mid = (pad - back) / 2
+        depth = (pad + back) / 2
+        ring = []
+        for s in arc:
+            x = mid - depth * (1 - s * s) ** 0.34
+            # The shallow joint fold arcs over the knuckle and fades to a point.
+            along = y
+            if 0.1 < y < 0.3:
+                arch = max(0, 1 - ((s + 0.1) / 0.36) ** 2)
+                along = 0.155 + 0.06 * s + 0.13 * arch + (y - 0.155) * (0.23 + arch)
+            ring.append((side * x, along, radius * s))
+        for i in range(1, 14):
+            a = tau * i / 28
+            ring.append((side * (mid + depth * sin(a)), y, radius * cos(a)))
+        rings.append(ring)
+    skin = loft(tip, "Thumb and nail", rings, SKIN, 0.048)
+    for color in ("FAC09F", NAIL, "B95D42", "D77656"):
+        skin.data.materials.append(paint(color))
+    for face in skin.data.polygons[:-2]:
+        row, col = divmod(face.index, len(rings[0]))
+        if 9 <= row < 17 and 5 <= col < 9:
+            face.material_index = 2 if row >= 15 else 1
+        elif row == 4 and 5 <= col < 8:
+            face.material_index = 3
+        elif (row == 8 and 4 <= col < 10) or (9 <= row < 15 and col in (4, 9)):
+            face.material_index = 4
 
 
 def sleeve(root, watch):

@@ -1,3 +1,5 @@
+// The spark is the last joint in the one-based viewmodel palette.
+const SPARK_JOINT = 38u;
 struct Frame {
     eye: vec4f,
     clock: vec4f,
@@ -5,7 +7,7 @@ struct Frame {
     action: vec4f,
     marks: array<vec4f,3>,
     reserved: vec4f,
-    joints: array<vec4f,108>,
+    joints: array<vec4f,3u*SPARK_JOINT>,
 }
 @group(1) @binding(1) var<storage,read> game: Frame;
 struct Vertex {
@@ -131,7 +133,7 @@ fn hash(p:vec2f)->f32 {
         if id==1. && c.r>.9 && c.b>.74 { rgb=mix(rgb,c,.75); }
         rgb+=grain*.016;
     }
-    if (c.g>.79 && c.b>.82 && c.r<.72) || id==36. { rgb=c; }
+    if (c.g>.79 && c.b>.82 && c.r<.72) || id==f32(SPARK_JOINT) { rgb=c; }
     return vec4f(rgb,1.);
 }
 

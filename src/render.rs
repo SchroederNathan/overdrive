@@ -4,7 +4,7 @@ use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
 
 const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
-const PALETTE: usize = 36 * 48;
+const PALETTE: usize = 38 * 48;
 const HEADER: usize = 8 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 

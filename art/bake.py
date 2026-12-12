@@ -113,7 +113,7 @@ def check_hands(actor, pose, previous, frame):
 
         # Compare the thumb pad to the three segments of the index finger
         # in palm space so the clearance is independent of character scale.
-        fingers, _, tip = digits
+        fingers, _, _, tip = digits
         local = palm.inverted()
         thumb = local @ pose[tip]
         index = [local @ pose[link].translation for link in fingers[0]]

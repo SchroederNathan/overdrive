@@ -47,6 +47,15 @@ def mix(a, b, t):
     return a.lerp(b, t)
 
 
+def thumb_pose(side, lift, sweep, opposition, knuckle, tip, tilt=0):
+    # Roll at the saddle joint sets the plane of flexion for both hinges.
+    return (
+        rot(lift, 0, -side * sweep) @ rot(y=side * opposition),
+        rot(x=tilt, z=-side * knuckle),
+        rot(z=-side * tip),
+    )
+
+
 WRIST = V((0, -5.4, 0))
 
 
@@ -168,17 +177,15 @@ class Rig:
         orb(self.flash, (0, 1, 0), (3, 4, 3), "FFFEEE", 0)
 
     def fingers(self, phase, openness, pull, reach):
-        fingers, base, tip = self.R
+        fingers, *thumb = self.R
         grasp = ((8, 39 + pull * 18, 65), (27, 65, 48), (27, 62, 46), (32, 50, 32))
         for i, (chain, angles) in enumerate(zip(fingers, grasp)):
             for joint, angle in zip(chain, angles):
                 joint.rotation_quaternion = rot(x=-2 if i == 0 else 0, z=angle)
-        # Roll the thumb pad across the palm when opposing the fingers.
-        opposed = rot(y=-68)
-        base.rotation_quaternion = rot(3, 0, 94) @ opposed
-        tip.rotation_quaternion = opposed.inverted() @ rot(6, 0, -78) @ rot(y=-148)
+        for joint, q in zip(thumb, thumb_pose(-1, 10, 91, 160, 42, 45, -14)):
+            joint.rotation_quaternion = q
 
-        fingers, base, tip = self.L
+        fingers, *thumb = self.L
         cradle = ((-4, 18, 28), (5, 28, 31), (13, 41, 35), (23, 41, 29))
         wrap = ((18, 59, 42), (39, 57, 41), (48, 51, 48), (48, 46, 34))
         for i, chain in enumerate(fingers):
@@ -194,14 +201,11 @@ class Rig:
                 angle = a + (loose[j] - a) * release
                 spread = (1.5 - i) * 4.5 * release if not j else 0
                 joint.rotation_quaternion = rot(x=spread, z=-angle)
-        base.rotation_quaternion = (
-            rot(19, 0, -62).slerp(rot(10, 0, -73), phase).slerp(rot(32, 0, -22), openness)
-        )
-        tip.rotation_quaternion = (
-            (rot(31, 0, 5) @ rot(y=41))
-            .slerp(rot(-18, 0, 55) @ rot(y=62), phase)
-            .slerp(rot(-14, 0, -6), openness)
-        )
+        support = thumb_pose(1, 27, 62, 154, 4, 9, -17)
+        pinch = thumb_pose(1, 12, 77, 149, 34, 33)
+        release = thumb_pose(1, 31, 29, 106, 16, 13)
+        for joint, a, b, c in zip(thumb, support, pinch, release):
+            joint.rotation_quaternion = a.slerp(b, phase).slerp(c, openness)
 
     def stretch(self, t, side, chain, held):
         # The watch hand rises first. The other hand follows on a lower arc
@@ -245,7 +249,7 @@ class Rig:
         scale = held.to_scale()
         hand = M.LocRotScale(wrist - q @ (WRIST * scale.y), q, scale)
 
-        fingers, base, tip = chain
+        fingers, *thumb = chain
         u = t if side == 1 else t - 11
 
         def bend(obj, rotation):
@@ -266,10 +270,13 @@ class Rig:
                     joint, rot(x=spread if not j else 0, z=-side * (loose + (tight - loose) * curl))
                 )
         # Oppose the thumb last and unhook it before opening the fingers.
-        closed = ease(u, 61, 76) * (1 - ease(u, 83, 95))
-        fold = ease(u, 65, 77) * (1 - ease(u, 78, 88))
-        bend(base, rot(31 + 10 * closed, 0, -side * (26 + 36 * closed)))
-        bend(tip, rot(-12 - 59 * fold, 0, side * (-8 + 14 * fold)))
+        relaxed = thumb_pose(
+            side, 31 + 6 * fan, 32 - 12 * fan, 69 - 21 * fan, 17 - 11 * fan, 15 - 10 * fan
+        )
+        fist = thumb_pose(side, 39, 67, 105, 39, 51)
+        for j, (joint, a, b) in enumerate(zip(thumb, relaxed, fist)):
+            closed = ease(u, 59 + 3 * j, 74 + 2 * j) * (1 - ease(u, 83 - 2 * j, 95 - 3 * j))
+            bend(joint, a.slerp(b, closed))
         return hand
 
     def act(self, clip, t):
