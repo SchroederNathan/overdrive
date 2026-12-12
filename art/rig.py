@@ -1,6 +1,6 @@
 """Camera-space acting and hand contacts. Poses are baked at the game's 60 Hz."""
 
-from math import cos, sin, tau
+from math import atan2, cos, sin, tanh, tau
 
 import hands
 import prop
@@ -20,7 +20,7 @@ def ease(t, start, end):
 
 
 def spline(t, keys):
-    # Nonuniform Hermite tangents keep acceleration continuous through passing poses.
+    # Nonuniform Hermite tangents keep velocity continuous through passing poses.
     i = sum(k[0] <= t for k in keys) - 1
     if i < 0 or i == len(keys) - 1:
         return list(keys[max(i, 0)][1:])
@@ -47,9 +47,23 @@ def mix(a, b, t):
     return a.lerp(b, t)
 
 
-def orient_arm(wrist, elbow):
-    axis = (elbow - wrist).normalized()
-    x = V((0, -0.43, 1)).cross(axis).normalized()
+WRIST = V((0, -5.4, 0))
+
+
+def orient_arm(hand, elbow, side):
+    # Starting at the wrist, let the elbow swing with the palm. A wrist can
+    # flex much farther than it can deviate sideways toward the thumb.
+    wrist = hand @ WRIST
+    palm, forward, radial = hand.to_quaternion().to_matrix().transposed()
+    natural = (wrist - elbow).normalized()
+    flex = 0.69 * tanh(atan2(natural.dot(palm), natural.dot(forward)) / 0.69)
+    deviation = 0.36 * tanh(natural.dot(radial) / 0.36)
+    axis = -((forward * cos(flex) + palm * sin(flex)) * cos(deviation) + radial * sin(deviation))
+    # Carry pronation down to the cuff. The watch sits toward the thumb.
+    up = V((0, -0.43, 1))
+    outside = -side * palm * 0.52 + radial * 0.85
+    sleeve = forward.rotation_difference(-axis) @ outside
+    x = (up * 2.05 + sleeve).cross(axis).normalized()
     y = axis.cross(x)
     return M.LocRotScale(wrist, M((x, y, axis)).transposed().to_quaternion(), V((0.94, 0.94, 1)))
 
@@ -77,9 +91,9 @@ INSPECT = [
     (1, *REST),
     (9, 10, 42, -8, 1, -12, 18),
     (24, 2, 43, 2, 12, 12, 68),
-    (35, 1, 41, 2.6, 9, 6, 79),
-    (62, 0.6, 40, 2.85, 5, -4, 84),
-    (80, 0, 39, 2.2, 8, -20, 76),
+    (35, 1, 41, 2.6, 9, 6, 74),
+    (62, 0.6, 40, 2.85, 5, -4, 78),
+    (80, 0, 39, 2.2, 8, -20, 72),
     (98, -0.6, 40, 3, 10, -31, 69),
     (115, 2, 42, 1, 12, -12, 63),
     (131, 11, 44, -10.5, -1, -6, 12),
@@ -102,12 +116,8 @@ SWAP = [
     (75, 0, 0, 0, 0, 0, 0),
 ]
 # These hand anchors use the same local basis as the fingers, not a screen-space offset.
-SUPPORT = (
-    M(((0, 1, 0, -6.2), (0, 0, 1, 10.85), (1, 0, 0, -5.48), (0, 0, 0, 1)))
-    @ pose(0, 0, 0, 0, -17, 0)
-    @ pose(0, 0, 0, 24, 0, 26)
-)
-HOLD = pose(-4.26, -1.58, -2.65, 0, 0, 11)
+SUPPORT = pose(-6.2, 9.6, -7.58, -5, -48, -48)
+HOLD = pose(-4.8, -1.1, -2, 26, 1, -10)
 MAG = pose(0, -1.08, -21.88)
 
 
@@ -157,60 +167,109 @@ class Rig:
                 )
         orb(self.flash, (0, 1, 0), (3, 4, 3), "FFFEEE", 0)
 
-    def fingers(self, phase, openness, pull):
-        for side, (fingers, base, tip) in [(1, self.L), (-1, self.R)]:
-            for i, chain in enumerate(fingers):
-                angles = [9, 61, 63]
-                if side == -1:
-                    angles = [8, 39 + pull * 18, 65] if not i else [27 + i, 56, 45]
-                else:
-                    # Start below the shell, curl around its right edge, fan into a loose hand.
-                    angles = [a * phase + b * (1 - phase) for a, b in zip([19, 64, 54], [2, 58, 53])]
-                    angles = [
-                        a * (1 - openness) + b * openness
-                        for a, b in zip(angles, [-8 + i * 3, 22 + i * 6, 11 + i * 4])
-                    ]
-                for j, (obj, angle) in enumerate(zip(chain, angles)):
-                    spread = (1.5 - i) * 7 * openness if side == 1 else 0
-                    lift = (spread if not j else 0) + (3 if side == -1 and not i else 0)
-                    obj.rotation_quaternion = rot(x=lift, z=-side * angle)
-            if side == 1:
-                base.rotation_quaternion = rot(10 + phase * 10, 0, -76 - phase * 9 + openness * 43)
-                tip.rotation_quaternion = rot(-9, 0, -14 + phase * 74 + openness * 10)
-            else:
-                base.rotation_quaternion = rot(3, 0, 94)
-                tip.rotation_quaternion = rot(6, 0, -78)
+    def fingers(self, phase, openness, pull, reach):
+        fingers, base, tip = self.R
+        grasp = ((8, 39 + pull * 18, 65), (27, 65, 48), (27, 62, 46), (32, 50, 32))
+        for i, (chain, angles) in enumerate(zip(fingers, grasp)):
+            for joint, angle in zip(chain, angles):
+                joint.rotation_quaternion = rot(x=-2 if i == 0 else 0, z=angle)
+        # Roll the thumb pad across the palm when opposing the fingers.
+        opposed = rot(y=-68)
+        base.rotation_quaternion = rot(3, 0, 94) @ opposed
+        tip.rotation_quaternion = opposed.inverted() @ rot(6, 0, -78) @ rot(y=-148)
 
-    def stretch(self, t, side, chain):
-        # Mirror a relaxed spread, then roll the knuckles in sequence.
-        u = t if side == 1 else t - 4
-        x, y, z, pitch, yaw, bank = spline(
-            u,
-            [
-                (9, 14, 31, -31, 29, -31, 42),
-                (29, 11, 33, -3, 38, -28, 46),
-                (41, 11.7, 32, -4.2, 34, -28, 52),
-                (60, 11, 31, -3, 32, -33, 44),
-                (76, 10, 29, -1.2, 48, -28, 39),
-                (89, 10.9, 30, -3.4, 41, -20, 30),
-                (106, 12.6, 34, -4.8, 34, -30, 49),
-                (117, 13, 32, -3.9, 29, -37, 52),
-                (137, 16, 30, -31, 23, -32, 45),
-            ],
+        fingers, base, tip = self.L
+        cradle = ((-4, 18, 28), (5, 28, 31), (13, 41, 35), (23, 41, 29))
+        wrap = ((18, 59, 42), (39, 57, 41), (48, 51, 48), (48, 46, 34))
+        for i, chain in enumerate(fingers):
+            loose = (4 + i * 4, 18 + i * 7, 9 + i * 3)
+            for j, joint in enumerate(chain):
+                a = cradle[i][j] + phase * (wrap[i][j] - cradle[i][j])
+                release = openness
+                if reach is not None:
+                    # Uncurl the index first. Let each fingertip settle after its knuckle.
+                    u = reach - 0.8 * j
+                    release = ease(u - i * 0.8, 2, 10) * (1 - ease(u + i * 0.7, 15, 24))
+                    release += ease(u - i * 0.6, 75, 82) * (1 - ease(u + i * 0.7, 89, 99))
+                angle = a + (loose[j] - a) * release
+                spread = (1.5 - i) * 4.5 * release if not j else 0
+                joint.rotation_quaternion = rot(x=spread, z=-angle)
+        base.rotation_quaternion = (
+            rot(19, 0, -62).slerp(rot(10, 0, -73), phase).slerp(rot(32, 0, -22), openness)
         )
-        turn = rot(z=yaw * side) @ rot(x=pitch + 5) @ rot(y=(bank + 70) * side)
-        hand = M.LocRotScale(V((-x * side, y + 2, z + 1.2)), turn, None)
+        tip.rotation_quaternion = (
+            (rot(31, 0, 5) @ rot(y=41))
+            .slerp(rot(-18, 0, 55) @ rot(y=62), phase)
+            .slerp(rot(-14, 0, -6), openness)
+        )
+
+    def stretch(self, t, side, chain, held):
+        # The watch hand rises first. The other hand follows on a lower arc
+        # and stays turned inwards while the left wrist rolls over.
+        if side == 1:
+            weight = ease(t, 2, 23) * (1 - ease(t, 132, 154))
+            keys = [
+                (2, -7, 37, -18, 12, -33, 11),
+                (15, -14, 32, -15, 22, -30, 52),
+                (32, -13.9, 32, -5.8, 47, -19, 123),
+                (44, -14.7, 31, -7.4, 42, -24, 131),
+                (61, -14.6, 30.5, -6.1, 43, -31, 114),
+                (73, -12.4, 29.4, -4.2, 50, -25, 107),
+                (86, -14.2, 29.6, -6.2, 44, -19, 96),
+                (102, -14.4, 31, -7.8, 40, -21, 119),
+                (117, -13.6, 31.5, -6.2, 42, -29, 133),
+                (138, -16, 32, -16, 23, -29, 54),
+                (153, -6, 38, -18, 10, -32, 10),
+            ]
+        else:
+            weight = ease(t, 10, 31) * (1 - ease(t, 121, 142))
+            keys = [
+                (10, 19, 31, -33, 8, 20, -8),
+                (23, 15, 30, -21, 21, 25, -38),
+                (41, 14.4, 33, -8.6, 42, 27, -116),
+                (52, 15.3, 34, -9, 40, 26, -122),
+                (68, 15, 32, -8.1, 41, 19, -95),
+                (85, 12.9, 30, -5.4, 52, 23, -115),
+                (94, 13, 31, -6.9, 41, 24, -121),
+                (109, 14.4, 32, -7.7, 43, 26, -99),
+                (119, 15, 32, -7.7, 42, 24, -107),
+                (137, 17, 31, -27, 15, 22, -22),
+                (142, 19, 30, -34, 7, 20, -8),
+            ]
+        if not weight:
+            return held
+        x, y, z, pitch, yaw, bank = spline(t, keys)
+        turn = rot(z=yaw) @ rot(x=pitch) @ rot(y=bank)
+        q = held.to_quaternion().slerp(turn, weight)
+        wrist = (held @ WRIST).lerp(V((x, y, z)), weight)
+        scale = held.to_scale()
+        hand = M.LocRotScale(wrist - q @ (WRIST * scale.y), q, scale)
+
         fingers, base, tip = chain
+        u = t if side == 1 else t - 11
+
+        def bend(obj, rotation):
+            obj.rotation_quaternion = obj.rotation_quaternion.slerp(rotation, weight)
+
+        # Close from the little finger, release from the index. Tendons lead
+        # the tips, which lag slightly on both the squeeze and the release.
+        fan = ease(u, 14, 32) * (1 - ease(u, 42, 59)) + ease(u, 90, 104) * (1 - ease(u, 107, 127))
         for i, links in enumerate(fingers):
-            curl = 0.89 * ease(u + i * 2, 54, 71) * (1 - ease(u + i * 2, 81, 99))
-            spread = (1.5 - i) * (5 + 2 * sin(0.12 * u)) * (1 - curl)
-            for j, o in enumerate(links):
-                loose = [-6 + i * 3 + 2 * sin(0.15 * u + i), 16 + i * 4, 8 + i * 2][j]
-                angle = loose + ([59, 79, 51][j] - loose) * curl
-                o.rotation_quaternion = rot(x=spread if j == 0 else 0, z=-side * angle)
-        closed = ease(u, 61, 73) * (1 - ease(u, 76, 95))
-        base.rotation_quaternion = rot(29 - 21 * closed, 0, -side * (32 + 18 * closed))
-        tip.rotation_quaternion = rot(-8 - 9 * closed, 0, -side * (8 + 37 * closed))
+            for j, joint in enumerate(links):
+                time = u - 1.55 * j
+                curl = ease(time + i * 2.1, 55, 72) * (1 - ease(time - i * 1.6, 82, 99))
+                relaxed = (3 + i * 4, 19 + i * 5, 9 + i * 3)[j]
+                loose = relaxed - fan * (9, 10, 5)[j]
+                tight = (68 + i * 3, 89 + i, 54 - i)[j]
+                spread = (1.5 - i) * ((4 + 4 * fan) * (1 - curl) - 0.8 * curl)
+                bend(
+                    joint, rot(x=spread if not j else 0, z=-side * (loose + (tight - loose) * curl))
+                )
+        # Oppose the thumb last and unhook it before opening the fingers.
+        closed = ease(u, 61, 76) * (1 - ease(u, 83, 95))
+        fold = ease(u, 65, 77) * (1 - ease(u, 78, 88))
+        bend(base, rot(31 + 10 * closed, 0, -side * (26 + 36 * closed)))
+        bend(tip, rot(-12 - 59 * fold, 0, side * (-8 + 14 * fold)))
         return hand
 
     def act(self, clip, t):
@@ -231,49 +290,50 @@ class Rig:
             jack = pose(*spline(t, RELOAD))
             jack.translation += V((1.75, 1.5, 3.9)) * ease(t, 7, 23) * (1 - ease(t, 77, 95))
             cassette = MAG @ pose(*spline(t, SWAP))
-            grip = ease(t, 7, 22) * (1 - ease(t, 78, 93))
-            opening = ease(t, 3, 11) * (1 - ease(t, 16, 25)) + ease(t, 74, 79) * (1 - ease(t, 86, 96))
+            grip = ease(t, 4, 22) * (1 - ease(t, 78, 98))
+            opening = ease(t, 2, 10) * (1 - ease(t, 16, 25)) + ease(t, 75, 82) * (
+                1 - ease(t, 90, 100)
+            )
         jack = jack @ M.Scale(0.825, 4)
-        left = jack @ mix(SUPPORT, cassette @ HOLD, grip)
+        contact = mix(SUPPORT, cassette @ HOLD, grip)
         if clip == "Reload":
             # Ease clear of the exposed edge on each transfer, keeping firm contact in between.
             lift = 4 * grip * (1 - grip)
-            left = jack @ pose(-6 * lift, 1.5 * lift, -5 * lift) @ jack.inverted() @ left
+            contact = pose(-8 * lift, -1.5 * lift, -6 * lift) @ contact
+        left = jack @ contact
         if clip == "Inspect":
             free = ease(t, 6, 25) * (1 - ease(t, 104, 130))
-            opening = (0.88 - 0.58 * ease(t, 32, 67) * (1 - ease(t, 72, 103))) * free
+            opening = (0.81 - 0.35 * ease(t, 32, 67) * (1 - ease(t, 72, 103))) * free
             extra = spline(
                 t,
                 [
                     (1, -13, 40, -14, 12, -24, 4),
-                    (30, -21, 40, -15, 10, -23, -32),
-                    (61, -21, 36, -12, 22, 34, -23),
-                    (93, -20, 38, -13, 17, 23, -14),
-                    (109, -19, 39, -12, 9, -21, -25),
+                    (30, -21, 39, -17, 2, -19, -29),
+                    (49, -23, 34, -31, -10, -7, -33),
+                    (87, -23, 34, -30, -7, -11, -29),
+                    (111, -21, 39, -16, 6, -20, -27),
                     (130, -10, 43, -14, 2, -15, -16),
                 ],
             )
             left = mix(left, pose(*extra) @ M.Scale(0.825, 4), free)
         left = left @ M.Scale(1.245, 4)
-        right = jack @ pose(4.47, -3.43, -10.18, -4, 0, 8) @ M.Scale(1.35, 4)
-        self.fingers(grip, opening, pull)
+        right = jack @ pose(4.42, -2.77, -10.76, 7, 0, 11) @ M.Scale(1.35, 4)
+        self.fingers(grip, opening, pull, t if clip == "Reload" else None)
         if clip == "Gloves":
-            lower = ease(t, 1, 15) * (1 - ease(t, 135, 153))
-            away = pose(2 * lower, 0, -39 * lower, -10 * lower)
+            lower = ease(t, 1, 19) * (1 - ease(t, 132, 156))
+            away = pose(4 * lower, 0, -31 * lower, -12 * lower, 4 * lower)
             jack = away @ jack
-            left = away @ left
-            right = away @ right
-            if 14 <= t <= 138:
-                left = self.stretch(t, 1, self.L)
-                right = self.stretch(t, -1, self.R)
+            left = self.stretch(t, 1, self.L, away @ left)
+            right = self.stretch(t, -1, self.R, away @ right)
         self.prop.matrix_basis = jack
         self.key.location = (0, -pull * 4.3, 0)
         self.mag.matrix_basis = jack @ cassette
         self.right.matrix_basis = right
         self.left.matrix_basis = left
-        for arm, hand, elbow in [(self.la, left, (-31, 2, -31)), (self.ra, right, (35, 6, -25))]:
-            wrist = hand @ V((0, -5.4, 0))
-            arm.matrix_basis = orient_arm(wrist, V(elbow))
+        # The forearms absorb the movement a fraction later than the hands.
+        lag = (0, 0.32, 0.84, 1, 0.69, 0.3, 0.08, 0)[t] if clip == "Fire" else 0
+        self.la.matrix_basis = orient_arm(left, V((-31 - lag, 2, -31 + 1.5 * lag)), 1)
+        self.ra.matrix_basis = orient_arm(right, V((35 + lag, 6, -25 + 1.3 * lag)), -1)
         s = [0.9, 0.71, 0.2][t] if clip == "Fire" and t < 3 else 0.00001
         self.flash.scale = (s, s, s)
         self.flash.rotation_quaternion = rot(y=t * 24 if s > 0.1 else 0)

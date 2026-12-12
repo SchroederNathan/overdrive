@@ -224,9 +224,22 @@ def hand(root, joint, side):
         SKIN,
         0.055,
     )
-    orb(thumb, (-1.038, 1.74, 0.27), (0.205, 1.02, 0.75), NAIL, 0.032, rot(y=14, z=-4), "Thumbnail")
+    orb(
+        thumb,
+        (-side * 0.972, 1.74, 0.2),
+        (0.195, 0.955, 0.692),
+        NAIL,
+        0.032,
+        rot(y=side * 10, z=-side * 4),
+        "Thumbnail",
+    )
     for j in (0.35, 0.57):
-        stroke(thumb, [(-0.87, j, -0.65), (-1.22, j + 0.09, 0), (-0.95, j, 0.64)], 0.045, SEAM)
+        stroke(
+            thumb,
+            [(-side * 0.87, j, -0.65), (-side * 1.22, j + 0.09, 0), (-side * 0.95, j, 0.64)],
+            0.045,
+            SEAM,
+        )
     return fingers, thenar, thumb
 
 
