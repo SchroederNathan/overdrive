@@ -1,43 +1,77 @@
-# Range 07
+# Overdrive
 
-A first-person training range for Expo Exact3. Try the [15-second gameplay capture](video/Range-07.mp4) or run the native game in landscape.
+**[Play Overdrive](https://overdrive.nathanschroeder.dev)** · [Watch 15 seconds of gameplay](video/Range-07.mp4)
+
+Overdrive is a first-person target range built in Rust with [Expo Exact3](https://github.com/expo/exact3). Step onto Range 07, line up the three hovering targets, and see how many hits you can land before the counter runs dry.
+
+[![Overdrive gameplay on Range 07, with a hit lighting up the center target against the canyon walls](docs/overdrive.jpg)](https://overdrive.nathanschroeder.dev)
+
+Use a desktop browser with hardware WebGPU enabled, a keyboard, and a mouse. Click inside the game to capture the pointer. The small counter tracks hits and the large number shows rounds remaining. Reloads are unlimited. Restarting resets your score.
+
+| Control | Action |
+| --- | --- |
+| Mouse or arrow keys | Aim |
+| Left click or Space | Fire, or hold for a burst |
+| W A S D | Move around the platform |
+| R | Reload early. An empty counter triggers an automatic reload. |
+| F | Inspect the viewmodel |
+| G | Check the gloves |
+| Esc | Release the pointer |
+
+## Run locally
+
+Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/), and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`.
+
+Clone the game and engine into sibling directories. The game uses the Exact3 revision pinned in [Cargo.toml](Cargo.toml).
+
+```sh
+git clone https://github.com/SchroederNathan/overdrive.git
+cd overdrive
+git clone https://github.com/expo/exact3.git ../exact3
+git -C ../exact3 checkout --detach e0ab6290b55d9ac5a8e320a0e186b8e9d5104dc2
+(cd ../exact3 && bun install --frozen-lockfile)
+./game engine --at ../exact3
+```
+
+The last command creates the local `engine` link. Keep that checkout clean. The repository includes the baked art and audio, so you can run the game immediately.
+
+### Desktop
 
 ```sh
 cargo run --release --locked
 ```
 
-The local project already links to its Exact3 checkout. On a fresh clone, use `./game engine --at /path/to/exact3` with the revision in `Cargo.toml` first.
+### Web
 
-| Control | Action |
-| --- | --- |
-| Mouse or arrow keys | Aim |
-| Left click or Space | Fire. Hold for a burst. Clicking the window also captures the pointer. |
-| WASD | Move on the firing apron |
-| R | Reload after firing. An empty counter triggers a reload automatically. |
-| F | Inspect the MAC-10 |
-| G | Check the gloves |
-| Esc | Release the pointer |
-
-The small counter beside the bullseye tracks hits. The large number shows rounds remaining. The range has unlimited refills and resets on restart.
-
-## Share a web playtest
-
-From the game root, build the static site with the pinned Exact3 checkout and Bun.
+From the game directory, build and serve the web playtest.
 
 ```sh
 project="$PWD"
-(cd engine && bun install --frozen-lockfile && bun game/web/build.mjs --game "$project" --development)
+(cd engine && bun game/web/build.mjs --game "$project" --development --serve)
 ```
 
-Drag `web/dist` into [Netlify Drop](https://app.netlify.com/drop) and share the HTTPS link. For [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/), you can also upload a ZIP with `index.html` at its root. Only include the build output. Players need a desktop browser with hardware WebGPU enabled, a keyboard and a mouse. Opening the HTML file directly from disk won't work.
+Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context, which browsers provide on loopback and HTTPS.
 
-This is a development build for playtesting. The pinned engine's release check flags its own shader tokenizer as post-processing code.
+The live game runs on Cloudflare Pages. Omit `--serve` for a static build in `web/dist`. Publish the contents of that directory with `index.html` at the site root. You can leave out the build reports `bytes.json` and `ledger.json`. The pinned engine's release check flags its own shader tokenizer, so the playtest uses the development build.
 
-## Models
+## How it works
 
-Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) with its FPS camera. The models are built for that perspective. The scene uses a transform hierarchy with separate finger joints. Each GLB clip corresponds to a marked section of the 60 fps timeline.
+The desktop game, web build, and gameplay capture share the same 60 Hz simulation.
 
-| Clip | Blender frames |
+| Source | What it controls |
+| --- | --- |
+| [Simulation](src/sim.rs) | Movement, aiming, hits, counters, and animation timing |
+| [Renderer](src/render.rs) · [Ink](src/ink.wgsl) · [Effects](src/effects.wgsl) | Meshes, joint transforms, cel shading, outlines, hit effects, and the HUD |
+| [Audio](src/audio.rs) · [Sound generator](sound/synthesize.py) | The sound bank and reload cues synchronized to the hand animation |
+| [Tests](tests/game.rs) | Gameplay rules, input, audio timing, and replay checks |
+
+Run `./game test` for the gameplay tests, `./game prove` to compare replay histories across native and WebAssembly builds, or `./game inspect` to render reference frames into `target/inspect`.
+
+## Art and sound
+
+Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) and use its FPS camera. Each finger has its own joints. The five animation clips correspond to these sections of the 60 fps Blender timeline.
+
+| Clip | Frames |
 | --- | --- |
 | Ready | 1 |
 | Fire | 2–9 |
@@ -45,17 +79,19 @@ Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Y
 | Inspect | 114–257 |
 | Gloves | 258–413 |
 
-Exact3 draws the outlines, cel shading, idle breathing, motion sway, hit effects and HUD in game. The exchange model contains the geometry, base colors, camera and animation. The game uses the baked meshes and poses in `assets/*.bin`. The art source is in `art/`. Rebuilding regenerates the Blender file, GLB and game assets, so save any manual Blender edits separately.
+The [Blender scripts](art/) generate the scene, glTF export, and runtime meshes and poses. Save any manual edits separately before rebuilding. Run the following from the game directory with Blender on your path.
 
 ```sh
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P art/bake.py
+blender -b --factory-startup --python-exit-code 1 -P art/bake.py
 ```
 
-## Verify and capture
+On macOS, the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`.
 
-`cargo test --locked` runs the gameplay and input checks. `./game prove` compares simulation histories across supported architectures.
+To rebuild the 48 kHz audio, install [uv](https://docs.astral.sh/uv/) and run `uv run sound/synthesize.py`. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles, and impacts](sound/foley/README.md).
 
-The video uses scripted input on the same Exact3 simulation, renderer and sound bank as the desktop build. Run the following commands from the game root to capture it again.
+## Record a replay
+
+The [capture example](examples/capture.rs) runs the [recorded inputs](video/range.script) for 900 ticks and writes synchronized audio. Run these commands with FFmpeg installed to create a 1080p, 60 fps video in `target/range.mp4`.
 
 ```sh
 set -o pipefail
