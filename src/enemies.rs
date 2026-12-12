@@ -25,7 +25,7 @@ pub struct Bot {
     waypoint: Option<Vec2>,
     reroute: u32,
     stalled: u32,
-    best_range: f32,
+    progress_from: Vec3,
     vz: f32,
     pressure: u32,
     chamber: bool,
@@ -504,9 +504,12 @@ impl Bot {
             self.stalled = 0;
             return 0;
         }
-        if visible || range + 0.5 < self.best_range || self.best_range == 0. {
-            self.stalled = 0;
-            self.best_range = range;
+        // Compare both ends of the bot's path to the *current* target. A
+        // retreating player can widen the gap even during a clean pursuit.
+        if visible || self.stalled == 0 || range + 0.5 < (self.progress_from - xyz(chest)).length()
+        {
+            self.progress_from = xyz(self.center());
+            self.stalled = u32::from(!visible);
         } else {
             self.stalled += 1;
         }
@@ -1055,6 +1058,35 @@ mod tests {
     }
 
     #[test]
+    fn a_moving_player_does_not_reset_the_chase_after_eight_seconds() {
+        use crate::motion::{Control, Motion};
+        for sprint in [false, true] {
+            let mut p = Motion::default();
+            let mut h = Horde::default();
+            h.spawn(21, [p.x, p.y, p.z], 0);
+            for t in 0..900 {
+                p.step(Control {
+                    forward: 1.,
+                    sprint,
+                    ..Control::default()
+                });
+                let previous = h;
+                h.tick([p.x, p.y, p.z], t);
+                for (i, b) in h.bots.iter().enumerate() {
+                    let old = previous.bots[i].xy();
+                    let range = (old - Vec2::new(p.x, p.y)).length();
+                    if range < 82. {
+                        assert!(
+                            (b.xy() - old).length() < 0.25,
+                            "slot {i} jumped at tick {t} while only {range} m away"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn recovery_never_heals_an_injured_or_dead_enemy() {
         let mut h = Horde::default();
         h.bots[0] = unit(13, 300., 300.);
@@ -1065,7 +1097,7 @@ mod tests {
 
         // A close but permanently obstructed bot has a progress timeout too.
         h.bots[1] = unit(4, 0., 11.);
-        h.bots[1].best_range = 1.;
+        h.bots[1].progress_from = xyz(h.bots[1].center());
         h.bots[1].stalled = 480;
         h.bots[1].hp = 5;
         h.tick([0.; 3], 0);
