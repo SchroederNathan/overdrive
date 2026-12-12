@@ -473,14 +473,6 @@ impl Ink {
                     5.,
                 ));
             }
-            if b.strike > 0 && b.kind < 12 {
-                sorted[31].push(Item::line(
-                    b.center(),
-                    b.aim,
-                    0.009 * b.strike as f32,
-                    0xff532d,
-                ));
-            }
         }
         crate::grapple::cable(&s, &mut sorted[31]);
         crate::enemies::draw_attacks(&s, sorted);
