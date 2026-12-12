@@ -687,6 +687,185 @@ def equipment():
         finish()
 
 
+def landmarks():
+    global joint
+    begin("Spire cable bridge")
+    for s in (-1, 1):
+        for i in range(24):
+
+            def cross(j, s=s):
+                return (j - 12, s * 0.86, 1.3 + 1.65 * ((j / 12.0 - 1.0) ** 2 - 1))
+
+            a, b = cross(i), cross(i + 1)
+            tube(a, b, 0.042, INK, n=4)
+            tube((a[0], a[1], a[2] - 1.29), (b[0], b[1], b[2] - 1.29), 0.075, COAL, n=4)
+            if i % 2 == 0:
+                tube(a, (a[0], a[1], a[2] - 1.26), 0.041, STEEL, n=4)
+            if s > 0:
+                box(
+                    i - 11.5,
+                    0,
+                    (a[2] + b[2]) * 0.5 - 1.3,
+                    0.96,
+                    1.93,
+                    0.112,
+                    RUST if i % 3 else SUN,
+                )
+            elif i % 2:
+                solid(
+                    [a, b, (a[0] + 0.43, a[1] - 0.025, a[2] - 0.59)],
+                    [(0, 1, 2)],
+                    RED if i % 4 == 1 else HONEY,
+                )
+    finish()
+
+    begin("Overdrive switchboard")
+    # West-facing wall, oriented toward the starting lane.
+    box(0, 0, 0, 0.15, 6.5, 2.17, INK, 0.02)
+    box(-0.083, 0, 0, 0.04, 6.31, 1.98, "E56929")
+    box(-0.112, 0.05, 0.05, 0.04, 6.15, 1.65, "EB812D")
+    for j in (-1, 0, 1):
+        y = 1.03 + j * 1.16
+        for s in (-1, 1):
+            for shift, paint in [(0, COAL), (0.026, HONEY)]:
+                solid(
+                    [
+                        (-0.139 - shift, y - 0.46, 0.72 * s),
+                        (-0.139 - shift, y + 0.14, 0.72 * s),
+                        (-0.139 - shift, y + 0.68, 0),
+                        (-0.139 - shift, y + 0.08, 0),
+                    ],
+                    [(0, 1, 2, 3)],
+                    paint,
+                )
+    box(-0.14, -1.77, 0, 0.035, 2.48, 1.95, INK)
+    for y in (-2.64, -1.96):
+        box(-0.18, y, 0, 0.041, 0.235, 1.44, WHITE)
+    for z in (-0.63, 0.63):
+        box(-0.18, -2.3, z, 0.041, 0.91, 0.21, WHITE)
+    box(-0.18, -1.2, 0.63, 0.041, 0.91, 0.21, WHITE)
+    tube((-0.18, -0.89, 0.64), (-0.18, -1.46, -0.729), 0.124, WHITE, n=5)
+    for y in (-3.08, 3.08):
+        for z in (-0.91, 0.91):
+            tube((-0.2, y, z), (0, y, z), 0.055, STEEL, n=6)
+    # Seen from the west lane, the positive Y axis reads right to left.
+    points[:] = [(x, -y, z) for x, y, z in points]
+    faces[:] = [tuple(reversed(face)) for face in faces]
+    finish()
+
+    begin("Wind harvest tower")
+    tube((0, 0, -0.21), (0, 0, 13), 0.49, WHITE, 0.22)
+    for z in (1.0, 5.0, 11.4):
+        tube((0, 0, z), (0, 0, z + 0.34), 0.53 - z * 0.021, "E25C26")
+    box(0, 0, 13, 1.2, 2.34, 1.3, COAL, 0.22)
+    wheel(0, -1.25, 13, 0.62, 0.52, SUN)
+    joint = 3
+    for i in range(3):
+        a = i * tau / 3
+
+        def tip(r, d, a=a):
+            return (cos(a) * r - sin(a) * d, -1.43, 13 + sin(a) * r + cos(a) * d)
+
+        solid(
+            [
+                tip(0.18, -0.11),
+                tip(1.33, -0.63),
+                tip(6.8, 0.12),
+                tip(7.11, 0.41),
+                tip(1.4, 0.32),
+            ],
+            [(0, 1, 2, 3, 4)],
+            WHITE,
+        )
+        solid(
+            [tip(5.1, -0.14), tip(5.4, -0.09), tip(5.4, 0.39), tip(5.1, 0.39)],
+            [(0, 1, 2, 3)],
+            RED,
+        )
+    joint = 0
+    finish()
+
+    begin("Liana")
+    for k in range(7):
+        x = k * 0.23
+        length = rng.uniform(0.84, 2.62)
+        tube((x, 0, 0.065), (x, -0.058, -length), 0.032, "3A712B", 0.013, 5)
+        for j in range(9):
+            h = j * length * 0.113
+            extent = (1.0 - j * 0.085) * rng.uniform(0.3, 0.6)
+            dx = (-1) ** j * extent * 0.61
+            solid(
+                [
+                    (x, 0, -h),
+                    (x + dx, -0.13, -h - 0.16),
+                    (x + dx * 0.8, -0.095, -h - extent),
+                    (x, -0.047, -h - 0.36),
+                ],
+                [(0, 1, 2), (0, 2, 3)],
+                rng.choice(["47752C", "839F2A", "577E20", "97B52A"]),
+            )
+    finish()
+
+    begin("Oasis pump")
+    wheel(0, 0, 0, 1.47, 0.9, COAL, 16)
+    wheel(0, -0.49, 0, 1.27, 0.12, STEEL, 16)
+    wheel(0, -0.58, 0, 1.16, 0.14, INK, 16)
+    arc(0, -0.64, 0, 1.06, 0.082, GLOW)
+    for i in range(8):
+        t = tau * i / 8
+        tube(
+            (0, -0.66, 0),
+            (0.91 * cos(t), -0.66, 0.91 * sin(t)),
+            0.115,
+            STEEL,
+            0.041,
+            n=5,
+        )
+    wheel(0, -0.76, 0, 0.43, 0.34, SUN)
+    wheel(0, -0.99, 0, 0.21, 0.22, HONEY)
+    for s in (-1, 1):
+        tube((s * 1.03, 0, 0), (s * 2.41, 0, 0), 0.38, RUST)
+        tube((s * 2.39, 0, 0.32), (s * 2.39, 0, -5.87), 0.38, STEEL)
+        for i in range(4):
+            tube(
+                (s * 2.39, 0, -0.87 - i * 1.3),
+                (s * 2.39, 0, -1.12 - i * 1.3),
+                0.44,
+                SUN,
+            )
+        box(s * 1.56, -0.22, 1.44, 0.66, 0.61, 0.24, COAL, 0.08)
+        box(s * 1.56, -0.39, 1.44, 0.52, 0.41, 0.18, GLOW)
+    finish()
+
+    begin("Amber wall guides")
+    for s in (-1, 1):
+        x = s * 0.36
+        for j in range(7):
+            box(x + j * 0.0305 * s, -0.512, 0.78, 0.018, 0.013, 0.11, INK, tilt=0.017)
+        for z in (0.1, 0.9):
+            box(0, -0.505, z, 1, 0.015, 0.024, SUN)
+    finish()
+
+    begin("Field transponder")
+    box(0, 0, 0.28, 0.49, 0.49, 0.45, INK, 0.069)
+    for s in (-1, 1):
+        for t in (-1, 1):
+            tube(
+                (s * 0.1, t * 0.1, 0.36),
+                (s * 0.47, t * 0.46, 0),
+                0.069,
+                STEEL,
+                0.042,
+                5,
+            )
+            box(s * 0.46, t * 0.46, 0.038, 0.17, 0.16, 0.09, SUN)
+    tube((0, 0, 0.42), (0, 0, 1.16), 0.157, BLUE, 0.083)
+    for j in range(4):
+        tube((0, 0, 0.57 + j * 0.14), (0, 0, 0.64 + j * 0.14), 0.196, GLOW, 0.184)
+    tube((0, 0, 1.12), (0, 0, 1.33), 0.17, COAL, 0.08)
+    finish()
+
+
 if __name__ == "__main__":
     # Only replace the collection this script owns.
     for obj in list(bpy.context.scene.objects):
@@ -697,6 +876,7 @@ if __name__ == "__main__":
     props()
     wild()
     equipment()
+    landmarks()
     for obj in bpy.context.scene.objects:
         if obj.type == "MESH" and obj.data.attributes.get("joint"):
             obj["overdrive_kit"] = True

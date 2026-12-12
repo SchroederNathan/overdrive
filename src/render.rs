@@ -350,6 +350,9 @@ impl Ink {
             let x = i.0[0] - p.x;
             let y = i.0[1] - p.y;
             let dist = x * x + y * y;
+            if d.id == 16 && dist < 1.9 && (p.eye() - i.0[2]).abs() < 1.3 {
+                continue;
+            }
             let r = d.radius;
             if dist > d.distance * d.distance {
                 continue;
@@ -407,7 +410,7 @@ impl Ink {
             sorted[id].push(t);
             if b.charge > 0 && b.kind >= 9 {
                 let [x, y, _] = b.aim;
-                let r = if b.kind >= 12 { 5.2 } else { 2.6 };
+                let r = b.blast_radius() * 2.17;
                 sorted[30].push(Item::place(
                     30,
                     [x, y, world::floor(x, y) + 0.075],
@@ -445,24 +448,27 @@ impl Ink {
             }
         }
         if s.field_active() {
-            for i in 0..3 {
-                let mut pt = s.field;
-                pt[2] += 0.4 + i as f32 * 0.35;
-                sorted[16].push(Item::place(
-                    16,
-                    pt,
-                    [0.62; 3],
-                    s.time as f32 * 0.02 + i as f32,
-                    3.,
-                ));
+            let [x, y, z] = s.field;
+            if s.distance([x, y]) > 0.8 {
+                sorted[41].push(Item::place(41, s.field, [0.86; 3], 0., s.gadget as f32));
             }
+            sorted[30].push(Item::place(
+                30,
+                [x, y, z + 0.028],
+                [34., 34., 1.],
+                0.,
+                5. + s.gadget as f32,
+            ));
         }
         if s.weapon != 0 {
             let id = 31 + s.weapon as usize;
             sorted[id].push(Item::place(id, [0.; 3], [1.; 3], 0., 0.));
         }
         batches.push(art.ground.clone());
-        for (id, bucket) in sorted.iter().enumerate().take(32) {
+        for (id, bucket) in sorted.iter().enumerate() {
+            if (32..35).contains(&id) {
+                continue;
+            }
             let start = items.len();
             items.extend_from_slice(bucket);
             if id <= 24 || id == 26 || id == 27 || id == 29 {
@@ -487,7 +493,7 @@ impl Ink {
                 items.push(Item::place(
                     30,
                     [x, y, world::floor(x, y) + 0.035],
-                    [k, 1., k],
+                    [k, k, 1.],
                     0.,
                     4.,
                 ));

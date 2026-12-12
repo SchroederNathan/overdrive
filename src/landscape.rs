@@ -64,7 +64,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         }
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
-    assert_eq!(kit.len(), 35);
+    assert_eq!(kit.len(), 42);
     kit
 }
 
@@ -137,7 +137,32 @@ pub fn scenery() -> Vec<Decor> {
             sector(x, y) as f32,
             390.,
         );
+        if b.kind == 1 {
+            put(40, x, y, b.base, 2. * b.hx, 2. * b.hy, height, 0., 0., 130.);
+            if b.hy > 4. {
+                put(
+                    36,
+                    x - b.hx * 1.05 - 0.03,
+                    y,
+                    b.base + height * 0.56,
+                    1.,
+                    (b.hy / 5.).min(1.65),
+                    1.05,
+                    0.,
+                    0.,
+                    95.,
+                );
+            }
+        }
         if b.kind == 0 || b.kind == 4 {
+            if y < 357. || b.kind == 4 {
+                for j in 0..4 {
+                    let k = (i * 5 + j * 13) % 29;
+                    let a = 0.78 + k as f32 * 0.025;
+                    let u = x - b.hx * 0.78 + (1.3 * b.hx * (j as f32 / 3.));
+                    put(38, u, y - b.hy - 0.055, z, a, 1., a * 1.35, 0., 0., 128.);
+                }
+            }
             if y < 400. && (i % 3 != 0 || b.kind == 4) {
                 let scale = 0.8 + rand();
                 put(22, x, y, z, scale, scale, scale, rand() * 6., 0., 170.);
@@ -220,6 +245,48 @@ pub fn scenery() -> Vec<Decor> {
             }
         }
     }
+    // Service spans and rotor towers give the high route its own skyline.
+    for [x, y, z, w, angle] in [
+        [-1., 40., 21., 1.6, -0.15],
+        [-25., 118., 17., 2.1, 0.28],
+        [-109., 250., 83., 3.36, -0.25],
+        [-78., 310., 76., 2.99, 0.19],
+        [-13., 400., 33., 3.1, 0.08],
+        [86., 490., 21., 4.3, 0.24],
+    ] {
+        put(35, x, y, z, w, 1., 1.2, angle, 0., 240.);
+    }
+    for [x, y, k] in [
+        [26., 26., 1.],
+        [-18., 44., 0.68],
+        [-38., 64., 1.],
+        [-60., 245., 1.65],
+        [-162., 334., 1.24],
+        [39., 272., 1.13],
+        [19., 424., 0.79],
+        [134., 498., 1.67],
+        [164., 473., 1.14],
+        [-154., 704., 1.47],
+    ] {
+        put(37, x, y, floor(x, y), k, k, k, -0.17, 0., 340.);
+    }
+    for [x, y] in [[-14., 30.], [31., 93.], [-50., 253.], [-75., 765.]] {
+        let z = floor(x, y + 0.1);
+        put(
+            39,
+            x - 4.29,
+            y - 0.39,
+            z - 3.,
+            0.89,
+            0.89,
+            0.89,
+            0.,
+            0.,
+            200.,
+        );
+    }
+    // Keep the first vault visible from both ends of the approach.
+    put(29, 5.94, 13.92, 6., 0.86, 0.68, 0.86, 1.57, 0., 190.);
     for &p in pads() {
         put(15, p[0], p[1], p[2], 1., 1., 1., 0., 0., 140.);
     }

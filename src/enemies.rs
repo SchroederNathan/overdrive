@@ -324,6 +324,9 @@ struct Attack {
     damage: u32,
 }
 impl Bot {
+    pub(crate) fn blast_radius(&self) -> f32 {
+        self.attack().radius
+    }
     fn attack(&self) -> Attack {
         let (speed, reach, windup, recovery, radius, damage) = match self.kind {
             0 => (6.6, 15., 32, 126, 1.3, 3),   // Scout

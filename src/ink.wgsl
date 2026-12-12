@@ -78,7 +78,7 @@ fn transform(v:Vertex,line:bool)->Painted{
         model=t.size.w;
         o.params=t.params;
         let scale=t.size.xyz;
-        if model>=32.{
+        if model>=32.&&model<35.{
             id=1.;
             if line {p+=v.hull.xyz*.102;}
         }else if model==31.{
@@ -102,7 +102,7 @@ fn transform(v:Vertex,line:bool)->Painted{
                     n=vec3f(n.x,rotate(n.yz,swing));
                 }
                 if id== -4. {
-                    let hub=sign(p.xy)*vec2f(.67,.56)/.58;
+                    let hub=sign(p.xy)*vec2f(.67,.56)/.55;
                     p=vec3f(hub+rotate(p.xy-hub,tm*28.),p.z);
                 }
                 if model==4. {p=vec3f(p.x,vec2f(0.,.5)+rotate(p.yz-vec2f(0.,.5),-tm*6.));}
@@ -110,6 +110,10 @@ fn transform(v:Vertex,line:bool)->Painted{
                 if t.params.y>0. && color.r>.85 {color=mix(color,vec3f(1.,.14,.035),.55+.35*sin(tm*30.));}
                 p.y-=t.params.x*.007;
             }
+            if model==37.&&id== -4. {
+                p=vec3f(rotate(p.xz-vec2f(0.,13.),tm*.74)+vec2f(0.,13.),p.y).xzy;
+            }
+            if model==38. {p.y+=p.z*.057*sin(tm*1.33+t.at.x+p.z);}
             if model==14. {
                 if t.params.x<0. {color*=.44;}
                 if color.r>.85&&color.g>.6&&color.b<.25 {
@@ -221,10 +225,25 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
         rgb*=.88+.16*rock+step(.96,line)*.095-.18*(1.-step(.036,line));
         rgb=mix(rgb,rgb*vec3f(.54,.69,.99),smoothstep(600.,710.,pos.y));
         if model==18. && o.local.z>.94&&pos.y<371. {rgb=mix(rgb,vec3f(.49,.64,.18),.84*step(.964+.029*rock,o.local.z));}
+    }else if model==19. || model==20. {
+        let uv=vec2f(pos.x+pos.y,pos.z);
+        let weather=noise(uv*vec2f(3.8,.4));
+        let scratches=step(.793,noise(uv*vec2f(2.1,21.)));
+        let grime=1.-smoothstep(.06,.46,o.local.z+.13*weather);
+        rgb*=.94+weather*.077;
+        rgb=mix(rgb,vec3f(.344,.161,.081),grime*.48);
+        rgb+=vec3f(.16,.119,.081)*scratches*step(.61,weather);
+        if model==19. && o.local.z>.22 && o.local.z<.23 {rgb*=.35;}
     }else if model==30.{
         let water=o.params.x;
         let uv=pos.xy;
-        if water==5. {
+        if water>=6. {
+            let d=length(o.local.xz-vec2f(0.,.5));
+            let wave=fract(tm*1.1)*.49;
+            if abs(d-.493)>.0017 && abs(d-wave)>.002 {discard;}
+            rgb=select(vec3f(.34,.96,1.),vec3f(1.,.49,.063),water==7.);
+            if water==8. {rgb=vec3f(.83,.58,1.);}
+        }else if water==5. {
             let d=length(o.local.xz-vec2f(0.,.5));
             if abs(d-.46)>.016&&abs(d-fract(tm*2.)*.44)>.012 {discard;}
             rgb=vec3f(1.,.22,.056);
