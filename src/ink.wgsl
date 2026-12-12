@@ -3,6 +3,7 @@ const SPARK_JOINT = 38u;
 struct Frame {
     eye: vec4f, clock: vec4f, motion: vec4f, action: vec4f,
     lens: vec4f, condition: vec4f, status: vec4f, reserved: vec4f,
+    field: vec4f,
     joints: array<vec4f,114>,
 }
 struct Item { at:vec4f, size:vec4f, params:vec4f }
@@ -337,9 +338,7 @@ fn sunlight(uv:vec2f)->vec3f {
     }else if model==30.{
         let water=o.params.x;
         let uv=pos.xy;
-        if water>=6. {
-            rgb=fieldPaint(o);
-        }else if water==5. {
+        if water==5. {
             let d=length(o.local.xz-vec2f(0.,.5));
             if abs(d-.46)>.016&&abs(d-fract(tm*2.)*.44)>.012 {discard;}
             rgb=vec3f(1.,.22,.056);
@@ -394,6 +393,9 @@ fn sunlight(uv:vec2f)->vec3f {
         rgb=cachePaint(o,rgb);
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
+    }
+    if game.field.w>0. && (id==0. || (model==30. && o.params.x==3.) || (n.z>.7 && (model==24. || (model>=19. && model<=21.) || (model>=48. && model<=50.)))) {
+        rgb=groundField(o,rgb);
     }
     if o.info.z<0. {
         // Only exposed edges approach zero. Cap the stroke to a fraction of

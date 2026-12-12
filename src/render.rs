@@ -5,7 +5,7 @@ use exact_gpu_device::{Stages, VertexFormat};
 
 pub(crate) const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
 const PALETTE: usize = 38 * 48;
-const HEADER: usize = 8 * 16;
+const HEADER: usize = 9 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 
 fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
@@ -23,11 +23,7 @@ fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
 use crate::{landscape, world};
 const SLOTS: usize = 6144;
 pub(crate) fn hud_slots(s: &State) -> usize {
-    if s.map {
-        1320
-    } else {
-        512
-    }
+    if s.map { 1320 } else { 512 }
 }
 const FONT: &[u8] = include_bytes!("../assets/letters.bin");
 
@@ -199,6 +195,7 @@ impl Producer for Ink {
         let arms = mesh(r, include_bytes!("../assets/arms.bin"));
         let kit = landscape::kit(r);
         self.scenery = landscape::scenery();
+        self.scenery.extend(landscape::furnishings());
         self.sorted = (0..kit.len()).map(|_| Vec::new()).collect();
         const UV: [VertexFormat; 1] = [VertexFormat::Float32x2];
         let geom = |r: &mut Registrar<'_>, v: &[f32]| {
@@ -305,7 +302,22 @@ impl Producer for Ink {
                 s.grapple() as u8 as f32,
                 p.wet as u8 as f32,
             ],
-            [s.gloves as f32, s.recovery as f32, 0., 0.],
+            [
+                s.gloves as f32,
+                s.recovery as f32,
+                s.gate as f32,
+                (s.in_court() || s.gate >= 22) as u8 as f32,
+            ],
+            [
+                s.field[0],
+                s.field[1],
+                (if s.has(8) { 450u32 } else { 900u32 }).saturating_sub(s.deploy) as f32,
+                if s.field_active() {
+                    s.gadget as f32
+                } else {
+                    0.
+                },
+            ],
         ];
         let mut header = [0u8; HEADER];
         for (word, value) in header
@@ -464,21 +476,8 @@ impl Ink {
             }
         }
         crate::grapple::cable(&s, &mut sorted[31]);
-        if s.field_active() {
-            let [x, y, z] = s.field;
-            if s.distance([x, y]) > 0.8 {
-                sorted[41].push(Item::place(41, s.field, [0.86; 3], 0., s.gadget as f32));
-            }
-            sorted[30].push(
-                Item::place(
-                    30,
-                    [x, y, z + 0.028],
-                    [34., 34., 1.],
-                    0.,
-                    5. + s.gadget as f32,
-                )
-                .slope((if s.has(8) { 450 } else { 900 } - s.deploy) as f32, 0.),
-            );
+        if s.field_active() && s.distance([s.field[0], s.field[1]]) > 0.8 {
+            sorted[41].push(Item::place(41, s.field, [0.86; 3], 0., s.gadget as f32));
         }
         if s.weapon != 0 {
             let id = 31 + s.weapon as usize;
@@ -493,7 +492,8 @@ impl Ink {
             items.extend_from_slice(bucket);
             // Solid props use a second, expanded silhouette. Open sheets and
             // small foliage draw their borders directly in the paint pass.
-            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=60) {
+            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=65 | 67..=70)
+            {
                 append(batches, &art.rims[id], start, items.len());
             }
             append(batches, &art.props[id], start, items.len());
