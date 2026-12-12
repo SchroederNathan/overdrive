@@ -100,16 +100,18 @@ mod tests {
     }
 
     #[test]
-    fn crawler_tracks_the_bank_but_airborne_units_stay_level() {
+    fn all_four_spider_chassis_track_the_bank_but_airborne_units_stay_level() {
         // First junction, wave 1, seed 0, crawler standing on the bank.
         let (x, y) = (-16.80288, 8.869231);
         let z = world::ground(x, y);
-        let t = pose(5, [x, y, z]);
-        let [u, v] = [t.0[5], t.0[6]];
-        assert!(u.abs() + v.abs() > 0.02);
-        for (dx, dy) in [(0.2, 0.), (0., 0.2), (-0.2, -0.2)] {
-            let actual = world::ground(x + dx, y + dy);
-            assert!((actual - (z + u * dx + v * dy)).abs() < 0.01);
+        for kind in [5, 6, 10, 11] {
+            let t = pose(kind, [x, y, z]);
+            let [u, v] = [t.0[5], t.0[6]];
+            assert!(u.abs() + v.abs() > 0.02, "level rig {kind} on bank");
+            for (dx, dy) in [(0.2, 0.), (0., 0.2), (-0.2, -0.2)] {
+                let actual = world::ground(x + dx, y + dy);
+                assert!((actual - (z + u * dx + v * dy)).abs() < 0.01);
+            }
         }
         for kind in [0, 1, 5, 7, 10, 11, 14] {
             assert_eq!(pose(kind, [x, y, z + 2.]).0[5..7], [0., 0.]);

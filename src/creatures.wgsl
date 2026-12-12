@@ -38,9 +38,9 @@ fn aimLink(link:Creature,root:vec3f,rest:vec3f,goal:vec3f)->Creature{
 
 // Opposite diagonal legs share a stance. Solve the knee outwards in the
 // plane through hip, planted toe and rest knee, leaving the heel on the dirt.
-fn crawlerLeg(link:Creature,lower:bool,side:f32,front:f32,phase:f32,pace:f32,bob:f32)->Creature{
+fn crawlerLeg(link:Creature,lower:bool,side:f32,front:f32,phase:f32,pace:f32,bob:f32,high:f32)->Creature{
     let hip=vec3f(0.,front*.31,.48);
-    let knee=vec3f(-side*.74,front*.61,.74);
+    let knee=vec3f(-side*.74,front*.61,high);
     let toe=vec3f(-side*.93,front*.82,0.);
     let lift=max(0.,cos(phase))*pace;
     let foot=toe+vec3f(0.,.28*sin(phase)*pace,.021+.21*lift-bob);
@@ -167,21 +167,14 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
     }else if model==5. || model==6. || model==10. || model==11. {
         let span=select(select(1.,1.17,model==6.),select(1.52,1.48,model==11.),model>=10.);
         body.p*=span;
-        let hovering=model>=10.;
+        // Disruptor and Sentinel share the footprint but carry taller knees.
+        // Rotate both links around their actual exported hinge centres.
+        let high=select(.74,1.28,model>=10.);
         let bob=.032*pace*abs(sin(stride))-.054*drive;
         if j>=1u && j<=8u {
             let front=select(-1.,1.,((j-1u)&2u)!=0u);
             let cycle=phase+select(0.,3.14159265,front>0.);
-            if hovering {
-                let lift=max(0.,cos(cycle))*pace;
-                if j>4u {
-                    body=nod(body,vec2f(front*.61,1.28),front*(.279*lift+.157*drive+.116*recoil));
-                }
-                body=nod(body,vec2f(front*.31,.48),.198*sin(cycle+tm*2.21)+front*.105*brace);
-                body=bank(body,vec2f(0.,.48),-side*.087*lift);
-            }else{
-                body=crawlerLeg(body,j>4u,side,front,cycle,pace,bob);
-            }
+            body=crawlerLeg(body,j>4u,side,front,cycle,pace,bob,high);
         }else if j==9u {
             body=pan(body,vec2f(0.,.19),.154*idle*(1.-brace));
             body=nod(body,vec2f(0.,.54),.187*brace+.265*recoil);
@@ -219,7 +212,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         body.p.z-=squat;
         body.p/=span;
     }
-    if model==4. || model==5. || model==6. || model==9. {
+    if model==4. || model==5. || model==6. || model==9. || model==10. || model==11. {
         body=followGrade(body,grade);
         if climb>0. {body=nod(body,vec2f(0.,.45),1.02*climb);}
     }

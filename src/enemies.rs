@@ -208,7 +208,9 @@ impl Bot {
     }
 
     pub(crate) fn flies(&self) -> bool {
-        matches!(self.kind, 0 | 1 | 7 | 10 | 11 | 14)
+        // Disruptor and Sentinel have long articulated legs. Keep their
+        // ranged behaviour, but use the same surface rules as the Crawler.
+        matches!(self.kind, 0 | 1 | 7 | 14)
     }
     fn xy(&self) -> Vec2 {
         Vec2::new(self.x, self.y)
@@ -1122,6 +1124,26 @@ mod tests {
     }
 
     #[test]
+    fn all_spider_rigs_spawn_and_strike_on_foot() {
+        let mut pack = Horde::default();
+        pack.spawn(21, [0.; 3], 0x504);
+        for kind in [5, 6, 10, 11] {
+            let spider = *pack.bots.iter().find(|b| b.kind == kind).unwrap();
+            assert_eq!(spider.z, world::floor(spider.x, spider.y), "spawn {kind}");
+            let mut lone = Horde::default();
+            lone.bots[0] = unit(kind, 0., 10.);
+            let mut attacked = false;
+            for t in 0..200 {
+                lone.tick([0.; 3], t);
+                let b = lone.bots[0];
+                assert_eq!(b.z, world::floor(b.x, b.y), "kind {kind}, tick {t}");
+                attacked |= b.strike > 0;
+            }
+            assert!(attacked, "kind {kind}");
+        }
+    }
+
+    #[test]
     fn a_gravity_field_moves_ground_units_but_respects_cliffs_and_boss_mass() {
         let mut walker = unit(2, 0., 12.);
         let mut boss = unit(12, 0., 12.);
@@ -1597,7 +1619,7 @@ mod tests {
     fn planted_bots_follow_the_ground_both_uphill_and_downhill() {
         let mut grades = [false; 2];
         for [x, y] in world::STARTS {
-            for kind in [2, 3, 4, 5, 6, 8, 9, 12, 13] {
+            for kind in [2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13] {
                 let mut b = unit(kind, x, y);
                 for step in 1..=90 {
                     let u = x + step as f32 * 0.105;
