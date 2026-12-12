@@ -15,6 +15,13 @@ exact-gpu-device = { path = "engine/gpu/device" }
 exact-game-render-core = { path = "engine/game/render-core" }
 exact-game-web = { path = "engine/game/web" }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+exact-game-web-sound = { path = "engine/game/web/sound" }
+
+[target.'cfg(target_arch = "wasm32")'.dev-dependencies]
+# Exact3 builds its mixer example as a second module from this workspace.
+exact-game-audio-web = { path = "engine/game/audio/web" }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 exact-game-native = { path = "engine/game/native" }
 exact-game-native-sound = { path = "engine/game/native/sound" }

@@ -67,3 +67,5 @@ impl WebGame for TheGame {
 exact_game_web::export!(TheGame);
 #[cfg(target_arch = "wasm32")]
 exact_game_web::export_devices!(bindings(), motion);
+#[cfg(target_arch = "wasm32")]
+exact_game_web_sound::export!(audio::sounds());
