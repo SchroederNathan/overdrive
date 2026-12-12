@@ -215,6 +215,8 @@ impl State {
     fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);
         self.round_age = 0;
+        self.round_pay = 0;
+        self.wounded = false;
         if arena::royal(self.wave) {
             self.gate = 1;
             return;
@@ -230,11 +232,16 @@ impl State {
     fn clear_round(&mut self) {
         self.wait = if arena::royal(self.wave) { 210 } else { 160 };
         self.events |= if arena::royal(self.wave) { 4096 } else { 128 };
+        self.payout();
         self.restock();
         self.health =
             (self.health + if self.wave.is_multiple_of(5) { 20 } else { 6 }).min(self.max_health());
     }
     pub(crate) fn equip(&mut self, id: usize) {
+        if self.has(14) && self.swap_lock == 0 && self.weapon as usize != id {
+            self.hot_swap = 120;
+            self.swap_lock = 240;
+        }
         self.stock[self.weapon as usize] = self.ammo;
         self.weapon = id as u32;
         self.ammo = self.stock[id];
@@ -397,6 +404,7 @@ impl State {
             return (false, false);
         }
         self.round_age = self.round_age.saturating_add(1);
+        let was_running = self.body.mode() == "WALL RUN";
         self.update_motion(input);
         if self.wait > 0 {
             self.wait -= 1;
@@ -414,6 +422,7 @@ impl State {
         self.inventory(input);
         let before = self.horde;
         crate::powers::tick(self, c.pressed("deploy"));
+        self.apply_mods(was_running);
         let p = self.body;
         let damage =
             self.horde
@@ -421,11 +430,7 @@ impl State {
         if self.horde.bots.iter().any(|b| b.hp > 0 && b.strike == 9) {
             self.events |= 8192;
         }
-        if damage > 0 && !p.dodging() && self.hurt >= 16 {
-            self.health = self.health.saturating_sub(damage.min(30));
-            self.hurt = 0;
-            self.events |= 512;
-        }
+        self.take_damage(damage);
         let fire = if self.health > 0 {
             self.animate(input)
         } else {
@@ -433,7 +438,10 @@ impl State {
         };
         let mut hit = false;
         if fire {
+            let bonus = if self.hot_swap > 0 { 3 } else { 1 };
+            self.hot_swap = 0;
             let dmg = [20, 22, 48, 85][self.weapon as usize]
+                * bonus
                 * (100 + 20 * (self.tier[self.weapon as usize] - 1))
                 / 100;
             let element = [0, 3, 1, 2][self.weapon as usize];
@@ -471,17 +479,9 @@ impl State {
                 }
             }
         }
-        let left = self.horde.remaining();
-        let dead = before.remaining() - left;
-        if dead > 0 {
-            self.kills = self.kills.saturating_add(dead);
-            self.events |= 256;
-            for (i, b) in before.bots.iter().enumerate() {
-                if b.hp > 0 && self.horde.bots[i].hp == 0 {
-                    self.effect(b.center(), 2, b.max_hp);
-                }
-            }
-            if left == 0 && self.health > 0 {
+        if self.horde.remaining() < before.remaining() {
+            self.settle(&before);
+            if self.horde.remaining() == 0 && self.health > 0 {
                 self.clear_round();
             }
         }

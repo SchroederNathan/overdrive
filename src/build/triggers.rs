@@ -1,0 +1,206 @@
+use crate::{enemies::Horde, world, State};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use exact_game_core::Input;
+    fn ember_pack() -> State {
+        let mut s = State::run(1, 0);
+        s.wave = 3;
+        s.wait = 0;
+        s.time = 19;
+        s.health = 50;
+        for (i, b) in s.horde.bots[..3].iter_mut().enumerate() {
+            b.y = 2. + i as f32;
+            b.hp = if i == 0 { 4 } else { 12 };
+            b.max_hp = 12;
+            b.kind = 2;
+            b.freeze = 60;
+            b.burn = 20;
+        }
+        s
+    }
+    #[test]
+    fn overlapping_frozen_deaths_chain_and_pay_once() {
+        let mut s = ember_pack();
+        s.perks = (1 << 11) | (1 << 12) | (1 << 13) | (1 << 17);
+        s.deploy = 240;
+        s.step(&Input::default());
+        assert_eq!((s.kills, s.horde.remaining(), s.deploy), (3, 0, 149));
+        // Three close kills, clear, flawless and bounty.
+        assert_eq!((s.earned, s.round_pay, s.credits), (108, 108, 208));
+        assert_eq!(s.health, 56);
+        for _ in 0..120 {
+            s.step(&Input::default());
+        }
+        assert_eq!((s.credits, s.health), (208, 56));
+    }
+
+    #[test]
+    fn trading_health_for_time_costs_the_flawless_bonus() {
+        let mut s = ember_pack();
+        s.perks = 1 << 17;
+        s.wounded = true;
+        s.horde.bots[1].hp = 0;
+        s.horde.bots[2].hp = 0;
+        s.step(&Input::default());
+        assert_eq!(s.earned, 26);
+    }
+}
+
+impl State {
+    fn credit(&mut self, amount: u32) {
+        self.earned = self.earned.saturating_add(amount);
+        self.credits = self.credits.saturating_add(amount);
+        self.round_pay = self.round_pay.saturating_add(amount);
+    }
+
+    pub(crate) fn payout(&mut self) {
+        let flawless = if self.wounded {
+            0
+        } else if self.has(17) {
+            55
+        } else {
+            15
+        };
+        self.credit(20 + flawless);
+    }
+
+    // Apply reactive damage from the same snapshot as the other attack
+    // sources. A slot is settled exactly once, including cascading kills.
+    pub(crate) fn settle(&mut self, before: &Horde) {
+        let mut paid = 0u32;
+        loop {
+            let Some(i) =
+                before.bots.iter().enumerate().position(|(i, b)| {
+                    paid & (1 << i) == 0 && b.hp > 0 && self.horde.bots[i].hp == 0
+                })
+            else {
+                break;
+            };
+            paid |= 1 << i;
+            let b = self.horde.bots[i];
+            let value = match b.kind {
+                12 => 50,
+                13 => 85,
+                14 => 125,
+                _ => 6,
+            };
+            let close =
+                self.has(12) && self.distance([b.x, b.y]) < 6. && (self.body.z - b.z).abs() < 6.;
+            self.credit(value + 5 * u32::from(close));
+            self.kills = self.kills.saturating_add(1);
+            self.events |= 256;
+            self.effect(b.center(), 2, b.max_hp);
+            if self.has(13) && b.freeze > 0 {
+                self.discharge(b.center(), 6., 32, 3);
+            }
+            if self.has(11) {
+                self.deploy = self.deploy.saturating_sub(30);
+            }
+            if self.has(1) && self.body.speed() > 8. && self.health > 0 {
+                self.health = (self.health + 2).min(self.max_health());
+            }
+        }
+    }
+
+    pub(crate) fn take_damage(&mut self, damage: u32) {
+        if damage == 0 || self.body.dodging() || self.hurt < 12 {
+            return;
+        }
+        let hit = damage.min(40);
+        let loss = hit.saturating_sub(self.barrier);
+        self.barrier = self.barrier.saturating_sub(hit);
+        self.health = self.health.saturating_sub(loss);
+        self.wounded |= loss > 0;
+        self.hurt = 0;
+        self.events |= 512;
+        if self.health == 0 && self.has(16) && !self.revive {
+            self.revive = true;
+            self.health = 35;
+            self.events |= 128;
+            self.discharge([self.body.x, self.body.y, self.body.z + 1.], 10., 0, 3);
+        }
+    }
+
+    // A short, unobstructed radial burst. Freeze is a movement effect and
+    // doesn't interrupt a boss warning that the player has already seen.
+    fn discharge(&mut self, from: [f32; 3], radius: f32, damage: u32, element: u8) {
+        self.events |= 2048;
+        let origin = exact_game_core::math::Vec3::new(from[0], from[1], from[2]);
+        for i in 0..self.horde.bots.len() {
+            let b = &mut self.horde.bots[i];
+            if b.hp == 0 {
+                continue;
+            }
+            let mut target = b.center();
+            target[2] = from[2].max(b.z + 0.25).min(b.z + b.height());
+            if (origin - exact_game_core::math::Vec3::new(target[0], target[1], target[2]))
+                .length_squared()
+                > radius * radius
+                || !world::clear(from, target)
+            {
+                continue;
+            }
+            b.hp = b.hp.saturating_sub(damage);
+            b.flash = 4;
+            if element == 3 {
+                b.freeze = b.freeze.max(90);
+            }
+            let pos = b.center();
+            self.effect(pos, if damage == 0 { 0 } else { 1 }, damage)
+                .element = element;
+        }
+        self.effect(from, 5, element as u32);
+    }
+
+    pub(crate) fn apply_mods(&mut self, was_running: bool) {
+        for clock in [
+            &mut self.arc_lock,
+            &mut self.slam_lock,
+            &mut self.trail_lock,
+            &mut self.vault_lock,
+            &mut self.swap_lock,
+            &mut self.hot_swap,
+        ] {
+            *clock = clock.saturating_sub(1);
+        }
+        if self.guard != 0 {
+            self.guard -= 1;
+            if self.guard == 0 {
+                self.barrier = 0;
+            }
+        }
+        if self.overclock > 0 && self.events & (1 << 19) != 0 {
+            self.deploy /= 2;
+            self.overclock -= 1;
+        }
+        let p = self.body;
+        let at = [p.x, p.y, p.z + 0.65];
+        if self.events & 2 != 0 {
+            if self.has(3) && self.arc_lock == 0 {
+                self.arc_lock = 75;
+                self.discharge(at, 8., 34, 1);
+            }
+            if self.has(4) && (self.barrier == 0 || self.guard > 0) {
+                self.barrier = 8;
+                self.guard = 60;
+            }
+        }
+        if self.has(5) && self.events & 4 != 0 && self.slam_lock == 0 {
+            self.slam_lock = 90;
+            self.discharge(at, 8., 45, 2);
+        }
+        if self.has(6) && p.mode() == "SLIDE" && self.trail_lock == 0 {
+            self.trail_lock = 15;
+            self.discharge(at, 5., 0, 3);
+        }
+        if self.has(7) && !was_running && p.mode() == "WALL RUN" {
+            self.body.dodge_cooldown = 0;
+        }
+        if self.has(15) && self.events & 16 != 0 && self.vault_lock == 0 {
+            self.vault_lock = 120;
+            self.discharge(at, 14., 40, 1);
+        }
+    }
+}
