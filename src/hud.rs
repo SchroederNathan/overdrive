@@ -8,6 +8,9 @@ use crate::{
 use exact_game_core::math::{atan2, sin, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
+#[path = "map.rs"]
+mod map;
+
 const INK: u32 = 0x080F1C;
 const NAVY: u32 = 0x132337;
 const STEEL: u32 = 0x385167;
@@ -34,13 +37,23 @@ const DEFEND: [&str; 4] = [
     "STOP WORLD-BREAKER",
 ];
 
-// After the interaction starts a defence wave the sim already targets the
-// next relay. Keep instruments on the contested relay until its wave ends.
-fn destination(s: &State) -> usize {
-    if s.horde.remaining() > 0 {
-        (s.wave.saturating_sub(1) / 2).min(3) as usize
+fn wave_label(s: &State) -> String {
+    let wave = if s.wait > 0 {
+        s.wave + 1
     } else {
-        s.objective()
+        s.wave.max(1)
+    };
+    format!("WAVE {wave:02}/08")
+}
+
+fn mission_title(s: &State, boss: bool) -> &'static str {
+    let defending = s.horde.remaining() > 0 && s.wave.is_multiple_of(2);
+    let sector = s.objective();
+    match (defending, sector, boss) {
+        (false, _, _) => MISSIONS[sector],
+        (true, 2, false) => "SECURE THE QUARRY",
+        (true, 3, false) => "SECURE TITAN GATE",
+        _ => DEFEND[sector],
     }
 }
 
@@ -52,6 +65,10 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
         w: 900. * aspect / scale,
         h: 900. / scale,
     };
+    if s.map {
+        hud.map(s);
+        return;
+    }
     if s.paused || s.choosing || s.won || s.health == 0 {
         hud.shape([0., 0., hud.w, hud.h], INK, 0.71, 0, 0.);
         if s.paused {
@@ -161,15 +178,9 @@ impl Hud<'_> {
 
     fn mission(&mut self, s: &State) {
         let left = s.horde.remaining();
-        let defending = left > 0 && s.wave.is_multiple_of(2);
-        let sector = destination(s);
+        let sector = s.objective();
         let boss = s.horde.bots.iter().find(|b| b.kind >= 12 && b.hp > 0);
-        let title = match (defending, sector, boss.is_some()) {
-            (false, _, _) => MISSIONS[sector],
-            (true, 2, false) => "SECURE THE QUARRY",
-            (true, 3, false) => "SECURE TITAN GATE",
-            _ => DEFEND[sector],
-        };
+        let title = mission_title(s, boss.is_some());
         let detail = if s.wave == 0 {
             "WORLD-BREAKER IS DRAINING THE OASIS".to_owned()
         } else if left > 0 {
@@ -193,20 +204,20 @@ impl Hud<'_> {
         self.slab(26., 18., 179., 33., INK);
         self.slab(30., 21., 171., 27., GOLD);
         self.fit(116., 26., 17., 150., WHITE, DISTRICTS[sector]);
-        let wave = if s.wait > 0 {
-            s.wave + 1
-        } else {
-            s.wave.max(1)
-        };
         self.slab(200., 21., 115., 28., INK);
-        self.centered(257., 27., 15., WHITE, &format!("WAVE {:02}/08", wave));
+        self.centered(257., 27., 15., WHITE, &wave_label(s));
         self.label(50., 59., 24., WHITE, title);
         self.label(48., 94., 16., if left > 0 { GOLD } else { COOL }, &detail);
 
         if let Some(bot) = boss {
             let x = self.w * 0.5;
-            let y = if self.w < 1110. { 148. } else { 30. };
             let w = (self.w * 0.33).clamp(330., 550.);
+            // Drop to a second row when a longer objective needs more room.
+            let y = if x - w * 0.5 < panel_w + 54. {
+                148.
+            } else {
+                30.
+            };
             let name = if bot.kind == 12 {
                 "MECH-TITAN  /  GOLIATH"
             } else {
@@ -253,7 +264,7 @@ impl Hud<'_> {
                 self.mark(u, v, 9., CYAN, 6);
             }
         }
-        let sector = destination(s);
+        let sector = s.objective();
         let goal = world::GOALS[sector];
         let [u, v] = map(goal[0], goal[1]);
         self.mark(u, v, 18., INK, 2);
@@ -496,7 +507,7 @@ impl Hud<'_> {
                 x,
                 self.h - 79.,
                 WHITE,
-                "WASD   MOVE   /   LMB   FIRE   /   P   PAUSE",
+                "WASD   MOVE   /   LMB   FIRE   /   M   MAP",
             );
         }
     }
@@ -719,6 +730,31 @@ impl Hud<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_fits_every_route_stage_and_full_inventory() {
+        let mut s = State::default();
+        s.map = true;
+        let mut items = Vec::new();
+        for aspect in [16. / 9., 4. / 3., 1., 9. / 16.] {
+            for mask in [0, 0b1010_1001, 0xff_ffff] {
+                for wave in 0..=8 {
+                    s.wave = wave;
+                    s.horde.spawn(wave, [0.; 3], 74);
+                    s.perks = (1u32 << wave.min(7)) - 1;
+                    s.discovered = mask;
+                    s.opened = if wave == 8 { mask } else { mask & 0xa5_5aa5 };
+                    items.clear();
+                    compose(&s, aspect, &mut items);
+                    assert!(
+                        (350..850).contains(&items.len()),
+                        "map at wave {wave} has {} items",
+                        items.len()
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn every_encounter_and_run_screen_fits_the_overlay_budget() {
