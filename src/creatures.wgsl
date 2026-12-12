@@ -279,10 +279,8 @@ fn breach(p:vec2f,r:f32,giant:bool,t:f32)->vec4f {
     }
     let streak=fract(35.*angle-.07*t)-.5;
     let reach=.72+.23*hash(vec2f(floor(35.*angle-.07*t),4.));
-    if r<reach && r>.59+.4*split && abs(streak)<open*.056 {
-        return vec4f(select(edge,paper,abs(streak)<.018),1.);
-    }
-    discard;
+    if r>=reach || r<=.59+.4*split || abs(streak)>=open*.056 {discard;}
+    return vec4f(select(edge,paper,abs(streak)<.018),1.);
 }
 
 // Broken, counter-rotating mechanical seals. The open centre keeps the
