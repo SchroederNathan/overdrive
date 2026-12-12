@@ -1,0 +1,111 @@
+//! Saved presentation and input preferences shared by both hosts. A web
+//! update is one atomic message on resume, never a stream of slider events.
+use crate::State;
+use exact_game_core::{Data, Input, Player, Publication};
+
+pub const OPTIONS: Publication<Preferences> = Publication::named("preferences");
+
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub struct Preferences {
+    pub fov: u8,
+    pub detail: u8,
+    pub shadows: u8,
+    pub motion: u8,
+    pub sensitivity: u8,
+    pub invert: u8,
+    pub music: u8,
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            fov: 78,
+            detail: 1,
+            shadows: 1,
+            motion: 100,
+            sensitivity: 100,
+            invert: 0,
+            music: 100,
+        }
+    }
+}
+
+impl Preferences {
+    pub(crate) fn rows(&self) -> [(&'static str, u8, u8, u8, u8); 7] {
+        [
+            ("VERTICAL FOV", self.fov, 60, 96, 2),
+            ("VIEW DISTANCE", self.detail, 0, 2, 1),
+            ("CONTACT SHADOWS", self.shadows, 0, 1, 1),
+            ("CAMERA MOTION", self.motion, 0, 100, 10),
+            ("LOOK SPEED", self.sensitivity, 25, 200, 5),
+            ("INVERT Y", self.invert, 0, 1, 1),
+            ("MUSIC", self.music, 0, 100, 5),
+        ]
+    }
+
+    fn adjust(&mut self, row: usize, sign: i16) {
+        let (_, value, min, max, step) = self.rows()[row];
+        let field = match row {
+            0 => &mut self.fov,
+            1 => &mut self.detail,
+            2 => &mut self.shadows,
+            3 => &mut self.motion,
+            4 => &mut self.sensitivity,
+            5 => &mut self.invert,
+            _ => &mut self.music,
+        };
+        *field = (i16::from(value) + sign * i16::from(step)).clamp(min.into(), max.into()) as u8;
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
+pub struct OptionsMenu {
+    pub open: bool,
+    pub selected: u8,
+    repeat: u8,
+}
+
+impl State {
+    pub(crate) fn preferences_input(&mut self, input: &Input) {
+        for msg in input.messages().iter().filter(|m| m.topic == "preferences") {
+            if let Ok(mut settings) = msg.value::<Preferences>() {
+                for row in 0..settings.rows().len() {
+                    settings.adjust(row, 0);
+                }
+                self.prefs = settings;
+            }
+        }
+        if !self.paused {
+            self.options = OptionsMenu::default();
+            return;
+        }
+        let c = input.player(Player(0));
+        if c.pressed("options") {
+            self.options.open = !self.options.open;
+            self.options.repeat = 0;
+            return;
+        }
+        if !self.options.open {
+            return;
+        }
+        if c.pressed("reload") {
+            self.prefs = Preferences::default();
+            return;
+        }
+        let [x, y] = c.axis("move");
+        let dir = |a: f32| i16::from(a > 0.4) - i16::from(a < -0.4);
+        let (dx, dy) = (dir(x), dir(y));
+        if dx == 0 && dy == 0 {
+            self.options.repeat = 0;
+        } else if self.options.repeat > 0 {
+            self.options.repeat -= 1;
+            return;
+        } else {
+            self.options.repeat = 8;
+        }
+        let row = &mut self.options.selected;
+        *row = (i16::from(*row) - dy).rem_euclid(self.prefs.rows().len() as i16) as u8;
+        let delta = dx + i16::from(c.pressed("more")) - i16::from(c.pressed("less"));
+        self.prefs.adjust(*row as usize, delta.signum());
+    }
+}

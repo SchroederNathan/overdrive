@@ -133,7 +133,8 @@ fn momentum(s: &State) -> [f32; 4] {
     [charge, surge, impact, ease(s.drive.pulse as f32, 9., 30.)]
 }
 fn focal(s: &State) -> f32 {
-    1. / (0.583 + s.body.fov * 0.5).tan()
+    let vertical = f32::from(s.prefs.fov).to_radians();
+    1. / ((vertical + s.body.fov) * 0.5).tan()
 }
 pub(crate) fn project(s: &State, aspect: f32, [x, y, z]: [f32; 3]) -> Option<[f32; 2]> {
     let (a, b) = s.yaw.sin_cos();
@@ -301,13 +302,25 @@ impl Producer for Ink {
                     body.y = 724.34;
                     body.z = world::ground(-396., 760.) + 5.88 - (body.eye() - body.z);
                     body.roll = -0.045;
-                    body.fov = 0.962 - 1.166;
+                    body.fov = 0.962 - f32::from(self.state.prefs.fov).to_radians();
                     self.state.yaw = 0.156;
                     self.state.pitch = 0.106;
                 }
                 crate::court::camera(&mut self.state);
                 let [charge, surge, impact, _] = momentum(&self.state);
                 self.state.body.fov += 0.035 * charge + 0.055 * surge - 0.047 * impact;
+                if !self.opening {
+                    let motion = f32::from(self.state.prefs.motion) / 100.;
+                    self.state.body.roll *= motion;
+                    self.state.walk *= motion;
+                    self.state.sway_x *= motion;
+                    self.state.sway_y *= motion;
+                    let cinema = crate::arena::ease(self.state.gate as f32, 0., 22.)
+                        * (1. - crate::arena::ease(self.state.gate as f32, 303., 345.));
+                    // Keep the gate framing independent of the chosen play lens.
+                    self.state.body.fov = self.state.body.fov * (motion + cinema * (1. - motion))
+                        + (1.166 - f32::from(self.state.prefs.fov).to_radians()) * cinema;
+                }
                 self.plan();
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
@@ -452,7 +465,14 @@ impl Ink {
                 continue;
             }
             let r = d.radius;
-            if dist > d.distance * d.distance {
+            // Keep the distant skyline at every setting and promote smaller
+            // set dressing into the middle distance on Far and Ultra.
+            let reach = if d.distance >= 1000. {
+                d.distance
+            } else {
+                d.distance * [1., 1.48, 1.92][s.prefs.detail as usize]
+            };
+            if dist > reach * reach {
                 continue;
             }
             let forward = sn * x + cs * y;
@@ -464,9 +484,9 @@ impl Ink {
                 continue;
             }
             let id = match d.id {
-                48..=50 if dist > 142. * 142. => 18,
-                56 if dist > 190. * 190. => 26,
-                45 if dist > 60. * 60. => 22,
+                48..=50 if dist > 205. * 205. => 18,
+                56 if dist > 265. * 265. => 26,
+                45 if dist > 128. * 128. => 22,
                 id => id,
             };
             let mut item = i;
@@ -547,7 +567,7 @@ impl Ink {
         for id in (0..=14).chain([22, 24, 45, 47, 51]) {
             for t in &sorted[id] {
                 let [x, y] = [t.0[0], t.0[1]];
-                if s.distance([x, y]) > 65. {
+                if s.prefs.shadows == 0 || s.distance([x, y]) > 65. {
                     continue;
                 }
                 let k = match id {

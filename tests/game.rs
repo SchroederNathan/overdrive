@@ -522,3 +522,43 @@ fn reroll_costs_increase_and_a_declined_purchase_preserves_the_offer() {
     assert_eq!(denied.offer(2).id, next.offer(2).id);
     assert_eq!(denied.shop.message(), "NOT ENOUGH CR");
 }
+
+#[test]
+fn pause_options_do_not_move_the_player_or_advance_a_wave() {
+    let mut sim = game();
+    let paused = tap(&mut sim, "pause");
+    assert!(paused.paused);
+    tap(&mut sim, "options");
+    let changed = tap(&mut sim, "more");
+    assert_eq!(changed.time, paused.time);
+    assert_eq!(changed.wait, paused.wait);
+    assert_eq!(changed.body, paused.body);
+    assert!(changed.options.open);
+    assert_eq!(changed.prefs.fov, paused.prefs.fov + 2);
+    assert!(tap(&mut sim, "options").paused);
+    assert!(!tap(&mut sim, "pause").paused);
+}
+
+#[test]
+fn web_preferences_clamp_and_apply_to_both_look_axes() {
+    use rogue_shooter_exact::preferences::Preferences;
+    let mut sim = game();
+    sim.send(
+        "preferences",
+        Preferences {
+            fov: 255,
+            detail: 250,
+            shadows: 0,
+            motion: 0,
+            sensitivity: 150,
+            invert: 1,
+            music: 30,
+        },
+    )
+    .unwrap();
+    input(&mut sim, InputKind::Axis("look".into(), [0.25, 0.5]));
+    let s = step(&mut sim, 1);
+    assert_eq!((s.prefs.fov, s.prefs.detail, s.prefs.shadows), (96, 2, 0));
+    assert_eq!((s.yaw, s.pitch), (0.375, -0.75));
+    assert_eq!(s.prefs.music, 30);
+}

@@ -87,6 +87,8 @@ pub struct State {
     pub return_at: [f32; 5],
     pub entry: u32,
     pub paused: bool,
+    pub prefs: crate::preferences::Preferences,
+    pub options: crate::preferences::OptionsMenu,
     pub map: bool,
     pub wait: u32,
     pub perks: u32,
@@ -154,6 +156,8 @@ impl Default for State {
             return_at: [0.; 5],
             entry: 0,
             paused: false,
+            prefs: Default::default(),
+            options: Default::default(),
             map: false,
             wait: 60,
             perks: 0,
@@ -278,6 +282,13 @@ impl State {
                 }
             }
         }
+        let sensitivity = f32::from(self.prefs.sensitivity) / 100.;
+        dx *= sensitivity;
+        dy *= if self.prefs.invert != 0 {
+            -sensitivity
+        } else {
+            sensitivity
+        };
         let [side, forward] = c.axis("move");
         let mut yaw = (self.yaw + dx) % TAU;
         if yaw >= PI {
@@ -372,10 +383,13 @@ impl State {
     }
     pub fn step(&mut self, input: &Input) -> (bool, bool) {
         let c = input.player(Player(0));
+        self.preferences_input(input);
         if self.health == 0 {
             self.events = 0;
             if c.pressed("retry") {
+                let settings = self.prefs;
                 *self = Self::run(self.seed.wrapping_add(1), self.entry.wrapping_add(3));
+                self.prefs = settings;
             }
             return (false, false);
         }
@@ -607,6 +621,9 @@ pub fn bindings() -> Bindings {
         ("three", "Digit3"),
         ("deploy", "KeyT"),
         ("pause", "KeyP"),
+        ("options", "KeyO"),
+        ("more", "Equal"),
+        ("less", "Minus"),
         ("map", "KeyM"),
         ("retry", "Enter"),
         ("reload", "KeyR"),

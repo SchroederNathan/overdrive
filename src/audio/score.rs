@@ -47,7 +47,8 @@ pub(super) fn register(mut bank: Audio) -> Audio {
 }
 
 pub(super) fn parts(s: &State) -> [(&'static str, f32); 3] {
-    let levels = gains(s);
+    let volume = f32::from(s.prefs.music) / 100.;
+    let levels = gains(s).map(|gain| gain * volume);
     std::array::from_fn(|i| (PARTS[i], levels[i]))
 }
 

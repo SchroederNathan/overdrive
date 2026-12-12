@@ -12,6 +12,7 @@ mod landscape;
 mod meadow;
 pub mod motion;
 pub mod powers;
+pub mod preferences;
 mod render;
 mod sim;
 pub mod world;
@@ -21,7 +22,7 @@ pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0004,
+    logic: 0xd7d1_011e_ad05_0005,
     content: 0,
 };
 
@@ -111,6 +112,8 @@ impl WebGame for TheGame {
 exact_game_web::export!(TheGame);
 #[cfg(target_arch = "wasm32")]
 exact_game_web::export_bridge!();
+#[cfg(target_arch = "wasm32")]
+exact_game_web::export_messages!();
 #[cfg(target_arch = "wasm32")]
 exact_game_web::export_devices!(bindings(), motion);
 #[cfg(target_arch = "wasm32")]

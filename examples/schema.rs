@@ -28,7 +28,8 @@ fn main() {
         })
         .join(",");
     println!("export const publications = {{{fields}}};");
-    println!("export const messagesIn = {{}};");
+    let (name, shape) = rogue_shooter_exact::preferences::OPTIONS.shape();
+    println!("export const messagesIn = {{{name:?}:{}}};", wire(&shape));
     println!("export const messagesOut = {{}};");
     println!("export const actions = ['map','one','two','three','retry'];");
     println!(

@@ -13,6 +13,7 @@ mod illustration;
 #[path = "map.rs"]
 mod map;
 mod market;
+mod preferences;
 pub(crate) use market::shop_hit;
 
 const INK: u32 = 0x080F1C;
@@ -93,7 +94,11 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     if s.paused || s.choosing || s.health == 0 {
         hud.shape([0., 0., hud.w, hud.h], INK, 0.71, 0, 0.);
         if s.paused {
-            hud.controls(s);
+            if s.options.open {
+                hud.settings(s);
+            } else {
+                hud.controls(s);
+            }
         } else if s.health == 0 {
             hud.ending(s);
         } else {
@@ -787,7 +792,7 @@ impl Hud<'_> {
                 s.credits, NAMES[s.weapon as usize], POWERS[s.power as usize]
             ),
         );
-        self.tag(x, y + 615., GOLD, "P   RESUME");
+        self.tag(x, y + 615., GOLD, "O   SETTINGS      P   RESUME");
     }
 }
 #[cfg(test)]
