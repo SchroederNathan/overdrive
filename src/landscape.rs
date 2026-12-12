@@ -27,6 +27,43 @@ fn vertex(
     }
 }
 
+// An expanded back face can ink a solid, but would cover a whole leaf.
+// For sheets, find the edges without an adjacent triangle once at import.
+fn corners(face: &[u8]) -> [usize; 3] {
+    [0, 2, 4].map(|i| u16::from_le_bytes([face[i], face[i + 1]]) as usize)
+}
+
+fn borders(n: usize, faces: &[u8]) -> Vec<[bool; 3]> {
+    let mut edges = vec![Vec::new(); n];
+    for face in faces.chunks_exact(10) {
+        let [a, b, c] = corners(face);
+        edges[a].push(b);
+        edges[b].push(c);
+        edges[c].push(a);
+    }
+    faces
+        .chunks_exact(10)
+        .map(|face| {
+            let [a, b, c] = corners(face);
+            // Each coordinate goes to zero along the opposite edge.
+            [
+                !edges[c].contains(&b),
+                !edges[a].contains(&c),
+                !edges[b].contains(&a),
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn sheet_ink_skips_the_diagonal() {
+    let faces = [0, 0, 1, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 3, 0, 0, 0, 0, 0];
+    assert_eq!(
+        borders(4, &faces),
+        [[true, false, true], [true, true, false]]
+    );
+}
+
 pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     let mut data = &include_bytes!("../assets/frontier.bin")[..];
     let mut kit = Vec::new();
@@ -37,9 +74,11 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         let (faces, rest) = rest.split_at(m * 10);
         data = rest;
         let mut dst = Vec::with_capacity(m * 144);
-        for f in faces.chunks_exact(10) {
-            let tri = [0, 2, 4].map(|i| {
-                let p = &source[u16::from_le_bytes([f[i], f[i + 1]]) as usize * 16..];
+        let sheets = matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59);
+        let borders = sheets.then(|| borders(n, faces));
+        for (i, f) in faces.chunks_exact(10).enumerate() {
+            let tri = corners(f).map(|index| {
+                let p = &source[index * 16..];
                 let at = |j| f32::from_le_bytes(p[j..j + 4].try_into().unwrap());
                 (
                     Vec3::new(at(0), at(4), at(8)),
@@ -50,15 +89,23 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
                 .cross(tri[2].0 - tri[0].0)
                 .normalize_or_zero();
             let color = u32::from_be_bytes([0, f[6], f[7], f[8]]);
-            for (p, normal) in tri {
+            let open = borders.as_ref().map_or([false; 3], |edges| edges[i]);
+            for (k, (p, normal)) in tri.into_iter().enumerate() {
+                // Reuse the hull attribute for barycentric distances. A shared
+                // edge stays at one across the triangle and never gets ink.
+                let (hull, line) = if open.contains(&true) {
+                    ([0, 1, 2].map(|j| u8::from(j == k || !open[j]) as f32), -1.)
+                } else {
+                    (normal, 1.)
+                };
                 vertex(
                     &mut dst,
                     [p.x, p.y, p.z],
                     -1. - f[9] as f32,
                     [n.x, n.y, n.z],
                     color,
-                    normal,
-                    1.,
+                    hull,
+                    line,
                 );
             }
         }

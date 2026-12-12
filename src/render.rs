@@ -522,7 +522,9 @@ impl Ink {
             }
             let start = items.len();
             items.extend_from_slice(bucket);
-            if id <= 22 || matches!(id, 26 | 27 | 29 | 48..=54 | 56..=58) {
+            // Solid props use a second, expanded silhouette. Open sheets and
+            // small foliage draw their borders directly in the paint pass.
+            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59) {
                 append(batches, &art.rims[id], start, items.len());
             }
             append(batches, &art.props[id], start, items.len());

@@ -26,6 +26,7 @@ struct Painted {
     @location(3) @interpolate(flat) info: vec3f,
     @location(4) local: vec3f,
     @location(5) @interpolate(flat) params:vec4f,
+    @location(6) border:vec3f,
 }
 fn rotate(p:vec2f,a:f32)->vec2f{
     return vec2f(cos(a)*p.x-sin(a)*p.y,sin(a)*p.x+cos(a)*p.y);
@@ -74,6 +75,7 @@ fn transform(v:Vertex,line:bool)->Painted{
     var color=unpack(v.norm.w);var model=-1.;
     let tm=game.clock.x;
     o.local=p;
+    o.border=v.hull.xyz;
     if id<0.{
         let t=atlas[exact_record(v.instance).word0];
         model=t.size.w;
@@ -181,7 +183,7 @@ fn transform(v:Vertex,line:bool)->Painted{
     return o;
 }
 @fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
-    if face||o.info.z==0. {discard;}
+    if face||o.info.z<=0. {discard;}
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}
     return vec4f(fog(tone,o.world,length(o.world-eye())),1.);
@@ -235,6 +237,7 @@ fn trail(uv:vec2f)->f32 {
     if id>0. && dot(pos,n)>0. { n=-n; }
     let l=dot(n,normalize(vec3f(-.78,-.54,1.)));
     let width=clamp(.58*fwidth(l),.008,.075);
+    let pixel=max(fwidth(o.border),vec3f(.0001));
     let band=cel(l,width);
     let grain=hash(o.clip.xy)-.5;
     var rgb=c;
@@ -411,6 +414,14 @@ fn trail(uv:vec2f)->f32 {
         }
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
+    }
+    if o.info.z<0. {
+        // Only exposed edges approach zero. Cap the stroke to a fraction of
+        // each triangle so even a narrow blade still has a coloured centre.
+        let d=o.border/min(pixel,vec3f(.154));
+        let ink=1.-smoothstep(.22,1.18,min(d.x,min(d.y,d.z)));
+        let weight=select(.79,.48,model==42.)*(1.-smoothstep(9.,42.,dist));
+        rgb=mix(rgb,vec3f(.043,.057,.081),weight*ink);
     }
     return vec4f(fog(rgb,pos,dist)+grain*.018,1.);
 }
