@@ -73,6 +73,8 @@ pub struct State {
     pub choosing: bool,
     pub won: bool,
     pub paused: bool,
+    pub map: bool,
+    pub discovered: u32,
     pub wait: u32,
     pub perks: u32,
     pub opened: u32,
@@ -119,6 +121,8 @@ impl Default for State {
             choosing: false,
             won: false,
             paused: false,
+            map: false,
+            discovered: 0,
             wait: 0,
             perks: 0,
             opened: 0,
@@ -400,6 +404,13 @@ impl State {
             }
             return (false, false);
         }
+        if !self.choosing && !self.paused && c.pressed("map") {
+            self.map = !self.map;
+        }
+        if self.map {
+            self.events = 0;
+            return (false, false);
+        }
         if c.pressed("pause") {
             self.paused = !self.paused;
             self.events = 0;
@@ -429,6 +440,11 @@ impl State {
         self.flash = (self.flash + 1).min(NEVER);
         self.notice = self.notice.saturating_sub(1);
         self.update_motion(input);
+        for (i, &p) in world::CHESTS.iter().enumerate() {
+            if self.discovered & (1 << i) == 0 && self.distance(p) < 48. {
+                self.discovered |= 1 << i;
+            }
+        }
         if self.wave == 0 && (self.body.speed() > 0.1 || c.pressed("fire") || c.pressed("jump")) {
             self.activate();
         }
@@ -635,6 +651,7 @@ pub fn bindings() -> Bindings {
         ("three", "Digit3"),
         ("deploy", "KeyT"),
         ("pause", "KeyP"),
+        ("map", "KeyM"),
         ("retry", "Enter"),
         ("reload", "KeyR"),
         ("inspect", "KeyF"),

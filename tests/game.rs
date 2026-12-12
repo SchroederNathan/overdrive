@@ -385,3 +385,19 @@ fn defend_the_current_relay_until_the_last_hostile_is_gone() {
         assert_eq!(s.objective(), (i + 1).min(3) as usize);
     }
 }
+
+#[test]
+fn survey_freezes_combat_and_remembers_discoveries() {
+    let mut sim = game();
+    input(&mut sim, InputKind::Axis("move".into(), [0., 1.]));
+    let at = step(&mut sim, 15);
+    assert_eq!(at.discovered & 3, 3);
+    assert_eq!(at.discovered >> 18, 0);
+    let frozen = tap(&mut sim, "map");
+    assert!(frozen.map);
+    assert_eq!(frozen.time, at.time);
+    assert_eq!(step(&mut sim, 140), frozen);
+    let open = tap(&mut sim, "map");
+    assert!(!open.map);
+    assert!(step(&mut sim, 1).body.y > at.body.y);
+}
