@@ -566,7 +566,10 @@ impl Bot {
         }
         self.yaw = atan2(delta.x, delta.y);
         let visible = range <= attack.reach
-            && (self.flies() || self.z <= world::floor(self.x, self.y) + 0.3)
+            && (self.flies()
+                || (self.z - self.terrain(self.x, self.y)).abs() <= 0.3
+                || world::span_support(self.x, self.y, self.z + 0.05)
+                    .is_some_and(|z| self.z <= z + 0.3))
             && world::clear(self.center(), chest);
         if visible && self.cooldown == 0 {
             if self.kind == 14 {
@@ -650,11 +653,17 @@ impl Bot {
         };
         let speed = attack.speed * slow / 60.;
         let movement = steering * (speed / steering.length().max(1.));
-        self.travel(self.xy() + movement, pz, phase);
+        self.travel(self.xy() + movement, player, phase);
         0
     }
 
-    fn travel(&mut self, next: Vec2, target_z: f32, phase: f32) {
+    // The centre can pass a cliff while part of the bot is still planted.
+    // Use the same footprint for landing and deciding when to attack.
+    fn terrain(&self, x: f32, y: f32) -> f32 {
+        world::nearby(x, y, self.width() * 0.3).fold(world::ground(x, y), |h, b| h.max(b.top))
+    }
+
+    fn travel(&mut self, next: Vec2, [px, py, target_z]: [f32; 3], phase: f32) {
         let mut x = next.x.clamp(-499.9, 499.9);
         let mut y = next.y.clamp(-139.9, 859.9);
         let edge = self.width() * 0.5;
@@ -671,9 +680,41 @@ impl Bot {
                 y = self.y;
             }
         }
-        let support =
-            world::nearby(x, y, self.width() * 0.3).fold(world::ground(x, y), |h, b| h.max(b.top));
+        // Climb the player's span at its edge, using the same jet speed as
+        // a ledge. Someone travelling underneath must leave the lower route open.
+        let mut deck = None;
+        if !self.flies() && target_z > world::floor(px, py) {
+            if let Some((span, _)) =
+                world::span_below(px, py, target_z + 0.05).filter(|&(_, z)| target_z - z < 3.)
+            {
+                if let Some(top) = span.top_at(x, y) {
+                    deck = Some(top);
+                } else if let Some(top) = span.top_at(self.x, self.y) {
+                    // Project sidesteps onto the deck instead of repeatedly
+                    // walking off a narrow cable bridge between attacks.
+                    let [u, v] = span.axis;
+                    let along = (x - self.x) * u + (y - self.y) * v;
+                    x = self.x + along * u;
+                    y = self.y + along * v;
+                    deck = span.top_at(x, y);
+                    if deck.is_none() {
+                        x = self.x;
+                        y = self.y;
+                        deck = Some(top);
+                    }
+                }
+            }
+        }
+        let terrain = self.terrain(x, y);
+        let support = deck.unwrap_or(terrain).max(terrain);
         if support - self.z > 0.23 {
+            if terrain <= self.z + 0.23 {
+                // Dropping off a high roof and climbing the next span can
+                // exceed the timeout before closing the original range.
+                self.stalled = 0;
+                self.x = x;
+                self.y = y;
+            }
             // Jet-assisted climb. Finish clearing the leading edge before
             // crossing it, including when a player grapples up a tall cliff.
             self.vz = 0.;
@@ -1254,5 +1295,105 @@ mod tests {
         h.tick([0.; 3], 0);
         assert_eq!((h.bots[1].stalled, h.bots[1].hp), (0, 5));
         assert!(h.bots[1].xy().length() > 15.);
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::*;
+
+    #[test]
+    fn a_heavy_bot_standing_on_a_ledge_can_attack_from_its_edge() {
+        let mut h = Horde::default();
+        h.bots[0] = Bot {
+            kind: 9,
+            x: 4.1,
+            y: 14.,
+            z: world::floor(6., 14.),
+            hp: 100,
+            max_hp: 100,
+            ..Bot::default()
+        };
+        assert!(h.bots[0].z > world::floor(4.1, 14.) + 5.);
+        let mut airborne = h;
+        airborne.bots[0].z += 1.;
+        h.tick([0., 14., 0.], 0);
+        airborne.tick([0., 14., 0.], 0);
+        assert!(h.bots[0].charge > 0);
+        assert_eq!(airborne.bots[0].charge, 0);
+    }
+
+    #[test]
+    fn grounded_pursuers_climb_each_walkable_span_and_keep_attacking() {
+        let mut surfaces = [false; 2];
+        for span in world::spans() {
+            // A pillar occupies the midpoint on one arch. Move along the
+            // same crest until the whole player footprint can stand there.
+            let player = [0., -0.5, 0.5]
+                .into_iter()
+                .find_map(|t| {
+                    let x = span.center[0] + t * span.half * span.axis[0];
+                    let y = span.center[1] + t * span.half * span.axis[1];
+                    let z = span.top_at(x, y)?;
+                    world::nearby(x, y, 0.32)
+                        .all(|b| b.top <= z)
+                        .then_some([x, y, z])
+                })
+                .unwrap();
+            surfaces[usize::from(span.arch())] = true;
+            let mut h = Horde::default();
+            h.spawn(21, player, 0);
+            assert_eq!(h.remaining(), 16);
+            let mut strikes = [0; 16];
+            for t in 0..1500 {
+                let before = h;
+                h.tick(player, t);
+                for (i, b) in h.bots.iter().enumerate() {
+                    let prior = before.bots[i];
+                    assert!(
+                        (b.xy() - prior.xy()).length() <= 0.25 && (b.z - prior.z).abs() <= 0.49,
+                        "jump at crossing {} tick {t} slot {i}: {prior:?} to {b:?}",
+                        span.crossing
+                    );
+                    strikes[i] += u32::from(b.strike == 9);
+                }
+                if strikes.iter().filter(|&&n| n >= 2).count() as u32 == h.remaining() {
+                    break;
+                }
+            }
+            for (b, count) in h.bots.iter().zip(strikes) {
+                assert!(b.hp == 0 || count >= 2, "crossing {}: {b:?}", span.crossing);
+            }
+        }
+        assert_eq!(surfaces, [true, true]);
+    }
+
+    #[test]
+    fn pursuing_below_the_deck_does_not_pull_bots_onto_it() {
+        for arch in [true, false] {
+            let span = world::spans().iter().find(|s| s.arch() == arch).unwrap();
+            let [x, y, _] = span.center;
+            let z = world::floor(x, y);
+            let deck = world::span_support(x, y, f32::INFINITY).unwrap();
+            assert!(deck > z + 10.);
+            let mut h = Horde::default();
+            h.bots[0] = Bot {
+                kind: 4,
+                x,
+                y,
+                z: deck,
+                hp: 100,
+                max_hp: 100,
+                ..Bot::default()
+            };
+            let mut hits = 0;
+            for tick in 0..500 {
+                let old = h.bots[0];
+                hits += h.tick([x, y, z], tick);
+                let b = h.bots[0];
+                assert!((b.z - old.z).abs() < 0.49 && (b.xy() - old.xy()).length() < 0.25);
+            }
+            assert!(hits > 0 && h.bots[0].z <= z + 1.);
+        }
     }
 }

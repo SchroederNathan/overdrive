@@ -763,44 +763,62 @@ pub(crate) fn spans() -> &'static [Span] {
 /// Only catch feet on or above the top skin. A player beneath a span
 /// keeps the ordinary terrain and block supports, even while ascending.
 pub(crate) fn span_support(x: f32, y: f32, high: f32) -> Option<f32> {
-    // Sampled crown of the 18 irregular courses of the limestone asset
-    // along the crest. Interpolate across the narrow mortar seams.
-    const CROWN: [f32; 45] = [
-        0.367, 0.467, 0.593, 0.648, 0.705, 0.741, 0.788, 0.833, 0.883, 0.915, 0.946, 1.028, 1.049,
-        1.074, 1.086, 1.095, 1.105, 1.116, 1.125, 1.138, 1.138, 1.138, 1.160, 1.157, 1.152, 1.146,
-        1.134, 1.085, 1.068, 1.050, 1.099, 1.094, 1.070, 1.039, 0.962, 0.922, 0.886, 0.889, 0.847,
-        0.790, 0.733, 0.661, 0.511, 0.388, 0.395,
-    ];
+    span_below(x, y, high).map(|(_, z)| z)
+}
+
+/// Keep the identity of the highest supporting surface so pursuers can
+/// follow the same bridge or arch without riding a different one overhead.
+pub(crate) fn span_below(x: f32, y: f32, high: f32) -> Option<(&'static Span, f32)> {
     let mut best = None;
-    for s in spans() {
-        let [cx, cy, z] = s.center;
-        let [u, v] = s.axis;
-        let (dx, dy) = (x - cx, y - cy);
-        let across = dy * u - dx * v;
-        let half_width = if s.arch() { 0.115 * s.depth } else { 0.83 };
-        if across.abs() > half_width {
-            continue;
-        }
-        let t = (dx * u + dy * v) / s.half;
-        let top = if s.arch() {
-            if t.abs() > 1.1 {
-                continue;
+    for span in spans() {
+        if let Some(top) = span.top_at(x, y) {
+            if top <= high && best.is_none_or(|(_, h)| top > h) {
+                best = Some((span, top));
             }
-            let f = (22. + 20. * t).clamp(0., 44.);
-            let i = (f as usize).min(43);
-            z + s.height * (CROWN[i] + (CROWN[i + 1] - CROWN[i]) * (f - i as f32))
-        } else {
-            // The bridge planks follow the same parabolic sag as the cables.
-            if t.abs() > 1.005 {
-                continue;
-            }
-            z + 1.12 * (0.056 + 1.65 * (t * t - 1.))
-        };
-        if top <= high && best.is_none_or(|h| top > h) {
-            best = Some(top);
         }
     }
     best
+}
+
+impl Span {
+    pub(crate) fn top_at(&self, x: f32, y: f32) -> Option<f32> {
+        // Sampled crown of the 18 irregular courses of the limestone asset
+        // along the crest. Interpolate across the narrow mortar seams.
+        const CROWN: [f32; 45] = [
+            0.367, 0.467, 0.593, 0.648, 0.705, 0.741, 0.788, 0.833, 0.883, 0.915, 0.946, 1.028,
+            1.049, 1.074, 1.086, 1.095, 1.105, 1.116, 1.125, 1.138, 1.138, 1.138, 1.160, 1.157,
+            1.152, 1.146, 1.134, 1.085, 1.068, 1.050, 1.099, 1.094, 1.070, 1.039, 0.962, 0.922,
+            0.886, 0.889, 0.847, 0.790, 0.733, 0.661, 0.511, 0.388, 0.395,
+        ];
+        let [cx, cy, z] = self.center;
+        let [u, v] = self.axis;
+        let (dx, dy) = (x - cx, y - cy);
+        let across = dy * u - dx * v;
+        let half_width = if self.arch() {
+            0.115 * self.depth
+        } else {
+            0.83
+        };
+        if across.abs() > half_width {
+            return None;
+        }
+        let t = (dx * u + dy * v) / self.half;
+        let top = if self.arch() {
+            if t.abs() > 1.1 {
+                return None;
+            }
+            let f = (22. + 20. * t).clamp(0., 44.);
+            let i = (f as usize).min(43);
+            z + self.height * (CROWN[i] + (CROWN[i + 1] - CROWN[i]) * (f - i as f32))
+        } else {
+            // The bridge planks follow the same parabolic sag as the cables.
+            if t.abs() > 1.005 {
+                return None;
+            }
+            z + 1.12 * (0.056 + 1.65 * (t * t - 1.))
+        };
+        Some(top)
+    }
 }
 
 impl Block {
