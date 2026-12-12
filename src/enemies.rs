@@ -77,7 +77,7 @@ fn boss(wave: u32) -> Option<u8> {
 
 // No exterior spawn or recovery may drop through the sealed sanctum.
 fn in_keep(x: f32, y: f32, margin: f32) -> bool {
-    x.abs() <= 64. + margin && (y - 752.).abs() <= 64. + margin
+    x.abs() <= 67. + margin && (y - 752.).abs() <= 67. + margin
 }
 
 fn xyz([x, y, z]: [f32; 3]) -> Vec3 {
@@ -211,7 +211,7 @@ impl Horde {
             }
             let w = bot.width() * 0.5;
             if bot.chamber {
-                if x.abs() > 60. - w || (y - 752.).abs() > 60. - w {
+                if x.abs() > 58. - w || (y - 752.).abs() > 58. - w {
                     continue;
                 }
             } else if in_keep(x, y, w) {
@@ -583,13 +583,13 @@ impl Bot {
         let mut y = next.y.clamp(-139.9, 859.9);
         let edge = self.width() * 0.5;
         if self.chamber {
-            x = x.clamp(-61. + edge, 61. - edge);
-            y = y.clamp(691. + edge, 813. - edge);
+            x = x.clamp(-58. + edge, 58. - edge);
+            y = y.clamp(694. + edge, 810. - edge);
         } else if in_keep(x, y, edge) {
-            if self.x.abs() > 64. + edge {
+            if self.x.abs() > 67. + edge {
                 x = self.x;
             }
-            if (self.y - 752.).abs() > 64. + edge {
+            if (self.y - 752.).abs() > 67. + edge {
                 y = self.y;
             }
         }

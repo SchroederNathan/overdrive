@@ -22,9 +22,13 @@ pub fn aperture(t: f32) -> f32 {
 }
 
 pub fn confine(p: &mut Motion, court: bool) {
+    // Ramparts sit on the 62 m boundary with four-metre projecting bases.
+    // Leave room for the camera between the player and the nearest relief.
+    const OUTER: f32 = 67.4;
+    const INNER: f32 = 57.5;
     if court {
-        let x = p.x.clamp(-59.5, 59.5);
-        let y = p.y.clamp(692.5, 811.5);
+        let x = p.x.clamp(-INNER, INNER);
+        let y = p.y.clamp(CENTRE[1] - INNER, CENTRE[1] + INNER);
         if p.x != x {
             p.vx = 0.;
         }
@@ -33,12 +37,12 @@ pub fn confine(p: &mut Motion, court: bool) {
         }
         p.x = x;
         p.y = y;
-    } else if p.x.abs() < 64.4 && (p.y - 752.).abs() < 64.4 {
+    } else if p.x.abs() < OUTER && (p.y - 752.).abs() < OUTER {
         if p.x.abs() > (p.y - 752.).abs() {
-            p.x = p.x.signum() * 64.4;
+            p.x = p.x.signum() * OUTER;
             p.vx = 0.;
         } else {
-            p.y = 752. + (p.y - 752.).signum() * 64.4;
+            p.y = 752. + (p.y - 752.).signum() * OUTER;
             p.vy = 0.;
         }
         p.tether = None;
@@ -115,5 +119,50 @@ impl State {
         self.pitch = pitch;
         self.deploy = 0;
         self.events |= 64;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leave_room_for_the_sentinel_bases_on_both_sides_of_the_seal() {
+        for side in [-1., 1.] {
+            for inside in [true, false] {
+                let mut p = Motion::default();
+                p.x = side * if inside { 59. } else { 65. };
+                p.y = 752.;
+                confine(&mut p, inside);
+                // The octagonal columns have a four-metre radius.
+                assert!((p.x - side * 62.).abs() >= 4.25);
+            }
+        }
+    }
+
+    #[test]
+    fn a_later_royal_round_carries_the_player_through_the_open_seal_and_back() {
+        let mut s = State::run(16, 7);
+        s.gate = 1;
+        s.wait = 0;
+        s.wave = 60;
+        s.yaw = 1.25;
+        let from = s.eye();
+        for _ in 0..HANDOFF {
+            s.cross_gate();
+            if (s.body.y - 690.).abs() < 4. {
+                assert!(aperture(s.gate as f32) > 0.92);
+            }
+            if s.gate != 0 && s.gate <= REVEAL {
+                assert_eq!(s.horde.remaining(), 0);
+            }
+        }
+        assert_eq!(s.horde.bots[0].kind, 14);
+        assert!(s.in_court());
+        s.wait = 65;
+        s.leave_court();
+        assert!(!s.in_court());
+        assert_eq!(s.eye(), from);
+        assert_eq!(s.yaw, 1.25);
     }
 }
