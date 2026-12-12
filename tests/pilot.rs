@@ -102,7 +102,7 @@ impl Pilot {
         let s = self.state();
         let mut buttons = vec![];
         let live = s.horde.bots.iter().filter(|b| b.hp > 0);
-        // Prefer near, wounded targets. Finish the escort before either boss.
+        // Prefer near, wounded targets. Finish the escort before the boss.
         let target = live
             .clone()
             .filter(|b| world::clear(s.eye(), b.center()))
@@ -226,6 +226,7 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
     let mut active = 0;
     let mut seen = 0;
     let mut gate_ticks = 0;
+    let mut gates = 0;
     let mut next = 1;
     let mut start = 0;
     let mut boss_shot = false;
@@ -236,7 +237,8 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
         }
         if s.gate > 0 {
             if gate_ticks == 0 {
-                assert_eq!(s.wave, 30);
+                gates += 1;
+                assert_eq!(s.wave, 30 * gates);
                 p.record("seal");
             }
             gate_ticks += 1;
@@ -255,6 +257,13 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
         if s.wave != active {
             assert_eq!(s.wave, next);
             assert!(s.horde.remaining() > 0);
+            if s.wave.is_multiple_of(30) {
+                assert_eq!(gate_ticks, rogue_shooter_exact::arena::HANDOFF - 1);
+                assert!(s.in_court());
+                gate_ticks = 0;
+            } else {
+                assert!(!s.in_court());
+            }
             active = s.wave;
             next += 1;
             home = [s.body.x, s.body.y];
@@ -269,8 +278,8 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
             assert_eq!(
                 boss,
                 match active {
-                    30 => Some(14),
-                    20 => Some(13),
+                    n if n % 30 == 0 => Some(14),
+                    n if n % 20 == 0 => Some(13),
                     n if n % 5 == 0 => Some(12),
                     _ => None,
                 }
@@ -323,9 +332,10 @@ fn complete(seed: u64, priority: &[usize], last: u32) -> State {
     );
     assert_eq!(s.kills, seen);
     if last >= 30 {
-        assert!(gate_ticks > 330);
+        assert_eq!(gates, last / 30);
         assert!(!s.in_court() && s.body.y < 650.);
-        assert_eq!(s.boosts.iter().sum::<u32>(), 2);
+        let stacks = (20..=last).step_by(5).filter(|n| n % 30 != 0).count();
+        assert_eq!(s.boosts.iter().sum::<u32>() as usize, stacks);
     }
     assert_eq!(s.perks.count_ones(), 7);
     assert!(s.inventory.count_ones() > 1 && s.gadget != 0);
@@ -348,6 +358,12 @@ fn automatic_rounds_beat_the_king_and_resume_in_the_basin() {
         inventory |= s.inventory;
     }
     assert_eq!((inventory, perks), (0b1111, 0x1ff));
+}
+
+#[test]
+fn the_second_court_overrides_the_world_breaker_and_returns_to_round_61() {
+    let s = complete(3, &[5, 3, 1, 4, 6, 8, 2, 0, 7, 10, 9], 60);
+    assert_eq!(s.boosts, [0, 7, 0]);
 }
 
 #[test]
