@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { compile, gameWorker, turns } from '../engine/game/web/tests/lifecycle-cases.mjs';
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
-const html = read('index.html');
+const html = read('dist/index.html');
+const { actions } = await import('./dist/schema.mjs');
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const sent = [];
 let worker;
@@ -74,14 +75,14 @@ const grant = () => lock(canvas);
 canvas.requestPointerLock = grant;
 document.exitPointerLock = () => lock(null);
 const env = {
-  Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
+  actions, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   devicePixelRatio: 2, KeyboardEvent: PageEvent, PointerEvent: PageEvent,
   record: (type, fields) => ({ type, ...fields }),
   ResizeObserver: class { observe() {} disconnect() {} },
   matchMedia: () => new EventTarget(),
 };
 env.open = compile(read('dist/host.mjs'), env, 'open');
-compile(script, env, 'window.game');
+const screenChanged = compile(script, env, 'screenChanged');
 await turns();
 const game = await window.game;
 const dispatch = (receiver, type, target, props) => {
@@ -155,7 +156,7 @@ const edges = key => devices().filter(e => e.name === 'Key' && e[0] === key).map
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true]);
 for (const code of [
   'Space', 'KeyJ', 'KeyK', 'KeyQ', 'KeyE', 'KeyC', 'KeyR', 'KeyX', 'KeyT',
-  'KeyG', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Enter',
+  'KeyG', 'KeyF',
 ]) {
   point('pointerdown', 3, 0, 0, $(code));
   point('pointerup', 3);
@@ -164,13 +165,29 @@ for (const code of [
 point('pointercancel', 1);
 point('pointerup', 2);
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true, false]);
-for (const hidden of [true, false]) {
+const actionEdges = action => devices().filter(e => e.name === 'Action' && e[0] === action).map(e => e[1]);
+const panel = mode => {
+  screenChanged('panel', mode);
+  assert.equal($('#actions').hidden, mode !== 0);
+  assert.equal($('#stick').hidden, mode !== 0);
+  assert.equal($('#survey').hidden, mode > 1);
+  assert.equal($('#retry').hidden, mode !== 3);
+  for (const n of [1,2,3]) assert.equal($('#pick' + n).hidden, mode !== 2);
+};
+panel(0);
+for (const mode of [1, 0]) {
   point('pointerdown', 6, 0, 0, $('KeyM'));
+  panel(mode);
   point('pointerup', 6);
-  assert.equal($('#actions').hidden, hidden);
-  assert.equal($('#stick').hidden, hidden);
 }
-assert.deepEqual(edges('KeyM'), [true, false, true, false]);
+assert.deepEqual(actionEdges('map'), [true, false, true, false]);
+for (const [code, action] of [['Digit1','one'],['Digit2','two'],['Digit3','three'],['Enter','retry']]) {
+  panel(code === 'Enter' ? 3 : 2);
+  point('pointerdown', 7, 0, 0, $(code));
+  point('pointerup', 7);
+  assert.deepEqual(actionEdges(action), [true, false]);
+  panel(0);
+}
 point('pointerdown', 4, 0, 0, $('KeyJ'));
 point('pointerdown', 5, 0, 0, $('#touchPause'));
 assert.equal(touch.hidden, true);

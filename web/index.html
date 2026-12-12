@@ -184,7 +184,9 @@
   #runKeys {
     left: 50%; right: auto;
     bottom: max(1%, env(safe-area-inset-bottom));
-    grid-template-columns: repeat(6, var(--size));
+    grid-auto-flow: column;
+    grid-template-columns: none;
+    grid-auto-columns: var(--size);
     transform: translateX(-50%);
   }
   #runKeys button { height: calc(var(--size) * .92); border-radius: 7px; }
@@ -220,11 +222,11 @@
   </div>
   <div id="runKeys">
     <button id="touchPause" aria-label="Pause">Ⅱ</button>
-    <button data-key="KeyM">Map</button>
-    <button data-key="Digit1">1</button>
-    <button data-key="Digit2">2</button>
-    <button data-key="Digit3">3</button>
-    <button data-key="Enter">Retry</button>
+    <button id="survey" data-key="KeyM">Map</button>
+    <button id="pick1" data-key="Digit1" hidden>1</button>
+    <button id="pick2" data-key="Digit2" hidden>2</button>
+    <button id="pick3" data-key="Digit3" hidden>3</button>
+    <button id="retry" data-key="Enter" hidden>Retry</button>
   </div>
 </div>
 <div id="menu">
@@ -323,9 +325,15 @@ if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right 
 
 // Only the touch surface owns contacts. Keep them separate so a second
 // thumb can aim or use an ability without cancelling movement or firing.
+const panelActions = { KeyM: 'map', Digit1: 'one', Digit2: 'two', Digit3: 'three', Enter: 'retry' };
 function setKey(code, down) {
   if (held.has(code) === down) return;
   if (down) held.add(code); else held.delete(code);
+  const action = panelActions[code];
+  if (action) {
+    (down ? game.press(action) : game.release(action)).catch(error);
+    return;
+  }
   canvas.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, cancelable: true }));
 }
 
@@ -358,6 +366,16 @@ function releaseFinger(id) {
   if (f.aiming && ![...fingers.values()].some(other => other.aiming)) setKey('KeyL', false);
 }
 
+function screenChanged(name, panel) {
+  if (name !== 'panel') return;
+  if (panel !== 0) for (const id of fingers.keys()) releaseFinger(id);
+  $('#actions').hidden = stick.hidden = panel !== 0;
+  $('#survey').hidden = panel > 1;
+  $('#survey').textContent = panel === 1 ? 'Close' : 'Map';
+  $('#retry').hidden = panel !== 3;
+  for (const n of [1, 2, 3]) $('#pick' + n).hidden = panel !== 2;
+}
+
 function clearTouch() {
   for (const id of fingers.keys()) releaseFinger(id);
   touch.hidden = true;
@@ -368,14 +386,6 @@ touch.addEventListener('pointerdown', e => {
   const button = e.target.closest('button');
   if (button === $('#touchPause')) return pause();
   if (!playing || (stick.hidden && !button)) return;
-  // Keep the map readable. Upgrade and retry buttons stay available if the
-  // run reached a decision on the same tick as the map request.
-  if (button?.dataset.key === 'KeyM') {
-    for (const id of fingers.keys()) releaseFinger(id);
-    $('#actions').hidden = stick.hidden = !stick.hidden;
-  } else if (stick.hidden) {
-    $('#actions').hidden = stick.hidden = false;
-  }
   touch.setPointerCapture(e.pointerId);
   const f = { button, x: e.clientX, y: e.clientY };
   fingers.set(e.pointerId, f);
@@ -509,7 +519,7 @@ window.addEventListener('keydown', event => {
 window.addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-window.game = open(canvas, { held: true, maxPixelRatio: ratio(), onPointerLockLost: pause, onError: error }).then(host => {
+window.game = open(canvas, { held: true, maxPixelRatio: ratio(), onPointerLockLost: pause, onPublish: screenChanged, onError: error }).then(host => {
   game = host;
   document.addEventListener('pointerlockchange', () => {
     if (requesting && document.pointerLockElement === canvas) run();
