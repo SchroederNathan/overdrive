@@ -9,6 +9,7 @@ use crate::{
 use exact_game_core::math::{atan2, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
+mod boss;
 mod illustration;
 #[path = "map.rs"]
 mod map;
@@ -72,7 +73,7 @@ fn mission_title(s: &State, boss: bool) -> &'static str {
 fn boss_rows(width: f32, panel_w: f32) -> (f32, f32, f32) {
     let w = (width * 0.33).clamp(330., 550.);
     if (width - w) * 0.5 < panel_w + 54. {
-        (w, 169., 227.)
+        (w, 177., 235.)
     } else {
         (w, 30., 119.)
     }
@@ -345,19 +346,7 @@ impl Hud<'_> {
         if let Some(bot) = boss {
             let x = self.w * 0.5;
             let (w, y, top) = boss_rows(self.w, panel_w);
-            let name = match bot.kind {
-                12 => "MECH-TITAN  /  GOLIATH",
-                13 => "WORLD-BREAKER",
-                _ => "THE HOLLOW KING",
-            };
-            self.panel([x - w * 0.5, y - 7., w, 53.], None);
-            self.centered(x, y, 21., WHITE, name);
-            self.meter(
-                [x - w * 0.5 + 34., y + 28., w - 68., 13.],
-                bot.hp as f32 / bot.max_hp as f32,
-                if bot.flash > 0 { WHITE } else { RED },
-                10,
-            );
+            self.titan_bar(s, bot, w, y, panel_w);
             if let Some((attack, counter)) = crate::enemies::warning(s) {
                 let p = s.body;
                 // A countdown means the player's position is in the actual
@@ -403,17 +392,26 @@ impl Hud<'_> {
         self.centered(x - sn * 76., y - cs * 76. - 7., 14., WHITE, "N");
         let left = s.horde.remaining();
         if left <= 10 {
-            for b in s.horde.bots.iter().filter(|b| b.hp > 0) {
+            for b in s.horde.bots.iter().filter(|b| b.hp > 0 && b.kind < 12) {
                 let [u, v] = map(b.x, b.y);
-                let d = if b.kind >= 12 { 17. } else { 10. };
-                self.mark(u, v, d + 3., INK, 1);
-                self.mark(u, v, d, if b.charge > 0 { WHITE } else { RED }, 1);
+                self.mark(u, v, 13., INK, 1);
+                self.mark(u, v, 10., if b.charge > 0 { WHITE } else { RED }, 1);
             }
+        }
+        let boss = &s.horde.bots[0];
+        let active = boss.kind >= 12 && boss.hp > 0;
+        if active {
+            self.titan_blip(boss, map(boss.x, boss.y));
         }
         for side in [-1., 1.] {
             self.line([x, y - 6.], [x + side * 5., y + 5.], 4., WHITE);
         }
-        let label = if left > 10 {
+        let label = if active {
+            format!(
+                "BOSS   /   {} M",
+                s.distance([boss.x, boss.y]).round() as u32
+            )
+        } else if left > 10 {
             "UAV  /  LAST 10".to_string()
         } else {
             format!("{}   KILLS", s.kills)
@@ -829,7 +827,9 @@ mod tests {
         for w in [760., 900., 1169., 1175., 1200., 1600., 1920.] {
             let panel = 60. + width(24., "SLAY WORLD-BREAKER");
             let (bar_w, top, callout) = boss_rows(w, panel);
-            assert!(top > 160. || (w - bar_w) * 0.5 > panel + 28.);
+            // The slanted bar extends ten units above its title. Leave a
+            // visible gap below the wallet even on the narrowest screens.
+            assert!(top - 10. > 160. || (w - bar_w) * 0.5 > panel + 28.);
             assert!(callout > top + 50.);
             assert!(callout + 67. < 310.);
         }
