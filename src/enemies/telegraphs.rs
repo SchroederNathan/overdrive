@@ -61,6 +61,10 @@ fn herald(s: &State, b: &Bot, hazard: Option<Hazard>, plates: &mut Vec<Item>) {
     if facing <= 0. {
         return;
     }
+    if b.kind < 14 && age < 66 && hazard.is_none() {
+        landing(b, age, base, forward, facing, plates);
+        return;
+    }
     let phase = if let Some(h) = hazard {
         if h.age >= h.windup + 9 {
             return;
@@ -99,6 +103,57 @@ fn herald(s: &State, b: &Bot, hazard: Option<Hazard>, plates: &mut Vec<Item>) {
         * height
         * (0.59 + 0.36 * phase.min(1.).sqrt() + 0.41 * (phase - 1.).max(0.));
     plates.push(Item::place(30, point(center), [r; 3], b.yaw, 42.).slope(b.kind as f32, phase));
+}
+
+// The arrival stays behind the shoulders and around the feet. A real attack
+// takes over immediately, even if the pilot is already in range on spawn.
+fn landing(b: &Bot, age: u32, base: Vec3, forward: Vec3, facing: f32, plates: &mut Vec<Item>) {
+    let h = b.height();
+    let giant = b.kind == 13;
+    let t = age as f32 / 66.;
+    let center = base + (Vec3::Z * 0.54 - forward * 0.44) * h;
+    let radius = h * (facing * 3.).min(1.) * (0.80 + 0.50 * (t * 4.).min(1.).sqrt());
+    let seal = Item::place(30, point(center), [radius; 3], b.yaw, 42.);
+    plates.push(seal.slope(10. + b.kind as f32, t));
+
+    // Goliath throws vertical sparks. World-Breaker's spinning drills send
+    // the hot chips tangentially out through the dust. Each side mirrors
+    // the other, leaving the core exposed in the middle.
+    let right = Vec3::new(forward.y, -forward.x, 0.);
+    for side in [-1., 1.] {
+        let axis = right * side;
+        let shoulder = base + (axis * 0.44 + Vec3::Z * 0.72) * h;
+        let flaring = (age as f32 - 12.) / 16.;
+        if (0. ..1.).contains(&flaring) {
+            let r = h * 0.26 * (1. - flaring);
+            plates.push(Item::place(30, point(shoulder), [r; 3], 0., 39.).slope(2., flaring));
+        }
+        for j in 0..5 {
+            let k = j as f32;
+            let u = (age as f32 - 12. - k * 1.45) / (33. + k * 3.);
+            if !(0. ..1.).contains(&u) {
+                continue;
+            }
+            let puff = (u * (1. - u) * 4.).sqrt();
+            let radial = axis * (0.24 + u * 0.6) - forward * (k * 0.125 - 0.18);
+            let foot = base + radial * h;
+            let ground = world::floor(foot.x, foot.y);
+            let z = world::span_support(foot.x, foot.y, b.z + 0.2).unwrap_or(ground);
+            if (z - b.z).abs() < h * 0.23 {
+                let at = [foot.x, foot.y, z + h * (0.04 + 0.22 * u)];
+                let r = h * (0.12 + 0.045 * (k * 2.7).sin()) * puff;
+                plates.push(Item::place(30, at, [r; 3], 0., 37.).slope(2., u));
+            }
+            let arc = if giant { 0.7 } else { 1.15 };
+            let drift = if giant { 0.48 } else { 0.1 };
+            let jet = axis * (drift + 0.11 * k) + Vec3::Z * (arc + 0.27 * (k * 2.).sin());
+            let head = foot + (jet - Vec3::Z * (arc * u)) * (u * h * 2.1);
+            let tail = head - (jet - Vec3::Z * (arc * u * 2.)) * (h * 0.18 * puff);
+            let r = h * 0.065 * puff;
+            plates.push(Item::place(30, point(head), [r; 3], 0., 38.).slope(2., k + 6. * u));
+            plates.push(Item::place(30, point(head), point(tail), r * 0.23, 36.).slope(2., 0.1));
+        }
+    }
 }
 
 impl Paint<'_> {
@@ -359,6 +414,34 @@ impl Paint<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn basin_titans_land_in_a_burst_without_painting_false_danger_zones() {
+        let mut s = State::default();
+        for kind in [12, 13] {
+            s.horde.bots[0] = Bot {
+                kind,
+                y: -26.,
+                hp: 100,
+                max_hp: 100,
+                ..Bot::default()
+            };
+            let mut out = vec![Vec::new(); 32];
+            for tick in 0..=80 {
+                s.round_age = tick;
+                out[30].clear();
+                draw_attacks(&s, &mut out);
+                assert!(out[31].is_empty());
+                assert!(out[30].len() <= 36);
+                if tick == 20 {
+                    assert!(out[30].len() >= 22, "missing impact for {kind}");
+                }
+                if tick == 80 {
+                    assert!(out[30].is_empty());
+                }
+            }
+        }
+    }
 
     #[test]
     fn titan_arrivals_give_way_to_the_fight_and_never_mask_the_gate() {

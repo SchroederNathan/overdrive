@@ -192,7 +192,10 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         let stepX=.237*1.42*select(width,select(1.37,1.47,model==13.),model>=12.);
         let slope=grade*min(1.,.50/max(.001,length(grade)));
         let drop=min(.22,abs(slope.x)*stepX+abs(slope.y)*.21);
-        let squat=.043*pace*(1.+sin(stride)*sin(stride))+.024*(1.-idle)+.13*brace+drop+.06*climb;
+        // On arrival the knees absorb the impact, then the shoulders open
+        // as the machine stands. The sole solver still follows the terrain.
+        let dropPose=select(0.,1.-smoothstep(14.,24.,game.action.z),model>=12.);
+        let squat=.043*pace*(1.+sin(stride)*sin(stride))+.024*(1.-idle)+.13*brace+drop+.06*climb+.18*dropPose;
         body.p*=span;
         if (j>=1u && j<=4u) || j>=13u {
             body=leg(body,j,phase,pace,squat,side*stepX,slope,climb);
@@ -201,13 +204,13 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
                 body=pan(body,vec2f(0.,.052),.157*idle*(1.-brace));
                 body=nod(body,vec2f(.049,1.62),.048*idle-.147*drive+.146*hit);
             }else if j>=5u {
-                if j>=11u {body=bank(body,vec2f(.9605*side,.91),side*(tm*6.4+drive*3.7));}
+                if j>=11u {body=bank(body,vec2f(.9605*side,.91),side*(tm*6.4+drive*3.7-3.1*dropPose));}
                 if j>=7u {body=nod(body,vec2f(-.035,1.04),.108+.313*brace-.298*recoil);}
                 let swing=-sin(phase)*.482*pace+climb*(1.42-.32*sin(phase));
-                body=nod(body,vec2f(0.,1.52),swing+.071*idle+.357*drive+.221*recoil);
+                body=nod(body,vec2f(0.,1.52),swing+.071*idle+.357*drive+.221*recoil+.64*dropPose);
             }
             body=pan(body,vec2f(0.),.091*pace*sin(stride));
-            body=nod(body,vec2f(0.,.97),-.104*pace+.091*brace+.166*hit-.24*climb);
+            body=nod(body,vec2f(0.,.97),-.104*pace+.091*brace+.166*hit-.24*climb-.24*dropPose);
         }
         body.p.z-=squat;
         body.p/=span;
@@ -218,7 +221,8 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
     }
     if pigment.r>.85 && pigment.b<.53 {
         let pulse=drive*(.57+.24*sin(tm*24.));
-        body.color=mix(body.color,vec3f(1.,.182,.044),pulse);
+        let heat=select(0.,rage*(.36+.09*sin(tm*5.)),model==12. || model==13.);
+        body.color=mix(body.color,vec3f(1.,.182,.044),max(heat,pulse));
     }
     if (model==12. || model==13. || model==60.) && t.params.y>0. {
         // Current climbs the dark armour seams as the limbs draw back.
@@ -232,9 +236,59 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
     return body;
 }
 
+// Goliath punches out an octagonal hazard stamp. The larger machine tears
+// through a rotating saw. Split both signs into flying wedges at the end.
+fn breach(p:vec2f,r:f32,giant:bool,t:f32)->vec4f {
+    let forge=smoothstep(0.,.23,t);
+    let split=smoothstep(.5,1.,t);
+    let open=forge*(1.-split);
+    if p.y< -.47 || r>.99 || r<.28 || open<.001 {discard;}
+    let ink=vec3f(.048,.049,.102);
+    let edge=select(vec3f(1.,.32,.012),vec3f(.99,.119,.068),giant);
+    let gold=select(vec3f(1.,.756,.079),vec3f(1.,.429,.017),giant);
+    let paper=vec3f(1.,.984,.754);
+    let angle=atan2(p.y,p.x)*.15915494;
+    let octagon=max(max(abs(p.x),abs(p.y)),dot(abs(p),vec2f(.707107)));
+    let dial=select(octagon,r,giant);
+    let count=select(8.,13.,giant);
+    let turn=angle+select(.0625,.24*t,giant);
+    let cell=fract(turn*count)-.5;
+    let spoke=abs(cell);
+    let radius=.535+split*.13;
+    let ring=abs(dial-radius);
+    let rim=.105*open;
+    if ring<rim && spoke<.485-split*.32 {
+        var c=select(ink,edge,ring<rim*.84);
+        if ring<rim*.64 {
+            let stripe=fract(turn*48.+6.*dial-t*1.8);
+            c=select(gold,ink,stripe<.45);
+        }
+        if ring<rim*.3 {c=select(paper,edge,giant);}
+        return vec4f(c,1.);
+    }
+    // Broad crenellations with lit piston heads or swept cutting teeth.
+    let out=dial-radius-.079;
+    let tooth=select(spoke*1.32,abs(cell-out*.77)*1.63,giant);
+    let blade=max(tooth+out*select(.4,1.12,giant),abs(out-.098)*2.22+.099);
+    if out>0. && blade<open*.453 {
+        var c=select(ink,gold,blade<open*.395);
+        if blade<open*.311 {c=edge;}
+        if blade<open*.235 {c=paper;}
+        if !giant && abs(out-.102)<.022 {c=ink;}
+        return vec4f(c,1.);
+    }
+    let streak=fract(35.*angle-.07*t)-.5;
+    let reach=.72+.23*hash(vec2f(floor(35.*angle-.07*t),4.));
+    if r<reach && r>.59+.4*split && abs(streak)<open*.056 {
+        return vec4f(select(edge,paper,abs(streak)<.018),1.);
+    }
+    discard;
+}
+
 // Broken, counter-rotating mechanical seals. The open centre keeps the
 // combatant readable. Release blows out the rim before the teeth disappear.
 fn titanDial(p:vec2f,r:f32,kind:f32,phase:f32)->vec4f {
+    if kind>=22. {return breach(p,r,kind==23.,phase);}
     if r<.42 || r>.99 || p.y< -.48 {discard;}
     let crown=kind==14.;
     let giant=kind==13.;
