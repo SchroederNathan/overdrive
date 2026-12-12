@@ -20,6 +20,19 @@ The local project already links to its Exact3 checkout. On a fresh clone, use `.
 
 The small counter beside the bullseye tracks hits. The large number shows rounds remaining. The range has unlimited refills and resets on restart.
 
+## Share a web playtest
+
+From the game root, build the static site with the pinned Exact3 checkout and Bun.
+
+```sh
+project="$PWD"
+(cd engine && bun install --frozen-lockfile && bun game/web/build.mjs --game "$project" --development)
+```
+
+Drag `web/dist` into [Netlify Drop](https://app.netlify.com/drop) and share the HTTPS link. For [Cloudflare Pages Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/), you can also upload a ZIP with `index.html` at its root. Only include the build output. Players need a desktop browser with hardware WebGPU enabled, a keyboard and a mouse. Opening the HTML file directly from disk won't work.
+
+This is a development build for playtesting. The pinned engine's release check flags its own shader tokenizer as post-processing code.
+
 ## Models
 
 Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) with its FPS camera. The models are built for that perspective. The scene uses a transform hierarchy with separate finger joints. Each GLB clip corresponds to a marked section of the 60 fps timeline.
