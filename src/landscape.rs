@@ -156,8 +156,24 @@ pub struct Decor {
     pub distance: f32,
     pub radius: f32,
 }
+
+/// Keep decorative objects off usable road surfaces, platforms and pads.
+fn verge(x: f32, y: f32, r: f32) -> bool {
+    x.abs() + r < 499.
+        && y - r > -139.
+        && y + r < 859.
+        && !reserved(x, y, r + 1.)
+        && water(x, y).is_none()
+        && nearby(x, y, r).next().is_none()
+        && path(x, y) > r
+        && !pads()
+            .iter()
+            .any(|&[u, v, _]| (x - u).abs() < r + 1.68 && (y - v).abs() < r + 1.68)
+}
+
 pub fn scenery() -> Vec<Decor> {
     let mut list = Vec::new();
+    use std::f32::consts::{FRAC_PI_2, PI};
     let mut seed = 761u32;
     let mut rand = || {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -175,112 +191,236 @@ pub fn scenery() -> Vec<Decor> {
             id,
             item,
             distance: limit,
-            radius: w.max(d).max(h) * 1.6 + 4.,
+            radius: match id {
+                27 => w * 19.,
+                35 => w * 12.2,
+                37 => w * 7.3,
+                52 => w * 8.9,
+                54 => w * 4.4,
+                _ => w.max(d).max(h) * 1.6 + 4.,
+            },
         });
     };
     for (i, b) in blocks().iter().enumerate() {
         let (x, y, z) = (b.x, b.y, b.top);
         let rock = 48 + (i + i / 7) % 3;
         let id = [rock, 19, 20, 21, rock, 19][b.kind as usize];
-        let height = z - b.base;
-        put(
-            id,
-            x,
-            y,
-            b.base,
-            2. * b.hx,
-            2. * b.hy,
-            height,
-            0.,
-            sector(x, y) as f32,
-            390.,
-        );
-        if b.kind == 1 {
-            put(40, x, y, b.base, 2. * b.hx, 2. * b.hy, height, 0., 0., 130.);
-            if b.hy > 4. {
-                put(
-                    36,
-                    x - b.hx * 1.05 - 0.03,
-                    y,
-                    b.base + height * 0.56,
-                    1.,
-                    (b.hy / 5.).min(1.65),
-                    1.05,
-                    0.,
-                    0.,
-                    95.,
-                );
+        let (w, d, h) = (2. * b.hx, 2. * b.hy, z - b.base);
+        let area = sector(x, y);
+        let range = (105. + 13. * h.max(w.max(d) * 0.6)).min(390.);
+        // The basalt asset's crown is at 1.02. Keep every landing surface
+        // flush with the collision box, even on the tallest needle.
+        let high = if id == 21 { h / 1.02 } else { h };
+        put(id, x, y, b.base, w, d, high, 0., area as f32, range);
+
+        let turn = if w > d { -FRAC_PI_2 } else { 0. };
+        let span = w.max(d);
+        let side = if i % 2 == 0 { 1. } else { -1. };
+        if id == 19 && b.kind == 1 {
+            // Face the chevrons along the longest wall-run surface.
+            let (sn, cs) = turn.sin_cos();
+            let inset = 0.514 * w.min(d);
+            let reach = inset + 4.;
+            let west = path(x - reach * cs, y + reach * sn);
+            let east = path(x + reach * cs, y - reach * sn);
+            let sign = turn + if west < east { 0. } else { PI };
+            let (sn, cs) = sign.sin_cos();
+            put(
+                36,
+                x - inset * cs,
+                y + inset * sn,
+                z - h * 0.45,
+                1.,
+                (span / 11.).min(1.8),
+                1.08,
+                sign,
+                0.,
+                109.,
+            );
+            put(40, x, y, b.base, w, d, h, 0., 0., 136.);
+            if i % 4 != 0 {
+                let k = 0.77 + rand() * 0.33;
+                put(29, x, y, z, k, k, k, turn + FRAC_PI_2, 0., 212.);
+            }
+            for offset in [-0.37, 0.37] {
+                let u = x + offset * w;
+                let v = y + offset * d;
+                if area == 2 {
+                    let k = 0.56 + rand() * 0.25;
+                    put(28, u, v, z, k, k, k * (1. + rand()), 0., 0., 275.);
+                } else {
+                    put(
+                        59,
+                        u,
+                        v,
+                        z,
+                        0.76,
+                        0.81,
+                        0.74 + rand() * 0.46,
+                        turn,
+                        0.,
+                        165.,
+                    );
+                }
             }
         }
-        if b.kind == 0 || b.kind == 4 {
-            if y < 357. || b.kind == 4 {
-                for j in 0..4 {
-                    let k = (i * 5 + j * 13) % 29;
-                    let a = 0.78 + k as f32 * 0.025;
-                    let u = x - b.hx * 0.78 + (1.3 * b.hx * (j as f32 / 3.));
-                    put(38, u, y - b.hy - 0.055, z, a, 1., a * 1.35, 0., 0., 128.);
+        if id == 21 {
+            // Bronze collars and inset ribs wrap the tall pylons. The same
+            // coolant impeller that feeds the falls reappears in the court.
+            let foot = (h * 0.31).min(5.8);
+            put(21, x, y, b.base, w + 0.53, d + 0.53, foot, 0., 0., 148.);
+            put(
+                21,
+                x,
+                y,
+                z - h * 0.15,
+                w + 0.32,
+                d + 0.32,
+                (h * 0.045).min(1.25),
+                0.,
+                0.,
+                176.,
+            );
+            if h > 10. {
+                for s in [-1., 1.] {
+                    let angle = if s > 0. { 0. } else { PI };
+                    if (i % 3 != 0 && s < 0.) || i % 4 == 1 {
+                        let k = (w / 6.8).min(1.23);
+                        put(
+                            39,
+                            x,
+                            y - s * b.hy,
+                            z - h * 0.32,
+                            k,
+                            0.84,
+                            k,
+                            angle,
+                            0.,
+                            182.,
+                        );
+                    } else {
+                        for j in [-1., 1.] {
+                            put(
+                                21,
+                                x + j * w * 0.31,
+                                y - s * b.hy,
+                                b.base + foot * 0.33,
+                                0.72,
+                                0.63,
+                                h * (0.55 + 0.18 * rand()),
+                                angle,
+                                0.,
+                                143.,
+                            );
+                        }
+                    }
+                }
+                if i % 3 == 0 {
+                    put(59, x - b.hx * 0.63, y, z, 1.1, 1., 1.23, 0.38, 0., 235.);
+                    put(59, x + b.hx * 0.63, y, z, 1.1, 1., 1.58, 0.31, 0., 235.);
                 }
             }
-            if y < 400. && (i % 3 != 0 || b.kind == 4) {
-                let scale = 0.8 + rand();
-                put(45, x, y, z, scale, scale, scale, rand() * 6., 0., 170.);
-                for _ in 0..6 {
-                    let u = x + (rand() - 0.5) * b.hx * 1.5;
-                    let v = y + (rand() - 0.5) * b.hy * 1.5;
-                    put(23, u, v, z, 3., 3., 2., rand() * 6., 0., 95.);
+        }
+        if matches!(id, 48..=50) {
+            if h > 4. {
+                if area < 2 || b.kind == 4 || i % 4 == 1 {
+                    for j in 0..5 {
+                        let face = (i + j / 2) % 4;
+                        let angle = face as f32 * FRAC_PI_2;
+                        let (sn, cs) = angle.sin_cos();
+                        let (a, b) = if face % 2 == 0 {
+                            (b.hx, b.hy)
+                        } else {
+                            (b.hy, b.hx)
+                        };
+                        let edge = (rand() - 0.5) * 1.3 * a - 0.67;
+                        let k = 0.84 + rand() * 0.83;
+                        put(
+                            38,
+                            x + edge * cs - b * sn,
+                            y - edge * sn - b * cs,
+                            z,
+                            k,
+                            1.,
+                            k * 1.43,
+                            angle,
+                            0.,
+                            112.,
+                        );
+                    }
                 }
-            }
-            // Fallen plates at the foot of each shelf break up the straight wall.
-            for j in 0..4 {
-                let (u, v) = if j < 2 {
-                    (
-                        x + b.hx * (rand() * 1.8 - 0.9),
-                        y + (2. * j as f32 - 1.) * b.hy,
-                    )
+                // Break up sheer rock faces with planted ledges, lookouts
+                // and wind stations well above the roads.
+                let u = x + side * b.hx * 0.4;
+                if area == 1 && i % 3 == 1 {
+                    let k = 0.78 + rand() * 0.65;
+                    put(37, u, y, z, k, k, k, rand() * 1.2 - 0.55, 0., 324.);
+                } else if area == 2 && i % 3 == 0 {
+                    let k = 0.81 + rand() * 0.45;
+                    put(27, x, y, z, k, k, k, rand() * 6., 0., 314.);
+                } else if i % 5 == 2 {
+                    put(58, u, y, z, 1.07, 1.1, 1.23, 0.2 * side, 0., 136.);
+                    put(
+                        59,
+                        x - side * b.hx * 0.69,
+                        y,
+                        z,
+                        1.,
+                        1.,
+                        1.35,
+                        rand(),
+                        0.,
+                        178.,
+                    );
                 } else {
-                    (
-                        x + (2. * (j - 2) as f32 - 1.) * b.hx,
-                        y + b.hy * (rand() * 1.8 - 0.9),
-                    )
-                };
-                let k = 1.1 + rand() * 1.9;
+                    let k = 0.73 + rand() * 1.03;
+                    put(
+                        45,
+                        u,
+                        y,
+                        z,
+                        k,
+                        k,
+                        k,
+                        rand() * 6.,
+                        area as f32 + rand(),
+                        173.,
+                    );
+                }
+            }
+            for _ in 0..if h > 4. { 5 } else { 2 } {
+                let u = x + (rand() - 0.5) * w * 0.75;
+                let v = y + (rand() - 0.5) * d * 0.75;
+                let k = 1.19 + rand() * 1.72;
+                put(23, u, v, z, k, k, k * 0.86, rand() * 6., 0., 89.);
+            }
+        }
+        // Fallen plates sit beyond the cliff boundary. Exactly on the
+        // boundary their contact shadows would instead project onto the rim.
+        if matches!(id, 21 | 48..=50) {
+            for j in 0..5 {
+                let a = j as f32 * FRAC_PI_2;
+                let (sn, cs) = a.sin_cos();
+                let along = rand() * 1.6 - 0.8;
+                let u = x + cs * (b.hx + 0.54) + sn * b.hx * along;
+                let v = y - sn * (b.hy + 0.54) + cs * b.hy * along;
+                if !verge(u, v, 0.28) {
+                    continue;
+                }
+                let k = 0.87 + rand() * 1.73;
                 put(
                     51,
                     u,
                     v,
-                    ground(u, v) - 0.04,
+                    ground(u, v) - 0.06,
                     k,
                     k,
-                    k * 1.32,
+                    k * 1.3,
                     rand() * 6.,
                     0.,
-                    64.,
+                    62.,
                 );
             }
-            if b.kind == 0 && height > 13. {
-                put(
-                    25,
-                    x + 0.12 * b.hx,
-                    y,
-                    b.base,
-                    0.8 * b.hx,
-                    0.8 * b.hy,
-                    height * (1.14 + rand() * 0.52),
-                    rand() * 6.,
-                    0.,
-                    400.,
-                );
-            }
-        }
-        if (b.kind == 5 && height > 4. && i % 2 == 0 || b.kind == 1 && i % 4 == 1 && y > 40.)
-            && CHESTS
-                .iter()
-                .all(|c| (c[0] - x).abs() > 3.5 || (c[1] - y).abs() > 3.)
-        {
-            put(29, x, y, z, 0.76, 0.76, 0.85, 0., 0., 240.);
-        }
-        if sector(x, y) == 2 && height > 7. && i % 6 == 0 {
-            put(28, x, y, z, 1., 1., 1. + rand(), 0., 0., 310.);
         }
     }
     for (index, [x, y]) in FALLS.into_iter().enumerate() {
@@ -386,45 +526,124 @@ pub fn scenery() -> Vec<Decor> {
         }
     }
 
-    // Service spans and rotor towers give the high route its own skyline.
-    for [x, y, z, w, angle] in [
-        [-1., 40., 21., 1.6, -0.15],
-        [-25., 118., 17., 2.1, 0.28],
-        [-109., 250., 83., 3.36, -0.25],
-        [-78., 310., 76., 2.99, 0.19],
-        [-13., 400., 33., 3.1, 0.08],
-        [86., 490., 21., 4.3, 0.24],
-    ] {
-        put(35, x, y, z, w, 1., 1.2, angle, 0., 240.);
-        // Same rotation and cable endpoints as the suspended deck mesh.
-        for sign in [-1., 1.] {
-            let u = x + sign * 11.94 * w * angle.cos();
-            let v = y - sign * 11.94 * w * angle.sin();
-            let base = floor(u, v) - 0.17;
-            if z > base + 0.3 {
-                put(57, u, v, base, 1.17, 1.15, z - base, angle, 0., 240.);
+    // A crossing is the shared address of a small roadside settlement.
+    // Hang the light strands across an open approach, with both uprights
+    // grounded. In the mine, freight portals straddle the rails instead.
+    for (i, &[x, y]) in crossings().iter().enumerate() {
+        let area = sector(x, y);
+        let choice = (17 * i + i / 5) % 11;
+        for j in 0..if choice % 3 == 0 { 3 } else { 2 } {
+            let industrial = (area == 2 || (area == 3 && choice % 2 == 0)) && j == 0;
+            let span = if industrial {
+                5.72
+            } else {
+                7.67 + rand() * 4.48
+            };
+            let mut a = if (i + j) % 2 == 0 { 0. } else { FRAC_PI_2 };
+            if j == 2 {
+                a += PI;
+            }
+            let mut offset = 5. + rand() * 9.;
+            for _ in 0..12 {
+                let (sn, cs) = a.sin_cos();
+                let (u, v) = (x + offset * sn, y + offset * cs);
+                let at = |t: f32| (u + t * cs, v - t * sn);
+                let (l, m) = at(-span);
+                let (r, n) = at(span);
+                if !reserved(u, v, span + 1.)
+                    && verge(l, m, 0.63)
+                    && verge(r, n, 0.63)
+                    && nearby(u, v, 2.).next().is_none()
+                    && water(u, v).is_none()
+                {
+                    let z = ground(l, m).min(ground(r, n));
+                    if z + 2.7 > ground(u, v) && (ground(l, m) - ground(r, n)).abs() < 2.4 {
+                        if industrial {
+                            put(54, u, v, z - 0.24, span / 3.36, 1.32, 1.23, a, 0., 194.);
+                        } else {
+                            put(52, u, v, z + 6.42, span / 8.5, 1., 1., a, 0., 119.);
+                        }
+                        for sign in [-1., 1.] {
+                            let (px, py) = at(sign * span);
+                            // Rails continue away from the poles, framing the
+                            // shoulder without drawing a wall across the road.
+                            let rail = a + FRAC_PI_2 + rand() * 0.31 - 0.15;
+                            for k in 0..=choice % 3 {
+                                let t = 2.34 + k as f32 * 4.17;
+                                let (ox, oy) = (px + t * rail.cos(), py - t * rail.sin());
+                                if !verge(ox, oy, 0.83) {
+                                    break;
+                                }
+                                put(53, ox, oy, ground(ox, oy), 1., 1., 1., rail, 0., 84.);
+                            }
+                            if sign > 0. && industrial {
+                                put(59, px, py, z + 9.2, 1., 1., 1.21, a, 0., 178.);
+                            }
+                        }
+                        break;
+                    }
+                }
+                offset += 1.34;
+                a += if i % 2 == 0 { 0.14 } else { -0.14 };
+            }
+        }
+
+        // Tie the skyline to pairs of actual raised ledges. Arch feet cut
+        // into the shelf, cable trestles rise from its surveyed roof height.
+        if choice < 5 && !reserved(x, y, 54.) {
+            let angle = rand() * PI;
+            let (sn, cs) = angle.sin_cos();
+            let side = |sign: f32| {
+                nearby(x, y, 45.)
+                    .filter(|b| {
+                        b.top - b.base > 7.
+                            && b.hx.min(b.hy) > 2.
+                            && (b.x - x) * cs * sign - (b.y - y) * sn * sign > 12.
+                    })
+                    .min_by(|p, q| {
+                        let distance = |b: &Block| {
+                            ((b.x - x) - sign * 27. * cs).abs()
+                                + ((b.y - y) + sign * 27. * sn).abs()
+                        };
+                        distance(p).total_cmp(&distance(q))
+                    })
+            };
+            if let (Some(a), Some(b)) = (side(-1.), side(1.)) {
+                let (u, v) = ((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let w = 0.5 * dx.hypot(dy);
+                let yaw = (-dy).atan2(dx);
+                if area == 2 || area == 1 && choice < 3 {
+                    let z = a.top.max(b.top) + 6. + rand() * 8.;
+                    put(35, u, v, z, w / 11.94, 0.85, 1.12, yaw, 0., 242.);
+                    for end in [a, b] {
+                        put(
+                            57,
+                            end.x,
+                            end.y,
+                            end.top - 0.1,
+                            1.14,
+                            1.14,
+                            z - end.top + 0.1,
+                            yaw,
+                            0.,
+                            242.,
+                        );
+                    }
+                } else {
+                    let z = a.top.min(b.top) - 3.6;
+                    let height = w * (0.64 + rand() * 0.58) + (a.top - b.top).abs() * 0.57;
+                    put(56, u, v, z, w, 11. + rand() * 12., height, yaw, 0., 377.);
+                }
             }
         }
     }
-    for [x, y, k] in [
-        [26., 26., 1.],
-        [-18., 44., 0.68],
-        [-38., 64., 1.],
-        [-60., 245., 1.65],
-        [-162., 334., 1.24],
-        [39., 272., 1.13],
-        [19., 424., 0.79],
-        [134., 498., 1.67],
-        [164., 473., 1.14],
-        [-154., 704., 1.47],
-    ] {
-        put(37, x, y, floor(x, y), k, k, k, -0.17, 0., 340.);
-    }
-    // The flag and an open-front shelter mark each distant salvage deck.
-    // Leave the south approach open and keep the chest in front of the awning.
+
+    // Pennants are a constant landmark for vaults. The backdrop changes
+    // from merchant stalls to hoists, mining headframes and shrine gates.
     for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(2) {
         let z = floor(x, y);
-        let side = if i % 2 == 0 { 1. } else { -1. };
+        let side = if x > 0. { -1. } else { 1. };
         put(
             59,
             x + side * 2.99,
@@ -435,145 +654,106 @@ pub fn scenery() -> Vec<Decor> {
             1. + (i % 3) as f32 * 0.12,
             0.29 * side,
             0.,
-            205.,
+            178.,
         );
-        put(
-            58,
-            x - side * 0.67,
-            y + 1.81,
-            z,
-            1.,
-            0.93,
-            1.,
-            0.09 * side,
-            0.,
-            133.,
-        );
-        if i % 3 == 0 {
-            put(53, x + side * 3.08, y + 0.6, z, 1., 1., 1., 1.57, 0., 100.);
+        match sector(x, y) {
+            0 => {
+                put(
+                    58,
+                    x - side * 0.61,
+                    y + 1.8,
+                    z,
+                    1.,
+                    0.93,
+                    1.,
+                    0.09 * side,
+                    0.,
+                    133.,
+                );
+                put(
+                    45,
+                    x + side * 2.78,
+                    y + 1.05,
+                    z,
+                    0.78,
+                    0.79,
+                    0.89,
+                    1.24,
+                    0.7,
+                    133.,
+                );
+            }
+            1 => {
+                put(
+                    58,
+                    x - side * 0.44,
+                    y + 1.81,
+                    z,
+                    0.91,
+                    0.88,
+                    1.,
+                    -0.1 * side,
+                    0.,
+                    135.,
+                );
+                put(
+                    37,
+                    x + side * 2.72,
+                    y + 2.51,
+                    z,
+                    0.84,
+                    0.84,
+                    0.84,
+                    0.33 * side,
+                    0.,
+                    243.,
+                );
+            }
+            2 => {
+                put(54, x, y + 2.14, z, 0.89, 0.93, 0.78, 0., 0., 160.);
+                put(53, x, y + 2.91, z, 1., 1., 1., 0., 0., 91.);
+            }
+            _ => {
+                put(
+                    59,
+                    x - side * 2.99,
+                    y - 2.74,
+                    z,
+                    1.,
+                    1.,
+                    0.98,
+                    -0.18,
+                    0.,
+                    168.,
+                );
+                put(54, x, y + 2.14, z, 0.91, 0.93, 0.97, 0., 0., 167.);
+            }
         }
     }
-    // Keep the first vault visible from both ends of the approach.
-    put(29, 5.94, 13.92, 6., 0.86, 0.68, 0.86, 1.57, 0., 190.);
-    for &p in pads() {
-        put(15, p[0], p[1], p[2], 1., 1., 1., 0., 0., 140.);
+    for &[x, y, z] in pads() {
+        put(15, x, y, z, 1., 1., 1., 0., 0., 140.);
     }
-    for &p in anchors() {
-        put(16, p[0], p[1], p[2], 0.79, 0.79, 0.79, 0., 1., 140.);
+    for &[x, y, z] in anchors() {
+        put(16, x, y, z, 0.79, 0.79, 0.79, 0., 1., 140.);
     }
-    // Broad, distant silhouettes continue behind the playable rim.
-    for i in 0..188 {
+
+    // Shattered needles and the machinery of the next valley carry the
+    // silhouette beyond all four edges of the playable basin.
+    for i in 0..163 {
         let a = i as f32 * 2.39996;
         let (s, c) = a.sin_cos();
-        let t = (543. + rand() * 85.) / s.abs().max(c.abs());
-        let w = 14. + rand() * 45.;
-        put(
-            25,
-            s * t,
-            360. + c * t,
-            -14.,
-            w,
-            w,
-            97. + rand() * 163.,
-            a,
-            0.,
-            1050.,
-        );
-    }
-    for [x, y, w, h] in [
-        [1., 43., 18., 16.],
-        [-22., 147., 31., 30.],
-        [-112., 267., 28., 36.],
-        [53., 432., 32., 27.],
-        [-4., 677., 38., 40.],
-    ] {
-        put(56, x, y, ground(x, y) - 0.6, w, 17., h + 1.6, 0., 0., 400.);
-    }
-    for (x, y, turn) in [
-        (55., 464., 0.4),
-        (143., 494., 2.9),
-        (69., 558., -0.4),
-        (24., 416., 2.2),
-        (127., 590., 1.8),
-    ] {
-        put(27, x, y, floor(x, y), 1.36, 1.36, 1.36, turn, 0., 380.);
-    }
-    put(
-        16,
-        -8.,
-        780.,
-        ground(-8., 780.) + 19.,
-        14.,
-        14.,
-        14.,
-        0.,
-        2.,
-        480.,
-    );
-    // Lanterns mark the inhabited parts of the basin. The first line
-    // spans the cargo landing and the outside of the wall-run lane.
-    for (x, y, h, w, angle) in [
-        (-1.1, 12.2, 5.7, 0.87, -0.105),
-        (1., 61., 5.8, 1.3, 0.12),
-        (-3., 91., 6.1, 1.1, -0.45),
-        (-110., 276., 5.7, 1.23, -0.38),
-        (-102., 304., 6., 1.15, 0.58),
-        (95., 492., 5.7, 1.13, 0.1),
-        (111., 535., 6., 1.04, -0.27),
-        (-1., 735., 5.7, 1.11, -0.39),
-    ] {
-        put(52, x, y, ground(x, y) + h, w, 1., 1., angle, 0., 130.);
-    }
-    for (x, y, a) in [
-        (-4.9, 10.7, 1.38),
-        (-5.3, 15., 1.57),
-        (-5.7, 19.1, 1.49),
-        (18., 61., 1.9),
-        (17., 65., 1.7),
-        (17., 69., 1.5),
-        (-30., 246., 1.6),
-        (-30.4, 250., 1.7),
-        (-8., 57., 0.1),
-        (11., 62., 0.),
-        (15., 62., 0.),
-        (76., 495., 0.13),
-        (80., 494.5, 0.13),
-        (115., 507., 1.47),
-        (115.4, 511., 1.47),
-    ] {
-        put(53, x, y, ground(x, y), 1., 1., 1., a, 0., 93.);
-    }
-    for (x, y, a, k) in [
-        (2., 74., -0.08, 1.53),
-        (-110., 281., -0.47, 1.71),
-        (89., 504., 0.71, 1.88),
-        (98., 542., -0.25, 1.65),
-        (65., 513., 1.57, 1.18),
-        (126., 513., 1.57, 1.18),
-        (9., 707., -0.45, 1.78),
-    ] {
-        put(54, x, y, ground(x, y), k, 1.3, 1.26, a, 0., 240.);
-    }
-    for (x, y) in [
-        (-2.7, 4.),
-        (-3.7, 8.5),
-        (-3.45, 16.),
-        (3.2, 12.),
-        (3.8, 21.),
-        (-5., 25.),
-    ] {
-        put(
-            51,
-            x,
-            y,
-            ground(x, y),
-            0.75,
-            0.67,
-            0.85,
-            rand() * 6.,
-            0.,
-            51.,
-        );
+        let t = (554. + rand() * 88.) / s.abs().max(c.abs());
+        let w = 19. + rand() * 43.;
+        let (x, y) = (s * t, 360. + c * t);
+        let area = sector(x, y);
+        let h = 87. + rand() * 153.;
+        let id = if area == 3 && i % 3 == 1 { 21 } else { 25 };
+        put(id, x, y, -14., w, w, h, a, 0., 1050.);
+        if i % 4 == 1 && area < 3 {
+            let feature = [22, 37, 28][area];
+            let k = [3.5, 2.8, 3.3][area];
+            put(feature, x, y, h - 19., k, k, k, a, 0., 820.);
+        }
     }
     list
 }
@@ -618,4 +798,19 @@ pub fn shade() -> Vec<u8> {
         }
     }
     rgba
+}
+
+#[test]
+fn the_whole_basin_has_working_settlements() {
+    let props = scenery();
+    let count = |id| props.iter().filter(|p| p.id == id).count();
+    assert_eq!(count(55), FALLS.len());
+    assert!(count(52) >= 50, "sparse market lighting");
+    assert!(count(37) >= 24, "wind farm lost its turbines");
+    assert!(count(27) >= 12, "ore valley lost its cranes");
+    assert!(
+        count(39) >= FALLS.len() * 2 + 16,
+        "missing caldera machinery"
+    );
+    assert!(count(56) >= 15, "no natural skyline");
 }
