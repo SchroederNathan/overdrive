@@ -5,11 +5,15 @@
       {
         "bytes": 243489,
         "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
+      },
+      {
+        "bytes": 604677,
+        "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
       }
     ],
     "tierAllowance": {
-      "bytes": 3916800,
-      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects, sound bank and adaptive stereo score."
+      "bytes": 4520960,
+      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface and glyph atlases, cel effects, audio cues and adaptive music."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -42,11 +46,15 @@
       {
         "bytes": 246079,
         "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
+      },
+      {
+        "bytes": 607904,
+        "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
       }
     ],
     "tierAllowance": {
-      "bytes": 3885056,
-      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects, sound bank and adaptive stereo score."
+      "bytes": 4493312,
+      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface and glyph atlases, cel effects, audio cues and adaptive music."
     }
   }
 }
