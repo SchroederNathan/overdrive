@@ -4,41 +4,77 @@ use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
 pub const GOALS: [[f32; 2]; 4] = [[0., 82.], [-116., 290.], [96., 514.], [-8., 748.]];
-pub const CHESTS: [[f32; 2]; 24] = [
+/// Legal run entries at eight ordinary crossroads, two in each district.
+pub const STARTS: [[f32; 2]; 8] = [
+    [0., 0.],
+    [-296., 84.],
+    [289., 296.],
+    [-186., 279.],
+    [-369., 481.],
+    [209., 493.],
+    [-278., 761.],
+    [272., 676.],
+];
+pub const CHESTS: [[f32; 2]; 32] = [
     [2.6, 7.],
     [-6., 6.],
-    [-36., 55.],
-    [46., 84.],
-    [-172., 110.],
-    [294., 13.],
-    [-49., 197.],
-    [-85., 263.],
-    [-145., 297.],
-    [-180., 345.],
-    [-333., 268.],
-    [175., 225.],
-    [18., 416.],
-    [61., 506.],
-    [123., 540.],
-    [167., 513.],
-    [336., 502.],
-    [-224., 525.],
-    [64., 650.],
-    [-35., 696.],
-    [15., 729.],
-    [-57., 762.],
-    [-295., 776.],
-    [225., 807.],
+    [-303., 91.],
+    [296., 303.],
+    [-194., 287.],
+    [-362., 488.],
+    [202., 500.],
+    [-270., 768.],
+    [265., 684.],
+    [-467., -59.],
+    [-251., -86.],
+    [144., -75.],
+    [334., -46.],
+    [214., 92.],
+    [435., 107.],
+    [-154., 56.],
+    [-428., 195.],
+    [-72., 217.],
+    [30., 302.],
+    [130., 162.],
+    [421., 241.],
+    [-315., 335.],
+    [-212., 440.],
+    [384., 415.],
+    [-54., 511.],
+    [102., 420.],
+    [433., 576.],
+    [-440., 667.],
+    [-160., 621.],
+    [143., 759.],
+    [425., 791.],
+    [62., 598.],
 ];
-pub const FALLS: [[f32; 2]; 6] = [
+pub const FALLS: [[f32; 2]; 18] = [
     [-14., 30.],
-    [31., 93.],
-    [-170., 123.],
-    [-40., 253.],
-    [-75., 765.],
-    [58., 785.],
+    [-404., -20.],
+    [-320., 120.],
+    [-172., -44.],
+    [88., 72.],
+    [240., 40.],
+    [396., 16.],
+    [-444., 296.],
+    [-156., 324.],
+    [60., 264.],
+    [264., 340.],
+    [420., 356.],
+    [-332., 520.],
+    [244., 540.],
+    [-396., 768.],
+    [-304., 800.],
+    [236., 724.],
+    [444., 700.],
 ];
 
+/// Footprint of the sealed court plus its south-facing threshold.
+pub fn reserved(x: f32, y: f32, padding: f32) -> bool {
+    (x.abs() <= 62. + padding && (y - 752.).abs() <= 62. + padding)
+        || (x.abs() <= 19. + padding && (y - 670.5).abs() <= 19.5 + padding)
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Block {
     pub x: f32,
@@ -61,83 +97,146 @@ fn smooth(low: f32, high: f32, x: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
+// Keep this survey in step with the district and trail materials in basin.wgsl.
 pub fn sector(x: f32, y: f32) -> usize {
-    // Follow the passes between sectors instead of a perfectly straight seam.
-    let north = y + 15. * sin(x * 0.024) + 6. * sin(x * 0.058);
-    if north < 180. {
-        0
-    } else if north < 390. {
-        1
-    } else if north < 620. {
-        2
-    } else {
-        3
-    }
+    let h = y + 34. * sin(0.016 * x) + 13. * sin(0.041 * x);
+    [150., 378., 612.]
+        .into_iter()
+        .filter(|edge| h >= *edge)
+        .count()
 }
 
-fn altitude(y: f32) -> f32 {
-    42. * smooth(124., 277., y) - 51. * smooth(319., 482., y) + 27. * smooth(550., 719., y)
+fn survey(x: f32, y: f32) -> [f32; 2] {
+    [
+        x + 13. * sin(0.022 * y) + 4.7 * sin(0.059 * y) - 2.3 * sin(0.118 * y)
+            + 1.75 * sin(0.039 * (x - y)),
+        y + 12. * sin(0.018 * x) - 6.3 * sin(0.042 * x) + 1.3 * sin(0.119 * x)
+            - 2.2 * sin(0.037 * (x + y)),
+    ]
 }
 
-fn course_x(y: f32) -> f32 {
-    for [[ax, ay], [bx, by]] in GOALS.windows(2).map(|p| [p[0], p[1]]) {
-        if y <= by {
-            return ax + (bx - ax) * ((y - ay) / (by - ay)).clamp(0., 1.);
+/// Signed distance across a track. Ground pigment and verge vegetation
+/// follow the same winding rows, diagonals and three orbital trails.
+pub fn path(x: f32, y: f32) -> f32 {
+    let [u, v] = survey(x, y);
+    let gap = |d: f32, p: f32| (d - p * down(d / p + 0.5)).abs();
+    let tracks = gap(u, 96.).min(gap(v, 96.)) - 1.79;
+    let cuts =
+        gap(u - v + 96., 288.).min(gap(u + v - 96., 384.)) * std::f32::consts::FRAC_1_SQRT_2 - 1.07;
+    let rings = gap(sqrt(u * u + (v - 360.) * (v - 360.)) - 109., 163.) - 1.43;
+    tracks.min(cuts).min(rings)
+}
+
+pub(crate) fn crossings() -> &'static [[f32; 2]] {
+    static CROSSINGS: OnceLock<Vec<[f32; 2]>> = OnceLock::new();
+    CROSSINGS.get_or_init(|| {
+        let mut nodes = Vec::new();
+        for j in -1..=9 {
+            for i in -5..=5 {
+                let (a, b) = (i as f32 * 96., j as f32 * 96.);
+                let (mut x, mut y) = (a, b);
+                // Invert the road warp for the actual junction, including on
+                // both sides of a bend. The warp is contractive at this scale.
+                for _ in 0..12 {
+                    let [u, v] = survey(x, y);
+                    x += a - u;
+                    y += b - v;
+                }
+                if x.abs() < 486. && (-126. ..846.).contains(&y) && !reserved(x, y, 7.) {
+                    nodes.push([x, y]);
+                }
+            }
         }
-    }
-    GOALS[3][0]
+        nodes
+    })
 }
 
-// Each plunge pool flows south to a different length before disappearing
-// underground. The ellipse has a slightly winding centreline.
-fn basin(i: usize, x: f32, y: f32) -> (f32, f32) {
-    let [bx, by] = FALLS[i];
-    let (width, length) = [
-        (8., 16.),
-        (12., 34.),
-        (16., 41.),
-        (11., 22.),
-        (13., 27.),
-        (19., 45.),
-    ][i];
-    let dy = (y - by) / length;
-    let dx = (x - bx) / width - 0.16 * sin(6. * dy);
-    (dx * dx + (dy + 0.45) * (dy + 0.45), width)
+fn landscape(x: f32, y: f32) -> f32 {
+    // A high west saddle and its wind towers look down into the mine.
+    let height =
+        32. * smooth(94., 254., y) - 38. * smooth(310., 464., y) + 24. * smooth(526., 693., y);
+    let rolling = 5.8 * sin(0.029 * x + 0.017 * y)
+        + 4.2 * sin(0.031 * y - 0.023 * x)
+        + 2.1 * sin(0.061 * x) * sin(0.073 * y)
+        + 0.36 * sin(0.19 * x + 0.13 * y);
+    let rim = smooth(429., 502., x.abs().max((y - 360.).abs()));
+    let slope = height + rolling + rim * (24. + 6. * sin(0.054 * x + 0.037 * y));
+    let yard = smooth(0., 43., (x.abs() - 16.).max((y - 10.).abs() - 22.));
+    let court = (x.abs() - 67.)
+        .max((y - 752.).abs() - 67.)
+        .min((x.abs() - 24.).max((y - 670.).abs() - 24.));
+    18. + (slope * yard - 18.) * smooth(0., 54., court)
 }
 
-fn lake_level(i: usize) -> f32 {
-    altitude(FALLS[i][1]) - 0.18
+#[derive(Clone, Copy)]
+pub(crate) struct Pool {
+    pub half_width: f32,
+    pub length: f32,
+    pub level: f32,
+}
+
+pub(crate) fn pool(i: usize) -> Pool {
+    static POOLS: OnceLock<[Pool; FALLS.len()]> = OnceLock::new();
+    POOLS.get_or_init(|| {
+        std::array::from_fn(|j| {
+            let [x, y] = FALLS[j];
+            let (half_width, length) = if j == 0 {
+                (10., 22.)
+            } else {
+                [(16., 44.), (20., 56.), (16., 36.), (24., 64.), (12., 32.)][j % 5]
+            };
+            Pool {
+                half_width,
+                length,
+                level: landscape(x, y - length * 0.42) - 0.18,
+            }
+        })
+    })[i]
 }
 
 fn sample(x: f32, y: f32) -> f32 {
-    let lateral = (x - course_x(y)).abs();
-    let outer = smooth(368., 500., x.abs()).max(smooth(405., 500., (y - 360.).abs()));
-    let hills = 11. * sin(x * 0.029 + y * 0.021)
-        + 7. * sin(y * 0.048 - x * 0.016)
-        + 2.3 * sin(x * 0.073) * sin(y * 0.092)
-        + 0.64 * sin(x * 0.25 + y * 0.12);
-    let caldera = sqrt((x + 8.) * (x + 8.) + (y - 748.) * (y - 748.));
-    let rim = 24. * (1. - smooth(12., 67., (caldera - 111.).abs()));
-    // Excavate the industrial bowl. Mesa-scale undulations return away from
-    // the broad haul road, leaving breathing room inside boss arenas.
-    let pit = sqrt((x - 96.) * (x - 96.) + (y - 514.) * (y - 514.));
-    let quarry = 13. * smooth(42., 105., pit) * (1. - smooth(119., 177., pit));
-    let influence = smooth(8., 85., lateral) * smooth(40., 85., pit) * smooth(38., 84., caldera);
-    let mut z = altitude(y)
-        + (hills + rim + quarry) * influence
-        + outer * (36. + 9. * sin(x * 0.037 + y * 0.052));
-    for (i, [bx, by]) in FALLS.into_iter().enumerate() {
-        if (x - bx).abs() > 90. || (y - by).abs() > 180. {
+    let mut z = landscape(x, y);
+    for (i, [u, v]) in FALLS.into_iter().enumerate() {
+        let dx = x - u;
+        let dy = v - y;
+        if dx.abs() > 64. || !(-40. ..106.).contains(&dy) {
             continue;
         }
-        let (d, width) = basin(i, x, y);
-        let bed = lake_level(i) - 0.95 + 1.37 * smooth(0.5, 1.3, d);
-        let bank = (sqrt(d) - 1.15) * width;
-        // Wide aprons around the high caldera prevent a sheer drop into
-        // otherwise knee-deep pools, including between mesh samples.
-        let apron = [10., 18., 32., 31., 49., 54.][i];
-        let protect_road = smooth(8., if i == 0 { 12. } else { 24. }, lateral);
-        z += (bed - z) * (1. - smooth(0., apron, bank)) * protect_road;
+        let Pool {
+            level,
+            half_width,
+            length,
+        } = pool(i);
+        let edge = (dx.abs() - half_width).max(dy - length).max(-dy);
+        let blend = 1. - smooth(0., if i == 0 { 4. } else { 32. }, edge);
+        if blend == 0. {
+            continue;
+        }
+        // Anchor every outer grid vertex above the liquid. A single level
+        // plane can now intersect the bank without protruding on its far side.
+        let t = dy / length;
+        let wave = sin(t * 7. + i as f32) * sin(t * std::f32::consts::PI);
+        let width = 5.6 + (half_width - 8.) * smooth(0., 0.4, t);
+        let side = (dx + wave * 0.11 * half_width).abs() - width;
+        let reach = (
+            (side + 4.5).max(0.) / 4.5,
+            (dy - 0.62 * length).max(0.) / (0.33 * length),
+        );
+        let shore = reach.0 * reach.0 + reach.1 * reach.1;
+        let bank = smooth(0.12, 1.13, shore).max(1. - smooth(-4., 0., dy));
+        let lip = if i == 0 { 0.18 } else { 0.57 };
+        let basin = level + lip - (lip + 0.91) * (1. - bank);
+        z += (basin - z) * blend;
+    }
+    // Grade the freight yards through the first stride of each staircase.
+    // The approach from either side always starts at the bottom step.
+    for &[u, v] in &CHESTS[9..] {
+        let dx = (x - u).abs();
+        let dy = (y - v).abs();
+        if dx < 38. && dy < 26. {
+            let edge = (dx - 19.).max(dy - 8.);
+            z += (landscape(u, v) - z) * (1. - smooth(0., 18., edge));
+        }
     }
     z
 }
@@ -173,14 +272,16 @@ pub fn ground(x: f32, y: f32) -> f32 {
     }
 }
 
-/// Liquid surface elevation, excluding walls and rock protruding through it.
+/// Water rendering uses these same horizontal rectangles. The depth buffer
+/// clips to the triangular bank and any solid rising out of the shallows.
 pub fn water(x: f32, y: f32) -> Option<f32> {
-    for (i, [bx, by]) in FALLS.into_iter().enumerate() {
-        if (x - bx).abs() <= 32. && (by - 86.0..=by).contains(&y) && basin(i, x, y).0 < 1.26 {
-            let level = lake_level(i);
-            if floor(x, y) < level {
-                return Some(level);
-            }
+    for (i, [u, v]) in FALLS.into_iter().enumerate() {
+        if (x - u).abs() > 24. || y > v || y < v - 64. {
+            continue;
+        }
+        let p = pool(i);
+        if (x - u).abs() <= p.half_width && y >= v - p.length && floor(x, y) < p.level {
+            return Some(p.level);
         }
     }
     None
@@ -282,218 +383,213 @@ impl Block {
             kind,
         }
     }
+}
 
-    fn overlaps(&self, [x, y]: [f32; 2], r: f32) -> bool {
-        (x - self.x).abs() < self.hx + r && (y - self.y).abs() < self.hy + r
+fn in_pool(x: f32, y: f32, r: f32) -> bool {
+    FALLS.iter().enumerate().any(|(i, &[u, v])| {
+        let p = pool(i);
+        (x - u).abs() < p.half_width + r && y > v - p.length - r && y < v + 12. + r
+    })
+}
+
+fn can_build(blocks: &[Block], x: f32, y: f32, hx: f32, hy: f32) -> bool {
+    let r = hx.max(hy);
+    if x.abs() + hx > 495.
+        || y - hy < -135.
+        || y + hy > 855.
+        || reserved(x, y, r + 6.)
+        || in_pool(x, y, r + 1.)
+        || STARTS
+            .iter()
+            .any(|&[u, v]| (x - u).abs() < hx + 12. && (y - v).abs() < hy + 12.)
+        || (x.abs() < 15. + hx && (y - 12.).abs() < 20. + hy)
+        || blocks
+            .iter()
+            .any(|b| (x - b.x).abs() < hx + b.hx + 1. && (y - b.y).abs() < hy + b.hy + 1.)
+    {
+        return false;
     }
+    // Test the footprint along both axes. Avoid blocking a track where
+    // it rounds a corner between widely separated samples.
+    let nx = (hx * 0.5) as usize + 1;
+    let ny = (hy * 0.5) as usize + 1;
+    (0..=ny).all(|j| {
+        let v = y - hy + 2. * hy * j as f32 / ny as f32;
+        (0..=nx).all(|i| {
+            let u = x - hx + 2. * hx * i as f32 / nx as f32;
+            path(u, v) > 0.85
+        })
+    })
 }
 
 fn build() -> Vec<Block> {
-    let mut blocks = Vec::new();
-    // The canyon mouth offers a vault on the left, a wall run on the right
-    // and a clear central sprint to the first launch plate.
-    for (kind, at, size, h) in [
-        (CARGO, [-6., 6.], [1.5, 2.], 1.6),
-        (STEEL, [6., 14.], [1.5, 9.], 6.),
-        (DECK, [8., 6.], [1., 2.], 2.),
-        (ROCK, [-12., -6.], [4., 7.], 6.),
-        (ROCK, [-22., -2.], [7., 11.], 16.),
-        (ROCK, [17., -3.], [6., 6.], 10.),
-        (DECK, [-10., -16.], [4., 3.], 1.8),
-        (CARGO, [6., -12.], [2., 2.], 1.3),
-        (ROCK, [-26., 21.], [5., 11.], 17.),
-        (ROCK, [-28., 35.], [9., 8.], 29.),
-        (ROCK, [-14., 48.], [8., 6.], 12.),
-        (DECK, [-9., 54.], [4., 3.], 7.),
-        (CARGO, [-8., 59.], [2., 2.], 1.7),
-        (ROCK, [24., 24.], [10., 7.], 16.),
-        (ROCK, [33., 32.], [8., 11.], 27.),
-        (DECK, [16., 35.], [5., 4.], 7.),
-        (DECK, [12., 40.], [4., 2.], 4.),
-        (CARGO, [9., 44.], [2., 2.], 1.9),
-        (ROCK, [42., 47.], [11., 13.], 22.),
-        (ROCK, [-42., 74.], [8., 10.], 15.),
-        (ROCK, [-51., 80.], [6., 7.], 31.),
-        (STEEL, [-32., 95.], [3., 9.], 9.),
-        (ROCK, [22., 106.], [8., 11.], 22.),
-        (ROCK, [42., 101.], [6., 9.], 34.),
-        (CARGO, [9., 64.], [2., 1.5], 1.4),
-        (STEEL, [-23., 119.], [1.5, 8.], 7.),
-        (STEEL, [-46., 133.], [1.5, 9.], 8.),
-    ] {
-        blocks.push(Block::new(kind, at, size, h));
-    }
+    // The first two salvage vaults sit at an existing wall and a low crate.
+    let mut blocks = vec![
+        Block::new(CARGO, [-6., 6.], [1.5, 2.], 1.6),
+        Block::new(STEEL, [6., 14.], [1.5, 9.], 6.),
+    ];
     for (i, [x, y]) in FALLS.into_iter().enumerate() {
-        blocks.push(Block::new(
-            FALL,
-            [x, y + 6.],
-            [6., 6.],
-            [18., 27., 23., 38., 42., 31.][i],
-        ));
-    }
-
-    // Striated rock needles around Cloud-Reach. Lower aprons and cantilevered
-    // landing pads give successive places to land between ascents.
-    for (x, y, h) in [
-        (-123., 212., 39.),
-        (-67., 245., 57.),
-        (-185., 251., 71.),
-        (-155., 316., 53.),
-        (-48., 291., 62.),
-        (-96., 355., 51.),
-        (-11., 330., 36.),
-        (-195., 370., 70.),
-        (-225., 295., 81.),
-        (-247., 217., 62.),
-        (58., 261., 75.),
-        (46., 338., 48.),
-    ] {
-        let east = if x < course_x(y) { 1. } else { -1. };
-        blocks.push(Block::new(ROCK, [x, y], [7., 8.], h));
-        blocks.push(Block::new(
-            ROCK,
-            [x - east * 7., y + 4.],
-            [5., 7.],
-            h * 0.67,
-        ));
-        blocks.push(Block::new(
-            DECK,
-            [x + east * 9., y - 3.],
-            [3., 4.],
-            h * 0.30,
-        ));
-        blocks.push(Block::new(ROCK, [x, y - 10.], [6., 3.], h * 0.15));
-    }
-    // Rust Ridge's cut faces step down into a wide machine court. Gaps
-    // between loader bays keep each of the four entrances usable.
-    for side in [-1., 1.] {
-        for lane in [-1., 1.] {
-            let y = 514. + lane * 33.;
-            for i in 0..3 {
-                let x = 96. + side * (53. + i as f32 * 11.);
-                blocks.push(Block::new(ROCK, [x, y], [5.5, 21.], 6. + i as f32 * 8.));
-            }
-            blocks.push(Block::new(STEEL, [96. + side * 44., y], [2., 13.], 10.));
-            for n in 0..3 {
-                let x = 96. + side * (30. + n as f32 * 3.);
-                blocks.push(Block::new(
-                    CARGO,
-                    [x, y - lane * 15.],
-                    [1.4, 3.],
-                    1.6 + n as f32 * 1.55,
-                ));
-            }
-        }
-    }
-    // Titan Gate flanking pylons, inner ring and broken outer causeway.
-    for side in [-1., 1.] {
-        for (dx, y, h, w) in [
-            (13., 779., 19., 3.),
-            (24., 784., 30., 4.),
-            (41., 770., 24., 4.),
-            (45., 735., 17., 3.),
-            (51., 720., 24., 4.),
-            (62., 699., 36., 5.),
-            (78., 671., 29., 4.),
-        ] {
-            let x = -8. + dx * side;
-            blocks.push(Block::new(BASALT, [x, y], [w, w], h));
-            blocks.push(Block::new(BASALT, [x, y], [w + 1.5, w + 1.5], h * 0.27));
-        }
-    }
-
-    // Remove props in the nine-metre clear lane between the relays, keeping
-    // the direct line walkable even without a grapple.
-    blocks.retain(|b| {
-        let a = course_x(b.y - b.hy);
-        let c = course_x(b.y + b.hy);
-        let margin = if b.y < 72. { 4.5 } else { 6.5 };
-        b.x + b.hx <= a.min(c) - margin || b.x - b.hx >= a.max(c) + margin
-    });
-
-    // Mining camps occupy the plateau, each with a low cache or a climb to
-    // a lookout. First two caches already have homes on the landing strip.
-    for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(2) {
-        let h = [1.6, 3.2, 8., 12., 2., 5.][i % 6];
-        blocks.push(Block::new(DECK, [x, y], [3.5, 3.5], h));
-        if h > 2. {
-            let side = if x >= course_x(y) { 1. } else { -1. };
-            for j in 1..(h / 1.8) as usize + 1 {
-                blocks.push(Block::new(
-                    CARGO,
-                    [x + side * (2. + j as f32 * 3.), y],
-                    [1.5, 2.],
-                    h - 1.7 * j as f32,
-                ));
-            }
-        }
-    }
-
-    // Break the outer basin into little expeditions with a different rock
-    // profile in each biome. A fixed hash keeps the same silhouette on load.
-    let mut state = 0x9e37_79b9_u32;
-    let mut roll = || {
-        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (state >> 8) as f32 / 16_777_216.
-    };
-    for j in 0..16 {
-        for i in 0..16 {
-            let x = -468. + i as f32 * 62. + (roll() - 0.5) * 30.;
-            let y = -107. + j as f32 * 62. + (roll() - 0.5) * 30.;
-            if (x - course_x(y)).abs() < 42.
-                || GOALS
-                    .iter()
-                    .any(|&[a, b]| (x - a).abs() < 89. && (y - b).abs() < 78.)
-            {
-                continue;
-            }
-            let (kind, w, h) = match sector(x, y) {
-                0 => (ROCK, 9. + roll() * 10., 12. + roll() * 26.),
-                1 => (ROCK, 4. + roll() * 5., 24. + roll() * 55.),
-                2 => (
-                    if roll() > 0.52 { STEEL } else { ROCK },
-                    8. + roll() * 6.,
-                    8. + roll() * 18.,
-                ),
-                _ => (BASALT, 4. + roll() * 6., 15. + roll() * 39.),
+        let height =
+            [18., 26., 16., 22., 33., 17.][i % 6] + if sector(x, y) == 1 { 15. } else { 0. };
+        blocks.push(Block::new(FALL, [x, y + 6.], [6., 6.], height));
+        // Anchor the spillway to a stepped rock shelf. Its sides are
+        // deliberately unequal, breaking the cliff silhouette.
+        for sign in [-1., 1.] {
+            let span = if (sign > 0.) == (i % 2 == 0) { 5. } else { 8. };
+            let u = x + sign * (6. + span);
+            let v = y + 5. + 2. * sign;
+            let rises = if span == 5. {
+                height * 0.52
+            } else {
+                height * 1.27
             };
-            let dir = if roll() > 0.5 { 1. } else { -1. };
-            let rock = Block::new(kind, [x, y], [w, w * 0.9], h);
-            let toe = Block::new(
-                kind,
-                [x + w * dir, y - w * 0.35],
-                [w * 0.68, w * 0.78],
-                h * 0.4,
-            );
-            if CHESTS
+            if STARTS
                 .iter()
-                .chain(FALLS.iter())
-                .any(|&at| rock.overlaps(at, 22.) || toe.overlaps(at, 22.))
+                .all(|&[a, b]| (a - u).abs() > span + 5. || (b - v).abs() > 14.)
+                && !reserved(u, v, span + 3.)
+                && !(u.abs() < 5. && v < 40. && v > 0.)
             {
-                continue;
+                blocks.push(Block::new(ROCK, [u, v], [span, 7.], rises));
             }
-            blocks.extend([rock, toe]);
+        }
+    }
+
+    // Lift the larger shelters, then stagger low stacked freight up one
+    // side. Each cache can be reached by climbing even without a grapple.
+    for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(2) {
+        let steps = if i < 9 { 0 } else { [0, 1, 0, 3, 1, 2][i % 6] };
+        let height = 1.5 * (steps + 1) as f32;
+        let deck = Block::new(DECK, [x, y], [3.65, 3.48], height);
+        let side = if x < 0. { -1. } else { 1. };
+        for step in 0..steps {
+            let u = x + side * (5.14 + 3. * step as f32);
+            let mut cargo = Block::new(CARGO, [u, y], [1.5, 1.78], 1.36);
+            cargo.top = deck.top - 1.5 * (step + 1) as f32;
+            if cargo.top > ground(u, y) + 0.2 && !reserved(u, y, 3.) {
+                blocks.push(cargo);
+            }
+        }
+        blocks.push(deck);
+    }
+
+    // At the mine, wind farm, floodplain and column fields the same road
+    // network passes different buildings and different natural formations.
+    let mut seed = 0x3b55_6aa9u32;
+    let mut roll = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 8) as f32 / 16777216.
+    };
+    for j in 0..22 {
+        for i in 0..22 {
+            let px = -472.5 + i as f32 * 45.;
+            let py = -112.5 + j as f32 * 45.;
+            let area = sector(px, py);
+            let family = roll();
+            let works = family < [0.22, 0.16, 0.55, 0.23][area];
+            let spire = area == 3 && !works && family < 0.85;
+            let kind = if works {
+                STEEL
+            } else if spire {
+                BASALT
+            } else {
+                ROCK
+            };
+            let (short, long, rise) = if works {
+                (1.65 + roll() * 2.2, 7.5 + roll() * 5.7, 4.4 + roll() * 7.2)
+            } else if spire {
+                (2.3 + 3.8 * roll(), 4.2 + 2.6 * roll(), 13. + 38. * roll())
+            } else {
+                (
+                    4.6 + roll() * 5.4,
+                    6. + roll() * 6.8,
+                    [11., 21., 7., 9.][area] + [16., 46., 14., 22.][area] * roll(),
+                )
+            };
+            let (hx, hy) = if roll() > 0.54 {
+                (short, long)
+            } else {
+                (long, short)
+            };
+            let mut center = None;
+            for _ in 0..10 {
+                let (x, y) = (px + 34. * (roll() - 0.5), py + 34. * (roll() - 0.5));
+                if can_build(&blocks, x, y, hx, hy) {
+                    center = Some([x, y]);
+                    break;
+                }
+            }
+            let Some([x, y]) = center else {
+                continue;
+            };
+            blocks.push(Block::new(kind, [x, y], [hx, hy], rise));
+
+            // One side scales up into a ridge, the other breaks into
+            // traversable ledges. Leave gaps between neighbouring groups.
+            let side = if roll() > 0.5 { 1. } else { -1. };
+            for part in 0..3 {
+                let sign = if part == 1 { -side } else { side };
+                let (width, depth, h, material) = match (works, part) {
+                    (true, 0) => (2.1, 1.5, 1.46, CARGO),
+                    (true, 1) => (3.6, 3.2, rise * 0.46, DECK),
+                    (true, _) => (1.7, 3.4, 2.9, CARGO),
+                    (false, 0) => (hx * 0.64, hy * 0.77, rise * (0.48 + 0.4 * roll()), kind),
+                    (false, 1) => (
+                        hx * 0.71,
+                        hy * 0.56,
+                        rise * 0.32,
+                        if area == 1 { DECK } else { kind },
+                    ),
+                    (false, _) => (2.9, 2.6, 1.55, if area == 2 { CARGO } else { ROCK }),
+                };
+                let (u, v) = if part == 2 {
+                    (x + hx * (roll() - 0.5), y + sign * (hy + depth + 1.2))
+                } else {
+                    (x + sign * (hx + width + 1.2), y + hy * (roll() - 0.5))
+                };
+                if can_build(&blocks, u, v, width, depth) {
+                    blocks.push(Block::new(material, [u, v], [width, depth], h));
+                }
+            }
         }
     }
     blocks
 }
 
-/// Launch plates follow the main route with optional detours to the high caches.
+/// Each crossroads has a nearby launch, biased towards the flattest
+/// available shoulder so the plate can sit flush with the lane.
 pub fn pads() -> &'static [[f32; 3]] {
     static PADS: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
     PADS.get_or_init(|| {
         let mut points = vec![[3., 26., 0.]];
-        for y in [
-            57., 114., 158., 204., 245., 270., 319., 362., 408., 445., 480., 550., 592., 644.,
-            697., 719.,
-        ] {
-            let x = course_x(y) + if points.len() % 2 == 0 { 3. } else { -3. };
-            points.push([x, y, floor(x, y)]);
-        }
-        for [x, y] in CHESTS.into_iter().skip(2) {
-            let px = x + if x > course_x(y) { -8. } else { 8. };
-            if water(px, y).is_none() && nearby(px, y, 1.6).next().is_none() {
-                points.push([px, y, ground(px, y)]);
+        for (i, &[cx, cy]) in crossings().iter().enumerate() {
+            if cx.abs() < 1. && cy.abs() < 1. {
+                continue;
+            }
+            let mut best = 0.87;
+            let mut pick = None;
+            for k in 0..12 {
+                let angle = (i * 13 + k * 5) as f32 * 0.5235988;
+                let (sn, cs) = exact_game_core::math::sin_cos(angle);
+                let x = cx + 14.5 * sn;
+                let y = cy + 14.5 * cs;
+                if x.abs() > 492.
+                    || !(-132. ..852.).contains(&y)
+                    || reserved(x, y, 4.)
+                    || in_pool(x, y, 2.)
+                    || nearby(x, y, 2.1).next().is_some()
+                {
+                    continue;
+                }
+                let z = ground(x, y);
+                let slope = (ground(x + 1., y) - ground(x - 1., y)).abs()
+                    + (ground(x, y + 1.) - ground(x, y - 1.)).abs();
+                if slope < best {
+                    best = slope;
+                    pick = Some([x, y, z]);
+                }
+            }
+            if let Some(p) = pick {
+                points.push(p);
             }
         }
         points
@@ -504,26 +600,35 @@ pub fn anchors() -> &'static [[f32; 3]] {
     static HOOKS: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
     HOOKS.get_or_init(|| {
         let mut points = vec![[1., 21., 11.]];
-        // Alternating offsets leave an open tangent for releasing each swing.
-        for n in 0..28 {
-            let y = 56. + n as f32 * 26.;
-            let x = course_x(y) + if n % 2 == 0 { 3. } else { -3. };
-            points.push([x, y, floor(x, y) + [13., 16., 11.][n % 3]]);
-        }
-        for (i, b) in blocks().iter().enumerate() {
-            if b.kind == FALL
-                || (b.top - b.base > 14. && (i % 4 == 0 || (b.x - course_x(b.y)).abs() < 85.))
-            {
-                let offset = if b.x > course_x(b.y) { -1. } else { 1. };
-                let x = b.x + offset * (b.hx + 1.2);
-                let z = b.top.min(ground(x, b.y) + 34.) + 1.6;
-                if floor(x, b.y) < z - 2. {
-                    points.push([x, b.y, z]);
+        // A loose, staggered lattice of hooks makes traversing in any
+        // direction viable. Move the high hooks to the rims of tall mesas.
+        for j in 0..23 {
+            for i in 0..23 {
+                let x = -472. + i as f32 * 42.5 + 11. * sin(3.3 * j as f32 + 1.9 * i as f32);
+                let y = -112. + j as f32 * 42.5 + 11. * sin(2.4 * i as f32 - 3.8 * j as f32);
+                if reserved(x, y, 5.) || (x.abs() < 20. && (y - 12.).abs() < 27.) {
+                    continue;
+                }
+                let h = 11. + ((i * 5 + j * 7) % 8) as f32;
+                let z = floor(x, y);
+                if z - ground(x, y) < 34. {
+                    points.push([x, y, z + h]);
                 }
             }
         }
+        for (i, b) in blocks().iter().enumerate() {
+            if b.kind != FALL && (b.top - b.base < 20. || i % 2 == 0) {
+                continue;
+            }
+            let x = b.x + if i % 3 == 0 { -b.hx - 1.9 } else { b.hx + 1.9 };
+            let y = b.y - 0.51 * b.hy;
+            let z = b.top.min(ground(x, y) + 34.) + 1.7;
+            if !reserved(x, y, 3.) && floor(x, y) < z - 2. {
+                points.push([x, y, z]);
+            }
+        }
         for [x, y] in CHESTS.into_iter().skip(2) {
-            points.push([x, y, floor(x, y) + 9.]);
+            points.push([x, y, floor(x, y) + 10.]);
         }
         points
     })
@@ -615,7 +720,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn landing_strip_leads_to_the_first_pad_and_two_parkour_lines() {
+    fn movement_fixtures_are_part_of_an_open_crossing() {
         assert_eq!(ground(0., 0.), 0.);
         assert_eq!(water(0., 0.), None);
         assert_eq!(floor(-6., 6.), 1.6);
@@ -632,27 +737,80 @@ mod tests {
     }
 
     #[test]
-    fn all_four_objectives_have_an_unbroken_walkable_route() {
-        let mut start = [0., 0.];
-        for (i, destination) in GOALS.into_iter().enumerate() {
-            assert_eq!(sector(destination[0], destination[1]), i);
-            let delta = [destination[0] - start[0], destination[1] - start[1]];
-            let length = sqrt(delta[0] * delta[0] + delta[1] * delta[1]);
-            for offset in [-4., 0., 4.] {
-                let mut last = None::<f32>;
-                for n in 0..=1024 {
-                    let t = n as f32 / 1024.;
-                    let x = start[0] + delta[0] * t + offset * delta[1] / length;
-                    let y = start[1] + delta[1] * t - offset * delta[0] / length;
-                    let h = ground(x, y);
-                    assert_eq!(floor(x, y), h, "obstruction at {x},{y}");
-                    if let Some(prev) = last {
-                        assert!((h - prev).abs() < 0.15, "slope at {x},{y}");
-                    }
-                    last = Some(h);
+    fn keep_the_vault_and_its_forecourt_level_and_empty() {
+        for y in 651..=814 {
+            let span = if y < 690 { 19 } else { 62 };
+            for x in -span..=span {
+                let (x, y) = (x as f32, y as f32);
+                assert_eq!(floor(x, y), 18., "{x}, {y}");
+                assert!(water(x, y).is_none() && nearby(x, y, 0.).next().is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn districts_offer_local_vertical_routes_and_shorelines() {
+        // Traversal is available around the entire map, including its flanks.
+        for i in 0..5 {
+            for j in 0..5 {
+                let x = -400. + 200. * i as f32;
+                let y = -40. + 200. * j as f32;
+                let local = |p: &&[f32; 3]| (p[0] - x).abs() <= 100. && (p[1] - y).abs() <= 100.;
+                assert!(
+                    pads().iter().filter(local).count() >= 2,
+                    "too few pads near {x},{y}"
+                );
+                assert!(
+                    anchors().iter().filter(local).count() >= 6,
+                    "too few anchors near {x},{y}"
+                );
+                assert!(nearby(x, y, 100.).count() >= 14, "no cover near {x},{y}");
+            }
+        }
+        for [x, y, _] in pads() {
+            assert_eq!(water(*x, *y), None);
+        }
+    }
+    #[test]
+    fn water_planes_are_entirely_enclosed_by_terrain_or_headwall() {
+        for (i, [x, y]) in FALLS.into_iter().enumerate() {
+            let p = pool(i);
+            for k in 0..=256 {
+                let t = k as f32 / 256.;
+                let u = x + p.half_width * (2. * t - 1.);
+                let v = y - t * p.length;
+                for [px, py] in [
+                    [u, y],
+                    [u, y - p.length],
+                    [x - p.half_width, v],
+                    [x + p.half_width, v],
+                ] {
+                    assert!(
+                        floor(px, py) > p.level,
+                        "exposed edge at pool {i}, {px},{py}"
+                    );
                 }
             }
-            start = destination;
+        }
+    }
+
+    #[test]
+    fn climbable_routes_up_each_salvage_platform() {
+        for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(9) {
+            let side = if x < 0. { -1. } else { 1. };
+            let mut h = floor(x, y);
+            for step in 0..=3 {
+                let u = x + side * (5.14 + 3. * step as f32);
+                let next = floor(u, y);
+                assert!(
+                    h - next < 1.7,
+                    "unclimbable cache {i}, step {step}: {h} to {next}"
+                );
+                if next <= ground(u, y) {
+                    break;
+                }
+                h = next;
+            }
         }
     }
 
