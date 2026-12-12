@@ -479,56 +479,7 @@ impl State {
         } else {
             false
         };
-        let mut hit = false;
-        if fire {
-            self.arc = [None; 3];
-            let bonus = if self.hot_swap > 0 { 3 } else { 1 };
-            self.hot_swap = 0;
-            let dmg = [20, 22, 48, 85, 36, 78, 95, 108][self.weapon as usize]
-                * bonus
-                * (100 + 20 * (self.tier[self.weapon as usize] - 1))
-                / 100;
-            let element = [0, 3, 1, 2, 0, 1, 0, 0][self.weapon as usize];
-            if self.weapon != 0 {
-                self.events |= 1
-                    << if self.weapon < 4 {
-                        14 + self.weapon
-                    } else {
-                        21 + self.weapon
-                    };
-            }
-            let eye = self.eye();
-            let dir = self.direction();
-            if let Some(h) = self.horde.shoot(eye, dir, dmg, element) {
-                self.arc = h.arc;
-                hit = true;
-                self.hit_age = 0;
-                self.hits = self.hits.saturating_add(1);
-                self.effect(h.pos, 1, h.damage);
-            } else {
-                // Stop the visible spark at the first cliff, building or ground face.
-                let mut lo = 0.;
-                let mut hi = 110.;
-                let point = |d: f32| {
-                    [
-                        eye[0] + dir[0] * d,
-                        eye[1] + dir[1] * d,
-                        eye[2] + dir[2] * d,
-                    ]
-                };
-                if !world::clear(eye, point(hi)) {
-                    for _ in 0..10 {
-                        let m = (lo + hi) * 0.5;
-                        if world::clear(eye, point(m)) {
-                            lo = m
-                        } else {
-                            hi = m
-                        }
-                    }
-                    self.effect(point(lo), 0, 0);
-                }
-            }
-        }
+        let hit = fire && self.attack();
         if self.horde.remaining() < before.remaining() {
             self.settle(&before);
             if self.horde.remaining() == 0 && self.health > 0 {

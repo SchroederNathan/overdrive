@@ -70,6 +70,7 @@ impl Sight {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hit {
+    pub(crate) slot: usize,
     pub arc: [Option<[f32; 3]>; 3],
     pub pos: [f32; 3],
     pub kind: u8,
@@ -541,6 +542,17 @@ impl Horde {
     /// Ray vs scaled body ellipsoids. Sort by surface depth, so the near
     /// side of a large boss can occlude a drone even if its centre is farther.
     pub fn shoot(&mut self, eye: [f32; 3], dir: [f32; 3], damage: u32, element: u8) -> Option<Hit> {
+        self.trace(eye, dir, damage, element, 0, 10.)
+    }
+    pub(crate) fn trace(
+        &mut self,
+        eye: [f32; 3],
+        dir: [f32; 3],
+        damage: u32,
+        element: u8,
+        skip: u32,
+        chain_reach: f32,
+    ) -> Option<Hit> {
         let dir = xyz(dir).normalize_or_zero();
         if dir == Vec3::ZERO || damage == 0 {
             return None;
@@ -548,7 +560,7 @@ impl Horde {
         let mut depth = 180.;
         let mut slot = None;
         for (i, b) in self.bots.iter().enumerate() {
-            if b.hp == 0 {
+            if b.hp == 0 || skip & (1 << i) != 0 {
                 continue;
             }
             let inv = Vec3::new(2. / b.width(), 2. / b.width(), 2. / b.height());
@@ -588,6 +600,7 @@ impl Horde {
             damage
         };
         let mut hit = Hit {
+            slot: i,
             arc: [None; 3],
             pos,
             kind: b.kind,
@@ -606,7 +619,7 @@ impl Horde {
                     if energy == 0 {
                         break;
                     }
-                    let mut nearest = 10. * 10.;
+                    let mut nearest = chain_reach * chain_reach;
                     let mut next = None;
                     for (j, o) in self.bots.iter().enumerate() {
                         if o.hp == 0 || visited & (1 << j) != 0 {
