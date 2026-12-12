@@ -236,8 +236,8 @@ def backstop():
     m.floor("A8795F", 0, 16.52, 44, 1.0, .03)
     for s in (-1, 1):
         x = s*13.9
-        m.box(blue, x, 8.5, 1.62, .69, 18, 3.44)
-        for i in range(6):
+        m.box(blue, x, 3.75, 1.62, .69, 27.5, 3.44)
+        for i in range(-3, 6):
             y = i*3
             m.box(teal, x-s*.26, y, 1.59, .45, 2.91, 3.36, .08)
             m.box(pale, x-s*.28, y, 3.34, .5, 2.97, .15)
@@ -461,6 +461,15 @@ def cliffs():
         for i in range(3):
             dx = x+(i-1)*w*.7
             spire(dx, y-d*.76, w*rng.uniform(.21,.54), d*.41, h*rng.uniform(.51,.94), False)
+    # Continue around the depot after drawing the original, seeded skyline.
+    for x, y, w, d, h in [
+        (-29, -4, 7, 8, 12), (-27, -15, 6, 8, 9), (-22, -22, 7, 6, 13),
+        (-14, -26, 5, 5, 10), (-7, -30, 6, 5, 8), (2, -34, 7, 5, 8.5),
+        (9, -27, 4, 5, 11), (15, -23, 6, 6, 13), (24, -18, 5, 8, 10),
+        (27, -7, 7, 7, 9.5),
+    ]:
+        spire(x, y, w, d, h, False)
+        spire(x-w*.64, y+d*.31, w*.48, d*.6, h*.73, False)
     m.finish()
 
 
@@ -532,6 +541,71 @@ def set_dressing():
     m.finish()
 
 
+def depot():
+    """Service entrance opposite the targets, built facing the local apron."""
+    m = Batch("Depot • service bay")
+    # The apron continues across a drainage trench to the loading doors.
+    m.floor(ink, 0, 7.6, 28, 5.3, -.014)
+    for i in range(-5, 6):
+        x = i * 2.42
+        m.floor("65797B" if i % 2 else "697D7E", x, 7.6, 2.397, 4.36, .001)
+        m.floor(steel, x, 5.32, 2.38, .12)
+        for j in range(12):
+            m.floor(ink, x + (j-5.5)*.19, 5.32, .099, .09, .012)
+        for y in (1.69, 3.61, 7.33):
+            m.floor("50686B", x, y, 2.39, .029, .005)
+            for side in (-1, 1):
+                m.floor(blue, x+side*1.08, y-.16, .08, .09, .007)
+    for s in (-1, 1):
+        m.floor(white, s*1.45, 2.04, .094, 3.1)
+        m.floor(white, s*1.12, 3.59, .75, .094)
+        m.floor(gold, s*3.34, 6.99, .11, 2.94)
+    m.floor(gold, 0, 4.66, 26, .14)
+    for i in range(-19, 20):
+        x = i*.63
+        m.face("E4C48A", [(x-.19,4.82,.009),(x+.09,4.82,.009),
+                          (x+.29,5.13,.009),(x+.01,5.13,.009)])
+
+    m.box(blue, 0, 10, 1.61, 28, .98, 3.44)
+    for i in range(-4, 5):
+        x = i*3
+        m.plate(teal, x, 9.5, 1.71, 2.94, .31, 3.34, .17)
+        m.box(pale, x, 9.45, 3.37, 2.98, .46, .14)
+        m.front(blue, x, 9.33, .51, 2.94, .97)
+        m.front(pale, x, 9.32, 2.76, 2.93, .095)
+        m.box(ink, x-1.5, 9.33, 1.73, .17, .33, 3.57)
+    m.box("E6CB9E", 0, 10, 2.36, 11.7, 2.3, 4.84, .19)
+    m.box(ink, 0, 9.8, 4.78, 12.06, 2.76, .26, .1)
+    m.box(orange, 0, 9.78, 4.99, 12.1, 2.81, .19, .11)
+    m.box("FFDBA3", 0, 9.78, 5.12, 12.11, 2.82, .08, .11)
+    m.floor("435963", 0, 8.93, 11.85, 1.45, .019)
+    m.plate(ink, 0, 8.8, 1.83, 6.41, .38, 3.75, .18)
+    for i in range(14):
+        m.box("4E6975" if i < 11 else "415962", 0, 8.59, .129+i*.249, 6.05, .1, .227)
+    m.box(ink, 0, 8.5, 3.71, 7.22, 1.12, .23, .07)
+    m.box(orange, 0, 8.47, 3.86, 7.28, 1.21, .081, .08)
+    for s in (-1, 1):
+        x = s*3.22
+        m.box(steel, x, 8.56, 1.77, .34, .48, 3.56, .056)
+        m.box(blue, x, 8.54, .31, .47, .59, .68, .06)
+        m.box(gold, x, 8.54, 1.01, .36, .5, .29, .05)
+        m.front("9DECE6", s*2.61, 7.925, 3.72, .77, .077)
+        m.plate(ink, s*1.54, 8.53, 2.32, 2.57, .1, .58, .09)
+        m.front(teal, s*1.54, 8.466, 2.32, 2.4, .38)
+        m.front("78ACA7", s*1.54, 8.455, 2.21, 2.4, .15)
+    m.plate(orange, -4.58, 8.82, 2.34, 1.98, .21, 2.54, .11)
+    number(m, -4.58, 8.65, 1.76, 1.24)
+    fan(m, 4.55, 8.78, 2.71, 1.94, 1.33)
+    m.box(steel, 3.24, 9.81, 5.54, 2.96, 1.47, .76, .08)
+    fan(m, 3.24, 9.07, 5.54, 2.68, .59)
+    relay(m, -4.36, 9.93, 5.15, 2.18)
+    for x, y, color in [(-8.14,7.74,steel), (-6.41,7.9,orange), (6.9,7.26,teal)]:
+        crate(m, x, y, 0, 1.54, color)
+    crate(m, -8.09, 7.73, 1.48, 1.54, teal)
+    m.points = [(-x, -y, z) for x, y, z in m.points]
+    m.finish()
+
+
 def build():
     """Add the complete range to the active collection without changing existing objects."""
     runway()
@@ -541,3 +615,4 @@ def build():
     powerlines()
     cliffs()
     set_dressing()
+    depot()
