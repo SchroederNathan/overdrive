@@ -5,11 +5,15 @@
       {
         "bytes": 2473,
         "for": "Separate wave arrival timing from the ammo counter in the GPU frame data."
+      },
+      {
+        "bytes": 221597,
+        "for": "Blender shop illustrations, run economy, animated powers, attack telegraphs and five cast cues."
       }
     ],
     "tierAllowance": {
-      "bytes": 3456000,
-      "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
+      "bytes": 3677184,
+      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects and the sound bank including five power cues."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -30,11 +34,15 @@
       {
         "bytes": 5663,
         "for": "Terrain-aware enemy poses, winch cables, wave arrival effects and pursuit across raised routes."
+      },
+      {
+        "bytes": 211758,
+        "for": "Blender shop illustrations, run economy, animated powers, attack telegraphs and five cast cues."
       }
     ],
     "tierAllowance": {
-      "bytes": 3420160,
-      "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
+      "bytes": 3632128,
+      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects and the sound bank including five power cues."
     }
   }
 }
