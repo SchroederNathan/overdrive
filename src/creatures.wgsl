@@ -227,6 +227,73 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         let pulse=drive*(.57+.24*sin(tm*24.));
         body.color=mix(body.color,vec3f(1.,.182,.044),pulse);
     }
+    if (model==12. || model==13. || model==60.) && t.params.y>0. {
+        // Current climbs the dark armour seams as the limbs draw back.
+        let weld=select(vec3f(1.,.28,.032),vec3f(.864,.31,1.),model==60.);
+        let surge=fract(2.6*pos.z-t.params.y*2.);
+        if pigment.r<.45 && surge<.19 {
+            body.color+=weld*(.36+.56*drive);
+        }
+    }
     body.p.y-=.039*hit;
     return body;
+}
+
+// Broken, counter-rotating mechanical seals. The open centre keeps the
+// combatant readable. Release blows out the rim before the teeth disappear.
+fn titanDial(p:vec2f,r:f32,kind:f32,phase:f32)->vec4f {
+    if r<.42 || r>.99 || p.y< -.48 {discard;}
+    let crown=kind==14.;
+    let giant=kind==13.;
+    let heat=min(phase,1.);
+    let burst=max(0.,phase-1.);
+    let angle=atan2(p.y,p.x)*.15915494;
+    let spin=game.clock.x*.074+heat*heat*.094;
+    let count=select(8.,12.,giant);
+    let turn=fract((angle+spin)*count)-.5;
+    let wing=abs(turn);
+    let clock=fract((angle-spin*.61)*24.);
+    let ink=vec3f(.081,.045,.117);
+    let rim=select(vec3f(1.,.193,.032),vec3f(.651,.133,1.),crown);
+    let enamel=select(vec3f(1.,.682,.068),vec3f(1.,.536,.992),crown);
+    let core=select(vec3f(1.,.986,.616),vec3f(.977,.951,1.),crown);
+    // Unfurl from the apex towards the shoulders.
+    let span=.52*heat+.042-.43*burst;
+    if abs(fract(angle+.25)-.5)>.75*span+.051 {discard;}
+    // Licks of plasma chase the ratchet. Each kink follows a tooth instead
+    // of changing randomly at every camera sample.
+    let zig=abs(fract(angle*32.-spin*5.)-.5);
+    let spark=abs(r-.754-.12*zig+.05*wing);
+    if spark<.015*heat && burst<.42 && wing>.17 && clock>.093 {
+        return vec4f(select(rim,core,spark<.008),1.);
+    }
+    let edge=abs(r-.652);
+    let ring=edge+.13*max(wing-.325,0.);
+    let gap=burst*.055;
+    var c=ink;
+    if ring<.05-gap && wing<.46-.32*burst {
+        if ring<.035-gap {c=rim;}
+        if ring<.02-gap {c=select(enamel,core,heat>.79);}
+    }else if abs(r-.535)<.024-gap && clock<.69-.3*burst {
+        if abs(r-.535)<.012-gap {c=core;}
+    }else{
+        // Broad pistons, raked drill blades and long split crown points.
+        var tooth=max(wing*.5,abs(r-.785)*.86+.206*wing);
+        if giant {
+            let rake=turn-(r-.796)*1.78;
+            tooth=max(.51*abs(rake),abs(r-.796)*.66+.24*abs(rake));
+        }
+        if crown {
+            tooth=abs(r-.79)*.58+wing*.53;
+        }
+        let distance=tooth+burst*.108;
+        if distance>.11 {discard;}
+        if distance<.094 {c=rim;}
+        if distance<.069 {c=select(enamel,core,turn<0.);}
+        if distance<.033 {c=select(core,ink,crown);}
+        if !crown && !giant && r<.848 && abs(fract((r-.14)*17.)-.5)<.172 {
+            c=ink;
+        }
+    }
+    return vec4f(c,1.);
 }

@@ -20,7 +20,12 @@ struct Paint<'a> {
 
 pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
     strikes::draw(s, sorted);
-    let Some(h) = s.horde.active_hazard() else {
+    let hazard = s.horde.active_hazard();
+    let leader = &s.horde.bots[0];
+    if leader.kind >= 12 && leader.hp > 0 && s.gate == 0 {
+        herald(s, leader, hazard, &mut sorted[30]);
+    }
+    let Some(h) = hazard else {
         return;
     };
     let (left, right) = sorted.split_at_mut(31);
@@ -40,6 +45,60 @@ pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
         Pattern::Meteors => paint.starfall(),
         Pattern::Crown => paint.crown(),
     }
+}
+
+// A mechanical aureole unfolds behind each titan. Keep the ground clear for
+// the actual hazard, and let the release break the dial into flying teeth.
+fn herald(s: &State, b: &Bot, hazard: Option<Hazard>, plates: &mut Vec<Item>) {
+    let age = s.round_age;
+    let (sn, cs) = b.yaw.sin_cos();
+    let forward = Vec3::new(sn, cs, 0.);
+    let height = b.height();
+    let base = Vec3::new(b.x, b.y, b.z);
+    // A grappling player can sweep behind a titan before it turns.
+    // Never cross the eye with the plane or draw it over the chassis.
+    let facing = (xyz(s.eye()) - base).dot(forward) / height;
+    if facing <= 0. {
+        return;
+    }
+    let phase = if let Some(h) = hazard {
+        if h.age >= h.windup + 9 {
+            return;
+        }
+        if h.age < h.windup {
+            h.age as f32 / h.windup as f32
+        } else {
+            1. + (h.age - h.windup) as f32 / 9.
+        }
+    } else if age < 54 {
+        // Phase in with the rising scan, letting the embers arc past the
+        // shoulders as the last sliver of the chassis takes shape.
+        let t = age as f32 / 54.;
+        for j in 0..16 {
+            let k = j as f32;
+            let u = (t * 1.42 - (k * 0.618).fract() * 0.42).clamp(0., 1.);
+            if u == 0. || u == 1. {
+                continue;
+            }
+            let (a, c) = (k * 2.4 + u * 0.94).sin_cos();
+            let d = 0.45 + 0.54 * u;
+            let rise = u * (1.95 + 0.78 * (k * 3.9).sin().abs() - u * 1.66);
+            let pos = base + Vec3::new(a * d, c * d, rise) * height;
+            let radius = height * 0.094 * (u * 0.5 * TAU).sin();
+            let tint = if b.kind == 14 { 1. } else { 2. };
+            let style = if j % 4 == 0 { 35. } else { 38. };
+            plates
+                .push(Item::place(30, point(pos), [radius; 3], 0., style).slope(tint, k + u * 4.));
+        }
+        (t * 2.).min(1.) + ((t - 0.6) * 2.5).max(0.)
+    } else {
+        return;
+    };
+    let center = base + (Vec3::Z * 0.61 - forward * 0.31) * height;
+    let r = (facing * 3.).min(1.)
+        * height
+        * (0.59 + 0.36 * phase.min(1.).sqrt() + 0.41 * (phase - 1.).max(0.));
+    plates.push(Item::place(30, point(center), [r; 3], b.yaw, 42.).slope(b.kind as f32, phase));
 }
 
 impl Paint<'_> {
@@ -153,7 +212,9 @@ impl Paint<'_> {
             for j in 0..6 {
                 let d = (j as f32 + self.progress * 3.).fract();
                 let p = center + axis * half * ((j as f32 + d) / 3. - 1.);
-                if j == 2 || j == 4 {
+                // Keep the central burst in each lane. A fully enraged
+                // six-lane cross shares its marker budget with the dial.
+                if j == 2 || (j == 4 && h.pattern != Pattern::Cross) {
                     if self.live {
                         let age = self.tick as f32 / 9.;
                         self.spark(self.at(p, 0.75 + age), 1.25 + 2. * age, 41., age);
@@ -291,6 +352,46 @@ impl Paint<'_> {
                     ));
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn titan_arrivals_give_way_to_the_fight_and_never_mask_the_gate() {
+        let mut s = State::default();
+        let mut batches = vec![Vec::new(); 32];
+        let mut measure = |s: &State| {
+            batches[30].clear();
+            batches[31].clear();
+            draw_attacks(s, &mut batches);
+            batches[30].len() + batches[31].len()
+        };
+        for (wave, kind) in [(5, 12), (20, 13), (30, 14)] {
+            s.wave = wave;
+            s.horde.bots[0] = Bot {
+                y: -30.,
+                kind,
+                hp: 100,
+                max_hp: 100,
+                ..Bot::default()
+            };
+            s.round_age = 16;
+            assert!((2..=36).contains(&measure(&s)), "wave {wave}");
+            s.body.y = -36.;
+            assert_eq!(measure(&s), 0);
+            s.body.y = 0.;
+            s.gate = 299;
+            assert_eq!(measure(&s), 0);
+            s.gate = 0;
+            s.round_age = 80;
+            assert_eq!(measure(&s), 0);
+            s.round_age = 24;
+            s.horde.bots[0].hp = 0;
+            assert_eq!(measure(&s), 0);
         }
     }
 }

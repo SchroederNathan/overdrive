@@ -52,13 +52,19 @@ fn gearPaint(o:Painted, base:vec3f)->vec3f {
     return mix(rgb,hot,step(.93,phase)*(.6+.4*discharge));
 }
 
-// Styles 30-41 borrow the unit water quad. Anchor the charge to the animated
+// Styles 30-42 borrow the unit water quad. Anchor the charge to the animated
 // glove joint, then interpolate into the saved world trajectory in view space.
 fn powerPlate(t:Item,p:vec3f)->vec4f {
     let age=t.params.z;
     let shape=t.params.x;
     let uv=p.xz*2.-vec2f(0.,1.);
     var at=camera(t.at.xyz);
+    if shape==42. {
+        // The titan dial is upright in the world. Its two side edges have
+        // different depths as the player circles the attack.
+        let across=vec3f(cos(t.at.w),-sin(t.at.w),0.);
+        return clip(camera(t.at.xyz+(across*uv.x+vec3f(0.,0.,uv.y))*t.size.x));
+    }
     if shape==36. {
         let end=camera(t.size.xyz);
         if min(at.y,end.y)<.35 {return vec4f(2.,0.,0.,1.);}
@@ -104,6 +110,7 @@ fn powerPaint(o:Painted)->vec4f {
     let shape=o.params.x;
     let kind=o.params.y;
     let t=o.params.z;
+    if shape==42. {return titanDial(p,d,kind,t);}
     let tint=elementTint(4.-kind);
     let hot=elementHot(4.-kind);
     let ink=vec3f(.059,.04,.129);
