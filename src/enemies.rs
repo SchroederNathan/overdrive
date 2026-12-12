@@ -113,6 +113,45 @@ impl Bot {
             1.38, 1.2, 1.2, 1.7, 1.35, 1.6, 1.3, 1.9, 1.55, 2.8, 1.8, 2.2, 5., 12., 17.,
         ][self.kind as usize]
     }
+    // Outstretched limbs, wings and armour project past the damage volume.
+    // Rounded horizontal radii of the posed Blender meshes, in metres.
+    fn spawn_radius(&self) -> f32 {
+        [
+            1.5, 1.25, 0.95, 1.45, 0.8, 1.65, 2.55, 2.55, 0.95, 2.75, 1.45, 2.2, 3.9, 11.3, 12.9,
+        ][self.kind as usize]
+    }
+
+    fn fits(&self, x: f32, y: f32, z: f32, radius: f32) -> bool {
+        if world::nearby(x, y, radius).any(|b| b.top > z + 0.25)
+            || world::overlaps_stall(x, y, radius)
+            || world::CHESTS.iter().any(|&[u, v]| {
+                (x - u).abs() < radius + 1.
+                    && (y - v).abs() < radius + 0.8
+                    && z < world::floor(u, v) + 1.2
+            })
+            || world::span_support(x, y, z + self.height()).is_some_and(|top| top > z)
+        {
+            return false;
+        }
+        if self.flies() {
+            return true;
+        }
+        let r = self.width() * 0.5;
+        // Even a low crate needs to support the full stance. Sample the
+        // height field separately so a hillside isn't treated as a wall.
+        if world::nearby(x, y, 0.)
+            .any(|b| b.top == z && ((b.x - x).abs() + r > b.hx || (b.y - y).abs() + r > b.hy))
+        {
+            return false;
+        }
+        let tolerance = self.height() * 0.45;
+        [(0., 0.), (r, 0.), (-r, 0.), (0., r), (0., -r)]
+            .into_iter()
+            .all(|(dx, dy)| {
+                let (u, v) = (x + dx, y + dy);
+                (world::floor(u, v) - z).abs() <= tolerance && world::water(u, v).is_none()
+            })
+    }
     fn flies(&self) -> bool {
         matches!(self.kind, 0 | 1 | 7 | 10 | 11 | 14)
     }
@@ -181,56 +220,88 @@ impl Horde {
                 pressure,
                 ..Bot::default()
             };
-            self.place(slot, player, roll);
+            if !self.place(slot, player, roll) {
+                self.bots[slot] = Bot::default();
+            }
         }
     }
 
-    /// Score nearby drop sites. Skipping off-map candidates rather than
-    /// clamping them avoids stacking on top of the player at a map corner.
-    fn place(&mut self, slot: usize, [px, py, pz]: [f32; 3], seed: u32) {
-        let n = slot as u32;
-        let phase = draw(seed) >> 16;
-        let mut angle = phase as f32 * (std::f32::consts::TAU / 65536.) + n as f32 * 2.4;
+    /// The first search stays in the role's ring. Only widen it if a cliff,
+    /// crowded corner or pool leaves no legal place for the whole body.
+    fn site(&self, slot: usize, [px, py, pz]: [f32; 3], seed: u32) -> Option<[f32; 3]> {
         let bot = self.bots[slot];
+        if bot.kind == 14 {
+            return Some([0., 757., world::floor(0., 757.) + 2.35]);
+        }
+        let ring = match bot.kind {
+            1 | 4 | 5 | 6 | 8 => 16.,
+            9..=11 => 24.,
+            12.. => 28.,
+            _ => 19.,
+        };
+        let origin = Vec2::new(px, py);
+        let radius = bot.spawn_radius();
+        // Each slot needs an independent starting bearing. Otherwise one
+        // rejected sample walks directly onto the next slot's approach.
+        let roll = draw(seed.wrapping_add(slot as u32));
+        let mut angle = (roll >> 16) as f32 * (std::f32::consts::TAU / 65536.);
         let mut best = f32::INFINITY;
         let mut site = None;
-        for attempt in 0..48u32 {
+        for attempt in 0..512u32 {
+            if attempt == 48 && site.is_some() {
+                break;
+            }
             let (dx, dy) = sin_cos(angle);
             angle += 2.4;
-            let ring = match bot.kind {
-                1 | 4 | 5 | 6 | 8 => 16.,
-                9..=11 => 24.,
-                12.. => 28.,
-                _ => 19.,
+            let bearing = Vec2::new(dx, dy);
+            let extra = draw(roll.wrapping_add(attempt));
+            let r = if attempt < 48 {
+                ring + (extra % 10) as f32
+            } else {
+                28. + (extra % 32) as f32
             };
-            let r = ring + (draw(seed.wrapping_add(n * 7 + attempt * 11)) % 10) as f32;
-            let x = px + dx * r;
-            let y = py + dy * r;
-            if !(-499.0..=499.).contains(&x) || !(-139.0..=859.).contains(&y) {
+            let at = origin + bearing * r;
+            let (x, y) = (at.x, at.y);
+            if x.abs() + radius > 500. || (y - 360.).abs() + radius > 500. {
                 continue;
             }
-            let w = bot.width() * 0.5;
             if bot.chamber {
-                if x.abs() > 58. - w || (y - 752.).abs() > 58. - w {
+                if x.abs() + radius > 58. || (y - 752.).abs() + radius > 58. {
                     continue;
                 }
-            } else if in_keep(x, y, w) {
+            } else if in_keep(x, y, radius) {
+                continue;
+            }
+            let mut crowd = 0f32;
+            let blocked = self.bots.iter().enumerate().any(|(i, other)| {
+                if i == slot || other.hp == 0 {
+                    return false;
+                }
+                let d = (at - other.xy()).length();
+                if d < radius + other.spawn_radius() + 0.7 {
+                    return true;
+                }
+                let alignment = bearing.dot((other.xy() - origin).normalize_or_zero());
+                crowd = crowd.max((alignment - 0.94) * 120.).max(7. - d);
+                false
+            });
+            if blocked {
                 continue;
             }
             let floor = world::floor(x, y);
-            let z = if bot.flies() { floor + 2.35 } else { floor };
-            let mut score = attempt as f32 * 0.15 + (pz - floor).abs() * 0.6;
-            if self.bots.iter().enumerate().any(|(i, o)| {
-                i != slot
-                    && o.hp != 0
-                    && (Vec2::new(x, y) - o.xy()).length() < 1. + w + o.width() * 0.5
-            }) {
-                score += 100.;
-            }
-            if world::nearby(x, y, w).any(|b| b.top > z + 0.25) {
-                score += 50.;
-            }
+            let mut score = crowd + attempt as f32 * 0.10 + (pz - floor).abs() * 0.6;
             if score >= best {
+                continue;
+            }
+            let z = if bot.flies() { floor + 2.35 } else { floor };
+            // For an exceptionally tight basin rim, keep the full stance
+            // and body clear even when the outstretched arms lack room.
+            let clearance = if attempt < 256 {
+                radius
+            } else {
+                bot.width() * 0.5
+            };
+            if !bot.fits(x, y, z, clearance) {
                 continue;
             }
             if !world::clear([x, y, z + bot.height() * 0.5], [px, py, pz + 1.]) {
@@ -239,20 +310,20 @@ impl Horde {
             if score < best {
                 best = score;
                 site = Some([x, y, z]);
-                if best < 2. {
+                if best < 2. || attempt >= 48 {
                     break;
                 }
             }
         }
-        let [x, y, z] = if bot.kind == 14 {
-            [0., 757., world::floor(0., 757.) + 2.35]
-        } else if let Some(site) = site {
-            site
-        } else {
-            // Only possible for an invalid initial position in the sealed
-            // keep. Slot recovery never fabricates an origin at (0,0,0).
-            let y = if bot.chamber { 734. } else { 675. };
-            [0., y, world::floor(0., y)]
+        site
+    }
+
+    fn place(&mut self, slot: usize, player: [f32; 3], seed: u32) -> bool {
+        let n = slot as u32;
+        let bot = self.bots[slot];
+        let [px, py, _] = player;
+        let Some([x, y, z]) = self.site(slot, player, seed) else {
+            return false;
         };
         self.bots[slot] = Bot {
             x,
@@ -276,7 +347,9 @@ impl Horde {
             stride: n as f32 * 1.44 % std::f32::consts::TAU,
             ..Bot::default()
         };
+        true
     }
+
     /// Advance the whole pack from the same snapshot for separation. Delayed
     /// kills reduce remaining() on the exact tick they happen.
     pub fn tick(&mut self, player: [f32; 3], time: u32) -> u32 {
@@ -810,6 +883,84 @@ mod tests {
             }
         }
         assert_eq!(types, 0x7fff);
+    }
+
+    #[test]
+    fn first_packs_spread_out_instead_of_sharing_the_same_approach() {
+        for [x, y] in world::STARTS {
+            for seed in 0..32 {
+                let mut h = Horde::default();
+                h.spawn(1, [x, y, world::floor(x, y)], seed);
+                for (i, b) in h.bots[..6].iter().enumerate() {
+                    let approach = |o: &Bot| (o.xy() - Vec2::new(x, y)).normalize_or_zero();
+                    for other in &h.bots[..i] {
+                        assert!(
+                            approach(b).dot(approach(other)) < 0.999,
+                            "stacked approach at {x},{y} seed {seed} slot {i}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn spawn_sites_fit_on_dry_ground_or_supported_roofs_even_at_the_rim() {
+        for &[x, y] in world::STARTS
+            .iter()
+            .chain(&world::CHESTS)
+            .chain(&world::FALLS)
+            .chain(&[
+                [-499., -139.],
+                [499., 859.],
+                [-499., 859.],
+                [499., -139.],
+                [67.4, 814.],
+            ])
+        {
+            for wave in [1, 20, 21] {
+                for seed in 0..12 {
+                    let mut h = Horde::default();
+                    let p = [x, y, world::floor(x, y)];
+                    h.spawn(wave, p, seed);
+                    assert_eq!(
+                        h.remaining(),
+                        match wave {
+                            1 => 6,
+                            20 => 14,
+                            _ => 16,
+                        }
+                    );
+                    for (i, b) in h.bots.iter().enumerate().filter(|(_, b)| b.hp > 0) {
+                        let r = b.width() * 0.5;
+                        assert!(b.x.abs() + r <= 500. && (b.y - 360.).abs() + r <= 500.);
+                        let range = (b.xy() - Vec2::new(x, y)).length();
+                        assert!(
+                            (15.9..=60.).contains(&range),
+                            "{p:?} wave {wave} seed {seed}: {b:?}"
+                        );
+                        assert!(world::nearby(b.x, b.y, r).all(|s| s.top <= b.z + 0.25));
+                        assert!(!world::overlaps_stall(b.x, b.y, r));
+                        assert!(h.bots[..i].iter().all(|o| {
+                            (o.xy() - b.xy()).length() >= b.spawn_radius() + o.spawn_radius()
+                        }));
+                        if !b.flies() {
+                            assert!(
+                                world::water(b.x, b.y).is_none(),
+                                "wet spawn at {p:?} wave {wave} seed {seed}: {b:?}"
+                            );
+                            for (dx, dy) in [(r, 0.), (-r, 0.), (0., r), (0., -r)] {
+                                let support = world::floor(b.x + dx, b.y + dy);
+                                assert!(
+                                    (support - b.z).abs() <= b.height() * 0.45,
+                                    "bad footing at {p:?} wave {wave} seed {seed}: {b:?}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

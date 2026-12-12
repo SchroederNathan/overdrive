@@ -23,7 +23,27 @@ pub fn drive() -> Scenario {
     .step(Step::press(P, "inspect"))
     .step(Step::advance(35))
     .step(Step::press(P, "reload"))
-    .step(Step::advance(60))
+    .step(Step::advance(8))
+    .expect(Expect::world(Condition::new(
+        "the opening pack arrives on six separate approaches",
+        |read| {
+            let s = *read.resource::<State>();
+            let bots = &s.horde.bots;
+            ConditionValue::new(
+                s.wave == 1
+                    && s.horde.remaining() == 6
+                    && bots[..6].iter().enumerate().all(|(i, b)| {
+                        let distance = s.distance([b.x, b.y]);
+                        (15.5..40.).contains(&distance)
+                            && bots[..i]
+                                .iter()
+                                .all(|other| (other.yaw - b.yaw).abs() > 0.01)
+                    }),
+                format!("{:?}", s.horde),
+            )
+        },
+    )))
+    .step(Step::advance(52))
     .expect(Expect::pin(Pin::default()))
     .step(Step::advance(54))
     .step(Step::axis(P, "look", [-0.47, 0.045]))
