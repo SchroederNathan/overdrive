@@ -1,6 +1,6 @@
 # Overdrive
 
-**[Play Overdrive](https://overdrive.nathanschroeder.dev)**
+**[Play Overdrive](https://overdrive.nathanschroeder.dev)** · [Watch the 30-second trailer](video/Overdrive-Launch.mp4) · [Replay the trailer routes](video/launch/README.md)
 
 The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. Overdrive is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
@@ -13,6 +13,12 @@ Select **Play** in a WebGPU browser with hardware acceleration enabled. You star
 The first six machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
 Clear round one to unlock the grapple. Aim at a blue ring and hold the right mouse button. Steer through the swing, then release to keep your speed or jump to launch. Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
+
+### Trigger Overdrive
+
+Sprint forward, **slide (C)**, **jump (Space)** while you still have speed, then **dodge (Q)** in midair. The three marks above your health fill as you link different moves. Each new move gives you two seconds to add the next one. Repeating a move leaves the timer running.
+
+Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges and launch pads all count. Link any three to trigger **four seconds of Overdrive**. During that window, defeating a machine releases an electric blast that deals 26 damage to enemies within 6 m of it. Cover blocks the blast, and it can trigger once every half-second.
 
 ## Build your run
 
@@ -201,6 +207,9 @@ On macOS the Blender executable is usually `/Applications/Blender.app/Contents/M
 uv run --with pillow python art/surfaces.py
 uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.ttf
 uv run sound/synthesize.py
+uv run sound/score.py
 ```
 
-The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The remaining cues run at 48 kHz. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
+The [interactive score](src/audio/score.rs) arranges the trailer theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during Overdrive and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the Overdrive activation cue.
+
+The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Overdrive activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The remaining sound effects run at 48 kHz. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
