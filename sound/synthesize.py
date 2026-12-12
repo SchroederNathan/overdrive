@@ -182,6 +182,151 @@ def save(name, x, peak):
         out.writeframes(np.rint(32767 * x).astype("<i2").tobytes())
 
 
+def layers(t, *events):
+    """Place short mono layers on one timeline. Offsets are in seconds."""
+    x = np.zeros_like(t)
+    for offset, gain, source in events:
+        start = round(offset * RATE)
+        count = min(x.size - start, source.size)
+        x[start:start + count] += gain * source[:count]
+    return x
+
+
+def movement():
+    rng = np.random.default_rng(826)
+    # The same sole, with a toe-off, a heel strike and a heavier two-foot drop.
+    t = clock(.235)
+    heel = bend(t, 167, 75, .024) * env(t, .039)
+    grit = band(t, rng, 500, 4550) * env(t, .036, .008)
+    step = layers(t, (0, .66, thump(.75)), (.014, .37, heel),
+                  (.016, .16, grit), (.032, .18, take("scuff", 1.12)))
+    save("step", np.tanh(step), .155)
+    t = clock(.39)
+    coat = brush(rng, .23, .29)
+    lift = band(t, rng, 210, 1110) * env(t, .068, .069)
+    save("jump", layers(t, (0, .48, step), (.024, .12, coat), (.02, .53, lift),
+                        (.026, .19, bend(t, 105, 290, .078) * env(t, .088, .02))), .23)
+    body = bend(t, 158, 51, .021) * env(t, .087, .004)
+    dry = layers(t, (0, .78, step), (.022, .85, thump(.55)), (.041, .35, step),
+                 (.012, .69, body), (.06, .23, take("rattle", 1.06)))
+    save("land", room(t, rng, np.tanh(dry)), .32)
+
+    t = clock(.42)
+    rush = band(t, rng, 180, 970) * env(t, .1, .036)
+    swish = band(t, rng, 870, 4800) * env(t, .052, .024)
+    dry = .65 * rush + .32 * swish + bend(t, 510, 59, .059) * env(t, .077, .027)
+    save("dodge", room(t, rng, dry + layers(t, (0, .45, step))), .31)
+
+    t = clock(.55)
+    surge = band(t, rng, 225, 1530) * env(t, .091, .009)
+    foam = band(t, rng, 2100, 11200) * env(t, .09, .025)
+    ripples = surge + .41 * foam
+    for _ in range(38):
+        freq = rng.uniform(364, 2840)
+        droplet = bend(t, freq, freq * 1.42, .01) * env(t, rng.uniform(.004, .025))
+        ripples += delay(droplet * rng.uniform(.07, .30), rng.uniform(.015, .34))
+    save("splash", np.tanh(ripples), .23)
+
+    t = clock(.63)
+    # Spring snap, spinning line, then a two-part magnetic catch.
+    reel = bend(t, 1840, 285, .108) * env(t, .14, .027)
+    hiss = band(t, rng, 760, 3800) * env(t, .095, .025)
+    line = layers(t, (0, .67, take("spring", 1.38)), (.006, .67, thump(.94)),
+                  (.016, .45, reel), (.019, .29, hiss), (.165, 1, take("lock", .9)),
+                  (.172, .62, thump(.67)), (.19, .39, take("rattle", .87)))
+    save("grapple", room(t, rng, line), .37)
+    t = clock(.73)
+    grit = brush(rng, .71, .61)
+    skid = band(t, rng, 180, 1070) * env(t, .22, .014)
+    scrape = layers(t, (0, .61, step), (.027, .30, take("scuff", .49)),
+                    (.044, .32, skid), (0, .14, grit))
+    save("slide", np.tanh(scrape), .22)
+
+
+def signal(t, notes, sustain):
+    """The relays, reward tones and ending share the same D pentatonic chimes."""
+    def bell(hz):
+        return ring(t, [(hz, .62), (hz * 2, .19), (hz * 3.01, .12),
+                        (hz * 4.97, .065)], sustain)
+    return sum(delay(bell(hz), at) for at, hz in notes)
+
+
+def objectives():
+    rng = np.random.default_rng(190)
+    t = clock(.72)
+    unlock = layers(t, (0, .73, take("lock", .81)), (.025, .61, thump(.59)),
+                    (.077, .51, take("catch", 1.11)), (.15, .22, take("spring", 1.45)))
+    twinkle = signal(t, [(.123, 880), (.193, 1174.66), (.254, 1760)], .13)
+    save("loot", room(t, rng, unlock + .53 * twinkle), .31)
+
+    t = clock(.92)
+    chord = signal(t, [(0, 293.66), (.074, 440), (.148, 587.33),
+                       (.222, 880), (.296, 1174.66), (.296, 293.66)], .17)
+    save("level", room(t, rng, chord), .32)
+    pulse = bend(t, 119, 146.83, .035) * env(t, .25, .015)
+    gate = signal(t, [(0, 220), (0, 293.66), (.184, 293.66), (.184, 440)], .22)
+    save("relay", room(t, rng, gate + pulse), .36)
+
+    t = clock(.55)
+    hum = bend(t, 94, 440, .06) * env(t, .11, .03)
+    arms = layers(t, (0, .81, take("latch", 1.08)), (.017, .61, thump(.88)),
+                  (.078, .29, hum), (.153, .61, take("snap", .76)))
+    save("deploy", room(t, rng, arms), .31)
+
+    t = clock(2.28)
+    finale = signal(t, [(0, 293.66), (.13, 440), (.26, 523.25), (.39, 587.33),
+                        (.70, 880), (.87, 1046.5), (1.04, 1174.66),
+                        (1.04, 880), (1.04, 587.33), (1.04, 440)], .37)
+    bass = sum(delay(bend(t, 179, 73.42, .036) * env(t, .28, .004), i)
+               for i in [0, .39, 1.04])
+    save("win", room(t, rng, np.tanh(finale + .71 * bass)), .40)
+
+
+def machines():
+    rng = np.random.default_rng(991)
+    t = clock(.81)
+    slam = band(t, rng, 84, 780) * env(t, .093)
+    shatter = band(t, rng, 1650, 9200) * env(t, .024)
+    boom = bend(t, 245, 46, .019) * env(t, .137)
+    smash = np.tanh(.86 * slam + .57 * shatter + .98 * boom)
+    pieces = layers(t, (.031, .37, take("catch", .68)), (.103, .29, take("rattle", .61)),
+                    (.247, .21, take("snap", .82)), (.432, .11, take("snap", 1.18)))
+    save("break", room(t, rng, delay(smash, .029) + pieces), .40)
+
+    t = clock(.42)
+    grit = band(t, rng, 250, 3050) * env(t, .036)
+    warning = bend(t, 318, 101, .075) * env(t, .14)
+    chip = ring(t, [(1174, .29), (1244, .29), (2498, .18)], .074)
+    save("hurt", np.tanh(.39 * grit + .61 * warning + chip), .26)
+
+    t = clock(.31)
+    alarm = bend(t, 712, 312, .026) * env(t, .046)
+    zap = band(t, rng, 540, 5000) * env(t, .016)
+    save("enemy", room(t, rng, .41 * zap + alarm + .52 * delay(alarm, .049)), .19)
+
+    # Unique synthetic timbres survive the short attack and a rapid repeat.
+    t = clock(.43)
+    snap = band(t, rng, 2400, 11500) * env(t, .007)
+    arc = bend(t, 2960, 280, .014) * env(t, .038)
+    crackle = band(t, rng, 520, 2900) * env(t, .028) * np.abs(arc)
+    dry = np.tanh(.63 * snap + arc + .79 * crackle + .46 * delay(arc, .028))
+    save("arc", room(t, rng, dry), .55)
+
+    t = clock(.48)
+    flame = band(t, rng, 140, 2350) * env(t, .055)
+    kick = bend(t, 225, 68, .017) * env(t, .062)
+    heat = bend(t, 540, 1580, .04) * env(t, .051, .022)
+    dry = np.tanh(.77 * flame + 1.18 * kick + .35 * heat)
+    save("solar", room(t, rng, dry), .56)
+
+    t = clock(.56)
+    air = band(t, rng, 285, 5120) * env(t, .018)
+    drop = bend(t, 820, 46, .021) * env(t, .094)
+    chorus = bend(t, 921, 53, .018) * env(t, .14)
+    dry = np.tanh(.54 * air + .81 * drop + .42 * chorus)
+    save("void", room(t, rng, dry), .55)
+
+
 if __name__ == "__main__":
     save("shot", shot(), .66)
     save("hit", hit(), .24)
@@ -189,3 +334,6 @@ if __name__ == "__main__":
     save("in", foley("in"), .54)
     save("ready", foley("ready"), .44)
     save("ambient", ambient(), .067)
+    movement()
+    objectives()
+    machines()

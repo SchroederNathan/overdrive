@@ -1,6 +1,6 @@
-//! Transient cues follow simulation ticks. The room tone persists across draws.
+//! Transient cues follow simulation ticks. Ambient wind persists across draws.
 
-use exact_game_audio::{play, Audio, Samples, SoundId, Source, Voice};
+use exact_game_audio::{play, Audio, Gain, Pitch, Samples, SoundId, Source, Voice};
 use exact_game_core::{Present, Registration, World};
 
 const SHOT: &str = "shot";
@@ -31,14 +31,47 @@ fn sample(wav: &[u8]) -> Source {
     Source::Samples(Samples::mono(RATE, pcm))
 }
 
+// Entries follow the event bits from least to most significant. Their names
+// are also the file stems produced by the offline synthesizer.
+macro_rules! cue {
+    ($name:literal) => {
+        ($name, include_bytes!(concat!("../sound/", $name, ".wav")))
+    };
+}
+
+const CUES: [(&str, &[u8]); 18] = [
+    cue!("jump"),
+    cue!("dodge"),
+    cue!("land"),
+    cue!("splash"),
+    cue!("grapple"),
+    cue!("slide"),
+    cue!("loot"),
+    cue!("level"),
+    cue!("break"),
+    cue!("hurt"),
+    cue!("relay"),
+    cue!("deploy"),
+    cue!("win"),
+    cue!("enemy"),
+    cue!("step"),
+    cue!("arc"),
+    cue!("solar"),
+    cue!("void"),
+];
+
 pub fn sounds() -> Audio {
-    Audio::new()
+    let mut bank = Audio::new()
         .sound(SHOT, sample(include_bytes!("../sound/shot.wav")))
         .sound(HIT, sample(include_bytes!("../sound/hit.wav")))
         .sound(OUT, sample(include_bytes!("../sound/out.wav")))
         .sound(IN, sample(include_bytes!("../sound/in.wav")))
         .sound(READY, sample(include_bytes!("../sound/ready.wav")))
-        .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")))
+        .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
+    for (name, bytes) in CUES {
+        bank = bank.sound(name, sample(bytes));
+    }
+    bank
 }
 
 pub fn register(reg: Registration) -> Registration {
@@ -67,4 +100,126 @@ pub fn present(p: &mut Present) {
         out.instance(AMBIENT)
             .look(Voice::new(SoundId::named(AMBIENT)));
     });
+}
+
+/// Play at most one of each event per tick, even during a chain reaction.
+pub fn events(w: &mut World, code: u32, mode: &str) {
+    if code == 0 {
+        return;
+    }
+    let headroom = 1.0 / exact_game_core::math::sqrt(code.count_ones() as f32);
+    // Keep score chimes on pitch. Vary footsteps and machinery slightly so
+    // an extended run or a burst retains natural changes in timing and tone.
+    let variation = ((w.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
+    for (bit, &(name, _)) in CUES.iter().enumerate() {
+        if code & (1 << bit) == 0 {
+            continue;
+        }
+        let (sound, gain, rate) = match (name, mode) {
+            ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
+            ("step", "WALK") => (name, 0.67, 0.94 + variation),
+            ("step", "WALL RUN" | "OVERDRIVE") => (name, 1.0, 1.10 + variation),
+            ("loot" | "relay" | "level" | "win", _) => (name, 1.0, 1.0),
+            ("arc" | "solar" | "void", _) => (name, 1.0, 1.0 + variation * 0.45),
+            _ => (name, 1.0, 1.0 + variation),
+        };
+        play(w, SoundId::named(sound))
+            .gain(Gain::new(gain * headroom))
+            .pitch(Pitch::new(rate));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use exact_game_audio::{Commands, Mixer, Rendered, Stream};
+    use exact_game_core::{Data, Delivery, Game, Identity, Input, Policy, Read, Settings, Sim};
+
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
+    struct Audition {
+        flags: u32,
+        wade: bool,
+        combat: bool,
+    }
+
+    impl Game for Audition {
+        type Args = Self;
+
+        fn registration() -> Registration {
+            register(Registration::new().hz(60))
+        }
+
+        fn setup(_: &mut World, _: &Self) {}
+
+        fn tick(w: &mut World, _: &Input, args: &Self) {
+            if w.tick().0 == 0 || (args.combat && w.tick().0.is_multiple_of(7)) {
+                if args.combat {
+                    tick(w, true, true, 0);
+                }
+                events(w, args.flags, if args.wade { "WADE" } else { "SPRINT" });
+            }
+        }
+
+        fn present(_: &Read, _: &mut Present, _: &Settings) {}
+    }
+
+    fn mix(flags: u32, wade: bool, combat: bool) -> Rendered {
+        let mut sim = Sim::new::<Audition>(
+            Audition {
+                flags,
+                wade,
+                combat,
+            },
+            1,
+            Identity::default(),
+        )
+        .unwrap();
+        let mut delivery = Delivery::new(sim.lifetime());
+        let from = sim.tick();
+        sim.step(if combat { 90 } else { 18 });
+        let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
+        let mut stream = Stream::begin(1, from, 48_000, 60);
+        let mut mixer = Mixer::new(48_000, &sounds());
+        mixer
+            .push(&stream.batch(Commands::from_delivery(&cues)))
+            .unwrap();
+        let mut audio = Rendered::default();
+        mixer.render(from..sim.tick(), 60, &mut audio).unwrap();
+        assert!(audio.dropped.is_empty());
+        assert!(
+            audio.master().iter().all(|level| level.clipped == 0),
+            "clipped mask {flags}"
+        );
+        audio
+    }
+
+    #[test]
+    fn traversal_and_encounter_events_reach_the_mixer_on_the_expected_bits() {
+        for (bit, name) in [
+            "jump", "dodge", "land", "splash", "grapple", "slide", "loot", "level", "break",
+            "hurt", "relay", "deploy", "win", "enemy", "step", "arc", "solar", "void",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let audio = mix(1 << bit, false, false);
+            assert_eq!(audio.sounds.len(), 1, "{name}");
+            assert_eq!(audio.sounds[0].sound, SoundId::named(name));
+            assert!(
+                audio.master().iter().any(|l| l.rms > 0.005),
+                "inaudible {name}"
+            );
+        }
+        assert_eq!(
+            mix(16384, true, false).sounds[0].sound,
+            SoundId::named("splash")
+        );
+        assert!(mix(0, false, false).sounds.is_empty());
+    }
+
+    #[test]
+    fn combat_does_not_clip_during_concurrent_hits_breaks_and_footfalls() {
+        let audio = mix(256 | 512 | 8192 | 16384, false, true);
+        assert_eq!(audio.sounds.len(), 13 * 6);
+    }
 }
