@@ -1,6 +1,6 @@
 # Overdrive
 
-**[Play Overdrive](https://overdrive.nathanschroeder.dev)** · [Watch the 30-second trailer](video/Overdrive-Launch.mp4) · [Replay the trailer routes](video/launch/README.md)
+**[Play Overdrive](https://overdrive.nathanschroeder.dev)** · [Watch Slipstream · 30 seconds](video/Overdrive-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
 
 The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. Overdrive is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
@@ -237,6 +237,6 @@ uv run sound/arsenal.py
 uv run sound/score.py
 ```
 
-The [interactive score](src/audio/score.rs) arranges the trailer theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during Overdrive and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the Overdrive activation cue.
+The [interactive score](src/audio/score.rs) arranges the [launch trailer](video/Overdrive-Launch.mp4) theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during Overdrive and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the Overdrive activation cue.
 
 The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Overdrive activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The [Arsenal generator](sound/arsenal.py) adds 24 cues at 12 kHz for the new equipment and titan entrances. The Yellowjacket reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).

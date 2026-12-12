@@ -1,5 +1,7 @@
 # Slipstream
 
+[Watch the 30-second showcase](../Overdrive-Slipstream.mp4) · [Play Overdrive](https://overdrive.nathanschroeder.dev)
+
 The two long traversal shots use uninterrupted first-person input from Overdrive at game revision `6a0994c`. The edit hides the HUD, switches to a choreographed camera for the waterfall and boss portraits, and adds speed lines, a brief freeze on the final hit and a new [160 BPM score](score.py). Run `uv run video/slipstream/score.py` to render the music alone to `target/slipstream.wav`.
 
 ## Replay a route
