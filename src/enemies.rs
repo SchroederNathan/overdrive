@@ -641,7 +641,11 @@ impl Bot {
         }
         // Compare both ends of the bot's path to the *current* target. A
         // retreating player can widen the gap even during a clean pursuit.
-        if visible || self.stalled == 0 || range + 0.5 < (self.progress_from - xyz(chest)).length()
+        if visible
+            || self.stalled == 0
+            || range + 0.5 < (self.progress_from - xyz(chest)).length()
+            || (self.xy() - Vec2::new(self.progress_from.x, self.progress_from.y)).length_squared()
+                > 8. * 8.
         {
             self.progress_from = xyz(self.center());
             self.stalled = u32::from(!visible);
@@ -659,6 +663,7 @@ impl Bot {
                 .is_some_and(|p| (p - self.xy()).length() < 0.28)
         {
             self.reroute = 20 + (i as u32 % 9);
+            let approach = self.approach(player);
             self.waypoint = if self.stalled < 210 {
                 let step = if self.flies() {
                     8.
@@ -667,13 +672,14 @@ impl Bot {
                 };
                 detour(
                     self.xy(),
-                    target,
+                    approach,
                     self.z.max(pz) + step,
                     self.width() * 0.32,
                 )
             } else {
                 None
-            };
+            }
+            .or((approach != target).then_some(approach));
         } else {
             self.reroute -= 1;
         }
@@ -714,6 +720,49 @@ impl Bot {
         let movement = steering * (speed / steering.length().max(1.));
         self.travel(self.xy() + movement, player, phase);
         0
+    }
+
+    // The player can hug cover more tightly than a pursuing bot. Route
+    // to a point just clear of the lip so the bot can actually drop down.
+    fn approach(&self, [x, y, z]: [f32; 3]) -> Vec2 {
+        let pad = self.width() * 0.32 + 0.25;
+        let mut min = Vec2::new(x - pad, y - pad);
+        let mut max = Vec2::new(x + pad, y + pad);
+        for b in world::nearby(x, y, 2. * pad) {
+            if b.top <= z + self.attack().reach * 0.5 {
+                continue;
+            }
+            let (dx, dy) = (x - b.x, y - b.y);
+            if dx.abs() - b.hx > dy.abs() - b.hy {
+                if dx > 0. {
+                    min.x = min.x.max(b.x + b.hx + pad);
+                } else {
+                    max.x = max.x.min(b.x - b.hx - pad);
+                }
+            } else if dy > 0. {
+                min.y = min.y.max(b.y + b.hy + pad);
+            } else {
+                max.y = max.y.min(b.y - b.hy - pad);
+            }
+        }
+        // In a tight passage, take its centreline.
+        let fit = |p: f32, lo: f32, hi: f32| {
+            if lo > hi {
+                (lo + hi) * 0.5
+            } else {
+                p.max(lo).min(hi)
+            }
+        };
+        let mut goal = Vec2::new(fit(x, min.x, max.x), fit(y, min.y, max.y));
+        if !self.chamber && in_keep(goal.x, goal.y, self.width() * 0.5) {
+            let edge = 67.2 + self.width() * 0.5;
+            if x.abs() >= 67. {
+                goal.x = x.signum() * edge;
+            } else {
+                goal.y = 752. + (y - 752.).signum() * edge;
+            }
+        }
+        goal
     }
 
     // The centre can pass a cliff while part of the bot is still planted.
@@ -761,6 +810,24 @@ impl Bot {
                         y = self.y;
                         deck = Some(top);
                     }
+                }
+            }
+        }
+        // While closing the final few metres, slide along tall cover
+        // instead of jetting back up it under pressure from another bot.
+        if (self.x - px).abs() < 5. && (self.y - py).abs() < 5. {
+            let pad = self.width() * 0.3;
+            for b in world::nearby(x, y, pad) {
+                if b.top <= target_z + self.attack().reach * 0.5 {
+                    continue;
+                }
+                if (self.x - b.x).abs() > b.hx + pad && (px - b.x) * (self.x - b.x).signum() > b.hx
+                {
+                    x = self.x;
+                }
+                if (self.y - b.y).abs() > b.hy + pad && (py - b.y) * (self.y - b.y).signum() > b.hy
+                {
+                    y = self.y;
                 }
             }
         }
@@ -1306,6 +1373,34 @@ mod tests {
         );
         h.bots[0].charge = 5;
         assert_eq!(h.shoot(eye, dir, 30, 0).unwrap().damage, 30);
+    }
+
+    #[test]
+    fn the_pack_can_drop_down_to_a_player_pressed_against_a_wall() {
+        for [x, y] in [[4.18, 12.], [289., 358.53113], [-238.58939, 221.61757]] {
+            let p = [x, y, world::floor(x, y)];
+            let mut h = Horde::default();
+            h.spawn(21, p, 0);
+            let mut attacked = [false; 16];
+            for tick in 0..1200 {
+                let before = h;
+                h.tick(p, tick);
+                for (i, b) in h.bots.iter().enumerate() {
+                    assert!(
+                        (b.xy() - before.bots[i].xy()).length() < 0.25,
+                        "recycled slot {i} at {p:?} tick {tick}: {:?}",
+                        before.bots[i]
+                    );
+                    attacked[i] |= b.strike > 0;
+                }
+                if attacked.iter().all(|&done| done) {
+                    break;
+                }
+            }
+            for (b, done) in h.bots.iter().zip(attacked) {
+                assert!(done, "stranded over {p:?}: {b:?}");
+            }
+        }
     }
 
     #[test]
