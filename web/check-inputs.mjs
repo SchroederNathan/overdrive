@@ -33,12 +33,19 @@ for (const [width, height, ratio] of sizes) {
   request('devices_install');
   const bridge = wasm.bridge_new(session, true);
   assert(bridge);
+  // The bridge publishes only values that changed since the last frame.
+  const published = {};
   const screen = () => {
     request('bridge_take', bridge);
     const bytes = output();
-    const offset = bytes.indexOf('panel');
-    assert(offset >= 9 && bytes.readUInt32LE(offset + 5) === 1, 'missing or malformed screen publication');
-    return bytes[offset + 9];
+    for (const name of ['panel', 'tab']) {
+      const offset = bytes.indexOf(name);
+      if (offset < 0) continue;
+      assert(offset >= 9 && bytes.readUInt32LE(offset + name.length) === 1,
+        `malformed ${name} publication`);
+      published[name] = bytes[offset + name.length + 4];
+    }
+    return published.panel;
   };
   request('attach', 0, width, height, ratio);
   request('frame', 0, 1);
@@ -115,6 +122,27 @@ for (const [width, height, ratio] of sizes) {
     }
     assert.equal(screen(), mode);
   }
+  // Touch dispatches these same key events. A shop purchase must survive
+  // tab changes and resume with the new ammo counter on the first live frame.
+  const tap = (code, panel, tab) => {
+    for (const down of [true, false]) {
+      key(code, down);
+      request('advance', 1n);
+      request('frame', 0, 1);
+      assert.equal(screen(), panel, code);
+      assert.equal(published.tab, tab, code);
+    }
+  };
+  tap('KeyB', 2, 0);
+  tap('KeyE', 2, 1);
+  tap('Digit1', 2, 1);
+  tap('KeyE', 2, 2);
+  tap('Digit2', 2, 2); // 10 CR left, decline.
+  tap('KeyQ', 2, 1);
+  tap('KeyB', 0, 1);
+  // The two map-close edges and the final B release advanced the clock.
+  tick += 3;
+  assert(Math.abs(advance(1, 73, 1, 16).yaw - shot.yaw) < 1e-5);
   wasm.session_free(session);
   console.log(`Passed touch and mouse at ${width}×${height}, pixel ratio ${ratio}`);
 }
