@@ -638,11 +638,11 @@ impl Bot {
         }
         self.yaw = atan2(delta.x, delta.y);
         let visible = range <= attack.reach
-            && !self.climbing()
             && (self.flies()
-                || (self.z - self.terrain(self.x, self.y)).abs() <= 0.3
-                || world::span_support(self.x, self.y, self.z + 0.05)
-                    .is_some_and(|z| self.z <= z + 0.3))
+                || (self.vz == 0.
+                    && ((self.z - self.terrain(self.x, self.y)).abs() < 0.04
+                        || world::span_support(self.x, self.y, self.z + 0.04)
+                            .is_some_and(|z| self.z <= z + 0.04))))
             && world::clear(self.center(), chest);
         if visible && self.cooldown == 0 {
             if self.kind == 14 {
@@ -779,9 +779,12 @@ impl Bot {
         goal
     }
 
-    // The centre can pass a cliff while part of the bot is still planted.
-    // Use the same footprint for landing and deciding when to attack.
+    // A wall brushing an arm is not a foothold. Only the continuous tracks
+    // of a tank can still bear weight as its centre rolls past a lip.
     fn terrain(&self, x: f32, y: f32) -> f32 {
+        if !self.flies() && self.kind != 9 {
+            return world::floor(x, y);
+        }
         world::nearby(x, y, self.width() * 0.3).fold(world::ground(x, y), |h, b| h.max(b.top))
     }
 
@@ -1614,6 +1617,37 @@ mod tests {
 #[cfg(test)]
 mod span_tests {
     use super::*;
+
+    #[test]
+    fn walkers_keep_moving_until_they_can_plant_their_feet_to_attack() {
+        for ([x, y], wave, seed) in [
+            (world::CHESTS[0], 20, 3),
+            (world::STARTS[7], 21, 1),
+            (world::STARTS[3], 20, 6),
+            (world::STARTS[2], 20, 3),
+        ] {
+            let player = [x, y, world::floor(x, y)];
+            let mut pack = Horde::default();
+            pack.spawn(wave, player, seed);
+            let mut attacked = false;
+            for t in 0..610 {
+                pack.tick(player, t);
+                for b in &pack.bots {
+                    if b.charge == 0 || b.flies() || b.kind == 9 {
+                        continue;
+                    }
+                    let ground = world::floor(b.x, b.y);
+                    let top = world::span_support(b.x, b.y, b.z + 0.04).unwrap_or(ground);
+                    assert!(
+                        b.vz == 0. && (b.z - top.max(ground)).abs() < 0.04,
+                        "attacking above the floor at {player:?}, tick {t}: {b:?}"
+                    );
+                    attacked |= b.kind == if wave == 20 { 13 } else { 3 };
+                }
+            }
+            assert!(attacked);
+        }
+    }
 
     #[test]
     fn a_heavy_bot_standing_on_a_ledge_can_attack_from_its_edge() {
