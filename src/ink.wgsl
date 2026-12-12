@@ -23,7 +23,7 @@ struct Painted {
     @location(0) normal: vec3f,
     @location(1) color: vec3f,
     @location(2) world: vec3f,
-    @location(3) @interpolate(flat) info: vec4f,
+    @location(3) @interpolate(flat) info: vec3f,
     @location(4) local: vec3f,
     @location(5) @interpolate(flat) params:vec4f,
 }
@@ -176,7 +176,7 @@ fn transform(v:Vertex,line:bool)->Painted{
     }else{
         o.clip=clip(camera(p));
     }
-    o.info=vec4f(id,model,v.hull.w,0.);
+    o.info=vec3f(id,model,v.hull.w);
     o.world=p;o.color=color;o.normal=n;
     return o;
 }
@@ -366,37 +366,48 @@ fn trail(uv:vec2f)->f32 {
             let u=noise(uv*vec2f(1.39,3.4)+vec2f(.33,-.72)*tm);
             let v=noise(uv*.52-tm*.33);
             let bath=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.);
-            let shallow=1.-smoothstep(.01,.94,bath.g);
-            let mottle=paperAt(uv*vec2f(.24,.59)-tm*vec2f(.081,.144)).a;
-            let streak=smoothstep(.912,.959,u+.32*v+mottle*.58);
+            // Weight the ripples by distance so distant glints coalesce.
+            let blur=.019+.061*smoothstep(6.,36.,dist);
+            let shallow=1.-plate(bath.g+.14*(u-.5),.57,blur);
             let wavelet=noise(uv*vec2f(2.71,9.23)+vec2f(.84,-1.86)*tm);
-            rgb=mix(vec3f(.023,.345,.482),vec3f(.085,.721,.793),v*.79+u*.34+wavelet*.19);
-            rgb=mix(rgb,vec3f(.34,.866,.796),shallow*.72);
-            rgb*=mix(sunlight(uv),vec3f(1.),.49);
+            let chop=.57*v+.33*u+.10*wavelet;
+            rgb=mix(vec3f(.024,.31,.502),vec3f(.028,.565,.69),plate(chop,.37,blur));
+            rgb=mix(rgb,vec3f(.063,.724,.764),plate(chop,.598,blur));
+            rgb=mix(rgb,vec3f(.24,.854,.749),shallow*.82);
+            rgb*=mix(sunTint(bath.r),vec3f(1.),.48);
             let moving=length(eye().xy-uv);
             let ripple=sin(moving*13.-tm*7.5+u*1.15);
-            let wake=game.status.w*(1.-smoothstep(.2,2.9,moving))*smoothstep(.8,.93,ripple);
-            let grazing=pow(1.-abs(normalize(eye()-pos).z),3.);
-            rgb=mix(rgb,vec3f(.42,.82,.96),grazing*.51);
-            let trough=1.-smoothstep(.04,.68,bath.b+wavelet*.23-.11*u);
-            let foam=smoothstep(.79,.84,shallow+.16*wavelet+.19*mottle);
-            let glitter=smoothstep(.963,1.,wavelet+.11*u);
-            rgb=mix(rgb,vec3f(.835,.998,1.),max(max(wake,streak*.86),max(foam*.92,trough)));
-            rgb+=glitter*vec3f(.25,.16,.085);
+            let wake=game.status.w*(1.-smoothstep(1.,2.9,moving))*plate(ripple,.86,.038);
+            let grazing=1.-plate(abs(normalize(eye()-pos).z)+.24*(v-.5),.206,blur);
+            rgb=mix(rgb,vec3f(.461,.864,.966),grazing*.37);
+            // Draw a blue lip just under each breaking crest. Depth and churn
+            // are world-space masks shared by the shore and waterfall.
+            let bank=.248-bath.g+.19*(wavelet-.5);
+            let churn=.37-bath.b+.28*(wavelet-.5)-.13*u;
+            let crest=max(max(churn,bank),u+.28*v+.12*wavelet-1.);
+            let lip=plate(crest,-.046,blur)*(1.-plate(crest,0.,blur));
+            rgb=mix(rgb,vec3f(.006,.236,.424),lip*.83);
+            rgb=mix(rgb,vec3f(.777,.976,.991),max(wake,plate(crest,0.,blur)));
+            rgb=mix(rgb,vec3f(.993,1.,.96),plate(wavelet+.116*u,1.011,blur));
         }else{
             let flow=vec2f(pos.x*2.8,pos.z*.33+tm*4.7);
             let foam=noise(flow)+.28*noise(flow*2.1)+.081*noise(flow*5.);
-            if water==2. && o.local.z>foam {discard;}
-            if water==1. && abs(o.local.x)>.457+foam*.046 {discard;}
-            rgb=mix(vec3f(.28,.814,.916),vec3f(.92,1.,1.),smoothstep(.48,.68,foam));
             if water==1. {
-                rgb=mix(rgb,vec3f(.29,.687,.86),.65*smoothstep(.35,.46,abs(o.local.x)));
+                let margin=.457+foam*.046-abs(o.local.x);
+                if margin<0. {discard;}
                 let stream=noise(vec2f(pos.x*8.,pos.z*.28+5.4*tm));
-                rgb*=.848+.222*stream;
-                rgb+=vec3f(.19,.14,.095)*step(.71,stream);
-                rgb=mix(rgb,vec3f(.89,.98,1.),.63*smoothstep(.914,.995,o.local.z));
+                let spill=foam+.24*(stream-.5)+.33*plate(o.local.z,.95,.011);
+                rgb=mix(vec3f(.061,.481,.698),vec3f(.16,.751,.862),plate(spill,.398,.016));
+                rgb=mix(rgb,vec3f(.579,.922,.969),plate(spill,.589,.013));
+                rgb=mix(rgb,vec3f(.929,.996,.99),plate(spill,.789,.019));
+                rgb=mix(rgb,vec3f(.996,1.,1.),plate(stream,.827,.019));
+                rgb=mix(vec3f(.045,.243,.391),rgb,plate(margin,.004,.0015));
+            }else{
+                let height=foam-o.local.z;
+                if height<0. {discard;}
+                rgb=mix(vec3f(.09,.472,.665),vec3f(.98,1.,.976),plate(height,.031,.014));
+                rgb=mix(rgb,vec3f(.53,.913,.974),plate(height,.25,.022));
             }
-            if water==2.{rgb=vec3f(.85,1.,1.);}
         }
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
