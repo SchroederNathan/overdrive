@@ -1,15 +1,40 @@
 {
   "rogue-shooter-exact-stable": {
     "total": 3477734,
-    "grow": [{"bytes": 8498, "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."}],
-    "tierAllowance": {"bytes": 3159040, "for": "Embedded Blender meshes, articulated hand poses, field textures, cel shaders and edge detection, HUD glyphs and 48 kHz sound bank."}
+    "grow": [
+      {
+        "bytes": 8498,
+        "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."
+      },
+      {
+        "bytes": 295701,
+        "for": "Endless arena, articulated enemies, district props, glove and field effects, the Hollow Court and its gate score."
+      }
+    ],
+    "tierAllowance": {
+      "bytes": 3454976,
+      "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
+    }
   },
   "rogue-shooter-exact-nightly": {
     "total": 3444254,
     "grow": [
-      {"bytes": 1214, "for": "Disambiguate the WGSL glow condition for Dawn and WebGPU shader validation."},
-      {"bytes": 3891, "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."}
+      {
+        "bytes": 1214,
+        "for": "Disambiguate the WGSL glow condition for Dawn and WebGPU shader validation."
+      },
+      {
+        "bytes": 3891,
+        "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."
+      },
+      {
+        "bytes": 292851,
+        "for": "Endless arena, articulated enemies, district props, glove and field effects, the Hollow Court and its gate score."
+      }
     ],
-    "tierAllowance": {"bytes": 3153920, "for": "Embedded Blender meshes, articulated hand poses, field textures, HUD glyphs and 48 kHz sound bank."}
+    "tierAllowance": {
+      "bytes": 3415040,
+      "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
+    }
   }
 }
