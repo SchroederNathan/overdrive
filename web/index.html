@@ -1,15 +1,25 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Rogue Shooter Exact</title>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Range 07</title>
 <style>
-body{margin:24px;background:#141218;color:#f0eae0;font:16px/24px system-ui}h1{font-size:32px;line-height:40px;margin:0 0 16px}canvas{display:block;width:960px;height:540px;max-width:92vw;outline:2px solid #594f47}p{max-width:48em;margin:16px 0 0}
+  body { margin: 0; background: #101722; color: #fff4d8; font: 600 15px system-ui; }
+  canvas { display: block; width: 100vw; height: 100dvh; outline: none; }
+  #status { position: fixed; bottom: 4%; left: 50%; transform: translateX(-50%);
+    padding: 10px 18px; background: #151d29ef; border-left: solid 5px #ffc425; pointer-events: none; }
 </style>
-<h1>Rogue Shooter Exact</h1>
-<canvas tabindex="0" aria-label="Rogue Shooter Exact"></canvas><p id="status">Starting…</p>
+<canvas tabindex="0" aria-label="Range 07. Click to aim, then click to fire. WASD to move. R to reload. F to inspect."></canvas>
+<div id="status" role="status">Loading Range 07…</div>
 <script type="module">
 import { open } from './host.mjs';
+const canvas = document.querySelector('canvas');
 const status = document.querySelector('#status');
-window.game = open(document.querySelector('canvas'), { onError: message => { status.textContent = message; } })
-  .then(game => { status.textContent = 'Focus the canvas. WASD or arrow keys move the explorer; Space cycles lighting moods.'; return game; })
-  .catch(error => { status.textContent = String(error); throw error; });
-</script></html>
+const fail = message => { status.hidden = false; status.textContent = String(message); };
+window.game = open(canvas, { onError: fail }).then(game => {
+  status.textContent = 'Click to aim  ·  WASD move  ·  R reload  ·  F inspect';
+  document.addEventListener('pointerlockchange', () => { status.hidden = !!document.pointerLockElement; });
+  return game;
+}).catch(fail);
+</script>
+</html>

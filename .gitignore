@@ -1,3 +1,7 @@
 /engine
 /target
 /web/dist
+
+/art/__pycache__
+*.blend[0-9]*
+.DS_Store

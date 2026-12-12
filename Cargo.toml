@@ -8,14 +8,16 @@ license.workspace = true
 crate-type = ["rlib", "cdylib"]
 
 [dependencies]
-exact-game-3d = { path = "engine/game/3d" }
+exact-game-audio = { path = "engine/game/audio" }
+exact-game-input = { path = "engine/game/input" }
 exact-game-core = { path = "engine/game/core" }
-exact-game-post = { path = "engine/game/post" }
+exact-gpu-device = { path = "engine/gpu/device" }
 exact-game-render-core = { path = "engine/game/render-core" }
 exact-game-web = { path = "engine/game/web" }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 exact-game-native = { path = "engine/game/native" }
+exact-game-native-sound = { path = "engine/game/native/sound" }
 
 [dev-dependencies]
 exact-game-scenario = { path = "engine/game/scenario" }
