@@ -27,6 +27,10 @@ pub struct Cast {
     visited: u32,
 }
 
+pub fn casting(s: &State) -> bool {
+    (1..30).contains(&s.cast.age)
+}
+
 pub fn cooldown(s: &State) -> u32 {
     let base = [0, 600, 480, 540][s.power as usize];
     if s.has(8) {

@@ -42,16 +42,28 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
     let original = &poses[frame * SIZE..][..SIZE];
     let mut result: [u8; SIZE] = original.try_into().unwrap();
     let body = s.body;
-    if body.reach == 0 {
+    // An attached line owns the glove. While swinging, powers can still
+    // launch from that exact socket without moving the end of the cable.
+    let casting = body.reach == 0 && crate::powers::casting(s);
+    if !casting && body.reach == 0 {
         return result;
     }
-    let tick = body.reach as f32;
+    let tick = if casting {
+        s.cast.age as f32
+    } else {
+        body.reach as f32
+    };
+    let release = if casting {
+        1. - ease(tick, 18., 30.)
+    } else {
+        1.
+    };
     // While the support hand is busy, dip the reload to the belt on its
     // existing clock. Keep the grip until the loose cassette is out of view.
     let f = frame as f32;
     let reload = ease(f, 10., 31.) * (1. - ease(f, 84., 109.));
     let delay = 5. * reload;
-    let dip = Vec3::new(12., 0., -36.) * (ease(tick, 0., 5.) * reload);
+    let dip = Vec3::new(12., 0., -36.) * (ease(tick, 0., 5.) * reload * release);
     if reload > 0. {
         for matrix in result.chunks_exact_mut(48) {
             let rows = matrix.as_chunks_mut::<4>().0;
@@ -60,7 +72,7 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
             }
         }
     }
-    let detach = ease(tick, delay, 9. + delay * 0.4);
+    let detach = ease(tick, delay, 9. + delay * 0.4) * release;
     let turn = ease(tick, 1. + delay, 15.);
     let punch = ease(tick, 6., 15.);
     let settle = ease(tick, 15., REACH_TICKS as f32);
@@ -77,12 +89,35 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
     let cuff = joint(&result, CUFF);
     let windup = Vec3::new(-18., 35., -13.2);
     let aim = Vec3::new(-15.7 + side * 3.1, 49., -7.6 + up * 4.7);
-    let wrist = cuff.translation.lerp(windup, detach).lerp(aim, punch)
-        + Vec3::new(-1.2, -3.7, -1.1) * settle;
-    let target = Quat::from_axis_angle(Vec3::Z, -0.58 - side * 0.21)
-        * Quat::from_axis_angle(Vec3::X, 0.33 + up * 0.235)
-        * Quat::from_axis_angle(Vec3::Y, 0.11);
-    let rotation = hand.rotation.lerp(target, turn);
+    let (wrist, rotation, squeeze) = if casting {
+        // Cradle a heavy well, scoop a flare upwards or snap a bolt
+        // sideways. Let the index lead the release and the thumb follow.
+        let (windup, roll) = match s.cast.kind {
+            1 => (Vec3::new(-17., 33., -8.2), -1.58),
+            2 => (Vec3::new(-13., 31., -13.6), -1.21),
+            _ => (Vec3::new(-23., 35., -7.3), -0.84),
+        };
+        let toss = ease(tick, 8., 16.);
+        let wrist = cuff
+            .translation
+            .lerp(windup.lerp(Vec3::new(-11.5, 49., -7.), toss), detach);
+        let palm_up = Quat::from_axis_angle(Vec3::Z, -0.51 + 0.14 * toss)
+            * Quat::from_axis_angle(Vec3::X, 0.44 - 0.28 * toss)
+            * Quat::from_axis_angle(Vec3::Y, roll + 0.35 * toss);
+        let squeeze = 21. - 21. * ease(tick, 10., 16.);
+        (wrist, hand.rotation.lerp(palm_up, detach), squeeze as usize)
+    } else {
+        let wrist = cuff.translation.lerp(windup, detach).lerp(aim, punch)
+            + Vec3::new(-1.2, -3.7, -1.1) * settle;
+        let target = Quat::from_axis_angle(Vec3::Z, -0.58 - side * 0.21)
+            * Quat::from_axis_angle(Vec3::X, 0.33 + up * 0.235)
+            * Quat::from_axis_angle(Vec3::Y, 0.11);
+        (
+            wrist,
+            hand.rotation.lerp(target, turn),
+            (body.reach as usize * 2).min(30),
+        )
+    };
     let palm = Pose {
         translation: wrist - rotation.rotate(WRIST * hand.scale),
         rotation,
@@ -106,7 +141,7 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
 
     // Sample the existing open palm through clenched fist, including the
     // thumb's delayed opposition. Blend in parent space so joints stay joined.
-    let sample = &poses[(256 + 47 + (body.reach as usize * 2).min(30)) * SIZE..];
+    let sample = &poses[(256 + 47 + squeeze) * SIZE..];
     let reference = joint(sample, PALM);
     for digit in 0..5 {
         let (mut src, mut dst, mut parent) = (hand, reference, palm);
@@ -164,6 +199,35 @@ pub fn cable(s: &State, items: &mut Vec<Item>) {
 mod tests {
     use super::*;
     const FRAMES: &[u8] = include_bytes!("../assets/poses.bin");
+
+    #[test]
+    fn power_throw_keeps_the_cuff_joined_then_returns_to_the_grip() {
+        let mut s = State::default();
+        let grip = joint(FRAMES, CUFF).translation;
+        for kind in 1..=3 {
+            s.cast.kind = kind;
+            for frame in [0, 4, 41, 71] {
+                let mut last = joint(&FRAMES[frame * SIZE..], CUFF).translation;
+                for tick in 1..=30 {
+                    s.cast.age = tick;
+                    let out = palette(&s, FRAMES, frame);
+                    let wrist = joint(&out, CUFF).translation;
+                    let palm = joint(&out, PALM);
+                    assert!((palm.transform(WRIST) - wrist).length() < 0.001);
+                    if frame == 0 {
+                        assert!((last - wrist).length() < 7., "wrist jumped at tick {tick}");
+                        if tick == 15 {
+                            assert!(wrist.x < -9. && wrist.y > 43.);
+                        }
+                        if tick == 30 {
+                            assert_eq!(wrist, grip);
+                        }
+                    }
+                    last = wrist;
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_sleeve_and_fingertips_follow_the_turn_without_crossing() {

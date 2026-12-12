@@ -1,11 +1,9 @@
 use super::*;
 
 fn arena(kind: u32) -> State {
-    let mut s = State {
-        power: kind,
-        power_tier: [1; 4],
-        ..State::default()
-    };
+    let mut s = State::default();
+    s.power = kind;
+    s.power_tier = [1; 4];
     for i in 0..8 {
         let b = &mut s.horde.bots[i];
         b.kind = 2;
@@ -87,12 +85,10 @@ fn gravity_pulls_before_collapsing_and_echoes_only_with_the_mod() {
 
 #[test]
 fn throw_and_blast_are_blocked_by_solid_cover() {
-    let mut s = State {
-        power: 2,
-        power_tier: [1; 4],
-        yaw: std::f32::consts::FRAC_PI_2,
-        ..State::default()
-    };
+    let mut s = State::default();
+    s.power = 2;
+    s.power_tier = [1; 4];
+    s.yaw = std::f32::consts::FRAC_PI_2;
     s.body.y = 14.;
     let b = &mut s.horde.bots[0];
     b.kind = 2;
