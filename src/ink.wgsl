@@ -109,8 +109,8 @@ fn hash(p:vec2f)->f32 {
         }
         rgb+=grain*.019;
     } else if id<0. {
-        rgb=c*(.74+.38*smoothstep(-.3,.43,l));
-        rgb+=vec3f(.95,.87,.56)*max(1.-o.info.y/5.,0.);
+        rgb=c*(.72+.32*smoothstep(-.3,.43,l));
+        rgb+=vec3f(.88,.76,.44)*max(1.-o.info.y/5.,0.);
     } else {
         let view=normalize(-o.world);
         let rim=pow(1.-clamp(abs(dot(view,n)),0.,1.),3.);
@@ -137,18 +137,3 @@ fn hash(p:vec2f)->f32 {
 
 @vertex fn fullscreen(@location(0) p:vec2f)->@builtin(position) vec4f { return vec4f(p,0.,1.); }
 @vertex fn foreground(@location(0) p:vec2f)->@builtin(position) vec4f { return vec4f(p,1.,1.); }
-@fragment fn sky(@builtin(position) p:vec4f)->@location(0) vec4f {
-    let uv=p.xy/exact_globals.viewport;
-    let h=clamp((.52-uv.y+game.eye.w)*1.86,0.,1.);
-    return vec4f(mix(vec3f(1.,.925,.79),vec3f(.22,.69,.91),h)+.013*(hash(p.xy)-.5),1.);
-}
-@fragment fn hud(@builtin(position) p:vec4f)->@location(0) vec4f {
-    let d=abs((p.xy-exact_globals.viewport*.5)*1080./exact_globals.viewport.y);
-    let big=max(d.x,d.y);
-    let small=min(d.x,d.y);
-    if (big>6. && big<19. && small<2.5) || length(d)<3. {
-        let core=(small<1.45 && big<18. && big>7.) || length(d)<1.9;
-        return select(vec4f(0.,0.,.02,.84),vec4f(1.),core);
-    }
-    discard;
-}

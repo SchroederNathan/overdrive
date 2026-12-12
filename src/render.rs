@@ -37,7 +37,10 @@ impl Producer for Ink {
         r.look::<Scene>();
         r.deadline();
         r.frame_buffer(1, (HEADER + PALETTE) as u64, Stages::VertexFragment);
-        r.shader(include_str!("ink.wgsl"));
+        r.shader(concat!(
+            include_str!("ink.wgsl"),
+            include_str!("effects.wgsl")
+        ));
         let field = mesh(r, include_bytes!("../assets/yard.bin"));
         let arms = mesh(r, include_bytes!("../assets/arms.bin"));
         let disk = mesh(r, include_bytes!("../assets/target.bin"));
@@ -48,6 +51,18 @@ impl Producer for Ink {
                 .flat_map(f32::to_le_bytes)
                 .collect(),
             None,
+        );
+        let chip = [-1_f32, 0., 0., 1., 1., 0., -1., 0., 1., 0., 0., -1.];
+        let chips = r.geometry(
+            &[VertexFormat::Float32x2],
+            chip.repeat(18)
+                .into_iter()
+                .flat_map(f32::to_le_bytes)
+                .collect(),
+            None,
+        );
+        let sparks = r.pipeline(
+            Pipeline::new(Role::Color, "sparks", &[VertexFormat::Float32x2]).fragment("fleck"),
         );
         let sky = r.pipeline(
             Pipeline::new(Role::Color, "fullscreen", &[VertexFormat::Float32x2]).fragment("sky"),
@@ -65,6 +80,7 @@ impl Producer for Ink {
             Batch::new(solid, field).keys(0..1),
             Batch::new(ink, disk).keys(1..4),
             Batch::new(solid, disk).keys(1..4),
+            Batch::new(sparks, chips).keys(1..4),
             Batch::new(ink, arms).keys(0..1),
             Batch::new(solid, arms).keys(0..1),
             Batch::new(hud, screen).keys(0..1),
