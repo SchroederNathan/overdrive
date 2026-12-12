@@ -277,14 +277,31 @@ mod tests {
                         .expect("a stationary player must see the incoming attack");
                     assert!(time >= 36 && time <= 112);
                     let mut escaped = h;
+                    let hazard = h.hazard.unwrap();
+                    let mut runner = crate::motion::Motion::default();
+                    [runner.x, runner.y, runner.z] = p;
                     for t in 1..=time {
                         assert_eq!(h.tick(p, t) > 0, t == time, "{kind} {second} {rage} {t}");
-                        let safe = if jump {
-                            [p[0], p[1], p[2] + 1.3]
-                        } else {
-                            [p[0] + 5., p[1] + 5., p[2]]
-                        };
-                        assert_eq!(escaped.tick(safe, t), 0, "{kind} {second} {rage} {t}");
+                    }
+                    // Run a real jump or diagonal ground dodge from the same
+                    // start, and check the entire sweep including its tail.
+                    for t in 1..=hazard.windup + hazard.duration() {
+                        let dodge = !jump && t + 17 >= time;
+                        runner.step(crate::motion::Control {
+                            jump: jump && t + 13 == time,
+                            jump_held: jump,
+                            dodge: dodge && t + 17 == time,
+                            side: if dodge { 1. } else { 0. },
+                            forward: if dodge { -1. } else { 0. },
+                            tactical: dodge,
+                            ..Default::default()
+                        });
+                        let at = [runner.x, runner.y, runner.z];
+                        assert_eq!(
+                            escaped.tick(at, t),
+                            0,
+                            "{kind} {second} {rage} tick {t} at {at:?}"
+                        );
                     }
                     for t in time + 1..time + 20 {
                         assert_eq!(h.tick(p, t), 0, "one hit per hazard");
@@ -344,18 +361,24 @@ mod tests {
                 let hazard = h.hazard.unwrap();
                 for tick in 0..=hazard.windup + hazard.duration() + 8 {
                     state.horde.hazard.as_mut().unwrap().age = tick;
+                    items[30].clear();
                     items[31].clear();
                     draw_attacks(&state, &mut items);
                     assert!(
-                        (1..=180).contains(&items[31].len()),
+                        !items[30].is_empty(),
+                        "missing accents {kind} {second} {tick}"
+                    );
+                    assert!(
+                        (1..=180).contains(&(items[30].len() + items[31].len())),
                         "markers at {kind}, {second}, {tick}: {}",
-                        items[31].len()
+                        items[30].len() + items[31].len()
                     );
                 }
                 state.horde.bots[0].hp = 0;
+                items[30].clear();
                 items[31].clear();
                 draw_attacks(&state, &mut items);
-                assert!(items[31].is_empty());
+                assert!(items[30].is_empty() && items[31].is_empty());
             }
         }
     }

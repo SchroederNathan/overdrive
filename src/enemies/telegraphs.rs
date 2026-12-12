@@ -9,6 +9,7 @@ const VIOLET: u32 = 0xd36bff;
 
 struct Paint<'a> {
     lines: &'a mut Vec<Item>,
+    plates: &'a mut Vec<Item>,
     hazard: Hazard,
     eye: Vec2,
     progress: f32,
@@ -22,8 +23,10 @@ pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
     let Some(h) = s.horde.active_hazard() else {
         return;
     };
+    let (left, right) = sorted.split_at_mut(31);
     let mut paint = Paint {
-        lines: &mut sorted[31],
+        lines: &mut right[0],
+        plates: &mut left[30],
         hazard: h,
         eye: Vec2::new(s.body.x, s.body.y),
         progress: (h.age as f32 / h.windup as f32).min(1.),
@@ -42,6 +45,15 @@ pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
 impl Paint<'_> {
     fn at(&self, p: Vec2, offset: f32) -> [f32; 3] {
         [p.x, p.y, self.hazard.floor(p) + offset]
+    }
+
+    fn spark(&mut self, p: [f32; 3], size: f32, style: f32, age: f32) {
+        let tint = match self.hazard.pattern {
+            Pattern::Cross | Pattern::Crown => 1.,
+            _ => 2.,
+        };
+        self.plates
+            .push(Item::place(30, p, [size; 3], 0., style).slope(tint, age));
     }
 
     fn arc(&mut self, center: Vec2, radius: f32, n: u32, lift: f32, width: f32, color: u32) {
@@ -81,6 +93,8 @@ impl Paint<'_> {
             for j in 0..12 {
                 let n = direction(TAU * j as f32 / 12.);
                 let tip = center + n * (edge + 1.4 * sign);
+                let spark = center + direction(TAU * j as f32 / 12. + self.progress * sign) * sweep;
+                self.spark(self.at(spark, 0.54), 0.42, 35., self.progress);
                 for side in [-1., 1.] {
                     self.lines.push(Item::line(
                         self.at(tip, 0.42),
@@ -98,6 +112,14 @@ impl Paint<'_> {
                 let n = direction(TAU * j as f32 / 24.);
                 let p = center + n * r;
                 let size = 0.5 + 0.7 * sin(j as f32 * 2.6 + h.age as f32 * 0.28).abs();
+                if j % 3 == 0 {
+                    self.spark(
+                        self.at(p - n * sign * 0.62, 0.85 + size * fade),
+                        0.31 * fade,
+                        35.,
+                        fade,
+                    );
+                }
                 self.lines.push(Item::line(
                     self.at(p, 0.4),
                     self.at(p, 0.5 + size * fade),
@@ -131,6 +153,14 @@ impl Paint<'_> {
             for j in 0..6 {
                 let d = (j as f32 + self.progress * 3.).fract();
                 let p = center + axis * half * ((j as f32 + d) / 3. - 1.);
+                if j == 2 || j == 4 {
+                    if self.live {
+                        let age = self.tick as f32 / 9.;
+                        self.spark(self.at(p, 0.75 + age), 1.25 + 2. * age, 41., age);
+                    } else {
+                        self.spark(self.at(p + axis, 0.31), 0.48, 35., self.progress);
+                    }
+                }
                 for side in [-1., 1.] {
                     let edge = p + across * side;
                     let a = self.at(edge, 0.17);
@@ -160,10 +190,11 @@ impl Paint<'_> {
             let outside = (self.eye - p).length_squared() > 1.5 * 1.5;
             if self.live {
                 if outside {
+                    self.spark(self.at(p, 1.1 + 0.12 * t), 1.5 + 0.38 * t, 41., t / 9.);
                     self.lines.push(Item::line(
                         self.at(p, 0.),
                         self.at(p, 11.),
-                        1.8 - 0.2 * t,
+                        0.75 - 0.08 * t,
                         HEAT,
                     ));
                 }
@@ -171,9 +202,9 @@ impl Paint<'_> {
                     let n = direction(TAU * j as f32 / 6.);
                     self.lines.push(Item::line(
                         self.at(p + n * 0.6, 0.1),
-                        self.at(p + n * r, 1. + 0.6 * t),
-                        0.64 - 0.064 * t,
-                        GOLD,
+                        self.at(p + n * r, 1. + (0.35 + 0.37 * sin(j as f32).abs()) * t),
+                        0.27 - 0.029 * t,
+                        if j % 2 == 0 { EMBER } else { GOLD },
                     ));
                 }
             } else {
@@ -183,6 +214,8 @@ impl Paint<'_> {
                         .push(Item::line(self.at(p, 0.), self.at(p, drop), 0.06, GOLD));
                 }
                 if outside || drop > 3. {
+                    self.spark(self.at(p, drop), 1.94, 40., self.progress);
+                    self.spark(self.at(p, drop + 3.), 0.82, 40., self.progress);
                     self.lines.push(Item::line(
                         self.at(p, drop),
                         self.at(p, drop + 3.),
@@ -239,6 +272,16 @@ impl Paint<'_> {
             for j in 0..8 {
                 let p = h.origin + n * (3. + 9. * j as f32 + 8. * (self.progress * 2.).fract());
                 let point = self.at(p + normal(n) * 2., 0.45);
+                if j % 2 == 0 {
+                    let run = 14. * (h.age as f32 * 0.033).fract();
+                    let star = h.origin + n * (3. + j as f32 * 9. + run);
+                    self.spark(
+                        self.at(star, 0.66),
+                        if self.live { 0.95 * fade } else { 0.48 },
+                        35.,
+                        fade,
+                    );
+                }
                 for side in [-1., 1.] {
                     self.lines.push(Item::line(
                         point,
