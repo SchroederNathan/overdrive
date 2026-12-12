@@ -7,5 +7,10 @@ export default {
   html: 'web/index.html',
   seed: 1,
   shaders: 'Ink contours, cel-shaded terrain, animated combatants and first-person effects',
+  // Exact checks the precise list of sidecar names still held by each compiler.
+  namesHeld: {
+    nightly: ['Args', 'Down', 'Entity', 'Motion', 'Move', 'Pointer', 'Pose', 'Quat', 'Scene', 'Vec2', 'Vec3'],
+    stable: ['Args', 'Axis', 'Down', 'Entity', 'Motion', 'Move', 'Pointer', 'Pose', 'Quat', 'Scene', 'State', 'Vec2', 'Vec3', 'WorldPose'],
+  },
   start: options => ({ paused: !!options.paused }),
 };

@@ -1,0 +1,12 @@
+{
+  "rogue-shooter-exact-stable": {
+    "total": 3479279,
+    "grow": [],
+    "tierAllowance": {"bytes": 3153920, "for": "Embedded Blender meshes, articulated hand poses, field textures, HUD glyphs and 48 kHz sound bank."}
+  },
+  "rogue-shooter-exact-nightly": {
+    "total": 3444254,
+    "grow": [],
+    "tierAllowance": {"bytes": 3153920, "for": "Embedded Blender meshes, articulated hand poses, field textures, HUD glyphs and 48 kHz sound bank."}
+  }
+}
