@@ -10,7 +10,7 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 Select **Play** in a WebGPU browser with hardware acceleration enabled. Each run begins at one of eight crossroads. The first pack arrives after one second. From there, waves find you automatically, wherever you go. Enemies spread out, chase you onto ledges and regroup if they fall too far behind. The radar tracks the last ten hostiles.
 
-**Choose a route.** Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Press **M** to pause and check your heading, cache history and build. Search the `?` zones. Passing within 48 m of a cache marks it on the map. Each of the 32 caches restores up to 25 HP and equips a weapon. Arc Comet, Solar Flare and Void Prism each have a different field you can deploy with **T**.
+**Choose a route.** Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Land on top of a cable bridge or stone arch for a high route, or sprint underneath. Press **M** to pause and check your heading, cache history and build. Search the `?` zones. Passing within 48 m of a cache marks it on the map. Each of the 32 caches restores up to 25 HP and equips a weapon. Arc Comet, Solar Flare and Void Prism each have a different field you can deploy with **T**.
 
 **Build momentum.** Clear round one to unlock the grapple. Aim at a blue ring and hold the right mouse button. Your left hand reaches out and casts the line. Steer through the swing, then release to keep your speed or jump to launch. Hold **C** as you touch down to slide. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
 
@@ -19,7 +19,7 @@ Select **Play** in a WebGPU browser with hardware acceleration enabled. Each run
 | Round | Encounter |
 | --- | --- |
 | Every 5 | Goliath closes the distance and speeds up at half health. |
-| Every 20 | World-Breaker takes Goliath’s place with a larger escort fight. |
+| Every 20 | The 16-metre World-Breaker and its escort take Goliath’s place. |
 | Every 30 | The seal opens and carries you into the Hollow Court. Use the high rings to evade the Hollow King and his guard. |
 
 The Court takes priority when the schedules overlap. Defeat the King to return to your previous location with your build intact. The next wave keeps coming. The run ends when you fall.
@@ -87,7 +87,7 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context s
 
 The native window, web game and offline capture share the same 60 Hz [simulation](src/sim.rs). [Movement](src/motion.rs) and [enemy navigation](src/enemies.rs) use the same [terrain](src/world.rs). The [renderer](src/render.rs) combines the [landscape](src/landscape.rs), [ink shader](src/ink.wgsl), [effects](src/effects.wgsl) and [HUD](src/hud.rs).
 
-The [pilot](tests/pilot.rs) drives keyboard and mouse input through three seeded runs. It verifies the first 30 rounds, all three bosses, the return to the basin in round 31, the nine base perks across the three runs and all three elemental loadouts. Separate scenarios cover the eight entries, traversal, card timeouts, death, retry and inventory changes.
+The [pilot](tests/pilot.rs) drives keyboard and mouse input through three seeded runs. It verifies the first 30 rounds, all three bosses, the return to the basin in round 31, the nine base perks across the three runs and all three elemental loadouts. A longer run checks that the Court takes precedence on round 60 and combat resumes on round 61. Separate scenarios cover the eight entries, traversal, card timeouts, death, retry and inventory changes.
 
 | Command | What it checks |
 | --- | --- |
