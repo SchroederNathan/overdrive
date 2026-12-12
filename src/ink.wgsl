@@ -416,7 +416,8 @@ fn sunlight(uv:vec2f)->vec3f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    if game.field.w>0. && (id==0. || (model==30. && o.params.x==3.) || (n.z>.7 && (model==24. || (model>=19. && model<=21.) || (model>=48. && model<=50.)))) {
+    let deck=model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    if game.field.w>0. && (id==0. || (model==30. && o.params.x==3.) || (n.z>.7 && deck)) {
         rgb=groundField(o,rgb);
     }
     if o.info.z<0. {
