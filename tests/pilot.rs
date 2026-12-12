@@ -761,10 +761,16 @@ fn looking_back_during_a_retreat_keeps_the_same_pursuers_in_sight() {
 
 #[test]
 fn trailer_routes_chain_into_overdrive_during_play() {
-    for (entry, script, frames) in [
-        (4, include_str!("../video/launch/rust-ridge.script"), 129),
-        (0, include_str!("../video/launch/wall-kick.script"), 129),
-        (0, include_str!("../video/launch/oasis-swing.script"), 388),
+    for (entry, script, frames, expected_blasts) in [
+        (4, include_str!("../video/launch/rust-ridge.script"), 129, 1),
+        (0, include_str!("../video/launch/wall-kick.script"), 129, 1),
+        (
+            0,
+            include_str!("../video/launch/oasis-swing.script"),
+            388,
+            1,
+        ),
+        (3, include_str!("../video/launch/cloud-run.script"), 558, 0),
     ] {
         let mut session = Start::<TheGame>::new(
             IDENTITY,
@@ -783,12 +789,14 @@ fn trailer_routes_chain_into_overdrive_during_play() {
         let mut events = held::script(script).unwrap().into_iter().peekable();
         let mut starts = 0;
         let mut blasts = 0;
+        let mut hooks = 0;
         for tick in 0..frames {
             while let Some((_, held::Line::Event(e))) = events.next_if(|(at, _)| *at == tick) {
                 run.apply(e).unwrap();
             }
             run.session.advance(1).unwrap();
             let s = run.sim().world().resource::<State>();
+            hooks += u32::from(s.events & 16 != 0);
             if s.events & (1 << 24) != 0 {
                 assert_eq!(s.drive.active, 240);
                 starts += 1;
@@ -800,6 +808,12 @@ fn trailer_routes_chain_into_overdrive_during_play() {
         }
         assert!(events.next().is_none());
         assert_eq!(starts, 1, "entry {entry}, {frames} ticks");
-        assert_eq!(blasts, 1, "entry {entry}, {frames} ticks");
+        assert_eq!(blasts, expected_blasts, "entry {entry}, {frames} ticks");
+        if entry == 3 {
+            // Stay airborne from the launch pad to the far side of the bridge.
+            let s = run.sim().world().resource::<State>();
+            assert_eq!(hooks, 2);
+            assert!(s.body.y > 389. && s.body.speed() > 29. && !s.body.grounded);
+        }
     }
 }
