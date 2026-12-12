@@ -1,7 +1,11 @@
 # This game
 
-Range 07 is an external game for Expo Exact3. See README.md for controls, asset regeneration and capture.
-The simulation is in src/sim.rs. The native entry point is src/main.rs. The tests and replay drive are in tests/game.rs.
+Overdrive is an open-world first-person roguelike built as an external game for Expo Exact3.
+See README.md for the four-relay run, controls, asset generation and replay capture.
+The 60 Hz simulation in src/sim.rs uses src/motion.rs for traversal, src/world.rs for the basin
+and src/enemies.rs for the pursuing waves. The native and web entry points are src/main.rs and
+web/index.html. The portable replay drive lives in tests/game.rs. The pilot in tests/pilot.rs
+plays complete runs through the native input path and records them for WebAssembly checks.
 
 ## Commands
 
