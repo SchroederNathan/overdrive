@@ -583,3 +583,35 @@ fn selecting_a_new_grapple_key_preserves_build_navigation() {
     tap(&mut sim, "build");
     assert!(tap(&mut sim, "hook_z").body.tether.is_some());
 }
+
+#[test]
+fn every_arsenal_card_equips_and_uses_its_own_stock() {
+    for (weapon, card) in ["one", "two", "three", "four", "five", "six", "seven"]
+        .into_iter()
+        .enumerate()
+    {
+        let mut sim = game();
+        tap(&mut sim, "build");
+        tap(&mut sim, "next");
+        let s = tap(&mut sim, card);
+        assert_eq!(s.weapon, weapon as u32 + 1, "card {card} was unreachable");
+        let full = s.ammo;
+        assert_eq!(full, s.capacity());
+        tap(&mut sim, "build");
+        let used = tap(&mut sim, "fire");
+        assert_eq!(used.shots, 1);
+        assert_eq!(used.ammo, full - u32::from(s.weapon != 6));
+        let starter = tap(&mut sim, "cycle");
+        assert_eq!((starter.weapon, starter.ammo), (0, 24));
+        let back = tap(&mut sim, "cycle");
+        assert_eq!((back.weapon, back.ammo), (s.weapon, used.ammo));
+        let reload = tap(&mut sim, "reload");
+        if s.weapon == 6 {
+            assert_eq!(reload.reload, 0);
+        } else {
+            assert_eq!(reload.reload, 1);
+            let ready = step(&mut sim, 155);
+            assert_eq!((ready.ammo, ready.reload), (full, 0));
+        }
+    }
+}

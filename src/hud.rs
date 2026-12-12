@@ -535,7 +535,7 @@ impl Hud<'_> {
         let y = self.h - 92.;
         let x = self.w - 349.;
         let i = s.weapon as usize;
-        let color = [GOLD, CYAN, 0xFF803B, VIOLET][i];
+        let color = illustration::accent(1, i);
         self.panel([x, y, 323., 65.], None);
         let banner = if s.reload > 0 {
             "RELOADING".to_string()
@@ -868,7 +868,7 @@ mod tests {
     fn shop_handles_sold_and_maxed_out_cards_at_both_widths() {
         let mut s = State::run(55, 0);
         s.choosing = true;
-        s.tier = [1, 3, 2, 3];
+        s.tier = [1, 3, 2, 3, 1, 2, 3, 1];
         s.power_tier = [0, 3, 2, 3];
         s.inventory = 15;
         s.shop.sold = 0b101;

@@ -1,6 +1,7 @@
 //! Overdrive. One simulation drives the window and capture.
 #![forbid(unsafe_code)]
 pub mod arena;
+pub mod arsenal;
 pub mod audio;
 pub mod build;
 mod court;

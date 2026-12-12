@@ -7,7 +7,7 @@ const LIME: u32 = 0xBCEB46;
 
 pub(super) fn accent(tab: u8, item: usize) -> u32 {
     match tab {
-        1 => [GOLD, CYAN, HOT, VIOLET][item],
+        1 => [GOLD, CYAN, HOT, VIOLET, 0xFF5966, 0xFBA45A, 0x72F4ED, GOLD][item],
         2 => [GOLD, VIOLET, HOT, CYAN][item],
         _ => [
             CYAN, LIME, HOT, GOLD, CYAN, HOT, CYAN, LIME, VIOLET, HOT, GOLD, LIME, GOLD, CYAN, HOT,

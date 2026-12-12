@@ -14,7 +14,8 @@ use std::f32::consts::{PI, TAU};
 
 const NEVER: u32 = 999;
 const MAX_PITCH: f32 = 89. * PI / 180.;
-pub const NAMES: [&str; 4] = ["YELLOWJACKET", "ARC COMET", "SOLAR FLARE", "VOID PRISM"];
+pub use crate::arsenal::NAMES;
+use crate::arsenal::{FANG, STOCK};
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 pub struct Effect {
     pub pos: [f32; 3],
@@ -94,8 +95,10 @@ pub struct State {
     pub perks: u32,
     pub weapon: u32,
     pub inventory: u32,
-    stock: [u32; 4],
-    pub tier: [u32; 4],
+    stock: [u32; 8],
+    pub tier: [u32; 8],
+    cooldown: u32,
+    reload_ticks: u32,
     pub effects: [Effect; 16],
     pub events: u32,
     pub notice: u32,
@@ -163,8 +166,10 @@ impl Default for State {
             perks: 0,
             weapon: 0,
             inventory: 1,
-            stock: [24, 16, 10, 8],
-            tier: [1, 0, 0, 0],
+            stock: STOCK,
+            tier: [1, 0, 0, 0, 0, 0, 0, 0],
+            cooldown: 0,
+            reload_ticks: 0,
             effects: [Effect::default(); 16],
             events: 0,
             notice: 0,
@@ -207,9 +212,6 @@ impl State {
         self.perks.count_ones()
             + self.tier.iter().sum::<u32>()
             + self.power_tier.iter().sum::<u32>()
-    }
-    pub fn capacity(&self) -> u32 {
-        [24, 16, 10, 8][self.weapon as usize]
     }
     pub fn has(&self, id: usize) -> bool {
         self.perks & (1 << id) != 0
@@ -257,6 +259,11 @@ impl State {
         }
         self.stock[self.weapon as usize] = self.ammo;
         self.weapon = id as u32;
+        self.reload_ticks = 0;
+        self.reload = 0;
+        // The previous animation ends here. Its cooldown survives a swap.
+        self.flash = NEVER;
+        self.arc = [None; 3];
         self.ammo = self.stock[id];
         self.inspect = 0;
         self.gloves = 0;
@@ -265,12 +272,13 @@ impl State {
         self.notice = 130;
     }
     pub(crate) fn effect(&mut self, pos: [f32; 3], kind: u8, amount: u32) -> &mut Effect {
+        let element = self.pigment();
         let old = self.effects.iter_mut().max_by_key(|e| e.age).unwrap();
         *old = Effect {
             pos,
             age: 0,
             kind,
-            element: self.weapon as u8,
+            element,
             amount,
         };
         old
@@ -382,8 +390,8 @@ impl State {
     fn inventory(&mut self, input: &Input) {
         let c = input.player(Player(0));
         if c.pressed("cycle") && self.reload == 0 {
-            let id = (1..=4)
-                .map(|n| (self.weapon as usize + n) % 4)
+            let id = (1..=STOCK.len())
+                .map(|n| (self.weapon as usize + n) % STOCK.len())
                 .find(|i| self.inventory & (1 << i) != 0)
                 .unwrap();
             if id != self.weapon as usize {
@@ -428,6 +436,7 @@ impl State {
         self.hurt = (self.hurt + 1).min(NEVER);
         self.hit_age = (self.hit_age + 1).min(NEVER);
         self.flash = (self.flash + 1).min(NEVER);
+        self.cooldown = self.cooldown.saturating_sub(1);
         self.notice = self.notice.saturating_sub(1);
         if self.gate != 0 {
             self.cross_gate();
@@ -475,13 +484,18 @@ impl State {
             self.arc = [None; 3];
             let bonus = if self.hot_swap > 0 { 3 } else { 1 };
             self.hot_swap = 0;
-            let dmg = [20, 22, 48, 85][self.weapon as usize]
+            let dmg = [20, 22, 48, 85, 36, 78, 95, 108][self.weapon as usize]
                 * bonus
                 * (100 + 20 * (self.tier[self.weapon as usize] - 1))
                 / 100;
-            let element = [0, 3, 1, 2][self.weapon as usize];
+            let element = [0, 3, 1, 2, 0, 1, 0, 0][self.weapon as usize];
             if self.weapon != 0 {
-                self.events |= 1 << (14 + self.weapon);
+                self.events |= 1
+                    << if self.weapon < 4 {
+                        14 + self.weapon
+                    } else {
+                        21 + self.weapon
+                    };
             }
             let eye = self.eye();
             let dir = self.direction();
@@ -525,11 +539,14 @@ impl State {
     }
     fn animate(&mut self, input: &Input) -> bool {
         let controls = input.player(Player(0));
-        let period = [7, 6, 15, 25][self.weapon as usize];
+        let melee = self.weapon as usize == FANG;
         let mut fire = !self.shop.block_fire && (controls.pressed("fire") || controls.held("fire"));
         let mut reload = controls.pressed("reload") && self.ammo < self.capacity();
         if self.reload == 104 {
             self.reload = 0;
+        }
+        if self.reload == 0 {
+            self.reload_ticks = 0;
         }
         // Lower the hands before swapping poses. Keep taps that ended during the transition.
         if self.recovery != 0 {
@@ -550,14 +567,18 @@ impl State {
             self.queued_reload = reload;
             return false;
         }
-        if self.ammo == 0 && self.flash < period {
+        if !melee && self.ammo == 0 && self.cooldown > 0 {
             return false;
         }
-        if self.reload > 0 || self.ammo == 0 || reload {
+        if !melee && (self.reload > 0 || self.ammo == 0 || reload) {
             self.inspect = 0;
             self.gloves = 0;
-            self.reload += 1;
-            if self.reload == 72 {
+            // Retarget the common 104-frame rig to this item's animation
+            // time. Crossings work for both skipped and repeated frames.
+            let old = self.reload;
+            self.reload_ticks += 1;
+            self.reload = 1 + (self.reload_ticks - 1) * 103 / (self.reload_duration() - 1);
+            if old < 72 && self.reload >= 72 {
                 self.ammo = self.capacity();
             }
             return false;
@@ -566,11 +587,14 @@ impl State {
         if fire {
             self.inspect = 0;
             self.gloves = 0;
-            if self.flash < period {
+            if self.cooldown > 0 {
                 return false;
             }
             self.flash = 0;
-            self.ammo -= 1;
+            self.cooldown = self.fire_period();
+            if !melee {
+                self.ammo -= 1;
+            }
             self.shots = self.shots.saturating_add(1);
             return true;
         }
@@ -630,6 +654,11 @@ pub fn bindings() -> Bindings {
         ("one", "Digit1"),
         ("two", "Digit2"),
         ("three", "Digit3"),
+        ("four", "Digit4"),
+        ("five", "Digit5"),
+        ("six", "Digit6"),
+        ("seven", "Digit7"),
+        ("eight", "Digit8"),
         ("deploy", "KeyT"),
         ("pause", "KeyP"),
         ("options", "KeyO"),

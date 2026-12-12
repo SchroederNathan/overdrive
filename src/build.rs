@@ -1,5 +1,8 @@
 //! Run currency, equipment and the rotating three-slot mod counter.
-use crate::{sim::NAMES, State};
+use crate::{
+    arsenal::{CARDS, KEYS, NAMES, PRICES, TRAITS},
+    State,
+};
 use exact_game_core::{Data, Input, Player};
 
 pub const POWERS: [&str; 4] = ["NONE", "GRAVITY BOMB", "FIRE BOMB", "STORM GRENADE"];
@@ -88,7 +91,7 @@ pub struct Offer {
 
 impl State {
     pub fn offer(&self, i: usize) -> Offer {
-        let id = i + 1;
+        let id = if self.shop.tab == 1 { CARDS[i] } else { i + 1 };
         if self.shop.tab == 0 {
             let full = self.perks.count_ones() >= 8;
             let id = if full {
@@ -144,15 +147,11 @@ impl State {
         let (name, detail, tag, rank, current, cost) = if self.shop.tab == 1 {
             (
                 NAMES[id],
-                [
-                    "Lightning chains across three foes.",
-                    "Ignite targets for lingering burn.",
-                    "Heavy cryo hits freeze targets.",
-                ][i],
-                ["ARC", "FIRE", "FROST"][i],
+                TRAITS[id].1,
+                TRAITS[id].0,
                 self.tier[id],
                 self.weapon,
-                [90, 95, 100][i],
+                PRICES[id],
             )
         } else {
             (
@@ -289,7 +288,6 @@ impl State {
             self.tier[id] = next;
             if self.weapon != id as u32 {
                 self.inventory |= 1 << id;
-                self.reload = 0;
                 self.equip(id);
             }
         } else {
@@ -337,17 +335,24 @@ impl State {
         } else if c.pressed("fire") && self.shop.pointer {
             crate::hud::shop_hit(self.shop.cursor)
         } else {
-            ["one", "two", "three"]
+            KEYS[..if self.shop.tab == 1 { 8 } else { 3 }]
                 .iter()
                 .position(|key| c.pressed(key))
-                .map(|i| i as u8 + 3)
+                .map(|i| {
+                    if self.shop.tab == 1 {
+                        i as u8 + 8
+                    } else {
+                        i as u8 + 3
+                    }
+                })
         };
         match action {
             Some(tab @ 0..=2) => {
                 self.shop.tab = tab;
                 self.shop.timer = 0;
             }
-            Some(n @ 3..=5) => self.buy((n - 3) as usize),
+            Some(n @ 8..=15) if self.shop.tab == 1 => self.buy((n - 8) as usize),
+            Some(n @ 3..=5) if self.shop.tab != 1 => self.buy((n - 3) as usize),
             Some(6) if self.shop.tab == 0 && self.perks.count_ones() < 8 => {
                 if self.pay(self.reroll_price()) {
                     self.shop.rolls = self.shop.rolls.saturating_add(1);
@@ -453,3 +458,27 @@ mod tests {
 }
 
 mod triggers;
+
+#[cfg(test)]
+mod arsenal_tests {
+    use super::*;
+    #[test]
+    fn every_item_including_the_starter_has_two_paid_upgrades() {
+        for slot in 0..8 {
+            let mut s = State::run(1, 0);
+            s.shop.tab = 1;
+            s.credits = 2000;
+            let id = (slot + 1) % 8;
+            if id != 0 {
+                s.buy(slot);
+            }
+            assert_eq!((s.weapon as usize, s.tier[id]), (id, 1));
+            let initial = s.credits;
+            for _ in 0..3 {
+                s.buy(slot);
+            }
+            assert_eq!((s.credits, s.tier[id]), (initial - 490, 3));
+            assert_eq!(s.offer(slot).status, "EQUIPPED");
+        }
+    }
+}
