@@ -84,6 +84,9 @@ fn transform(v:Vertex,line:bool)->Painted{
         if model>=32.&&model<35.{
             id=1.;
             if line {p+=v.hull.xyz*.102;}
+        }else if model==31. && t.params.x<0. {
+            p=grapple_cable(p,t);
+            color=unpack(t.params.y);
         }else if model==31.{
             let d=scale-t.at.xyz;
             let forward=normalize(d+vec3f(0.,0.,.0001));
@@ -99,22 +102,9 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let thickness=clamp(length(t.at.xyz-eye())*stroke,.006,.115);
                 p+=v.hull.xyz*thickness/max(scale,vec3f(.01));
             }
-            if model<14. {
-                let phase=tm*9.+t.at.x*.64;
-                if id== -2. || id== -3. {
-                    let swing=sin(phase)*select(.27,-.27,id== -3.);
-                    let origin=vec2f(0.,select(.49,.76,p.z>.55));
-                    p=vec3f(p.x,origin+rotate(p.yz-origin,swing));
-                    n=vec3f(n.x,rotate(n.yz,swing));
-                }
-                if id== -4. {
-                    let hub=sign(p.xy)*vec2f(.67,.56)/.55;
-                    p=vec3f(hub+rotate(p.xy-hub,tm*28.),p.z);
-                }
-                if model==4. {p=vec3f(p.x,vec2f(0.,.5)+rotate(p.yz-vec2f(0.,.5),-tm*6.));}
-                if model==0. || model==1. || model==7. {p.z+=sin(phase*.36)*.066;}
-                if t.params.y>0. && color.r>.85 {color=mix(color,vec3f(1.,.14,.035),.55+.35*sin(tm*30.));}
-                p.y-=t.params.x*.007;
+            if model<14. || model==60. {
+                let pose=creaturePose(p,n,color,id,model,t,tm);
+                p=pose.p; n=pose.n; color=pose.color;
             }
             if model==59. && p.z>5. && p.x>.02 {
                 p.y+=p.x*.077*sin(4.8*tm-p.x*3.+t.at.x);
@@ -156,14 +146,11 @@ fn transform(v:Vertex,line:bool)->Painted{
             }
             p*=scale;
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
-            if (model>=42. && model<=47. && model!=45.) || (model==30. && t.params.x==9.) {
+            if model==15. || model==53. || (model>=42. && model<=47. && model!=45.) || (model==30. && t.params.x==9.) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
             }
             n=n/max(scale,vec3f(.01));
             n=normalize(vec3f(rotate(n.xy,-t.at.w),n.z));
-            if model==30.&&t.params.x==3. {
-                p.z+=.024*sin(p.x*2.+tm*3.)+.016*sin(p.y*3.-tm*2.);
-            }
         }
     }
     if id>0.{
@@ -225,11 +212,6 @@ fn sunTint(value:f32)->vec3f {
 fn sunlight(uv:vec2f)->vec3f {
     return sunTint(textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.).r);
 }
-fn trail(uv:vec2f)->f32 {
-    let y=uv.y;
-    let center=-116.*clamp((y-82.)/208.,0.,1.)+212.*clamp((y-290.)/224.,0.,1.)-104.*clamp((y-514.)/234.,0.,1.)+1.4*sin(.075*y)-.65*sin(.176*y);
-    return abs(uv.x-center)-(1.75+.22*sin(.223*y)+.13*sin(.53*y));
-}
 @fragment fn paint(o:Painted)->@location(0) vec4f{
     var n=normalize(o.normal);
     let c=o.color;let id=o.info.x;let model=o.info.y;
@@ -265,8 +247,9 @@ fn trail(uv:vec2f)->f32 {
         let fine=1.-smoothstep(8.,33.,dist);
         let stamp=paperAt(uv*vec2f(.218,.17));
         let brush=paperAt(uv*.104+vec2f(.28,.33));
-        let dry=smoothstep(340.,420.,pos.y+17.*sin(uv.x*.059));
-        let gate=smoothstep(594.,675.,pos.y);
+        let climate=district(uv);
+        let dry=climate.x;
+        let gate=climate.y;
         let dirt=mix(vec3f(.805,.546,.352),vec3f(.638,.436,.31),dry);
         let earth=mix(dirt,vec3f(.47,.395,.404),gate);
         let wash=.48*plate(patches,.38,.027)+.35*plate(patches,.565,.019)+.17*plate(patches,.71,.021);
@@ -304,14 +287,14 @@ fn trail(uv:vec2f)->f32 {
         rgb*=mix(sunlight(pos.xy),vec3f(1.),select(0.,.62,tree));
     }else if model==52. && (c.r>.89 || c.g>.94) {
         rgb=c*1.13;
-    }else if model<14. {
+    }else if model<14. || model==60. {
         let charging=o.params.y>0.;
         let edge=1.-plate(abs(dot(normalize(eye()-pos),n)),.205,.034);
         rgb+=vec3f(.29,.243,.17)*edge*plate(l,.19,.03);
         if c.r>.94 && c.g<.44 {rgb=select(vec3f(1.,.29,.063),vec3f(1.,.86,.49),charging);}
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
-        rgb=mix(rgb,vec3f(1.,.862,.526),min(o.params.x*.066,.44));
+        rgb=mix(rgb,vec3f(1.,.862,.526),min(f32(u32(o.params.x)&15u)*.066,.44));
     }else if model==18. || model==25. || model==26. || model==56. || (model>=48. && model<=51.) || model==24. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
         let rock=noise(uv*vec2f(.36,.71));
@@ -324,7 +307,7 @@ fn trail(uv:vec2f)->f32 {
         let slab=model>=48.||model==18.||model==24.;
         if slab {
             let chalk=mix(vec3f(.736,.618,.497),vec3f(.991,.882,.693),smoothstep(.66,.97,c.r));
-            let rust=smoothstep(320.,436.,pos.y);
+            let rust=district(pos.xy).x;
             let base=mix(chalk,vec3f(.753,.483,.324),rust*.72);
             rgb=base*mix(vec3f(.354,.312,.453),vec3f(1.123,1.06,.958),band);
             rgb*=.897+.096*plate(rock,.338,.024)+.079*plate(rock,.721,.03);
@@ -335,7 +318,7 @@ fn trail(uv:vec2f)->f32 {
         let vein=paperAt(uv*vec2f(.043,.081)+.026*vec2f(rock,grit)).r;
         rgb*=1.+vein*1.23*(1.-smoothstep(39.,108.,dist));
         rgb*=1.+(trace.r*1.39+stroke.b*.87+stroke.a*.17)*near;
-        rgb=mix(rgb,rgb*vec3f(.54,.69,.99),smoothstep(600.,710.,pos.y));
+        rgb=mix(rgb,rgb*vec3f(.54,.69,.99),district(pos.xy).y);
         if slab && model!=24. && model!=56. && pos.y<371. {
             let moss=plate(o.local.z+.076*(rock-.48)+stroke.a*.156,.957,.007);
             rgb=mix(rgb,vec3f(.47,.583,.166)*(.47+.51*band+.19*plate(rock,.5,.024)+trace.a),moss*.95);

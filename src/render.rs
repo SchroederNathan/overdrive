@@ -188,6 +188,9 @@ impl Producer for Ink {
             include_bytes!("../assets/surfaces.rgba").to_vec(),
         );
         r.shader(concat!(
+            include_str!("basin.wgsl"),
+            include_str!("creatures.wgsl"),
+            include_str!("grapple.wgsl"),
             include_str!("ink.wgsl"),
             include_str!("effects.wgsl")
         ));
@@ -324,7 +327,7 @@ impl Producer for Ink {
             0
         } as usize;
         out.write(1, 0, &header);
-        out.write(1, HEADER as u64, &POSES[pose * PALETTE..][..PALETTE]);
+        out.write(1, HEADER as u64, &crate::grapple::palette(&s, POSES, pose));
         let items = &mut self.items;
         let start = items.len();
         crate::hud::compose(&s, aspect, items);
@@ -431,33 +434,13 @@ impl Ink {
                 if opened { -1. } else { ((i % 6) / 2) as f32 },
             ));
         }
-        for (i, [x, y]) in world::GOALS.into_iter().enumerate() {
-            let z = world::ground(x, y);
-            sorted[17].push(Item::place(
-                17,
-                [x, y, z],
-                [1.; 3],
-                0.,
-                (i == s.objective()) as u8 as f32,
-            ));
-            if i == s.objective() && !s.won && s.distance([x, y]) > 6. {
-                sorted[31].push(Item::line(
-                    [x, y, z + 0.48],
-                    [x, y, z + 47.],
-                    0.16,
-                    0x74ffff,
-                ));
-            }
-        }
         for b in &s.horde.bots {
             if b.hp == 0 {
                 continue;
             }
-            let id = b.kind as usize;
+            let id = if b.kind == 14 { 60 } else { b.kind as usize };
             let mut t = Item::place(id, [b.x, b.y, b.z], [b.height(); 3], b.yaw, b.flash as f32);
-            t.0[9] = b.charge as f32;
-            t.0[10] = b.freeze as f32;
-            t.0[11] = b.burn as f32;
+            t.0[8..12].copy_from_slice(&b.animation());
             sorted[id].push(t);
             if b.charge > 0 && b.kind >= 9 {
                 let [x, y, _] = b.aim;
@@ -479,25 +462,7 @@ impl Ink {
                 ));
             }
         }
-        if let Some(end) = p.tether {
-            let a = s.direction();
-            let start = [
-                p.x + a[0] * 0.45 - 0.32 * cs,
-                p.y + a[1] * 0.45 + 0.32 * sn,
-                p.eye() + a[2] * 0.45 - 0.67,
-            ];
-            sorted[31].push(Item::line(start, end, 0.019, 0x60ffff));
-            let mut last = start;
-            for n in 1..=16 {
-                let t = n as f32 / 16.;
-                let angle = 28. * t - s.time as f32 * 0.26;
-                let mut pt = std::array::from_fn(|j| start[j] + (end[j] - start[j]) * t);
-                pt[0] += angle.sin() * 0.064;
-                pt[2] += angle.cos() * 0.064;
-                sorted[31].push(Item::line(last, pt, 0.013, 0xf9ffff));
-                last = pt;
-            }
-        }
+        crate::grapple::cable(&s, &mut sorted[31]);
         if s.field_active() {
             let [x, y, z] = s.field;
             if s.distance([x, y]) > 0.8 {
@@ -524,7 +489,7 @@ impl Ink {
             items.extend_from_slice(bucket);
             // Solid props use a second, expanded silhouette. Open sheets and
             // small foliage draw their borders directly in the paint pass.
-            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59) {
+            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=60) {
                 append(batches, &art.rims[id], start, items.len());
             }
             append(batches, &art.props[id], start, items.len());
