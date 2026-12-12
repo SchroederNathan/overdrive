@@ -3,6 +3,7 @@
 pub mod arena;
 pub mod audio;
 pub mod enemies;
+mod court;
 mod grapple;
 mod hud;
 mod landscape;

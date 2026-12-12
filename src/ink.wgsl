@@ -62,7 +62,8 @@ fn bone(i:u32,v:vec4f)->vec3f{
 }
 fn shift()->vec3f{
     let tm=game.clock.x;let step=game.motion.z;let walk=game.motion.w;
-    let lower=smoothstep(0.,5.,min(game.reserved.y,11.-game.reserved.y));
+    let cinematic=smoothstep(1.,21.,game.reserved.z)*(1.-smoothstep(319.,350.,game.reserved.z));
+    let lower=max(cinematic,smoothstep(0.,5.,min(game.reserved.y,11.-game.reserved.y)));
     let speed=smoothstep(6.,17.,game.condition.y);
     return vec3f(.29*sin(tm*1.84)+1.23*sin(step)*walk-2.1*game.motion.x,
                  .23*cos(tm*1.5),
@@ -106,6 +107,19 @@ fn transform(v:Vertex,line:bool)->Painted{
             if model<14. || model==60. {
                 let pose=creaturePose(p,n,color,id,model,t,tm);
                 p=pose.p; n=pose.n; color=pose.color;
+                if game.reserved.z>=242. {
+                    let rise=smoothstep(242.,select(282.,303.,model==60.),game.reserved.z);
+                    p.z-=(1.-rise)*(1.37+2.6/scale.z);
+                }
+            }
+            if model==65. || (model==68. && o.local.y< -.47 && o.local.z>4.8) {
+                let hub=vec2f(0.,select(0.,6.57,model==68.));
+                let angle=tm*select(t.params.x,1.44,model==68.);
+                p=vec3f(rotate(p.xz-hub,angle)+hub,p.y).xzy;
+                n=vec3f(rotate(n.xz,angle),n.y).xzy;
+            }
+            if model==70. && abs(o.local.x)<.72 && o.local.z>1.6 {
+                p.z+=.19*sin(tm*1.8+t.at.y);
             }
             if model==59. && p.z>5. && p.x>.02 {
                 p.y+=p.x*.077*sin(4.8*tm-p.x*3.+t.at.x);
@@ -201,6 +215,10 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
     let density=.0052*exp(-.009*(game.lens.x-12.))*avg;
     let air=1.-exp(-density*max(0.,dist-11.));
     let horizon=mix(vec3f(1.,.825,.644),vec3f(.594,.82,.933),smoothstep(34.,230.,dist));
+    if game.reserved.w>.5 {
+        let haze=mix(vec3f(.554,.182,.185),vec3f(.25,.27,.469),smoothstep(15.,68.,pos.z));
+        return mix(col,haze,air*.77);
+    }
     return mix(col,horizon,air*.97);
 }
 // Four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
@@ -240,7 +258,9 @@ fn sunlight(uv:vec2f)->vec3f {
     }
     let dist=length(pos-eye());
     rgb=c*mix(vec3f(.43,.387,.559),vec3f(1.16,1.09,.988),band)+vec3f(.021,.029,.069)*(1.-band);
-    if id==0. {
+    if id==0. && inCourt(pos.xy) {
+        rgb=courtFloor(pos.xy);
+    }else if id==0. {
         let uv=pos.xy;
         let patches=noise(uv*.47)*.66+.34*noise(uv*1.76);
         let flecks=noise(uv*5.8);
@@ -285,6 +305,8 @@ fn sunlight(uv:vec2f)->vec3f {
             rgb*=.94+paperAt(vec2f(o.local.x+o.local.y,o.local.z*.28)*.36).r*1.32;
         }
         rgb*=mix(sunlight(pos.xy),vec3f(1.),select(0.,.62,tree));
+    }else if model>=61. && model<=66. {
+        rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
         rgb=c*1.13;
     }else if model<14. || model==60. {

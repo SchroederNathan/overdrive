@@ -23,7 +23,11 @@ fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
 use crate::{landscape, world};
 const SLOTS: usize = 6144;
 pub(crate) fn hud_slots(s: &State) -> usize {
-    if s.map { 1320 } else { 512 }
+    if s.map {
+        1320
+    } else {
+        512
+    }
 }
 const FONT: &[u8] = include_bytes!("../assets/letters.bin");
 
@@ -69,7 +73,7 @@ impl Item {
             0.,
         ])
     }
-    fn line(from: [f32; 3], to: [f32; 3], w: f32, c: u32) -> Self {
+    pub(crate) fn line(from: [f32; 3], to: [f32; 3], w: f32, c: u32) -> Self {
         Self([
             from[0], from[1], from[2], 0., to[0], to[1], to[2], 31., w, c as f32, 0., 0.,
         ])
@@ -188,6 +192,7 @@ impl Producer for Ink {
             include_str!("abilities.wgsl"),
             include_str!("creatures.wgsl"),
             include_str!("grapple.wgsl"),
+            include_str!("court.wgsl"),
             include_str!("ink.wgsl"),
             include_str!("effects.wgsl")
         ));
@@ -412,7 +417,10 @@ impl Ink {
             item.0[7] = id as f32;
             sorted[id].push(item);
         }
-        crate::meadow::fill(&p, sorted);
+        crate::court::fill(&s, sorted);
+        if !s.in_court() && s.gate < 22 {
+            crate::meadow::fill(&p, sorted);
+        }
         // The vertical planes are invariant across viewport widths. Include
         // the full crown of each tree and allow for slope and wind deformation.
         let (sp, cp) = s.pitch.sin_cos();

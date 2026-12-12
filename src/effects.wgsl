@@ -35,6 +35,7 @@
     let ink=(1.-smoothstep(.874-edge,.874+edge,cover))*smoothstep(.72,.859,base);
     cloud=mix(cloud,vec3f(.45,.616,.814),ink);
     color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z));
+    if game.reserved.w>.5 {color=courtSky(ray,cover,edge,shadow);}
     return vec4f(color+.012*(hash(p.xy)-.5),1.);
 }
 
