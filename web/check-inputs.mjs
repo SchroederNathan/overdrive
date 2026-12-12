@@ -2,11 +2,12 @@
 // copy of the same build, e.g. a directory downloaded from the public site.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { argumentsShape, seed, tickRate } from './dist/schema.mjs';
-import { encode, decodeReport } from './dist/wire.mjs';
+import { join, resolve } from 'node:path';
+
 
 const dir = process.argv[2] ?? import.meta.dirname + '/dist';
+const { argumentsShape, seed, encode, decodeReport } = await import(resolve(dir, 'worker.mjs'));
+const tickRate = 60;
 const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
 const sizes = [[1280, 720, 1], [812, 375, 1.5], [393, 852, 1.5], [3440, 1440, 0.539]];
 
@@ -30,9 +31,19 @@ for (const [width, height, ratio] of sizes) {
   put(start);
   request('make');
   request('devices_install');
+  const bridge = wasm.bridge_new(session, true);
+  assert(bridge);
+  const screen = () => {
+    request('bridge_take', bridge);
+    const bytes = output();
+    const offset = bytes.indexOf('panel');
+    assert(offset >= 9 && bytes.readUInt32LE(offset + 5) === 1, 'missing or malformed screen publication');
+    return bytes[offset + 9];
+  };
   request('attach', 0, width, height, ratio);
   request('frame', 0, 1);
   assert(wasm.output_len(session) > 0, 'the held start needs a frame before any input');
+  assert.equal(screen(), 0);
   request('report', 0, 1);
   const report = decodeReport(output());
   assert.equal(report.tick, 0);
@@ -90,6 +101,15 @@ for (const [width, height, ratio] of sizes) {
   request('devices_lock', 1);
   request('devices_motion', -8000, 0);
   assert(Math.abs(advance(1, 21, 1, 23).yaw - shot.yaw) < 1e-5);
+  for (const mode of [1, 0]) {
+    for (const edge of [1, 0]) {
+      put(new TextEncoder().encode('map'));
+      request('devices_action', edge);
+      request('advance', 1n);
+      request('frame', 0, 1);
+    }
+    assert.equal(screen(), mode);
+  }
   wasm.session_free(session);
   console.log(`Passed touch and mouse at ${width}×${height}, pixel ratio ${ratio}`);
 }

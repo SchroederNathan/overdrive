@@ -29,6 +29,22 @@ struct Scene(State);
 components! { resources: [State], looks: [Scene] }
 pub struct TheGame;
 
+/// Touch controls follow the same screen as the in-game HUD, even when a
+/// keyboard, focus change or encounter switches screens during a gesture.
+pub const PANEL: Publication<u8> = Publication::named("panel");
+
+fn panel(s: &State) -> u8 {
+    if s.map {
+        1
+    } else if s.won || s.health == 0 {
+        3
+    } else if s.choosing {
+        2
+    } else {
+        0
+    }
+}
+
 impl Game for TheGame {
     type Args = Args;
 
@@ -61,8 +77,9 @@ impl Game for TheGame {
     fn present(w: &Read, p: &mut Present, _: &Settings) {
         audio::present(p);
         p.global(|out| {
-            out.instance("overdrive")
-                .look(Scene(*w.resource::<State>()));
+            let s = *w.resource::<State>();
+            out.look(Publish::new(PANEL, &panel(&s)));
+            out.instance("overdrive").look(Scene(s));
         });
     }
     fn view(_: &Read, v: &mut ViewTick) {
@@ -82,6 +99,29 @@ impl WebGame for TheGame {
 #[cfg(target_arch = "wasm32")]
 exact_game_web::export!(TheGame);
 #[cfg(target_arch = "wasm32")]
+exact_game_web::export_bridge!();
+#[cfg(target_arch = "wasm32")]
 exact_game_web::export_devices!(bindings(), motion);
 #[cfg(target_arch = "wasm32")]
 exact_game_web_sound::export!(audio::sounds());
+
+#[cfg(test)]
+mod touch_tests {
+    use super::*;
+    #[test]
+    fn only_offer_touch_actions_for_the_current_screen() {
+        let mut s = State::default();
+        assert_eq!(panel(&s), 0);
+        s.map = true;
+        assert_eq!(panel(&s), 1);
+        s.map = false;
+        s.choosing = true;
+        assert_eq!(panel(&s), 2);
+        s.choosing = false;
+        s.won = true;
+        assert_eq!(panel(&s), 3);
+        s.won = false;
+        s.health = 0;
+        assert_eq!(panel(&s), 3);
+    }
+}

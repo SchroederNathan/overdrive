@@ -3,5 +3,32 @@
 use rogue_shooter_exact::{TheGame, SEED};
 
 fn main() {
+    use exact_game_core::{data::Shape, Data};
+    // Use the canonical host record, including the engine's field order.
+    fn wire(s: &Shape) -> String {
+        match s {
+            Shape::Record(r) => format!(
+                "{{record:[{}]}}",
+                r.fields
+                    .iter()
+                    .map(|f| format!("[{:?},{}]", f.name, wire(&f.shape)))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            ),
+            Shape::Seq(item, _) => format!("{{seq:{}}}", wire(item)),
+            Shape::Str(_) => "'Str'".into(),
+            Shape::U8 => "'U8'".into(),
+            _ => panic!("unexpected host record field {s:?}. fix: extend the web schema"),
+        }
+    }
+    let (name, shape) = rogue_shooter_exact::PANEL.shape();
+    println!("export const publications = {{{name:?}:{}}};", wire(&shape));
+    println!("export const messagesIn = {{}};");
+    println!("export const messagesOut = {{}};");
+    println!("export const actions = ['map','one','two','three','retry'];");
+    println!(
+        "export const bridgeWire = {};",
+        wire(&Vec::<exact_game_web::HostRecord>::shape())
+    );
     exact_game_web::schema::print::<TheGame>(SEED);
 }

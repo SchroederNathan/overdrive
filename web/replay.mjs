@@ -4,8 +4,7 @@ import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 
 const dir = process.argv[2] || 'web/dist';
-const { argumentsShape, seed } = await import(resolve(dir, 'schema.mjs'));
-const { encode } = await import(resolve(dir, 'wire.mjs'));
+const { argumentsShape, seed, encode } = await import(resolve(dir, 'worker.mjs'));
 const game = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm'))), {}).exports;
 const session = game.session_new(1, 1n);
 const put = bytes => {
