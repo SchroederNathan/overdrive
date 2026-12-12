@@ -65,7 +65,23 @@ fn sheet_ink_skips_the_diagonal() {
 }
 
 pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let mut data = &include_bytes!("../assets/frontier.bin")[..];
+    let kit = models(r, include_bytes!("../assets/frontier.bin"), false);
+    assert!(
+        kit.len() >= 71,
+        "incomplete field kit; fix: bake the full Blender library"
+    );
+    kit
+}
+
+pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
+    let kit = models(r, include_bytes!("../assets/arsenal.bin"), true);
+    assert_eq!(kit.len(), 7, "incomplete arsenal; fix: bake art/arsenal.py");
+    kit
+}
+
+// Held meshes use positive joint IDs in the shared palette. World meshes
+// use negative IDs to select the corresponding local animation channel.
+fn models(r: &mut Registrar<'_>, mut data: &[u8], held: bool) -> Vec<GeometryId> {
     let mut kit = Vec::new();
     while !data.is_empty() {
         let count = |i| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
@@ -74,7 +90,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         let (faces, rest) = rest.split_at(m * 10);
         data = rest;
         let mut dst = Vec::with_capacity(m * 144);
-        let sheets = matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59);
+        let sheets = !held && matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59);
         let borders = sheets.then(|| borders(n, faces));
         for (i, f) in faces.chunks_exact(10).enumerate() {
             let tri = corners(f).map(|index| {
@@ -101,20 +117,20 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
                 vertex(
                     &mut dst,
                     [p.x, p.y, p.z],
-                    -1. - f[9] as f32,
+                    if held {
+                        1. + f[9] as f32
+                    } else {
+                        -1. - f[9] as f32
+                    },
                     [n.x, n.y, n.z],
                     color,
                     hull,
-                    line,
+                    if held { 0.088 } else { line },
                 );
             }
         }
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
-    assert!(
-        kit.len() >= 71,
-        "incomplete field kit; fix: bake the full Blender library"
-    );
     kit
 }
 

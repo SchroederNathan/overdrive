@@ -90,10 +90,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             o.normal=vec3f(0.,0.,1.);
             return o;
         }
-        if model>=32.&&model<35.{
-            id=1.;
-            if line {p+=v.hull.xyz*.102;}
-        }else if model==31. && t.params.x<0. {
+        if model==31. && t.params.x<0. {
             p=grapple_cable(p,t);
             color=unpack(t.params.y);
         }else if model==31.{
@@ -178,9 +175,6 @@ fn transform(v:Vertex,line:bool)->Painted{
     if id>0.{
         let joint=(u32(id)-1u)*3u;
         if line&&model<0. {p+=v.hull.xyz*v.hull.w*1.17;}
-        if game.lens.w>0. && model<0. && id<=3. && color.r>.8 && color.g>.44 && color.b<.45 {
-            color=array<vec3f,4>(color,vec3f(.08,.78,.9),vec3f(.98,.25,.11),vec3f(.64,.29,.98))[u32(game.lens.w)];
-        }
         p=bone(joint,vec4f(p,1.))+shift();
         n=normalize(bone(joint,vec4f(n,0.)));
         o.clip=vec4f(p.x*1.98/aspect(),p.z*1.98,.48*p.y+1.95,p.y);

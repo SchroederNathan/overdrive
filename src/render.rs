@@ -10,16 +10,34 @@ const PALETTE: usize = 38 * 48;
 const HEADER: usize = 10 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 
-fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
-    let (n, rest) = bytes.split_first_chunk::<4>().unwrap();
+// The original bake puts all the Yellowjacket triangles before the
+// gloves. Split them once so each draw sees one prop and the same two arms.
+fn rig_meshes(r: &mut Registrar<'_>) -> [GeometryId; 2] {
+    let (n, rest) = include_bytes!("../assets/arms.bin")
+        .split_first_chunk::<4>()
+        .unwrap();
     let (vertices, indices) = rest.split_at(u32::from_le_bytes(*n) as usize);
     let (indices, extra) = indices.as_chunks::<4>();
     assert!(extra.is_empty());
-    r.geometry(
-        &LAYOUT,
-        vertices.to_vec(),
-        Some(indices.iter().copied().map(u32::from_le_bytes).collect()),
-    )
+    let is_prop = |v: &[u8]| f32::from_le_bytes(v[12..16].try_into().unwrap()) <= 3.;
+    let start = vertices.chunks_exact(48).take_while(|v| is_prop(v)).count();
+    let (prop, arms) = vertices.split_at(start * 48);
+    assert!(arms.chunks_exact(48).all(|v| !is_prop(v)));
+    let index = |i: &[u8; 4]| u32::from_le_bytes(*i);
+    let split = indices.partition_point(|i| index(i) < start as u32);
+    let (front, back) = indices.split_at(split);
+    [
+        r.geometry(
+            &LAYOUT,
+            prop.to_vec(),
+            Some(front.iter().map(index).collect()),
+        ),
+        r.geometry(
+            &LAYOUT,
+            arms.to_vec(),
+            Some(back.iter().map(|i| index(i) - start as u32).collect()),
+        ),
+    ]
 }
 
 use crate::{landscape, world};
@@ -160,6 +178,7 @@ struct Art {
     props: Vec<Batch>,
     rims: Vec<Batch>,
     arms: [Batch; 2],
+    arsenal: Vec<[Batch; 2]>,
     particles: Batch,
     overlay: Batch,
     screen: Batch,
@@ -219,6 +238,11 @@ impl Producer for Ink {
             [1152, 384],
             include_bytes!("../assets/store.rgba").to_vec(),
         );
+        r.texture(
+            8,
+            [1536, 384],
+            include_bytes!("../assets/arsenal.rgba").to_vec(),
+        );
         r.shader(concat!(
             include_str!("basin.wgsl"),
             include_str!("abilities.wgsl"),
@@ -229,7 +253,8 @@ impl Producer for Ink {
             include_str!("effects.wgsl")
         ));
         let field = landscape::terrain(r);
-        let arms = mesh(r, include_bytes!("../assets/arms.bin"));
+        let [starter, arms] = rig_meshes(r);
+        let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
         let kit = landscape::kit(r);
         self.scenery = landscape::scenery();
         self.scenery.extend(landscape::furnishings());
@@ -270,16 +295,20 @@ impl Producer for Ink {
                 .blend(Blend::Alpha)
                 .depth_write(false),
         );
+        let held = |g| {
+            [
+                Batch::new(ink, g).keys(0..1),
+                Batch::new(solid, g).keys(0..1),
+            ]
+        };
         self.art = Some(Art {
             sky: Batch::new(sky, screen).keys(0..1),
             ground: Batch::new(solid, field).keys(0..1),
             props: kit.iter().map(|&g| Batch::new(solid, g)).collect(),
             rims: kit.iter().map(|&g| Batch::new(ink, g)).collect(),
             shade: Batch::new(shade, kit[30]),
-            arms: [
-                Batch::new(ink, arms).keys(0..1),
-                Batch::new(solid, arms).keys(0..1),
-            ],
+            arms: held(arms),
+            arsenal: arsenal.map(held).collect(),
             particles: Batch::new(sparks, shard),
             overlay: Batch::new(overlay, quad),
             screen: Batch::new(hud, screen).keys(0..1),
@@ -346,7 +375,7 @@ impl Producer for Ink {
                 s.time as f32 / 60.,
                 s.flash as f32,
                 s.shots as f32,
-                s.ammo as f32,
+                s.tier[s.weapon as usize] as f32,
             ],
             [s.sway_x, s.sway_y, s.stride, s.walk],
             [
@@ -543,10 +572,6 @@ impl Ink {
         crate::enemies::draw_attacks(&s, sorted);
         crate::powers::draw(&s, sorted);
         reactions::draw(&s, &mut sorted[30]);
-        if s.weapon != 0 {
-            let id = 31 + s.weapon as usize;
-            sorted[id].push(Item::place(id, [0.; 3], [1.; 3], 0., 0.));
-        }
         batches.push(art.ground.clone());
         for (id, bucket) in sorted.iter().enumerate() {
             if (32..35).contains(&id) {
@@ -626,12 +651,7 @@ impl Ink {
             return;
         }
         batches.extend_from_slice(&art.arms);
-        for id in 32..35 {
-            let start = items.len();
-            items.extend_from_slice(&sorted[id]);
-            append(batches, &art.rims[id], start, items.len());
-            append(batches, &art.props[id], start, items.len());
-        }
+        batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
         batches.push(art.screen.clone());
 
         let end = items.len() + hud_slots(&s);

@@ -215,12 +215,12 @@ const inkColor=vec4f(.057,.077,.108,.94);
 const gold=vec4f(1.,.759,.132,1.);
 const paper=vec4f(1.,.985,.893,1.);
 fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
-    let center=bone(0u,vec4f(0.,26.,0.,1.))+shift();
+    let center=bone(111u,vec4f(0.,0.,0.,1.))+shift();
     let q=point-1069.*vec2f(center.x,-center.z)/max(center.y,1.);
     let d=length(q);
     let tint=elementTint(kind);
     let hot=elementHot(kind);
-    let duration=array<f32,4>(4.,5.,9.,12.)[u32(kind)];
+    let duration=array<f32,8>(4.,5.,9.,12.,6.,8.,11.,10.)[u32(kind)];
     let u=age/duration;
     if u>=1. || d>204. {return vec4f(0.);}
     let halo=max(0.,1.-d/204.);
@@ -334,6 +334,7 @@ struct Overlay {
 }
 // Three columns per row, arsenal first and then powers.
 @group(1) @binding(7) var storeArt: texture_2d<f32>;
+@group(1) @binding(8) var arsenalArt: texture_2d<f32>;
 @fragment fn label(o:Overlay)->@location(0) vec4f{
     let pixel=max(fwidth(o.uv),vec2f(.0001));
     let k=u32(o.paint.z);var c=unpack(o.paint.x);var a=o.paint.y;
@@ -345,6 +346,12 @@ struct Overlay {
         let cell=vec2f(f32(i%3u),f32(i/3u));
         let uv=(cell+o.uv)/vec2f(3.,2.);
         let icon=textureSampleLevel(storeArt,linear_sampler,uv,0.);
+        return vec4f(icon.rgb,icon.a*a);
+    }
+    if k>=16u && k<24u {
+        let i=k-16u;
+        let cell=vec2f(f32(i%4u),f32(i/4u));
+        let icon=textureSampleLevel(arsenalArt,linear_sampler,(cell+o.uv)/vec2f(4.,2.),0.);
         return vec4f(icon.rgb,icon.a*a);
     }
     if k>=32u {
