@@ -38,9 +38,10 @@ fn shift() -> vec3f {
     let tm = game.clock.x;
     let step = game.motion.z;
     let walk = game.motion.w;
+    let lower=smoothstep(0.,5.,min(game.reserved.y,11.-game.reserved.y));
     return vec3f(.29*sin(tm*1.84)+1.23*sin(step)*walk-2.1*game.motion.x,
                  .23*cos(tm*1.5),
-                 .258*sin(tm*2.31)+.72*cos(2.*step)*walk-1.53*game.motion.y);
+                 .258*sin(tm*2.31)+.72*cos(2.*step)*walk-1.53*game.motion.y-45.*lower);
 }
 fn transform(v:Vertex,line:bool) -> Painted {
     var o:Painted;

@@ -30,6 +30,8 @@ pub struct State {
     pub reload: u32,
     pub inspect: u32,
     pub gloves: u32,
+    pub recovery: u32,
+    queued_reload: bool,
     pub hits: u32,
     pub impact: [u32; 3],
 }
@@ -52,6 +54,8 @@ impl Default for State {
             reload: 0,
             inspect: 0,
             gloves: 0,
+            recovery: 0,
+            queued_reload: false,
             hits: 0,
             impact: [NEVER; 3],
         }
@@ -83,7 +87,7 @@ impl State {
     }
 
     fn motion(&mut self, [dx, dy]: [f32; 2], [side, forward]: [f32; 2]) {
-        let yaw = (self.yaw + dx).clamp(-0.67, 0.67);
+        let yaw = (self.yaw + dx).clamp(-0.73, 0.73);
         let pitch = (self.pitch + dy).clamp(-0.28, 0.32);
         let lag = |old: f32, delta: f32| old * 0.8 + 0.2 * (delta * 35.0).clamp(-1.0, 1.0);
         self.sway_x = lag(self.sway_x, yaw - self.yaw);
@@ -114,12 +118,34 @@ impl State {
             *age = age.saturating_add(1).min(NEVER);
         }
 
-        let fire = controls.pressed("fire") | controls.held("fire");
+        let mut fire = controls.pressed("fire") | controls.held("fire");
+        let mut reload = controls.pressed("reload") && self.ammo < CAPACITY;
         if self.reload == 104 {
             self.reload = 0;
         }
-        if self.reload > 0 || self.ammo == 0 || (controls.pressed("reload") && self.ammo < CAPACITY)
-        {
+        // Lower the hands before swapping poses. Keep taps that ended during the transition.
+        if self.recovery != 0 {
+            self.recovery += 1;
+            if self.recovery == 6 {
+                self.inspect = 0;
+                self.gloves = 0;
+            }
+            if self.recovery <= 10 {
+                return (false, false);
+            }
+            self.recovery = 0;
+            reload = self.queued_reload;
+            self.queued_reload = false;
+            fire = !reload;
+        } else if (fire || reload) && (self.inspect > 4 || self.gloves > 4) {
+            self.recovery = 1;
+            self.queued_reload = reload;
+            return (false, false);
+        }
+        if self.ammo == 0 && self.flash < SHOT_PERIOD {
+            return (false, false);
+        }
+        if self.reload > 0 || self.ammo == 0 || reload {
             self.inspect = 0;
             self.gloves = 0;
             self.reload += 1;

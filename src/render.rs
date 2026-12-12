@@ -116,19 +116,25 @@ impl Producer for Ink {
             params[4 + i] = [x, y, z, s.impact[i] as f32];
         }
         params[7][0] = s.gloves as f32;
+        params[7][1] = s.recovery as f32;
         let mut header = [0_u8; HEADER];
-        for (word, value) in header.chunks_exact_mut(4).zip(params.into_iter().flatten()) {
+        for (word, value) in header
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(params.into_iter().flatten())
+        {
             word.copy_from_slice(&value.to_le_bytes());
         }
         // Frame zero is the rest pose. Clip positions are one-based except for flash age.
-        let pose = if s.reload > 0 {
+        let pose = if s.flash < 7 {
+            1 + s.flash
+        } else if s.reload > 0 {
             8 + s.reload
         } else if s.inspect > 0 {
             112 + s.inspect
         } else if s.gloves > 0 {
             256 + s.gloves
-        } else if s.flash < 8 {
-            1 + s.flash
         } else {
             0
         } as usize;

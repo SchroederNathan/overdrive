@@ -19,7 +19,7 @@ pub fn drive() -> Scenario {
         .step(Step::press(P, "inspect"))
         .step(Step::advance(35))
         .step(Step::press(P, "reload"))
-        .step(Step::advance(50))
+        .step(Step::advance(60))
         .expect(Expect::pin(Pin::default()))
         .step(Step::advance(54))
         .step(Step::axis(P, "look", [-0.47, 0.045]))
@@ -81,6 +81,8 @@ fn sustained_fire_waits_seven_ticks_and_resumes_after_auto_reload() {
     assert_eq!((s.shots, s.hits, s.flash), (2, 2, 0));
     let s = step(&mut sim, 154);
     assert_eq!((s.shots, s.ammo, s.flash), (24, 0, 0));
+    let last = step(&mut sim, 6);
+    assert_eq!((last.flash, last.reload), (6, 0));
     let s = step(&mut sim, 71);
     assert_eq!((s.reload, s.ammo), (71, 0));
     let s = step(&mut sim, 1);
@@ -120,7 +122,7 @@ fn look_and_walk_are_bounded_and_settle_after_release() {
     input(&mut sim, InputKind::Axis("move".into(), [0.0; 2]));
     input(&mut sim, InputKind::Axis("look".into(), [1.0, -1.0]));
     let s = step(&mut sim, 1);
-    assert_eq!((s.yaw, s.pitch), (0.67, -0.28));
+    assert_eq!((s.yaw, s.pitch), (0.73, -0.28));
     assert!(s.sway_x.abs() > 0.0 && s.sway_y.abs() > 0.0);
     input(&mut sim, InputKind::Axis("look".into(), [0.0; 2]));
     let s = step(&mut sim, 60);
@@ -210,4 +212,18 @@ fn idle_motion_requests_another_native_frame() -> Result<(), String> {
     host.draw(1.0, false, &mut |_| {})?;
     assert!(host.session.wants_frame(VIEW)?);
     Ok(())
+}
+
+#[test]
+fn interrupting_a_stretch_brings_the_smg_back_before_a_tap_fires() {
+    let mut sim = game();
+    tap(&mut sim, "gloves");
+    step(&mut sim, 57);
+    assert_eq!(tap(&mut sim, "fire").shots, 0);
+    let shot = step(&mut sim, 10);
+    assert_eq!(
+        (shot.shots, shot.ammo, shot.gloves, shot.flash),
+        (1, 23, 0, 0)
+    );
+    assert_eq!(step(&mut sim, 10).shots, 1);
 }
