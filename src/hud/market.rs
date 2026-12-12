@@ -271,7 +271,7 @@ impl Hud<'_> {
             _ => 0,
         };
         let tint = accent(s.shop.tab, item.id);
-        let sold = item.status == "SOLD";
+        let unavailable = s.shop.tab == 0 && item.status != "BUY";
         let ready = s.credits >= item.price;
         let active = matches!(item.status, "UPGRADE" | "EQUIPPED");
         let [x, y, w, h] = rect;
@@ -373,8 +373,10 @@ impl Hud<'_> {
             }
         };
         self.fit(mid, y + h - 113., 16., room - 48., tint, &note);
-        let label = if sold || item.price == 0 {
+        let label = if item.status == "SOLD" || item.price == 0 {
             item.status.to_owned()
+        } else if unavailable {
+            format!("{}    /    {} CR", item.status, item.price)
         } else if ready {
             format!("{}    {} CR", item.status, item.price)
         } else {
@@ -384,7 +386,7 @@ impl Hud<'_> {
                 item.price - s.credits
             )
         };
-        let fill = if sold || !ready {
+        let fill = if unavailable || !ready {
             STEEL
         } else if item.price == 0 {
             tint
@@ -392,10 +394,10 @@ impl Hud<'_> {
             GOLD
         };
         let button = [left + 22., y + h - 78., room - 44., 59.];
-        if sold {
+        if unavailable {
             self.shape(art, INK, 0.66, 0, 0.);
         }
-        if sold || !ready {
+        if unavailable || !ready {
             let [u, v, width, height] = button;
             self.slab(u, v, width, height, fill);
             self.fit(

@@ -65,7 +65,7 @@ impl Shop {
             "ALREADY OWNED",
             "NEW OFFERS",
             "SUPPLY CLAIMED",
-            "AT CAPACITY",
+            "SERVICE UNAVAILABLE",
             "SOLD OUT",
         ][self.feedback as usize]
     }
@@ -122,7 +122,13 @@ impl State {
             let status = if self.shop.sold & (1 << i) != 0 {
                 "SOLD"
             } else {
-                "BUY"
+                match id {
+                    18 if self.health == self.max_health() => "FULL HEALTH",
+                    19 if self.barrier >= 30 => "FULL SHIELD",
+                    20 if self.power == 0 => "EQUIP A POWER",
+                    20 if self.overclock > 0 => "ALREADY ACTIVE",
+                    _ => "BUY",
+                }
             };
             return Offer {
                 id,
@@ -235,15 +241,8 @@ impl State {
         let item = self.offer(i);
         let id = item.id;
         if self.shop.tab == 0 {
-            if self.shop.sold & (1 << i) != 0 {
-                self.shop.notify(9);
-                return;
-            }
-            if (id == 18 && self.health == self.max_health())
-                || (id == 19 && self.barrier >= 30)
-                || (id == 20 && (self.overclock > 0 || self.power == 0))
-            {
-                self.shop.notify(8);
+            if item.status != "BUY" {
+                self.shop.notify(if item.status == "SOLD" { 9 } else { 8 });
                 return;
             }
             if !self.pay(item.price) {
@@ -358,6 +357,38 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn service_labels_track_eligibility_and_only_charge_for_a_purchase() {
+        let mut s = State::run(5, 0);
+        s.perks = 0xff;
+        s.credits = 500;
+        s.barrier = 30;
+        for (i, status) in ["FULL HEALTH", "FULL SHIELD", "EQUIP A POWER"]
+            .into_iter()
+            .enumerate()
+        {
+            assert_eq!(s.offer(i).status, status);
+            s.buy(i);
+            assert_eq!((s.shop.sold, s.credits), (0, 500));
+        }
+        s.health = 85;
+        s.barrier = 10;
+        s.power = 2;
+        for i in 0..3 {
+            assert_eq!(s.offer(i).status, "BUY");
+            s.buy(i);
+            assert_eq!(s.offer(i).status, "SOLD");
+        }
+        assert_eq!(
+            (s.health, s.barrier, s.overclock, s.credits),
+            (100, 30, 3, 185)
+        );
+        s.restock();
+        assert_eq!(s.offer(2).status, "ALREADY ACTIVE");
+        s.buy(2);
+        assert_eq!(s.credits, 185);
+    }
+
     #[test]
     fn repeated_purchases_cannot_refill_stock_or_reset_a_cast() {
         let mut s = State::run(5, 0);
