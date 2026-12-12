@@ -163,3 +163,37 @@ fn lethal_fire_blasts_ignite_targets_before_the_kill_is_resolved() {
     assert_eq!(s.horde.bots[0].hp, 0);
     assert_eq!(s.horde.bots[0].burn, 46);
 }
+
+#[test]
+fn aftershock_does_not_restart_the_ground_fire_or_its_fade() {
+    let mut s = arena(FIRE);
+    s.perks |= 1 << 10;
+    wait_for_impact(&mut s);
+    for age in 0..180 {
+        let stamp = uniform(&s)[3] as u32;
+        assert_eq!(stamp >> 3, age);
+        tick(&mut s, false);
+    }
+    assert_eq!(uniform(&s), [0.; 4]);
+}
+
+#[test]
+fn wide_double_casts_keep_the_same_weather_and_debris_budget() {
+    for kind in 1..=3 {
+        let mut s = arena(kind);
+        s.perks |= (1 << 9) | (1 << 10);
+        wait_for_impact(&mut s);
+        let mut plates = vec![Vec::new(); 32];
+        for _ in 0..200 {
+            draw(&s, &mut plates);
+            let total = plates.iter().map(Vec::len).sum::<usize>();
+            assert!(
+                total <= 100,
+                "power {kind} at {} uses {total} items",
+                s.cast.impact
+            );
+            plates.iter_mut().for_each(Vec::clear);
+            tick(&mut s, false);
+        }
+    }
+}

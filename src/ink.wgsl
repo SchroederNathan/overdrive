@@ -438,8 +438,12 @@ fn sunlight(uv:vec2f)->vec3f {
         rgb=c;
     }
     let deck=model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
-    if game.field.w>0. && (id==0. || (model==30. && o.params.x==3.) || (n.z>.7 && deck)) {
-        rgb=groundField(o,rgb);
+    if game.field.w>0. {
+        if id==0. || (model==30. && o.params.x==3.) || (n.z>.7 && deck) {
+            rgb=groundField(o,rgb);
+        }else if model>=14. && model!=30. && model!=31. && model!=60. {
+            rgb=fieldLight(o,rgb);
+        }
     }
     if o.info.z<0. {
         // Only exposed edges approach zero. Cap the stroke to a fraction of
