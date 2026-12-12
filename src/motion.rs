@@ -10,6 +10,7 @@ const DT: f32 = 1.0 / 60.0;
 const RADIUS: f32 = 0.32;
 const STEP: f32 = 0.34;
 const EYE: f32 = 1.65;
+pub(crate) const REACH_TICKS: u8 = 18;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -41,6 +42,8 @@ pub struct Motion {
     pub grounded: bool,
     pub wet: bool,
     pub tether: Option<[f32; 3]>,
+    pub(crate) reach: u8,
+    pub(crate) cast_at: [f32; 3],
     pub dodge_cooldown: u8,
     pub roll: f32,
     pub fov: f32,
@@ -75,6 +78,8 @@ impl Default for Motion {
             grounded: true,
             wet: false,
             tether: None,
+            reach: 0,
+            cast_at: [0.; 3],
             dodge_cooldown: 0,
             roll: 0.0,
             fov: 0.0,
@@ -370,6 +375,17 @@ impl Motion {
     }
 
     fn camera(&mut self, right: Vec2) {
+        // Keep the last attachment through the follow-through. A release,
+        // wall obstruction or a jump reverses the gesture from its current pose.
+        if let Some(point) = self.tether {
+            self.cast_at = point;
+            self.reach = (self.reach + 1).min(REACH_TICKS);
+        } else {
+            self.reach = self.reach.saturating_sub(1);
+            if self.reach == 0 {
+                self.cast_at = [0.; 3];
+            }
+        }
         let target = if self.slide > 0 {
             0.86
         } else if self.mantle > 0 {
@@ -792,6 +808,31 @@ mod tests {
             launch.tether.is_none(),
             "release trigger before casting again"
         );
+    }
+
+    #[test]
+    fn grapple_cast_recovers_smoothly_after_an_interrupted_swing() {
+        let mut p = Motion::default();
+        let cast = Control {
+            grapple: true,
+            unlocked: true,
+            pitch: 0.42,
+            ..RUN
+        };
+        advance(&mut p, cast, 12);
+        let anchor = p.tether.unwrap();
+        assert_eq!(p.reach, 12);
+        let mut restored = data::decode::<Motion>(&data::encode(&p)).unwrap();
+        for arm in [&mut p, &mut restored] {
+            arm.step(Control { jump: true, ..cast });
+            assert_eq!(arm.reach, 11);
+            assert_eq!(arm.cast_at, anchor);
+            assert!(arm.tether.is_none());
+            advance(arm, RUN, 11);
+            assert_eq!(arm.reach, 0);
+            assert_eq!(arm.cast_at, [0.; 3]);
+        }
+        assert_eq!(p, restored);
     }
 
     #[test]
