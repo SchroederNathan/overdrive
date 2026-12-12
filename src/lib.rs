@@ -4,6 +4,7 @@ pub mod audio;
 pub mod enemies;
 mod hud;
 mod landscape;
+mod meadow;
 pub mod motion;
 mod render;
 mod sim;

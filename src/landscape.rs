@@ -123,7 +123,8 @@ pub fn scenery() -> Vec<Decor> {
     };
     for (i, b) in blocks().iter().enumerate() {
         let (x, y, z) = (b.x, b.y, b.top);
-        let id = [18, 19, 20, 21, 18, 19][b.kind as usize];
+        let rock = 48 + (i + i / 7) % 3;
+        let id = [rock, 19, 20, 21, rock, 19][b.kind as usize];
         let height = z - b.base;
         put(
             id,
@@ -165,12 +166,39 @@ pub fn scenery() -> Vec<Decor> {
             }
             if y < 400. && (i % 3 != 0 || b.kind == 4) {
                 let scale = 0.8 + rand();
-                put(22, x, y, z, scale, scale, scale, rand() * 6., 0., 170.);
+                put(45, x, y, z, scale, scale, scale, rand() * 6., 0., 170.);
                 for _ in 0..6 {
                     let u = x + (rand() - 0.5) * b.hx * 1.5;
                     let v = y + (rand() - 0.5) * b.hy * 1.5;
                     put(23, u, v, z, 3., 3., 2., rand() * 6., 0., 95.);
                 }
+            }
+            // Fallen plates at the foot of each shelf break up the straight wall.
+            for j in 0..4 {
+                let (u, v) = if j < 2 {
+                    (
+                        x + b.hx * (rand() * 1.8 - 0.9),
+                        y + (2. * j as f32 - 1.) * b.hy,
+                    )
+                } else {
+                    (
+                        x + (2. * (j - 2) as f32 - 1.) * b.hx,
+                        y + b.hy * (rand() * 1.8 - 0.9),
+                    )
+                };
+                let k = 1.1 + rand() * 1.9;
+                put(
+                    51,
+                    u,
+                    v,
+                    ground(u, v) - 0.04,
+                    k,
+                    k,
+                    k * 1.32,
+                    rand() * 6.,
+                    0.,
+                    64.,
+                );
             }
             if b.kind == 0 && height > 13. {
                 put(
@@ -342,74 +370,70 @@ pub fn scenery() -> Vec<Decor> {
         2.,
         480.,
     );
-    // Clusters, not uniformly spaced shrubs. Use denser banks around the main trail.
-    for i in 0..3300 {
-        let y = rand() * 990. - 135.;
-        let center = if y < 82. {
-            0.
-        } else if y < 290. {
-            (82. - y) * 0.56
-        } else if y < 514. {
-            -116. + (y - 290.) * 0.946
-        } else {
-            96. - (y - 514.) * 0.444
-        };
-        let x = if i < 2150 {
-            center + (rand() - 0.5) * 139.
-        } else {
-            rand() * 980. - 490.
-        };
-        let dry = y > 390.;
-        if (x - center).abs() < 3.4 || water(x, y).is_some() || nearby(x, y, 0.32).next().is_some()
-        {
-            continue;
-        }
-        let scale = 0.5 + rand() * 1.2;
-        if i % 6 == 0 && (!dry || i % 30 == 0) && (x - center).abs() > 8. {
-            put(
-                22,
-                x,
-                y,
-                ground(x, y),
-                scale,
-                scale,
-                scale,
-                rand() * 6.,
-                0.,
-                125.,
-            );
-        }
-        for _ in 0..5 {
-            let (u, v) = (x + rand() * 5. - 2.5, y + rand() * 5. - 2.5);
-            let size = scale * (rand() + 0.5);
-            let id = if rand() < if dry { 0.71 } else { 0.23 } {
-                24
-            } else {
-                23
-            };
-            put(
-                id,
-                u,
-                v,
-                ground(u, v) - 0.035,
-                size,
-                size,
-                size,
-                rand() * 6.,
-                0.,
-                54.,
-            );
-        }
-    }
-    for (x, y, k) in [
-        (-8., 12., 1.2),
-        (-10., 28., 0.75),
-        (-20., 22., 1.),
-        (10., 27., 1.2),
-        (12., 41., 0.9),
-        (-19., 35., 1.5),
+    // Lanterns mark the inhabited parts of the basin. The first line
+    // spans the cargo landing and the outside of the wall-run lane.
+    for (x, y, h, w, angle) in [
+        (-1.1, 12.2, 5.7, 0.87, -0.105),
+        (1., 61., 5.8, 1.3, 0.12),
+        (-3., 91., 6.1, 1.1, -0.45),
+        (-110., 276., 5.7, 1.23, -0.38),
+        (-102., 304., 6., 1.15, 0.58),
+        (95., 492., 5.7, 1.13, 0.1),
+        (111., 535., 6., 1.04, -0.27),
+        (-1., 735., 5.7, 1.11, -0.39),
     ] {
-        put(22, x, y, floor(x, y), k, k, k, 0., 0., 155.);
+        put(52, x, y, ground(x, y) + h, w, 1., 1., angle, 0., 130.);
+    }
+    for (x, y, a) in [
+        (-4.9, 10.7, 1.38),
+        (-5.3, 15., 1.57),
+        (-5.7, 19.1, 1.49),
+        (18., 61., 1.9),
+        (17., 65., 1.7),
+        (17., 69., 1.5),
+        (-30., 246., 1.6),
+        (-30.4, 250., 1.7),
+        (-8., 57., 0.1),
+        (11., 62., 0.),
+        (15., 62., 0.),
+        (76., 495., 0.13),
+        (80., 494.5, 0.13),
+        (115., 507., 1.47),
+        (115.4, 511., 1.47),
+    ] {
+        put(53, x, y, ground(x, y), 1., 1., 1., a, 0., 93.);
+    }
+    for (x, y, a, k) in [
+        (2., 74., -0.08, 1.53),
+        (-110., 281., -0.47, 1.71),
+        (89., 504., 0.71, 1.88),
+        (98., 542., -0.25, 1.65),
+        (65., 513., 1.57, 1.18),
+        (126., 513., 1.57, 1.18),
+        (9., 707., -0.45, 1.78),
+    ] {
+        put(54, x, y, ground(x, y), k, 1.3, 1.26, a, 0., 240.);
+    }
+    for (x, y) in [
+        (-2.7, 4.),
+        (-3.7, 8.5),
+        (-3.45, 16.),
+        (3.2, 12.),
+        (3.8, 21.),
+        (-5., 25.),
+    ] {
+        put(
+            51,
+            x,
+            y,
+            ground(x, y),
+            0.75,
+            0.67,
+            0.85,
+            rand() * 6.,
+            0.,
+            51.,
+        );
     }
     list
 }

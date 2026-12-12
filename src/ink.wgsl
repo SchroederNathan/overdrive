@@ -11,6 +11,7 @@ struct Item { at:vec4f, size:vec4f, params:vec4f }
 @group(1) @binding(3) var letters: texture_2d<f32>;
 @group(1) @binding(5) var linear_sampler: sampler;
 @group(1) @binding(4) var shade_map: texture_2d<f32>;
+@group(1) @binding(6) var pigments: texture_2d<f32>;
 struct Vertex {
     @location(0) pos: vec4f,
     @location(1) norm: vec4f,
@@ -130,8 +131,17 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p=vec3f(p.x,p.z-.5,0.);
                 n=vec3f(0.,0.,1.);
             }
+            if model>=42. && model<=47. {
+                let bend=select(.15,.016,model==45.);
+                let wave=sin(dot(t.at.xy+p.xy,vec2f(.92,.44))+tm*2.1)+.39*sin(t.at.y*3.1-tm*3.);
+                p.x+=bend*wave*max(0.,p.z);
+                p.y+=bend*.37*wave*max(0.,p.z);
+            }
             p*=scale;
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
+            if (model>=42. && model<=47. && model!=45.) || (model==30. && t.params.x==9.) {
+                p.z+=dot(t.params.yz,p.xy-t.at.xy);
+            }
             n=n/max(scale,vec3f(.01));
             n=normalize(vec3f(rotate(n.xy,-t.at.w),n.z));
             if model==30.&&t.params.x==3. {
@@ -161,6 +171,11 @@ fn transform(v:Vertex,line:bool)->Painted{
 }
 @fragment fn shadow(o:Painted)->@location(0) vec4f{
     let p=o.local.xz-vec2f(0.,.5);
+    if o.params.x==9. {
+        let leaf=noise(o.world.xy*2.6)+.38*noise(o.world.xy*7.);
+        let shape=length(p)+.081*sin(p.x*23.+p.y*17.)+.08*leaf;
+        return vec4f(.066,.078,.119,(1.-smoothstep(.28,.49,shape))*(.12+.37*smoothstep(.33,.64,leaf)));
+    }
     return vec4f(.084,.049,.106,.51*(1.-smoothstep(.09,.48,length(p))));
 }
 // Optical depth along the camera ray through an exponential height field.
@@ -171,6 +186,19 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
     let air=1.-exp(-density*max(0.,dist-11.));
     let horizon=mix(vec3f(1.,.825,.644),vec3f(.594,.82,.933),smoothstep(34.,230.,dist));
     return mix(col,horizon,air*.97);
+}
+// Four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
+fn paperAt(uv:vec2f)->vec4f {
+    return textureSampleLevel(pigments,linear_sampler,fract(uv),0.)-.502;
+}
+fn sunlight(uv:vec2f)->vec3f {
+    let value=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.).r;
+    return mix(vec3f(.484,.515,.687),vec3f(1.),smoothstep(.69,1.,value));
+}
+fn trail(uv:vec2f)->f32 {
+    let y=uv.y;
+    let center=-116.*clamp((y-82.)/208.,0.,1.)+212.*clamp((y-290.)/224.,0.,1.)-104.*clamp((y-514.)/234.,0.,1.)+1.4*sin(.075*y)-.65*sin(.176*y);
+    return abs(uv.x-center)-(1.75+.22*sin(.223*y)+.13*sin(.53*y));
 }
 @fragment fn paint(o:Painted)->@location(0) vec4f{
     var n=normalize(o.normal);
@@ -200,33 +228,78 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
     rgb=c*mix(vec3f(.54,.49,.58),vec3f(1.13,1.07,.983),band)+vec3f(.019,.036,.072)*(1.-band);
     if id==0. {
         let uv=pos.xy;
-        let strata=noise(uv*.26)+noise(uv*1.37)*.32;
-        let stripe=noise(uv*vec2f(3.7,.85));
-        let region=smoothstep(606.,690.,pos.y);
-        let sand=mix(vec3f(.96,.674,.393),vec3f(.65,.504,.427),smoothstep(364.,438.,pos.y));
-        rgb=mix(sand,vec3f(.4,.358,.4),region)*(.874+.19*strata);
-        let rich=step(.82,strata);
-        rgb=mix(rgb,vec3f(.59,.628,.212),rich*.34*(1.-smoothstep(245.,427.,pos.y)));
-        rgb+=vec3f(.079,.07,.053)*step(.76,stripe);
-        rgb*=.83+.25*l;
-        rgb*=1.-.21*step(.928,hash(floor(uv*vec2f(9.,16.))))*(1.-smoothstep(9.,30.,o.info.w));
-        let shade=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.).r;
-        rgb*=mix(vec3f(.56,.61,.76),vec3f(1.),smoothstep(.41,1.,shade));
+        let patches=noise(uv*.47)*.66+.34*noise(uv*1.76);
+        let flecks=noise(uv*5.8);
+        let fine=1.-smoothstep(8.,33.,o.info.w);
+        let stamp=paperAt(uv*vec2f(.218,.17));
+        let brush=paperAt(uv*.104+vec2f(.28,.33));
+        let dry=smoothstep(340.,420.,pos.y+17.*sin(uv.x*.059));
+        let gate=smoothstep(594.,675.,pos.y);
+        let dirt=mix(vec3f(.805,.546,.352),vec3f(.638,.436,.31),dry);
+        let earth=mix(dirt,vec3f(.47,.395,.404),gate);
+        let top=mix(vec3f(.306,.392,.112),vec3f(.668,.732,.27),smoothstep(.17,.83,patches));
+        let turf=mix(top,mix(vec3f(.627,.488,.23),vec3f(.396,.428,.27),gate),dry*.93);
+        let border=trail(uv)+1.61*(patches-.5)+.54*(flecks-.5)+stamp.a*.74;
+        let grass=smoothstep(-.39,.46,border)*smoothstep(.115+dry*.28,.26+dry*.41,patches);
+        let rut=1.-smoothstep(.12,.34,abs(border+.79));
+        let tone=.83+.28*patches+.077*step(.56,patches)+.032*step(.74,flecks)-.109*rut;
+        let surface=stamp.g*.93+stamp.b*.55+brush.g*.56;
+        let detail=mix(surface,stamp.a*.77+brush.a*.7,grass);
+        rgb=mix(earth,turf,grass)*(.805+.31*l)*(tone+detail*fine);
+        rgb*=sunlight(uv);
+    }else if model>=42. && model<=47. {
+        let variation=fract(o.params.x);
+        let tree=model==45.;
+        let root=smoothstep(-.02,select(.41,3.85,tree),o.local.z);
+        let lambert=.68+.27*abs(l);
+        let leaf=c.g>c.r*.95;
+        if leaf || model==43. {
+            rgb=c*lambert*(.75+.28*variation)*mix(vec3f(.49,.54,.43),vec3f(1.38,1.28,1.03),root);
+            rgb+=vec3f(.081,.067,.017)*smoothstep(.68,.97,root);
+            if o.params.x>=2. {rgb=mix(rgb,rgb*vec3f(1.32,.813,.6),.85);}
+            if model==43. && c.r>.8 {rgb=c*1.07;}
+            if tree {rgb*=1.+.54*paperAt(pos.xy*.36).a;}
+        } else {
+            rgb*=.9+paperAt(vec2f(pos.x+pos.y,pos.z*.28)*.36).r*.9;
+        }
+        rgb*=mix(sunlight(pos.xy),vec3f(1.),select(0.,.62,tree));
+    }else if model==52. && (c.r>.89 || c.g>.94) {
+        rgb=c*1.13;
     }else if model<14. {
         let charging=o.params.y>0.;
         if c.r>.94 && c.g<.44 {rgb=select(vec3f(1.,.29,.063),vec3f(1.,.86,.49),charging);}
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
         rgb=mix(rgb,vec3f(1.,.862,.526),min(o.params.x*.066,.44));
-    }else if model==18.||model==25.||model==26.{
-        let uv=vec2f(pos.x+pos.y,pos.z);
+    }else if model==18. || model==25. || model==26. || (model>=48. && model<=51.) || model==24. {
+        let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
         let rock=noise(uv*vec2f(.36,.71));
-        let line=fract(pos.z*.41+.2*rock+.028*pos.x);
-        rgb*=.88+.16*rock+step(.96,line)*.095-.18*(1.-step(.036,line));
+        let trace=paperAt(uv*vec2f(.112,.17)+rock*.029);
+        let stroke=paperAt(uv*.278);
+        let near=1.-smoothstep(18.,69.,o.info.w);
+        let split=fract(pos.z*.53+.31*rock+.021*pos.x+.016*pos.y+.018*stroke.a);
+        let cut=1.-smoothstep(.012,.039,split);
+        let lip=smoothstep(.94,.991,split);
+        let slab=model>=48.||model==18.||model==24.;
+        if slab {
+            let chalk=mix(vec3f(.736,.618,.497),vec3f(.991,.882,.693),smoothstep(.66,.97,c.r));
+            let rust=smoothstep(320.,436.,pos.y);
+            let base=mix(chalk,vec3f(.753,.483,.324),rust*.72);
+            rgb=base*mix(vec3f(.444,.387,.429),vec3f(1.088,1.031,.956),band);
+            rgb*=.92+.147*rock;
+        }
+        rgb*=1.+(.13*lip-.253*cut)*(1.-abs(n.z));
+        rgb*=1.+(trace.r*1.19+stroke.b*.52+stroke.a*.17)*near;
         rgb=mix(rgb,rgb*vec3f(.54,.69,.99),smoothstep(600.,710.,pos.y));
-        if model==18. && o.local.z>.94&&pos.y<371. {rgb=mix(rgb,vec3f(.49,.64,.18),.84*step(.964+.029*rock,o.local.z));}
-    }else if model==19. || model==20. {
-        let uv=vec2f(pos.x+pos.y,pos.z);
+        if slab && model!=24. && pos.y<371. {
+            let moss=smoothstep(.92,.99,o.local.z+.076*(rock-.48)+stroke.a*.156);
+            rgb=mix(rgb,vec3f(.47,.583,.166)*(.74+.34*rock+trace.a),moss*.93);
+        }
+        if model==24. || model==51. {rgb*=sunlight(pos.xy);}
+    }else if model==19. || model==20. || model==53. || model==54. {
+        let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
+        let print=paperAt(uv*vec2f(.309,.286));
+        rgb*=1.+(print.b*.86+print.r*.26)*(1.-smoothstep(9.,40.,o.info.w));
         let weather=noise(uv*vec2f(3.8,.4));
         let scratches=step(.793,noise(uv*vec2f(2.1,21.)));
         let grime=1.-smoothstep(.06,.46,o.local.z+.13*weather);

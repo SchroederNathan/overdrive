@@ -21,12 +21,24 @@ fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
 }
 
 use crate::{landscape, world};
-const SLOTS: usize = 4096;
+const SLOTS: usize = 6144;
+fn hud_slots(s: &State) -> usize {
+    if s.map {
+        850
+    } else {
+        512
+    }
+}
 const FONT: &[u8] = include_bytes!("../assets/letters.bin");
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Item([f32; 12]);
 impl Item {
+    pub(crate) fn slope(mut self, u: f32, v: f32) -> Self {
+        self.0[9] = u;
+        self.0[10] = v;
+        self
+    }
     pub(crate) fn place(
         id: usize,
         [x, y, z]: [f32; 3],
@@ -166,6 +178,11 @@ impl Producer for Ink {
         );
         r.sampler(5, Filter::Linear);
         r.texture(4, [1536, 1536], landscape::shade());
+        r.texture(
+            6,
+            [512, 512],
+            include_bytes!("../assets/surfaces.rgba").to_vec(),
+        );
         r.shader(concat!(
             include_str!("ink.wgsl"),
             include_str!("effects.wgsl")
@@ -307,8 +324,8 @@ impl Producer for Ink {
         let items = &mut self.items;
         let start = items.len();
         crate::hud::compose(&s, aspect, items);
-        assert!(items.len() - start <= 850);
-        items.resize(start + 850, Item::default());
+        assert!(items.len() - start <= hud_slots(&s));
+        items.resize(start + hud_slots(&s), Item::default());
         self.bytes.clear();
         for item in &*items {
             for v in item.0 {
@@ -332,7 +349,7 @@ impl Ink {
     fn plan(&mut self) {
         let s = self.state;
         let p = s.body;
-        let aspect = 2.55;
+        let aspect = 3.65;
         let art = self.art.as_ref().unwrap();
         let batches = &mut self.batches;
         batches.clear();
@@ -365,7 +382,36 @@ impl Ink {
             {
                 continue;
             }
-            sorted[d.id].push(i);
+            let id = match d.id {
+                48..=50 if dist > 142. * 142. => 18,
+                45 if dist > 60. * 60. => 22,
+                id => id,
+            };
+            let mut item = i;
+            item.0[7] = id as f32;
+            sorted[id].push(item);
+        }
+        crate::meadow::fill(&p, sorted);
+        // The vertical planes are invariant across viewport widths. Include
+        // the full crown of each tree and allow for slope and wind deformation.
+        let (sp, cp) = s.pitch.sin_cos();
+        let (sr, cr) = p.roll.sin_cos();
+        let slope = 1. / focal(&s);
+        let plane = (1. + slope * slope).sqrt();
+        for id in [24, 42, 43, 44, 45, 46, 47] {
+            let bound = match id {
+                45 => 8.,
+                46 => 4.6,
+                _ => 2.6,
+            };
+            sorted[id].retain(|t| {
+                let [x, y, z] = [t.0[0] - p.x, t.0[1] - p.y, t.0[2] - p.eye()];
+                let r = t.0[4].max(t.0[6]) * bound + 0.16;
+                let front = x * sn + y * cs;
+                let depth = front * cp + z * sp;
+                let up = (x * cs - y * sn) * sr + (z * cp - front * sp) * cr;
+                depth >= -r && up.abs() <= depth * slope + r * plane
+            });
         }
         for (i, [x, y]) in world::CHESTS.into_iter().enumerate() {
             if s.distance([x, y]) > 135. {
@@ -471,25 +517,41 @@ impl Ink {
             }
             let start = items.len();
             items.extend_from_slice(bucket);
-            if id <= 24 || id == 26 || id == 27 || id == 29 {
+            if id <= 22 || matches!(id, 26 | 27 | 29 | 48..=54) {
                 append(batches, &art.rims[id], start, items.len());
             }
             append(batches, &art.props[id], start, items.len());
         }
         batches.push(art.sky.clone());
         let start = items.len();
-        for id in (0..=14).chain([22, 24]) {
+        for id in (0..=14).chain([22, 24, 45, 47, 51]) {
             for t in &sorted[id] {
                 let [x, y] = [t.0[0], t.0[1]];
                 if s.distance([x, y]) > 65. {
                     continue;
                 }
                 let k = match id {
-                    22 => 3.6,
+                    22 | 45 => 4.,
+                    47 | 51 => 2.4,
                     24 => 1.6,
                     14 => 2.,
                     _ => 1.1,
                 } * t.0[4];
+                if id == 45 {
+                    let (u, v) = (x + 0.64 * k, y + 0.47 * k);
+                    let slope_x = (world::ground(u + 1., v) - world::ground(u - 1., v)) * 0.5;
+                    let slope_y = (world::ground(u, v + 1.) - world::ground(u, v - 1.)) * 0.5;
+                    items.push(
+                        Item::place(
+                            30,
+                            [u, v, world::ground(u, v) + 0.043],
+                            [1.54 * k, 1.32 * k, 1.],
+                            0.,
+                            9.,
+                        )
+                        .slope(slope_x, slope_y),
+                    );
+                }
                 items.push(Item::place(
                     30,
                     [x, y, world::floor(x, y) + 0.035],
@@ -529,7 +591,7 @@ impl Ink {
         }
         batches.push(art.screen.clone());
 
-        let end = items.len() + 850;
+        let end = items.len() + hud_slots(&s);
         assert!(
             end <= SLOTS,
             "{end} instances; fix: raise SLOTS or reduce density"
