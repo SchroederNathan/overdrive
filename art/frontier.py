@@ -18,7 +18,7 @@ INK, COAL, STEEL, ALLOY = "162032", "30394C", "576477", "9BACAE"
 SUN, HONEY, RUST, RED = "FFBC1B", "FFDF51", "C66936", "F14326"
 WHITE, GLOW, EYE, BLUE = "FFF1D1", "5EFFFF", "FF5719", "3385AE"
 rng = random.Random(7208)
-models, paints = [], {}
+models, paints, objects = [], {}, []
 
 
 def material(color):
@@ -138,6 +138,7 @@ def finish(height=None):
     mesh.attributes.new("joint", "INT", "FACE").data.foreach_set("value", joints)
     assert not mesh.validate(), title
     obj = bpy.data.objects.new(title, mesh)
+    objects.append((title, obj))
     obj["overdrive_kit"] = True
     bpy.context.collection.objects.link(obj)
     obj.location = (len(models) % 6 * 5, len(models) // 6 * 6, 0)
@@ -868,6 +869,45 @@ def landmarks():
     finish()
 
 
+def library():
+    """Save a clean, editable contact sheet with mesh data in original units."""
+    scene = bpy.data.scenes.new("Overdrive | Basin")
+    scene.display.shading.color_type = "MATERIAL"
+    groups = {}
+    for index, (name, obj) in enumerate(objects):
+        group = next(
+            label
+            for end, label in [
+                (14, "01 • Encounters"),
+                (32, "02 • Infrastructure"),
+                (35, "03 • Gear"),
+                (42, "04 • Landmarks"),
+                (48, "05 • Flora"),
+                (60, "06 • Basin"),
+            ]
+            if index < end
+        )
+        if group not in groups:
+            groups[group] = bpy.data.collections.new(group)
+            scene.collection.children.link(groups[group])
+        sample = obj.copy()
+        sample.name = f"{index:02d} | {name}"
+        groups[group].objects.link(sample)
+        corners = [V(p) for p in obj.bound_box]
+        lo = V([min(p[i] for p in corners) for i in range(3)])
+        hi = V([max(p[i] for p in corners) for i in range(3)])
+        scale = 1.76 / max(hi - lo)
+        sample.scale = (scale,) * 3
+        center = (hi + lo) * 0.5
+        center.z = lo.z
+        sample.location = (
+            V(((index % 10 - 4.5) * 2.35, (index // 10 - 2.5) * 2.8, 0))
+            - center * scale
+        )
+    scene.view_layers[0].update()
+    bpy.data.libraries.write(str(OUT / "Frontier.blend"), {scene}, compress=True)
+
+
 if __name__ == "__main__":
     # Only replace the collection this script owns.
     for obj in list(bpy.context.scene.objects):
@@ -883,3 +923,4 @@ if __name__ == "__main__":
         begin, solid, loft, tube, box, finish
     )
     (OUT / "frontier.bin").write_bytes(b"".join(models))
+    library()
