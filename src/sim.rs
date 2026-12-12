@@ -35,6 +35,7 @@ pub struct Effect {
     pub pos: [f32; 3],
     pub age: u32,
     pub kind: u8,
+    pub element: u8,
     pub amount: u32,
 }
 impl Default for Effect {
@@ -43,6 +44,7 @@ impl Default for Effect {
             pos: [0.; 3],
             age: NEVER,
             kind: 0,
+            element: 0,
             amount: 0,
         }
     }
@@ -284,6 +286,7 @@ impl State {
             pos,
             age: 0,
             kind,
+            element: self.weapon as u8,
             amount,
         };
     }
@@ -391,6 +394,8 @@ impl State {
                     self.ammo = self.capacity();
                 }
                 self.equip(id);
+                let [x, y] = world::CHESTS[i];
+                self.effect([x, y, world::floor(x, y) + 0.9], 5, id as u32);
                 self.health = (self.health + 25).min(self.max_health());
                 self.events |= 64;
             }
@@ -407,7 +412,7 @@ impl State {
             self.deploy = if self.has(8) { 450 } else { 900 };
             self.field = [self.body.x, self.body.y, self.body.z];
             self.events |= 2048;
-            self.effect(self.field, 4, 0);
+            self.effect(self.field, 4, self.gadget);
         }
     }
     pub fn field_active(&self) -> bool {

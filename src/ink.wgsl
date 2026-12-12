@@ -233,10 +233,9 @@ fn sunlight(uv:vec2f)->vec3f {
         if id==1. && abs(o.local.x)>3.35 && abs(o.local.x)<3.62 {
             if hash(floor(o.local.yz*9.))>.989 {rgb*=.78;}
         }
-        rgb+=vec3f(.81,.43,.12)*max(0.,1.-game.clock.y/3.)*smoothstep(6.,22.,o.local.y);
         if id==1.&&c.r>.9 && c.b>.74 {rgb=mix(rgb,c,.75);}
         if id==f32(SPARK_JOINT)||(c.g>.79&&c.b>.82&&c.r<.72) {rgb=c;}
-        return vec4f(rgb+grain*.015,1.);
+        return vec4f(gearPaint(o,rgb)+grain*.015,1.);
     }
     let dist=length(pos-eye());
     rgb=c*mix(vec3f(.43,.387,.559),vec3f(1.16,1.09,.988),band)+vec3f(.021,.029,.069)*(1.-band);
@@ -339,11 +338,7 @@ fn sunlight(uv:vec2f)->vec3f {
         let water=o.params.x;
         let uv=pos.xy;
         if water>=6. {
-            let d=length(o.local.xz-vec2f(0.,.5));
-            let wave=fract(tm*1.1)*.49;
-            if abs(d-.493)>.0017 && abs(d-wave)>.002 {discard;}
-            rgb=select(vec3f(.34,.96,1.),vec3f(1.,.49,.063),water==7.);
-            if water==8. {rgb=vec3f(.83,.58,1.);}
+            rgb=fieldPaint(o);
         }else if water==5. {
             let d=length(o.local.xz-vec2f(0.,.5));
             if abs(d-.46)>.016&&abs(d-fract(tm*2.)*.44)>.012 {discard;}
@@ -395,6 +390,8 @@ fn sunlight(uv:vec2f)->vec3f {
                 rgb=mix(rgb,vec3f(.53,.913,.974),plate(height,.25,.022));
             }
         }
+    }else if model==14. || model==41. {
+        rgb=cachePaint(o,rgb);
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }

@@ -189,6 +189,7 @@ impl Producer for Ink {
         );
         r.shader(concat!(
             include_str!("basin.wgsl"),
+            include_str!("abilities.wgsl"),
             include_str!("creatures.wgsl"),
             include_str!("grapple.wgsl"),
             include_str!("ink.wgsl"),
@@ -468,13 +469,16 @@ impl Ink {
             if s.distance([x, y]) > 0.8 {
                 sorted[41].push(Item::place(41, s.field, [0.86; 3], 0., s.gadget as f32));
             }
-            sorted[30].push(Item::place(
-                30,
-                [x, y, z + 0.028],
-                [34., 34., 1.],
-                0.,
-                5. + s.gadget as f32,
-            ));
+            sorted[30].push(
+                Item::place(
+                    30,
+                    [x, y, z + 0.028],
+                    [34., 34., 1.],
+                    0.,
+                    5. + s.gadget as f32,
+                )
+                .slope((if s.has(8) { 450 } else { 900 } - s.deploy) as f32, 0.),
+            );
         }
         if s.weapon != 0 {
             let id = 31 + s.weapon as usize;
@@ -544,7 +548,7 @@ impl Ink {
                     e.age as f32,
                     e.kind as f32,
                     e.amount as f32,
-                    0.,
+                    e.element as f32,
                     0.,
                     0.,
                     0.,
