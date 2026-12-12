@@ -11,7 +11,9 @@ const TREE: usize = 45;
 const FIELD: usize = 46;
 const SHRUB: usize = 47;
 const STONE: usize = 24;
-const LIMIT: usize = 1860;
+// Look up full-size plants. The ink and paint passes share the same
+// screen-door coverage in the band along each layer's outer edge.
+const DISTANCES: [[f32; 3]; 3] = [[17., 43., 104.], [23., 64., 158.], [28., 79., 188.]];
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Plant {
@@ -232,11 +234,14 @@ fn ramp(t: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-fn visit([x, y, z]: [f32; 3], mut put: impl FnMut(Plant)) -> usize {
+fn visit([x, y, z]: [f32; 3], detail: u8, mut put: impl FnMut(Plant, f32)) -> usize {
     let mut misses = 0;
-    let mut count = 0;
+    let [flowers, field, trees] = DISTANCES[detail as usize];
     WINDOWS.with_borrow_mut(|windows| {
-        for (layer, (side, reach)) in [(6., 16.), (6., 37.), (12., 80.)].into_iter().enumerate() {
+        for (layer, (side, reach)) in [(6., flowers), (6., field), (12., trees)]
+            .into_iter()
+            .enumerate()
+        {
             let tiles = &mut windows[layer];
             let span = (reach / side) as i32 * 2 + 3;
             tiles.resize_with((span * span) as usize, Tile::default);
@@ -255,41 +260,33 @@ fn visit([x, y, z]: [f32; 3], mut put: impl FnMut(Plant)) -> usize {
                         tile.key = Some((i, j));
                         misses += 1;
                     }
-                    for mut plant in tile.plants.iter().copied() {
+                    for plant in tile.plants.iter().copied() {
                         let [u, v, w] = plant.at;
                         let (dx, dy, dz) = (x - u, y - v, (z - w) * 0.54);
                         let d2 = dx * dx + dy * dy + dz * dz;
-                        let (end, fade) = match plant.id {
-                            GRASS => (12.8, 3.3),
-                            FLOWERS | FERN => (16., 4.),
-                            SHRUB | STONE => (32., 7.),
-                            TREE => (80., 18.),
-                            _ => (37., 8.),
+                        let end = match plant.id {
+                            GRASS => flowers * 0.78,
+                            FLOWERS | FERN => flowers,
+                            SHRUB | STONE => field * 0.87,
+                            TREE => trees,
+                            _ => field,
                         };
                         if d2 >= end * end {
                             continue;
                         }
                         let d = sqrt(d2);
-                        let mut scale = ramp((end - d) / fade);
+                        let mut coverage = ramp((end - d) / (end * 0.24));
+                        // The carpet overlaps the individual blades, with neither
+                        // mesh stretching or receding as the camera moves past.
                         if plant.id == FIELD {
-                            scale *= ramp((d - 8.5) / 3.5);
+                            coverage *= ramp((d - flowers * 0.42) / (flowers * 0.25));
                         }
                         if plant.id == TREE {
-                            scale *= ramp((d - 0.45) / 1.2);
+                            coverage *= ramp((d - 0.45) / 1.2);
                         }
-                        if scale <= 0.015 {
-                            continue;
+                        if coverage > 0.008 {
+                            put(plant, coverage);
                         }
-                        if matches!(plant.id, TREE | STONE | SHRUB) {
-                            plant.size[0] *= scale;
-                            plant.size[1] *= scale;
-                        }
-                        plant.size[2] *= scale;
-                        if count >= LIMIT {
-                            return;
-                        }
-                        count += 1;
-                        put(plant);
                     }
                 }
             }
@@ -298,10 +295,13 @@ fn visit([x, y, z]: [f32; 3], mut put: impl FnMut(Plant)) -> usize {
     misses
 }
 
-pub(crate) fn fill(p: &Motion, sorted: &mut [Vec<Item>]) {
-    visit([p.x, p.y, p.z], |f| {
-        sorted[f.id]
-            .push(Item::place(f.id, f.at, f.size, f.yaw, f.style).slope(f.slope[0], f.slope[1]));
+pub(crate) fn fill(p: &Motion, detail: u8, sorted: &mut [Vec<Item>]) {
+    visit([p.x, p.y, p.z], detail, |f, alpha| {
+        sorted[f.id].push(
+            Item::place(f.id, f.at, f.size, f.yaw, f.style)
+                .slope(f.slope[0], f.slope[1])
+                .coverage(alpha),
+        );
     });
 }
 
@@ -311,8 +311,26 @@ mod tests {
 
     fn plants(x: f32, y: f32) -> Vec<Plant> {
         let mut out = Vec::new();
-        visit([x, y, world::ground(x, y)], |p| out.push(p));
+        visit([x, y, world::ground(x, y)], 1, |p, _| out.push(p));
         out
+    }
+
+    #[test]
+    fn approaching_a_tree_never_inflates_its_geometry() {
+        let trees = plants(0., 0.);
+        let tree = trees
+            .iter()
+            .find(|t| t.id == TREE && t.at[1] > 10.)
+            .unwrap();
+        let [x, y, _] = tree.at;
+        for distance in [9., 68., 120.] {
+            let visible = plants(x, y - distance);
+            let same = visible
+                .iter()
+                .find(|p| p.at == tree.at)
+                .expect("missing distant tree");
+            assert_eq!(same.size, tree.size, "inflating tree at {distance}");
+        }
     }
 
     #[test]
@@ -356,15 +374,20 @@ mod tests {
     fn warm_views_rebuild_no_tiles_and_teleports_preserve_the_field() {
         let start = plants(0., 0.);
         assert!(!start.is_empty());
-        assert_eq!(visit([0.; 3], |_| {}), 0);
+        assert_eq!(visit([0.; 3], 1, |_, _| {}), 0);
         let mut peak = 0;
         for y in (-129..860).step_by(53) {
             for x in (-481..500).step_by(69) {
-                let items = plants(x as f32, y as f32);
-                peak = peak.max(items.len());
+                let mut count = 0;
+                visit(
+                    [x as f32, y as f32, world::ground(x as f32, y as f32)],
+                    2,
+                    |_, _| count += 1,
+                );
+                peak = peak.max(count);
             }
         }
-        assert!(peak < LIMIT, "budget exhausted at {peak}");
+        assert!(peak < 7200, "budget exhausted at {peak}");
         assert_eq!(plants(0., 0.), start);
     }
 }

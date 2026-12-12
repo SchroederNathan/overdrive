@@ -193,8 +193,15 @@ fn arrival(o:Painted)->f32{
     let stagger=fract(o.info.y*.618)*3.;
     return (game.action.z-stagger)/15.-o.local.z+.12*(stipple-.5);
 }
+// Interleaved gradient noise gives the solid and its ink the same coverage.
+// Screen coordinates stay fixed between frames and never animate the mesh.
+fn faded(o:Painted)->bool {
+    if o.params.w>=0. || o.info.y<14. || o.info.y==30. || o.info.y==31. || o.info.y==60. {return false;}
+    let dither=fract(52.9829189*fract(dot(floor(o.clip.xy),vec2f(.06711056,.00583715))));
+    return dither < -o.params.w;
+}
 @fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
-    if face||o.info.z<=0. {discard;}
+    if face||o.info.z<=0.||faded(o) {discard;}
     if game.action.z<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}
@@ -258,6 +265,7 @@ fn sunlight(uv:vec2f)->vec3f {
     let pixel=max(fwidth(o.border),vec3f(.0001));
     let band=cel(l,width);
     let grain=hash(o.clip.xy)-.5;
+    if faded(o) {discard;}
     var rgb=c;
     if model==30. && o.params.x>=30. { return powerPaint(o); }
     if id>0. {

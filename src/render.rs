@@ -41,7 +41,7 @@ fn rig_meshes(r: &mut Registrar<'_>) -> [GeometryId; 2] {
 }
 
 use crate::{landscape, world};
-const SLOTS: usize = 6144;
+const SLOTS: usize = 12288;
 pub(crate) fn hud_slots(s: &State) -> usize {
     if s.map || s.choosing {
         1320
@@ -57,6 +57,10 @@ impl Item {
     pub(crate) fn placement(self) -> (usize, [f32; 3], [f32; 3], f32) {
         let [x, y, z, yaw, w, d, h, id, ..] = self.0;
         (id as usize, [x, y, z], [w, d, h], yaw)
+    }
+    pub(crate) fn coverage(mut self, alpha: f32) -> Self {
+        self.0[11] = alpha.clamp(0., 1.) - 1.;
+        self
     }
     pub(crate) fn slope(mut self, u: f32, v: f32) -> Self {
         self.0[9] = u;
@@ -515,12 +519,15 @@ impl Ink {
                 id => id,
             };
             let mut item = i;
+            if reach < 1000. && dist > 0.7225 * reach * reach {
+                item = item.coverage(crate::arena::ease(1. - dist.sqrt() / reach, 0., 0.15));
+            }
             item.0[7] = id as f32;
             sorted[id].push(item);
         }
         crate::court::fill(&s, sorted);
         if !court {
-            crate::meadow::fill(&p, sorted);
+            crate::meadow::fill(&p, s.prefs.detail, sorted);
         }
         // The vertical planes are invariant across viewport widths. Include
         // the full crown of each tree and allow for slope and wind deformation.
@@ -528,6 +535,7 @@ impl Ink {
         let (sr, cr) = p.roll.sin_cos();
         let slope = 1. / focal(&s);
         let plane = (1. + slope * slope).sqrt();
+        let side_plane = (1. + view_width * view_width).sqrt();
         for id in [24, 42, 43, 44, 45, 46, 47] {
             let bound = match id {
                 45 => 8.,
@@ -540,7 +548,9 @@ impl Ink {
                 let front = x * sn + y * cs;
                 let depth = front * cp + z * sp;
                 let up = (x * cs - y * sn) * sr + (z * cp - front * sp) * cr;
+                let side = (x * cs - y * sn) * cr - (z * cp - front * sp) * sr;
                 depth >= -r && up.abs() <= depth * slope + r * plane
+                    && side.abs() <= depth * view_width + r * side_plane
             });
         }
         for b in &s.horde.bots {
