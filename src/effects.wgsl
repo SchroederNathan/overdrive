@@ -38,35 +38,175 @@
     return vec4f(color+.012*(hash(p.xy)-.5),1.);
 }
 
-struct Spark { @builtin(position) clip:vec4f, @location(0) color:vec3f }
+// The existing 28 diamonds per event cover the flash, fragments and smoke.
+// Keep the whole animation tied to the event age, including paused replays.
+struct Spark {
+    @builtin(position) clip:vec4f,
+    @location(0) local:vec2f,
+    @location(1) @interpolate(flat) attr:vec4f,
+}
 @vertex fn sparks(@location(0) corner:vec2f,@builtin(vertex_index) index:u32,
                   @builtin(instance_index) instance:u32)->Spark {
     let data=atlas[exact_record(instance).word0];
     let mark=data.at;
-    let i=index/6u;let r=hash(vec2f(f32(i),mark.x+mark.z));
-    let large=data.size.x==2.;
-    let wet=data.size.x==3.;
+    let i=index/6u;
+    let kind=data.size.x;
+    let large=kind==2.;
+    let wet=kind==3.;
+    let charge=kind==4. || kind==5.;
+    let element=select(data.size.z,data.size.y,charge);
+    let r=hash(vec2f(f32(i),mark.x+mark.z));
     let t=mark.w;
-    let a=6.283185*(f32(i)+r)/28.;
+    let life=select(11.+8.*r,22.+11.*r,large||charge);
+    let u=min(1.,t/life);
+    let shrink=1.-u*u;
+    let spin=select(.003,.038,element==3.);
+    let a=6.283185*(f32(i)+r)/27.+t*spin;
     let axis=vec2f(cos(a),sin(a));
-    let k=select(.74,select(1.8,4.,data.size.y>=600.),large);
-    let d=.05+t*(.054+.121*r);
-    let size=max(0.,1.-t/(select(7.,19.,large)+r*13.));
-    let shard=axis*(d+corner.x*(.14+.37*r)*size)+vec2f(-axis.y,axis.x)*corner.y*select(.037,.103,large)*size;
+    let across=vec2f(-axis.y,axis.x);
+    let power=select(.74,select(1.52,3.4,data.size.y>=600.),large);
     let view=camera(mark.xyz);
-    let delta=vec3f(shard.x,-.18-.012*t,shard.y-.004*t*t)*k;
+    var mode=0.;
+    var offset=vec2f(0.);
+    var depth=0.;
+    if i==27u && !wet {
+        // One radial plate, drawn behind the hand-inked fragments.
+        mode=1.;
+        let size=select(.42,.91,large||charge);
+        let radius=size*(.51+1.25*u)*power;
+        offset=corner*radius*1.44*select(1.,0.,u>.72);
+    }else if charge {
+        // Rising four-point stars trace a double helix around the emitter.
+        mode=2.;
+        let radius=(.23+.64*r)*(.25+u);
+        let orbit=axis.x*cos(.12*t)-axis.y*sin(.12*t);
+        let center=vec2f(orbit*radius,(.16+1.47*r)*(2.*u-u*u));
+        offset=center+corner*vec2f(.059,.112)*shrink*(.61+r);
+        depth=.33*axis.y;
+    }else if large && i%4u==0u {
+        mode=3.;
+        let center=axis*(.22+u*(.66+r)) + vec2f(0.,u*.95);
+        offset=(center+corner*(.36+r*.33)*shrink)*power;
+        depth=.08;
+    }else{
+        var travel=.13+t*(.068+.109*r);
+        var drop=.003*t*t;
+        var span=vec2f(.15+.28*r,.028+.019*r);
+        if element==1. && !wet {
+            mode=4.;
+            span=vec2f(.32+.36*r,.126);
+            drop*=.36;
+        }else if element==3. && !wet {
+            travel=(1.-u)*(1.+r);
+            span=vec2f(.094+r*.09,.061);
+            drop=0.;
+        }
+        if wet {
+            mode=5.;
+            travel*=.61;
+            span=vec2f(.11,.048);
+        }
+        let drift=axis*travel-vec2f(0.,drop);
+        offset=(drift+(axis*corner.x*span.x+across*corner.y*span.y)*shrink)*power;
+        depth=-.026-r*.16;
+    }
+    // A nearby burst should never replace the entire field of view.
+    let shrinkNear=clamp(view.y/(power*3.9),.13,1.);
+    let position=view+vec3f(offset.x*shrinkNear,depth-.12,offset.y*shrinkNear);
     var o:Spark;
-    o.clip=clip(view+delta);
-    o.color=select(vec3f(1.,.607,.086),vec3f(1.,1.,.83),r>.48);
-    if large&&r<.3 {o.color=select(vec3f(1.,.242,.06),vec3f(.129,.129,.18),r<.16);}
-    if wet||data.size.x==4. {o.color=vec3f(.29,.93,1.);}
+    o.clip=clip(position);
+    o.local=corner;
+    o.attr=vec4f(mode,element,u,r);
     return o;
 }
-@fragment fn fleck(o:Spark)->@location(0) vec4f {return vec4f(o.color,1.);}
+
+@fragment fn fleck(o:Spark)->@location(0) vec4f {
+    let mode=o.attr.x;
+    let kind=o.attr.y;
+    let u=o.attr.z;
+    let r=o.attr.w;
+    let q=abs(o.local);
+    let ink=vec3f(.104,.084,.18);
+    let tint=elementTint(kind);
+    let hot=elementHot(kind);
+    var rgb=select(tint,hot,r>.58);
+    if mode==1. {
+        let d=length(q);
+        let turn=atan2(o.local.y,o.local.x+.0001)*.159155;
+        let teeth=abs(fract(10.*turn)-.5);
+        let contour=d+teeth*(.47-.54*u);
+        let ring=abs(contour-.555);
+        if ring>.185-.249*u {discard;}
+        rgb=select(tint,hot,ring<.068-.091*u);
+        if contour>.711-.24*u {rgb=ink;}
+    }else if mode==2. {
+        let edge=q.x+q.y+q.x*q.y*5.;
+        if edge>1. {discard;}
+        rgb=select(hot,tint,edge>.39);
+    }else if mode==3. {
+        let lobes=length(q)+.17*min(q.x,q.y);
+        if lobes>.676 {discard;}
+        rgb=select(ink,vec3f(.291,.221,.283),lobes<.62);
+        if lobes<.437-.21*o.local.y {rgb=mix(tint,vec3f(.524,.414,.439),step(.45,u));}
+        if lobes<.227-.21*o.local.y && u<.42 {rgb=hot;}
+    }else if mode==4. {
+        let bolt=abs(fract(o.local.x*1.85+.5)-.5)-.25;
+        let dist=abs(o.local.y-bolt*.93*(1.-q.x));
+        if dist>.275*(1.-q.x) {discard;}
+        rgb=select(tint,hot,dist<.111*(1.-q.x));
+    }else if mode==5. {
+        rgb=select(vec3f(.46,.885,1.),vec3f(.923,1.,1.),r>.45);
+    }else if q.x+q.y>.837 && r<.46 {
+        rgb=ink;
+    }
+    return vec4f(rgb,1.);
+}
 
 const inkColor=vec4f(.057,.077,.108,.94);
 const gold=vec4f(1.,.759,.132,1.);
 const paper=vec4f(1.,.985,.893,1.);
+fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
+    let center=bone(0u,vec4f(0.,26.,0.,1.))+shift();
+    let q=point-1069.*vec2f(center.x,-center.z)/max(center.y,1.);
+    let d=length(q);
+    let tint=elementTint(kind);
+    let hot=elementHot(kind);
+    let duration=array<f32,4>(4.,5.,9.,12.)[u32(kind)];
+    let u=age/duration;
+    if u>=1. || d>204. {return vec4f(0.);}
+    let halo=max(0.,1.-d/204.);
+    let glow=vec4f(tint,.48*halo*halo*(1.-u));
+    if kind==0. || d>175. {return glow;}
+    let a=atan2(q.y,q.x+.00001)*.159155+.137*fract(.393*game.clock.z);
+    var line=999.;
+    if kind==1. {
+        // Rotating, forked arcs. Each angular sector gets its own reach.
+        let sector=5.*a+u*.31;
+        let reach=103.+48.*fract(.43*floor(sector));
+        let zig=abs(fract(d*.029-u)-.5);
+        let bolt=(fract(sector)-.5)+.46*(zig-.25);
+        if d>21.+u*40. && d<reach+u*18. {
+            line=abs(bolt)*d;
+            if d>69. && d<reach-14. {line=min(line,abs(bolt-.14)*d+1.4);}
+        }
+    }else if kind==2. {
+        // A scalloped corona expands and breaks up into separate flame tips.
+        let flare=abs(fract(a*9.+u*.72)-.5);
+        let radius=49.+80.*u+42.*flare;
+        if u<.39 || flare>.32*u {line=abs(d-radius)*.54;}
+    }else{
+        // Counter-rotating tails tighten into the centre of the prism.
+        let tail=fract(3.*a+u*1.19);
+        let radius=107.-69.*u+27.*tail;
+        let orbit=abs(d-radius);
+        if tail>.13 {line=orbit+2.*(1.-tail);}
+        if fract(6.*a-u*1.4)<.39 {line=min(line,abs(d-radius*.68)+2.);}
+    }
+    let width=6.4-4.6*u;
+    if line>width+1.7 {return glow;}
+    if line>width {return vec4f(inkColor.rgb,.7*(1.-u));}
+    return vec4f(select(tint,hot,line<width*.45),1.-u*u);
+}
 @fragment fn hud(@builtin(position) p:vec4f)->@location(0) vec4f {
     let screen=exact_globals.viewport;
     let point=(p.xy-screen*.5)*(1080./screen.y);
@@ -83,13 +223,13 @@ const paper=vec4f(1.,.985,.893,1.);
         }
         let diagonal=abs(uv.x-uv.y);let gap=radial-hit*1.5;
         if hit<7. && diagonal<4.7 && gap>15. && gap<30. {
-            return select(inkColor,gold,diagonal<2.9 && gap>16. && gap<29.);
+            let color=select(gold,vec4f(elementTint(game.lens.w),1.),game.lens.w>0.);
+            return select(inkColor,color,diagonal<2.9 && gap>16. && gap<29.);
         }
     }
-    if age<4. {
-        let center=bone(0u,vec4f(0.,26.,0.,1.))+shift();
-        let glow=max(0.,1.-length(point-1069.*vec2f(center.x,-center.z)/max(center.y,1.))/230.);
-        if glow>0. {return vec4f(1.,.671,.128,.5*glow*glow*(1.-age/4.));}
+    if age<12. && radial>34. && game.action.x==0. && game.status.x==0. {
+        let flash=discharge(point,game.lens.w,age);
+        if flash.a>0. {return flash;}
     }
     let edge=point/vec2f(540.*aspect(),540.);
     let shade=smoothstep(.39,1.92,dot(edge,edge));
