@@ -1,7 +1,7 @@
 """Overdrive's field kit. Run in an empty Blender scene, including via Blender MCP.
 
 Each model has one mesh with indexed enamel colours. The face attribute "joint"
-separates running gear and rotors for animation on the GPU. +Y is forward.
+drives linked hips, knees, elbows, rotors and attack poses on the GPU. +Y is forward.
 """
 
 import random
@@ -171,6 +171,40 @@ def lens(x, y, z, r):
         wheel(x, y + dy, z, r * k, 0.055, c, 12)
 
 
+def fin(outline, y, width, c):
+    """Extrude a panel drawn in the XZ plane, fixing its winding on reflection."""
+    area = sum(
+        a[0] * b[1] - b[0] * a[1] for a, b in zip(outline, outline[1:] + outline[:1])
+    )
+    if area > 0:
+        outline = outline[::-1]
+    loft(
+        [[(x, y + delta, z) for x, z in outline] for delta in (-width / 2, width / 2)],
+        c,
+    )
+
+
+def hinge(x, y, z, r):
+    """A two-tone exposed bearing on the outside of a left or right limb."""
+    s = 1 if x > 0 else -1
+    for d, a, c in [
+        (0.0, 1.0, INK),
+        (0.21, 0.77, ALLOY),
+        (0.33, 0.49, COAL),
+        (0.46, 0.21, SUN),
+    ]:
+        tube((x + s * d * r, y, z), (x + s * (d + 0.24) * r, y, z), r * a, c, n=7)
+
+
+def talon(x, y, z, s, scale=1):
+    for i in [-1, 0, 1]:
+        p = V((x + s * i * 0.083 * scale, y, z))
+        q = p + V((s * i * 0.031, 0.107, -0.146)) * scale
+        tip = q + V((-s * i * 0.014, 0.102, -0.031)) * scale
+        tube(p, q, 0.05 * scale, STEEL, 0.044 * scale, 5)
+        tube(q, tip, 0.046 * scale, HONEY, 0.009 * scale, 5)
+
+
 def robot(kind):
     global joint
     begin(
@@ -209,7 +243,12 @@ def robot(kind):
     ][kind]
     heavy = kind in (3, 12, 13)
     boss = kind >= 12
+    # Author rigid link pivots in fixed units. Do not auto-fit each robot
+    # to its bounding box: adding an antenna must not move a knee pivot.
+    span, base = 2.0, 0.0
     if kind == 4:
+        span, base = 0.98, -0.49
+        joint = 1
         for sign in (-1, 1):
             a = sign * 0.23
             tube((0, 0, 0), (a, 0, 0), 0.43, INK, n=16)
@@ -225,29 +264,78 @@ def robot(kind):
                 COAL,
                 n=5,
             )
-        lens(0, 0.44, 0, 0.115)
+        # The rim spins around an optically stabilised axle and eye.
+        for k in range(7):
+            t = tau * k / 7
+            for side in [-1, 1]:
+                x = side * 0.308
+                y, z = cos(t) * 0.298, sin(t) * 0.298
+                tube((x, y, z), (x * 1.035, y, z), 0.043, COAL, n=5)
+        joint = 0
+        for side in [-1, 1]:
+            tube((side * 0.316, 0, 0), (side * 0.337, 0.305, 0.22), 0.046, ALLOY, n=6)
+            tube(
+                (side * 0.337, 0.305, 0.22),
+                (side * 0.076, 0.49, 0.032),
+                0.041,
+                STEEL,
+                n=6,
+            )
+        lens(0, 0.486, 0, 0.133)
     elif kind in (0, 1, 7):
+        span, base = {0: (0.88, -0.39), 1: (1.12, -0.54), 7: (1.22, -0.61)}[kind]
         box(0, 0, 0, 0.66, 0.88, 0.43, INK, 0.15)
         box(0, 0, 0.15, 0.72, 0.8, 0.24, paint, 0.16)
         box(0, 0, 0.28, 0.11, 0.72, 0.06, WHITE)
+        joint = 9
         lens(0, 0.44, 0, 0.17)
+        for side in [-1, 1]:
+            box(
+                side * 0.233, 0.41, 0.094, 0.126, 0.092, 0.044, GLOW, tilt=-side * 0.026
+            )
+            tube(
+                (side * 0.18, -0.31, 0.17),
+                (side * 0.29, -0.48, 0.405),
+                0.031,
+                STEEL,
+                0.014,
+                5,
+            )
+            box(side * 0.29, -0.48, 0.405, 0.047, 0.047, 0.054, RED)
+        joint = 0
+        for j in range(4):
+            box(0, -0.195 + j * 0.104, 0.296, 0.22, 0.047, 0.021, INK)
         for s in (-1, 1):
             if kind == 0:
                 for t in (-1, 1):
                     x, y = s * 0.67, t * 0.56
                     tube((0, 0, 0), (x, y, 0.08), 0.08, STEEL)
                     arc(x, y, 0.13, 0.36, 0.061, COAL, 10, True)
-                    joint = 3
+                    joint = 1 + int(s > 0) + 2 * int(t > 0)
                     box(x, y, 0.13, 0.66, 0.068, 0.036, ALLOY)
                     box(x, y, 0.13, 0.068, 0.66, 0.036, ALLOY)
                     joint = 0
                     tube((x, y, 0.06), (x, y, 0.2), 0.081, SUN)
+                    tube((x, y, -0.019), (x, y, 0.058), 0.078, STEEL, 0.095)
+                    tube((x, y, -0.068), (x, y, -0.018), 0.046, GLOW, 0.068)
             else:
+                joint = 1 if s > 0 else 2
                 box(s * 0.51, 0, 0.02, 0.6, 0.4, 0.15, STEEL)
                 tube((s * 0.78, -0.65, 0), (s * 0.78, 0.5, 0), 0.245, INK)
                 tube((s * 0.78, -0.36, 0), (s * 0.78, 0.45, 0), 0.255, paint, 0.19)
                 wheel(s * 0.78, 0.5, 0, 0.136, 0.08, EYE)
+                for j in range(3):
+                    wheel(
+                        s * 0.78,
+                        -0.62 + j * 0.092,
+                        0,
+                        0.266,
+                        0.05,
+                        STEEL if j % 2 else COAL,
+                    )
+                wheel(s * 0.78, -0.679, 0, 0.175, 0.07, GLOW)
                 if kind == 7:
+                    joint = 3 if s > 0 else 4
                     box(
                         s * 0.6,
                         0.48,
@@ -261,17 +349,71 @@ def robot(kind):
                     )
                     box(s * 0.6, 0.6, -0.04, 0.54, 0.05, 1.0, BLUE, 0.02, tilt=s * 0.09)
                     box(s * 0.6, 0.64, -0.04, 0.09, 0.04, 0.86, GLOW, tilt=s * 0.09)
+                    for z in (-0.475, 0.374):
+                        box(
+                            s * 0.60, 0.658, z, 0.47, 0.06, 0.086, HONEY, tilt=s * 0.029
+                        )
+                    for j in (-1, 1):
+                        box(
+                            s * 0.60 + j * 0.213,
+                            0.66,
+                            -0.05,
+                            0.038,
+                            0.025,
+                            0.732,
+                            GLOW,
+                            tilt=s * 0.06,
+                        )
                 else:
+                    fin(
+                        [
+                            (s * x, z)
+                            for x, z in [
+                                (0.72, 0.02),
+                                (1.4, -0.13),
+                                (1.02, 0.23),
+                                (0.81, 0.27),
+                            ]
+                        ],
+                        -0.13,
+                        0.186,
+                        COAL,
+                    )
                     box(s * 0.97, -0.39, 0.25, 0.08, 0.46, 0.5, SUN, tilt=s * 0.13)
                     box(s * 0.48, 0, -0.29, 0.26, 0.57, 0.37, COAL, 0.05)
                     lens(s * 0.48, 0.3, -0.3, 0.08)
     elif kind in (5, 6, 9, 10, 11):
+        span = {5: 1.0, 6: 1.17, 9: 1.56, 10: 1.52, 11: 1.48}[kind]
         box(0, 0, 0.5, 0.79, 1.16, 0.37, COAL, 0.18)
         box(0, -0.1, 0.71, 0.76, 0.96, 0.23, paint, 0.17)
         box(0, -0.15, 0.84, 0.2, 0.83, 0.05, INK)
+        joint = 9
         lens(0, 0.58, 0.54, 0.16)
         for s in (-1, 1):
+            box(s * 0.225, 0.525, 0.595, 0.165, 0.096, 0.095, HONEY, tilt=-s * 0.035)
+            tube((s * 0.21, 0.46, 0.432), (s * 0.31, 0.68, 0.36), 0.055, ALLOY, 0.04, 6)
+            tube((s * 0.31, 0.68, 0.36), (s * 0.22, 0.83, 0.405), 0.047, SUN, 0.007, 6)
+        joint = 0
+        for i in range(5):
+            box(0, -0.46 + 0.127 * i, 0.847, 0.38, 0.072, 0.04, COAL)
+        if kind == 9:
+            joint = 9
+            box(0, -0.17, 1.05, 0.761, 0.905, 0.325, INK, 0.123)
+            box(0, -0.17, 1.205, 0.776, 0.782, 0.183, paint, 0.108)
+            lens(0, 0.283, 1.109, 0.132)
+            for s in [-1, 1]:
+                tube(
+                    (s * 0.315, -0.48, 1.24),
+                    (s * 0.325, -0.48, 1.486),
+                    0.072,
+                    STEEL,
+                    0.048,
+                )
+                box(s * 0.325, -0.48, 1.495, 0.086, 0.086, 0.082, GLOW)
+            joint = 0
+        for s in (-1, 1):
             if kind == 9:
+                joint = 1 if s > 0 else 2
                 box(s * 0.58, 0, 0.26, 0.45, 1.53, 0.5, INK, 0.1)
                 for i in range(4):
                     tube(
@@ -280,39 +422,169 @@ def robot(kind):
                         0.15,
                         STEEL,
                     )
+                for j in range(7):
+                    box(s * 0.586, -0.602 + j * 0.20, 0.034, 0.477, 0.117, 0.06, STEEL)
+                for j in range(4):
+                    hinge(s * 0.832, 0.49 - j * 0.33, 0.24, 0.096)
                 box(s * 0.58, 0, 0.54, 0.46, 1.44, 0.14, SUN)
             else:
                 for t in (-1, 1):
-                    joint = 1 if s * t > 0 else 2
+                    joint = 1 + int(s > 0) + 2 * int(t > 0)
                     high = 1.28 if kind in (10, 11) else 0.74
                     knee = (s * 0.74, t * 0.61, high)
                     foot = (s * 0.93, t * 0.82, 0)
                     tube((0, t * 0.31, 0.48), knee, 0.116, STEEL)
+                    hinge(s * 0.808, t * 0.61, high, 0.129)
+                    joint += 4
                     tube(knee, foot, 0.124, COAL, 0.039)
                     tube(knee, (s * 0.82, t * 0.69, high * 0.5), 0.15, paint, 0.09)
                     box(*knee, 0.23, 0.26, 0.2, INK, 0.04)
                     box(*foot, 0.15, 0.28, 0.08, ALLOY)
+                    tube(
+                        (s * 0.92, t * 0.82, 0.086),
+                        (s * 1.05, t * 1.01, 0.001),
+                        0.068,
+                        SUN,
+                        0.015,
+                        5,
+                    )
                     joint = 0
+            joint = 0
             if kind in (6, 9, 11):
+                joint = 9
                 tube((s * 0.23, -0.4, 0.92), (s * 0.23, 1.21, 0.92), 0.115, COAL)
                 wheel(s * 0.23, 1.18, 0.92, 0.15, 0.31, STEEL)
                 wheel(s * 0.23, 1.35, 0.92, 0.08, 0.04, EYE)
+        joint = 0
         if kind == 10:
+            joint = 10
+            for k in range(6):
+                t = k * tau / 6
+                box(
+                    cos(t) * 0.367,
+                    -0.112,
+                    1 + sin(t) * 0.367,
+                    0.146,
+                    0.216,
+                    0.145,
+                    paint,
+                    0.029,
+                )
             arc(0, -0.12, 1.0, 0.36, 0.065, GLOW)
         if kind == 6:
+            joint = 10
             tube((0, -0.5, 0.57), (0, -1.3, 0.91), 0.085, COAL, 0.043)
+            tube((0, -1.294, 0.91), (0, -1.58, 0.81), 0.085, paint, 0.013)
+        if kind == 11:
+            for s in (-1, 1):
+                fin(
+                    [
+                        (s * x, z)
+                        for x, z in [
+                            (0.29, 0.47),
+                            (0.389, 0.905),
+                            (0.78, 1.34),
+                            (0.699, 0.74),
+                        ]
+                    ],
+                    -0.36,
+                    0.103,
+                    WHITE,
+                )
     else:
-        wide = 1.3 if heavy else 0.86
+        span = {8: 2.12, 12: 2.12, 13: 2.17}.get(kind, 2.0)
+        wide = {13: 1.47, 12: 1.37, 8: 0.79, 2: 0.88}.get(kind, 1.29)
         box(0, 0, 0.95, 0.46 * wide, 0.42, 0.32, INK, 0.08)
         for i in range(3):
             box(0, 0, 1.02 + i * 0.09, 0.55 * wide, 0.46, 0.055, STEEL, 0.08)
         box(0, 0, 1.39, 0.78 * wide, 0.57, 0.43, COAL, 0.12)
         box(0, -0.21, 1.56, 0.76 * wide, 0.29, 0.46, INK, 0.08)
+        joint = 9
         box(0, 0.05, 1.78, 0.42, 0.48, 0.4, STEEL, 0.09)
         box(0, 0.05, 1.88, 0.47, 0.52, 0.22, paint, 0.09)
         box(0, 0.297, 1.77, 0.37, 0.09, 0.19, INK, 0.03)
         lens(0, 0.34, 1.77, 0.095)
-        lens(0, 0.305, 1.39, 0.155 if heavy else 0.094)
+        # Brow, cheek guards, inset jaw and animated eye live on the head.
+        box(0, 0.298, 1.677, 0.255, 0.125, 0.097, INK, 0.025)
+        for s in [-1, 1]:
+            fin(
+                [
+                    (s * x, z)
+                    for x, z in [
+                        (0.016, 1.84),
+                        (0.267, 1.92),
+                        (0.225, 1.835),
+                        (0.032, 1.81),
+                    ]
+                ],
+                0.351,
+                0.059,
+                paint,
+            )
+            box(
+                s * 0.176,
+                0.337,
+                1.705,
+                0.069,
+                0.08,
+                0.134,
+                ALLOY,
+                0.013,
+                tilt=s * 0.027,
+            )
+            hinge(s * 0.221, 0.069, 1.786, 0.103)
+            if kind == 8:
+                fin(
+                    [
+                        (s * x, z)
+                        for x, z in [(0.126, 1.89), (0.386, 2.1), (0.226, 1.843)]
+                    ],
+                    0.065,
+                    0.119,
+                    WHITE,
+                )
+        joint = 0
+        lens(0, 0.305, 1.39, 0.185 if heavy else 0.119)
+        for s in [-1, 1]:
+            # Paired plates frame the chest lens and open over the coolant lines.
+            fin(
+                [
+                    (s * x * wide, z)
+                    for x, z in [
+                        (0.066, 1.12),
+                        (0.083, 1.228),
+                        (0.347, 1.408),
+                        (0.406, 1.286),
+                        (0.238, 1.149),
+                    ]
+                ],
+                0.295,
+                0.162,
+                STEEL,
+            )
+            tube(
+                (s * 0.163 * wide, 0.123, 1.205),
+                (s * 0.225 * wide, 0.146, 0.897),
+                0.043,
+                ALLOY,
+                n=6,
+            )
+            box(
+                s * 0.213 * wide,
+                0.161,
+                0.978,
+                0.211,
+                0.148,
+                0.156,
+                paint,
+                0.046,
+                tilt=-s * 0.028,
+            )
+            if kind == 3:
+                box(s * 0.402, -0.25, 1.644, 0.278, 0.36, 0.51, COAL, 0.049)
+                box(s * 0.402, -0.25, 1.814, 0.291, 0.36, 0.12, RED, 0.049)
+                for k in range(3):
+                    box(s * 0.496, 0.203, 1.282 + k * 0.074, 0.127, 0.09, 0.035, HONEY)
         for s in (-1, 1):
             x = 0.237 * s * wide
             box(x, 0.245, 1.48, 0.305 * wide, 0.17, 0.225, paint, 0.05, tilt=-s * 0.045)
@@ -330,12 +602,46 @@ def robot(kind):
             joint = 1 if s > 0 else 2
             knee = (x * 1.24, 0.079, 0.51)
             tube((x * 0.78, 0, 0.97), knee, 0.145, STEEL, 0.12)
+            tube(
+                (x * 0.935, 0.146, 0.843),
+                (x * 1.19, 0.194, 0.62),
+                0.086,
+                paint,
+                0.117,
+                7,
+            )
+            hinge(x * 1.24 + s * 0.087, 0.079, 0.51, 0.115)
+            joint += 2
             tube(knee, (x * 1.42, -0.05, 0.16), 0.138, INK, 0.111)
             box(x * 1.33, -0.04, 0.3, 0.247, 0.27, 0.26, STEEL, 0.045)
             box(x * 1.25, 0.135, 0.5, 0.263, 0.23, 0.239, paint, 0.046)
+            joint = 13 if s > 0 else 14
             box(x * 1.42, 0.082, 0.101, 0.31, 0.54, 0.206, COAL, 0.055)
             box(x * 1.42, 0.218, 0.123, 0.317, 0.267, 0.13, ALLOY, 0.038)
-            joint = 2 if s > 0 else 1
+            joint = 3 if s > 0 else 4
+            box(
+                x * 1.38,
+                0.099,
+                0.295,
+                0.176,
+                0.121,
+                0.238,
+                paint,
+                0.029,
+                tilt=s * 0.012,
+            )
+            joint = 13 if s > 0 else 14
+            for i in range(3):
+                box(
+                    x * 1.42 + s * 0.163,
+                    -0.067 + i * 0.116,
+                    0.057,
+                    0.033,
+                    0.073,
+                    0.048,
+                    INK,
+                )
+            joint = 5 if s > 0 else 6
             a = s * wide * 0.54
             tube((a, 0, 1.52), (a * 1.24, -0.035, 1.04), 0.115, STEEL)
             box(a, 0, 1.56, 0.37 * wide, 0.55, 0.37, paint, 0.074, tilt=-s * 0.056)
@@ -351,11 +657,42 @@ def robot(kind):
                     HONEY,
                     tilt=-0.04,
                 )
+            hinge(a * 1.24 + s * 0.107, -0.035, 1.044, 0.137)
+            joint += 2
             wheel(a * 1.24, 0.015, 1.06, 0.161, 0.35, INK)
             tube((a * 1.24, 0, 1.07), (a * 1.21, 0.52, 0.91), 0.179, COAL, 0.149)
             wheel(a * 1.21, 0.4, 0.96, 0.18, 0.22, paint)
             wheel(a * 1.21, 0.53, 0.91, 0.149, 0.11, STEEL)
+            if kind == 12:
+                # Brass crescent vambrace, with a visible gap around the hinge.
+                for i in range(3):
+                    wheel(
+                        a * 1.21,
+                        0.199 + 0.113 * i,
+                        1.014 - 0.033 * i,
+                        0.201,
+                        0.056,
+                        ALLOY if i == 1 else RUST,
+                    )
+            if kind == 8:
+                fin(
+                    [
+                        (a * 1.21 + s * x, z)
+                        for x, z in [
+                            (0.088, 0.748),
+                            (0.145, 0.998),
+                            (0.335, 1.31),
+                            (0.224, 0.815),
+                        ]
+                    ],
+                    0.318,
+                    0.076,
+                    WHITE,
+                )
+            if kind == 12 or (s > 0 and kind in (2, 8)):
+                talon(a * 1.21, 0.399, 0.85, s, 1.36 if heavy else 1)
             if kind == 13:
+                joint += 4
                 for i in range(6):
                     wheel(
                         a * 1.21,
@@ -370,6 +707,73 @@ def robot(kind):
                 wheel(a * 1.21, 0.658, 0.91, 0.057, 0.014, EYE)
             joint = 0
             if boss:
+                joint = 5 if s > 0 else 6
+                if kind == 12:
+                    fin(
+                        [
+                            (s * x, z)
+                            for x, z in [
+                                (0.451, 1.538),
+                                (0.512, 1.824),
+                                (0.857, 1.876),
+                                (1.043, 1.714),
+                                (1.011, 1.441),
+                                (0.865, 1.64),
+                            ]
+                        ],
+                        0.124,
+                        0.481,
+                        paint,
+                    )
+                    for j in range(3):
+                        box(
+                            s * (0.617 + j * 0.107),
+                            0.372,
+                            1.745,
+                            0.062,
+                            0.043,
+                            0.155,
+                            COAL,
+                            tilt=-s * 0.042,
+                        )
+                else:
+                    # Large overlapping shoulder vanes flare when the augers spin up.
+                    for j in range(3):
+                        vane = 0.824 + 0.146 * j
+                        fin(
+                            [
+                                (s * vane, 1.36),
+                                (s * (vane + 0.203), 1.423),
+                                (s * (vane + 0.137), 1.77),
+                                (s * (vane - 0.117), 1.831),
+                            ],
+                            0.071 - j * 0.041,
+                            0.469,
+                            [RUST, paint, COAL][j],
+                        )
+                        box(
+                            s * (vane + 0.011),
+                            0.321 - j * 0.041,
+                            1.585,
+                            0.056,
+                            0.032,
+                            0.182,
+                            WHITE,
+                            tilt=-s * 0.034,
+                        )
+                joint = 0
+                for j in range(2):
+                    box(
+                        s * (0.437 + j * 0.09),
+                        0.237,
+                        1.294,
+                        0.076,
+                        0.12,
+                        0.206,
+                        paint,
+                        0.021,
+                        tilt=-s * 0.017,
+                    )
                 box(s * 0.42, -0.38, 1.7, 0.28, 0.3, 0.61, STEEL, 0.046)
                 for i in range(3):
                     tube(
@@ -379,6 +783,7 @@ def robot(kind):
                         COAL,
                     )
                 for i in range(4):
+                    joint = 5 if s > 0 else 6
                     wheel(
                         s * (0.578 + i % 2 * 0.12),
                         0.281,
@@ -387,9 +792,27 @@ def robot(kind):
                         0.08,
                         EYE,
                     )
+            joint = 0
             if kind == 8:
                 box(s * 0.43, -0.35, 1.62, 0.13, 0.27, 0.87, SUN, tilt=s * 0.17)
             if kind == 13:
+                # Crown the excavator's stacks and brace each foot with its own
+                # bank of outriggers. Attach those to the lower leg.
+                tube(
+                    (s * 0.664, -0.39, 1.79),
+                    (s * 0.677, -0.39, 2.161),
+                    0.123,
+                    COAL,
+                    0.107,
+                    8,
+                )
+                tube(
+                    (s * 0.676, -0.39, 2.03),
+                    (s * 0.677, -0.39, 2.114),
+                    0.124,
+                    HONEY,
+                    n=8,
+                )
                 box(s * 0.77, -0.35, 1.8, 0.4, 0.69, 0.39, INK, 0.054)
                 for i in range(4):
                     wheel(
@@ -400,6 +823,7 @@ def robot(kind):
                         0.13,
                         EYE,
                     )
+                    joint = 3 if s > 0 else 4
                     box(
                         s * (0.51 + i * 0.12),
                         -0.28,
@@ -411,7 +835,278 @@ def robot(kind):
                         0.03,
                         tilt=-s * 0.18,
                     )
-    finish(1)
+                    joint = 0
+                joint = 13 if s > 0 else 14
+                box(x * 1.42, 0.174, 0.14, 0.661, 0.731, 0.249, COAL, 0.069)
+                for j in range(4):
+                    box(
+                        x * 1.42 + s * (j - 1.5) * 0.14,
+                        0.521,
+                        0.116,
+                        0.131,
+                        0.119,
+                        0.149,
+                        SUN if j % 2 else STEEL,
+                        0.026,
+                    )
+                joint = 0
+    points[:] = [(x / span, y / span, (z - base) / span) for x, y, z in points]
+    finish()
+
+
+def hollow_king():
+    """Ritual machine suspended in a shattered, counter-rotating eclipse."""
+    global joint
+    begin("The Hollow King")
+    gold, brass, ash = "F6AB38", "A64F28", "D8D1AA"
+    night, violet, iris = "19172D", "514271", "FF492A"
+
+    def shard(x, z, h, w, lean, y, c):
+        fin(
+            [
+                (x - w / 2, z),
+                (x - w * 0.53 + lean * 0.35, z + h * 0.46),
+                (x + lean, z + h),
+                (x + w * 0.46 + lean * 0.35, z + h * 0.31),
+                (x + w / 2, z),
+            ],
+            y,
+            w * 0.52,
+            c,
+        )
+
+    # 0..4 in model space. Planes facing +Y. Two floating segmented
+    # calendars surround the axial void, with luminous keys around its iris.
+    for joint, rad, y, count, thick in [
+        (1, 1.63, -0.56, 20, 0.119),
+        (2, 1.377, -0.44, 12, 0.057),
+    ]:
+        for i in range(count):
+            t = (i + 0.5) * tau / count
+
+            def polar(delta, r, t=t, count=count):
+                a = t + tau / count * delta
+                return (cos(a) * r, 2.27 + sin(a) * r)
+
+            a, b = polar(-0.435, rad), polar(0.435, rad)
+            corners = [
+                polar(-0.46, rad - thick),
+                polar(0.46, rad - thick),
+                polar(0.41, rad + thick),
+                polar(-0.41, rad + thick),
+            ]
+            fin(corners, y, 0.229 if joint == 1 else 0.126, night)
+            fin(
+                [
+                    polar(-0.32, rad - thick * 0.57),
+                    polar(0.42, rad - thick * 0.57),
+                    polar(0.42, rad + thick * 0.57),
+                    polar(-0.32, rad + thick * 0.57),
+                ],
+                y + 0.087,
+                0.093,
+                brass if i % 3 else gold,
+            )
+            tube(
+                (a[0], y + 0.149, a[1]),
+                (b[0], y + 0.149, b[1]),
+                0.022,
+                GLOW if joint == 2 else gold,
+                n=5,
+            )
+            if i % 2 == 0:
+                x, z = polar(0, rad)
+                wheel(x, y + 0.147, z, thick * 0.81, 0.071, night, 7)
+                wheel(x, y + 0.187, z, thick * 0.46, 0.025, iris, 7)
+                if joint == 1:
+                    fin(
+                        [
+                            polar(-0.21, rad + 0.086),
+                            polar(0.21, rad + 0.086),
+                            polar(0, rad + 0.34),
+                        ],
+                        y,
+                        0.122,
+                        brass,
+                    )
+    joint = 0
+    for z, r1, r2, c in [
+        (0.811, 0.21, 0.296, night),
+        (0.982, 0.259, 0.359, brass),
+        (1.185, 0.306, 0.415, night),
+        (1.396, 0.425, 0.518, violet),
+        (1.62, 0.409, 0.607, night),
+        (1.877, 0.512, 0.766, brass),
+        (2.102, 0.67, 0.809, night),
+        (2.301, 0.742, 0.823, night),
+    ]:
+        tube((0, 0, z), (0, 0, z + 0.226), r1, c, r2, 8)
+    shard(0, 0.74, -0.73, 0.4, 0, 0, gold)
+    for i in range(5):
+        z = 1.05 + 0.204 * i
+        box(0, 0.287 + 0.057 * i, z, 0.419 + 0.096 * i, 0.159, 0.116, night, 0.032)
+        box(0, 0.381 + 0.057 * i, z, 0.206, 0.028, 0.043, GLOW)
+    # Sunken core in a frame of blade-shaped ribs.
+    for s in [-1, 1]:
+        for k in range(3):
+            z = 2.423 - 0.241 * k
+            fin(
+                [
+                    (s * x, h)
+                    for x, h in [
+                        (0.22, z - 0.188),
+                        (0.731 - 0.046 * k, z + 0.148),
+                        (0.976 - 0.089 * k, z + 0.172),
+                        (0.775 - 0.056 * k, z - 0.116),
+                        (0.269, z - 0.273),
+                    ]
+                ],
+                0.397,
+                0.337,
+                ash if k == 0 else brass,
+            )
+        for k in range(3):
+            x = 0.32 + 0.115 * k
+            shard(
+                s * x,
+                1.682 + 0.074 * k,
+                -1.276 + 0.183 * k,
+                0.245,
+                s * (0.074 + 0.152 * k),
+                0.215 - 0.122 * k,
+                brass if k % 2 == 0 else night,
+            )
+        tube((s * 0.449, 0, 2.37), (s * 1.107, 0.06, 2.287), 0.226, COAL, 0.144, 7)
+    joint = 3
+    for y, r, c in [
+        (0.482, 0.514, night),
+        (0.617, 0.45, brass),
+        (0.674, 0.4, night),
+        (0.742, 0.32, GLOW),
+        (0.801, 0.29, violet),
+        (0.867, 0.229, night),
+        (0.921, 0.081, iris),
+    ]:
+        wheel(0, y, 1.968, r, 0.076, c, 16)
+    for k in range(8):
+        t = tau * k / 8
+        x, z = 0.368 * cos(t), 1.968 + 0.368 * sin(t)
+        wheel(x, 0.759, z, 0.047, 0.056, gold, 6)
+    # Split ivory death mask and a four-pronged diadem.
+    joint = 4
+    box(0, 0.193, 2.864, 0.741, 0.643, 0.716, night, 0.147)
+    for s in [-1, 1]:
+        fin(
+            [
+                (s * x, z)
+                for x, z in [
+                    (0.016, 3.18),
+                    (0.351, 3.253),
+                    (0.463, 3.018),
+                    (0.319, 2.874),
+                    (0.045, 2.976),
+                ]
+            ],
+            0.546,
+            0.21,
+            ash,
+        )
+        fin(
+            [
+                (s * x, z)
+                for x, z in [
+                    (0.066, 2.848),
+                    (0.401, 2.927),
+                    (0.324, 2.73),
+                    (0.211, 2.493),
+                    (0.102, 2.563),
+                ]
+            ],
+            0.49,
+            0.203,
+            brass,
+        )
+        fin(
+            [
+                (s * x, z)
+                for x, z in [
+                    (0.049, 2.878),
+                    (0.38, 2.978),
+                    (0.213, 2.87),
+                    (0.101, 2.843),
+                ]
+            ],
+            0.608,
+            0.052,
+            iris,
+        )
+        shard(s * 0.309, 3.062, 0.825, 0.237, s * 0.316, 0.256, gold)
+        shard(s * 0.412, 2.946, 0.569, 0.218, s * 0.437, 0.122, brass)
+        shard(s * 0.471, 3.0, -0.653, 0.155, s * 0.08, 0.239, night)
+    shard(0, 3.07, 0.861, 0.283, 0, 0.386, gold)
+    wheel(0, 0.634, 3.065, 0.119, 0.119, night)
+    wheel(0, 0.706, 3.066, 0.081, 0.028, GLOW)
+    for i in [-1, 0, 1]:
+        box(i * 0.067, 0.533, 2.643, 0.032, 0.068, 0.192, ash, tilt=i * 0.014)
+    # Hinged pauldrons, upper arms, reaching forearms, grasping claws.
+    for s in [-1, 1]:
+        joint = 5 if s == 1 else 6
+        tube(
+            (s * 1.08, 0.048, 2.365), (s * 1.309, 0.031, 1.632), 0.185, STEEL, 0.141, 8
+        )
+        hinge(s * 1.33, 0.025, 1.62, 0.232)
+        box(s * 1.087, 0.069, 2.43, 0.646, 0.783, 0.491, night, 0.097, tilt=s * 0.061)
+        for i in range(3):
+            x = 0.933 + i * 0.164
+            shard(
+                s * x,
+                2.483,
+                0.647 - i * 0.092,
+                0.194,
+                s * (0.164 + i * 0.054),
+                0.176,
+                gold if i == 1 else brass,
+            )
+            box(s * x, 0.461, 2.413, 0.122, 0.092, 0.263, brass, 0.026, tilt=-s * 0.037)
+            wheel(s * x, 0.524, 2.439, 0.051, 0.06, iris, 6)
+        joint += 2
+        tube(
+            (s * 1.31, 0.031, 1.624), (s * 1.461, 0.724, 1.291), 0.226, night, 0.278, 8
+        )
+        for k in range(4):
+            a = V((s * 1.31, 0.031, 1.624))
+            delta = V((s * 0.151, 0.693, -0.333))
+            tube(
+                a + delta * (0.221 * k),
+                a + delta * (0.221 * k + 0.147),
+                0.257 + 0.013 * k,
+                brass if k % 2 == 0 else violet,
+                0.285 + 0.013 * k,
+                8,
+            )
+        box(s * 1.463, 0.82, 1.245, 0.572, 0.351, 0.417, night, 0.107)
+        wheel(s * 1.463, 1.003, 1.265, 0.151, 0.054, iris)
+        wheel(s * 1.463, 1.041, 1.265, 0.097, 0.028, WHITE)
+        joint += 2
+        for i in [-1.5, -0.5, 0.5, 1.5]:
+            a = V((s * (1.46 + 0.137 * i), 0.891, 1.198 - 0.035 * abs(i)))
+            b = a + V((s * 0.074 * i, 0.112, -0.278 + 0.073 * abs(i)))
+            c = b + V((-s * 0.019 * i, 0.216, -0.139))
+            tube(a, b, 0.088, brass, 0.069, 6)
+            tube(b, c, 0.078, ash, 0.016, 6)
+        tube(
+            (s * 1.234, 0.828, 1.227), (s * 1.037, 1.046, 1.188), 0.094, brass, 0.08, 7
+        )
+        tube((s * 1.037, 1.046, 1.188), (s * 1.072, 1.198, 1.147), 0.08, ash, 0.019, 6)
+    # Fractured stone orbits under its levitating body.
+    for k in range(8):
+        a = k * tau / 8
+        joint = 11 + k
+        x, y = cos(a) * 0.717, sin(a) * 0.717
+        shard(x, 0.561, -0.241 - 0.178 * (k % 2), 0.168, x * 0.163, y, violet)
+        box(x, y, 0.55, 0.103, 0.112, 0.081, GLOW)
+    points[:] = [(x * 0.25, y * 0.25, z * 0.25) for x, y, z in points]
+    finish()
 
 
 def props():
@@ -884,6 +1579,8 @@ def library():
                 (42, "04 • Landmarks"),
                 (48, "05 • Flora"),
                 (60, "06 • Basin"),
+                (61, "01 • Encounters"),
+                (len(objects), "07 • The Hollow"),
             ]
             if index < end
         )
@@ -922,5 +1619,6 @@ if __name__ == "__main__":
     runpy.run_path(str(Path(__file__).with_name("biome.py")))["biome"](
         begin, solid, loft, tube, box, finish
     )
+    hollow_king()
     (OUT / "frontier.bin").write_bytes(b"".join(models))
     library()
