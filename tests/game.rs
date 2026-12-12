@@ -1,175 +1,182 @@
-//! The game's hostless test: the first tick, a scenario from arguments to a pin,
-//! mood cycling, a save loaded back, and the drive `game prove` runs natively and
-//! as wasm32 (`examples/drive.rs`).
-use exact_game_core::{Player, Read, Sim};
+//! These checks drive the same 60 Hz game as the native window and the capture.
+use exact_game_core::{InputEvent, InputKind, Player, Sim};
 use exact_game_scenario::{
-    Condition, ConditionValue, Expect, JournalRange, Pin, PlayerStart, Scenario, Start, Step,
-    ViewStart,
+    drive_history, Condition, ConditionValue, Expect, History, Pin, PlayerStart, Scenario, Start,
+    Step,
 };
-use rogue_shooter_exact::{Args, Mood, Rover, SkyMood, TheGame, GLIDE, IDENTITY, SEED};
+use rogue_shooter_exact::{bindings, Args, State, TheGame, IDENTITY, SEED};
 
-/// Arguments whose stride the explorer takes six ticks to cover.
-const FAR: Args = Args {
-    paused: false,
-    stride: 48,
-};
+const P: Player = Player(0);
 
-fn start(args: Args) -> Start {
-    Start::new(&args, SEED, IDENTITY)
-        .player(PlayerStart::new(
-            Player(0),
-            &["left", "right", "forward", "back", "mood"],
-        ))
-        .view(ViewStart::new(0, 960.0, 540.0, 1.0))
+fn start() -> Start {
+    Start::new(&Args::default(), SEED, IDENTITY).player(PlayerStart::from_bindings(P, &bindings()))
 }
 
-/// Whether one tick has run and took the explorer one glide to rest.
-fn moved_in_one_tick(read: &Read) -> ConditionValue {
-    let rover = read.query::<&Rover>().iter().next().map(|(_, r)| *r);
-    let rover = rover.expect("the explorer");
-    let tick = read.tick().0;
-    let holds = tick == 1 && rover.x == -24 + GLIDE && rover.x == rover.target_x;
-    let seen = format!("tick {tick}, x {}, target {}", rover.x, rover.target_x);
-    ConditionValue::new(holds, seen)
-}
-
-/// The first tick: a press moves the explorer, and the explorer tells its host,
-/// before a second tick runs.
-pub fn first_tick(args: Args) -> Scenario {
-    let moved = Condition::new("one tick took the explorer to rest", moved_in_one_tick);
-    Scenario::new(
-        "the first tick moves the explorer and tells its host",
-        start(args),
-    )
-    .step(Step::press(Player(0), "right"))
-    .expect(Expect::world(moved))
-    .expect(Expect::message("arrived", 1, JournalRange::SinceLastStep))
-}
-
-/// Whether the explorer has come to rest away from its starting column.
-fn at_rest(read: &Read) -> ConditionValue {
-    let rover = read.query::<&Rover>().iter().next().map(|(_, r)| *r);
-    let rover = rover.expect("the explorer");
-    let rests = rover.x != -24 && rover.x == rover.target_x && rover.z == rover.target_z;
-    ConditionValue::new(rests, format!("({}, {})", rover.x, rover.z))
-}
-
-/// A pin: the world's hash and the digest of what it emitted, at the tick the line
-/// before it reached. `Pin::default()` records both in the report to paste here.
-fn pin(world: u64, emitted: u64) -> Expect {
-    Expect::pin(Pin {
-        world: Some(world),
-        emitted: Some(emitted),
-        state: None,
-    })
-}
-
-/// From arguments with a far stride: a press sends the explorer one stride to the
-/// right; it glides there, comes to rest and tells the host once.
-pub fn scenario() -> Scenario {
-    Scenario::new("a press sends the explorer one stride", start(FAR))
-        .step(Step::press(Player(0), "right"))
-        .step(Step::wait(
-            Condition::new("the explorer is at rest", at_rest),
-            30,
-        ))
-        .expect(Expect::message("arrived", 1, JournalRange::SinceTicks(30)))
-        .step(Step::save_load())
-        .expect(pin(0x14a8_b7c7_837b_3ff9, 0xdb37_71db_f289_c6d0))
-}
-
-/// What `game prove` runs: fixed steps and pins, since a drive that runs on another
-/// architecture cannot wait on a condition.
+/// The portable drive used by `./game prove` includes a save point mid-animation.
 pub fn drive() -> Scenario {
-    Scenario::new(
-        "the explorer crosses the courtyard and cycles the lighting mood",
-        start(FAR),
-    )
-    .step(Step::press(Player(0), "right"))
-    .step(Step::advance(8))
-    .expect(pin(0x7c16_5303_de59_a2b8, 0xdb37_71db_f289_c6d0))
-    .step(Step::press(Player(0), "mood"))
-    .step(Step::hold(Player(0), "forward", 4))
-    .step(Step::advance(32))
-    .expect(pin(0x7594_7075_117d_d4d0, 0x44cf_9b8f_2b1e_3269))
+    Scenario::new("fire, inspect, reload and switch targets", start())
+        .step(Step::hold(P, "fire", 15))
+        .step(Step::press(P, "inspect"))
+        .step(Step::advance(35))
+        .step(Step::press(P, "reload"))
+        .step(Step::advance(50))
+        .expect(Expect::pin(Pin::default()))
+        .step(Step::advance(54))
+        .step(Step::axis(P, "look", [-0.47, 0.045]))
+        .step(Step::axis(P, "look", [0.0, 0.0]))
+        .step(Step::press(P, "fire"))
+        .expect(Expect::world(Condition::new(
+            "three center hits and one left hit",
+            |read| {
+                let s = *read.resource::<State>();
+                ConditionValue::new(
+                    s.shots == 4 && s.hits == 4 && s.ammo == 23 && s.impact[0] == 0,
+                    format!("{s:?}"),
+                )
+            },
+        )))
+        .expect(Expect::pin(Pin::default()))
 }
 
 #[test]
-fn the_first_tick_moves_the_explorer_and_tells_its_host() {
-    assert_eq!(i32::from(Args::default().stride), GLIDE);
-    first_tick(Args::default())
-        .expect(pin(0xa201_e2ee_8655_8f8f, 0x531d_a834_8e39_248b))
-        .run::<TheGame>()
-        .assert();
-}
-
-/// The check is seen to fail: a stride of several glides moves the explorer in the
-/// first tick and tells its host nothing until a later one.
-#[test]
-fn seeded_a_far_stride_tells_nothing_in_the_first_tick() {
-    let report = first_tick(FAR).run::<TheGame>();
-    assert!(!report.passed(), "an explorer still gliding passed");
-}
-
-#[test]
-fn a_press_sends_the_explorer_one_stride() {
-    scenario().run::<TheGame>().assert();
-}
-
-#[test]
-fn the_drive_plays_to_its_pins() {
+fn saving_mid_reload_keeps_both_the_game_and_emitted_events_in_sync() {
     drive().run::<TheGame>().assert();
+    let bytes = drive().drive().unwrap().encode();
+    let straight = drive_history::<TheGame>(&bytes, History::Uninterrupted).unwrap();
+    let loaded = drive_history::<TheGame>(&bytes, History::Loaded).unwrap();
+    assert_eq!(straight, loaded);
+}
+
+fn game() -> Sim {
+    Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap()
+}
+
+fn input(sim: &mut Sim, kind: InputKind) {
+    sim.input(InputEvent {
+        at: sim.tick(),
+        player: P,
+        kind,
+    })
+    .unwrap();
+}
+
+fn step(sim: &mut Sim, ticks: u64) -> State {
+    sim.step(ticks);
+    *sim.world().resource::<State>()
+}
+
+fn tap(sim: &mut Sim, action: &str) -> State {
+    input(sim, InputKind::Pressed(action.into()));
+    input(sim, InputKind::Released(action.into()));
+    step(sim, 1)
 }
 
 #[test]
-fn mood_action_cycles_all_four_lighting_presets() {
-    let is_day = Condition::new("mood moved to Day", |read| {
-        let mood = read.resource::<SkyMood>().mood;
-        ConditionValue::new(mood == Mood::Day, format!("{mood:?}"))
-    });
-    let is_golden = Condition::new("mood wrapped back to GoldenHour", |read| {
-        let mood = read.resource::<SkyMood>().mood;
-        ConditionValue::new(mood == Mood::GoldenHour, format!("{mood:?}"))
-    });
-    Scenario::new(
-        "cycling mood wraps through all four presets",
-        start(Args::default()),
-    )
-    .step(Step::press(Player(0), "mood"))
-    .expect(Expect::world(is_day))
-    .expect(Expect::message("mood", 1, JournalRange::SinceLastStep))
-    .step(Step::press(Player(0), "mood"))
-    .step(Step::press(Player(0), "mood"))
-    .step(Step::press(Player(0), "mood"))
-    .expect(Expect::world(is_golden))
-    .run::<TheGame>()
-    .assert();
+fn sustained_fire_waits_seven_ticks_and_resumes_after_auto_reload() {
+    let mut sim = game();
+    input(&mut sim, InputKind::Pressed("fire".into()));
+    let s = step(&mut sim, 7);
+    assert_eq!((s.shots, s.flash, s.impact[1]), (1, 6, 6));
+    let s = step(&mut sim, 1);
+    assert_eq!((s.shots, s.hits, s.flash), (2, 2, 0));
+    let s = step(&mut sim, 154);
+    assert_eq!((s.shots, s.ammo, s.flash), (24, 0, 0));
+    let s = step(&mut sim, 71);
+    assert_eq!((s.reload, s.ammo), (71, 0));
+    let s = step(&mut sim, 1);
+    assert_eq!((s.reload, s.ammo), (72, 24));
+    let s = step(&mut sim, 32);
+    assert_eq!((s.reload, s.shots, s.hits), (104, 24, 24));
+    let s = step(&mut sim, 1);
+    assert_eq!((s.reload, s.shots, s.ammo), (0, 25, 23));
 }
 
 #[test]
-fn a_save_loads_back_to_an_equal_hash() {
-    let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
-    sim.step(30);
-    let loaded = Sim::load::<TheGame>(&sim.save()).unwrap();
-    assert_eq!(loaded.hash(), sim.hash());
+fn inspect_ends_on_time_and_can_be_interrupted_by_both_actions() {
+    let mut sim = game();
+    assert_eq!(tap(&mut sim, "inspect").inspect, 1);
+    assert_eq!(step(&mut sim, 143).inspect, 144);
+    assert_eq!(step(&mut sim, 1).inspect, 0);
+    tap(&mut sim, "inspect");
+    let s = tap(&mut sim, "fire");
+    assert_eq!((s.inspect, s.shots, s.ammo), (0, 1, 23));
+    tap(&mut sim, "inspect");
+    let s = tap(&mut sim, "reload");
+    assert_eq!((s.inspect, s.reload), (0, 1));
+    step(&mut sim, 40);
+    assert_eq!(tap(&mut sim, "inspect").inspect, 0);
+    assert_eq!(tap(&mut sim, "fire").shots, 1);
+    let s = step(&mut sim, 29);
+    assert_eq!((s.reload, s.ammo), (72, 24));
 }
 
-/// The check is seen to fail: a pin one bit off is refused on its own line.
 #[test]
-fn seeded_moved_pin_is_refused() {
-    let moved = scenario().expect(pin(0x14a8_b7c7_837b_3ff8, 0xdb37_71db_f289_c6d0));
-    let report = moved.run::<TheGame>();
-    assert!(!report.passed(), "a moved pin passed");
+fn look_and_walk_are_bounded_and_settle_after_release() {
+    let mut sim = game();
+    input(&mut sim, InputKind::Axis("move".into(), [1.0, 1.0]));
+    let s = step(&mut sim, 90);
+    assert_eq!((s.x, s.y), (2.0, 1.5));
+    assert!(s.stride > 0.0);
+    input(&mut sim, InputKind::Axis("move".into(), [0.0; 2]));
+    input(&mut sim, InputKind::Axis("look".into(), [1.0, -1.0]));
+    let s = step(&mut sim, 1);
+    assert_eq!((s.yaw, s.pitch), (0.67, -0.28));
+    assert!(s.sway_x.abs() > 0.0 && s.sway_y.abs() > 0.0);
+    input(&mut sim, InputKind::Axis("look".into(), [0.0; 2]));
+    let s = step(&mut sim, 60);
+    assert!(s.walk < 0.001 && s.sway_x.abs() < 0.001 && s.sway_y.abs() < 0.001);
 }
 
-/// The check is seen to fail: an explorer that never tells its host is refused.
+fn right_target(look: [f32; 2]) -> Scenario {
+    Scenario::new("one tap at the right target", start())
+        .step(Step::axis(P, "look", look))
+        .step(Step::axis(P, "look", [0.0; 2]))
+        .step(Step::press(P, "fire"))
+        .expect(Expect::world(Condition::new(
+            "only target 3 was hit",
+            |read| {
+                let s = *read.resource::<State>();
+                ConditionValue::new(
+                    s.hits == 1 && s.impact[2] == 0 && s.impact[0] > 0 && s.impact[1] > 0,
+                    format!("{s:?}"),
+                )
+            },
+        )))
+}
+
 #[test]
-fn seeded_missing_message_is_refused() {
-    let silent = Scenario::new("no press, no arrival", start(Args::default()))
-        .step(Step::advance(30))
-        .expect(Expect::message("arrived", 1, JournalRange::SinceTicks(30)));
-    assert!(
-        !silent.run::<TheGame>().passed(),
-        "an absent message passed"
-    );
+fn hitting_the_right_target_requires_both_look_axes() {
+    right_target([0.425, 0.077]).run::<TheGame>().assert();
+}
+
+#[test]
+fn seeded_ray_below_the_target_is_refused() {
+    assert!(!right_target([0.425, 0.0]).run::<TheGame>().passed());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn captured_motion_aims_for_one_tick_and_focus_loss_releases_fire() -> Result<(), String> {
+    use exact_game_input::PointerButton;
+    use exact_game_native::{Event, World, VIEW};
+    let mut session = exact_game_native::Start::<TheGame>::new(IDENTITY, Args::default())
+        .seed(SEED)
+        .session(None)?;
+    session.attach(VIEW, [960.0, 540.0], 1.0)?;
+    let mut host = World::new(session, Some(bindings()), Box::new(()))?;
+    host.arrive()?;
+    host.resume_live()?;
+    host.apply(Event::PointerLock(true))?;
+    host.apply(Event::Motion([170.0, -31.0]))?;
+    host.apply(Event::Button(PointerButton::Left, true))?;
+    host.session.advance(1)?;
+    let hit = *host.sim().world().resource::<State>();
+    assert_eq!((hit.shots, hit.hits, hit.impact[2]), (1, 1, 0));
+    host.session.advance(1)?;
+    host.apply(Event::Focus(false))?;
+    host.session.advance(12)?;
+    let after = *host.sim().world().resource::<State>();
+    assert_eq!((after.yaw, after.pitch), (hit.yaw, hit.pitch));
+    assert_eq!(after.shots, 1);
+    Ok(())
 }
