@@ -89,6 +89,7 @@
   }
   #help:hover { color: var(--gold); }
   #help span { padding-right: .8em; margin-right: .8em; border-right: 1px solid #fff7; }
+  #keyboard { padding: 8px 12px; color: var(--ink); background: var(--gold); }
   #status { padding: 10px; background: var(--ink); color: var(--paper); margin: 12px auto 0; max-width: 38em; }
   #guide {
     position: absolute;
@@ -264,6 +265,7 @@
     </button>
     <button id="help" aria-controls="guide"><span>WASD move &nbsp; · &nbsp; Mouse aim &amp; fire</span>Controls</button>
     <p id="status" role="status" hidden></p>
+    <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
   <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
@@ -308,6 +310,7 @@ import { open } from './host.mjs';
 const $ = selector => document.querySelector(selector);
 const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
 let game, playing = false, requesting = false, started = false, failed = false;
+let keyboardOnly = false;
 const ratio = () => Math.min(1.5, Math.sqrt(1440000 / (innerWidth * innerHeight)));
 const label = value => { $('#play span').textContent = value; };
 const touch = $('#touch'), stick = $('#stick'), thumb = $('#stick i');
@@ -414,6 +417,7 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 
 function error(reason) {
   clearTouch();
+  $('#keyboard').hidden = true;
   playing = requesting = false;
   failed = true;
   console.error(reason);
@@ -444,7 +448,8 @@ function pause(reason) {
   $('#chapter').textContent = started ? 'RUN PAUSED' : 'BREAK THE CYCLE';
   label(started ? 'Resume' : 'Play');
   notice.hidden = !reason;
-  if (reason) notice.textContent = 'Mouse capture was blocked. Click again or open the game in its own tab.';
+  if (reason) notice.textContent = 'Mouse capture was blocked. Click again or use the keyboard.';
+  $('#keyboard').hidden = !reason && !keyboardOnly;
   play.focus({ preventScroll: true });
 }
 
@@ -459,6 +464,8 @@ function run() {
 function begin(event) {
   if (failed) return location.reload();
   if (!game || playing || requesting) return;
+  keyboardOnly = event.target === $('#keyboard');
+  if (keyboardOnly) return run();
   if ((event.pointerType || lastDevice) !== 'mouse') {
     touch.hidden = false;
     return run();
@@ -473,6 +480,9 @@ function begin(event) {
 
 $('#help').onclick = () => guide(true);
 $('#back').onclick = () => guide(false);
+canvas.addEventListener('click', event => {
+  if (keyboardOnly) event.stopImmediatePropagation();
+}, true);
 menu.addEventListener('click', event => {
   if (!event.target.closest('#guide, #help, #back') && $('#guide').hidden) begin(event);
 });
