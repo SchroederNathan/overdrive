@@ -1,25 +1,300 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Range 07</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101822">
+<title>Overdrive — Break the Cycle</title>
 <style>
-  body { margin: 0; background: #101722; color: #fff4d8; font: 600 15px system-ui; }
-  canvas { display: block; width: 100vw; height: 100dvh; outline: none; }
-  #status { position: fixed; bottom: 4%; left: 50%; transform: translateX(-50%);
-    padding: 10px 18px; background: #151d29ef; border-left: solid 5px #ffc425; pointer-events: none; }
+  :root {
+    --gold: #ffca2a;
+    --ink: #101822;
+    --paper: #fff8dd;
+    --face: Impact, Haettenschweiler, "Arial Narrow", sans-serif;
+    color-scheme: dark;
+    font: 650 15px/1.3 system-ui, sans-serif;
+    background: var(--ink);
+    color: var(--paper);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
+  body, canvas, #menu { position: fixed; inset: 0; width: 100%; height: 100%; }
+  body { touch-action: none; -webkit-user-select: none; user-select: none; }
+  canvas { display: block; outline: none; touch-action: none; }
+  button {
+    color: inherit;
+    font: inherit;
+    border: 0;
+    cursor: pointer;
+    background: transparent;
+    touch-action: none;
+  }
+  button:focus-visible { outline: 3px solid #84f9ff; outline-offset: 4px; }
+  #menu {
+    background: linear-gradient(#06102047, transparent 38% 55%, #060d19aa);
+    text-align: center;
+    cursor: pointer;
+  }
+  #masthead {
+    position: absolute;
+    top: max(10%, env(safe-area-inset-top));
+    left: 50%;
+    width: min(49vw, 69vh, 600px);
+    transform: translateX(-50%) rotate(-3deg);
+    pointer-events: none;
+  }
+  #logo { width: 100%; display: block; overflow: visible; }
+  #chapter {
+    display: inline-block;
+    margin-top: -.5em;
+    padding: .24em .7em .24em 1em;
+    background: var(--ink);
+    color: var(--paper);
+    font: 900 clamp(10px, 1.05vw, 16px)/1 system-ui;
+    letter-spacing: .29em;
+    transform: skew(-12deg);
+    box-shadow: 3px 3px var(--gold);
+  }
+  #start {
+    position: absolute;
+    top: 71%;
+    left: 50%;
+    width: min(94vw, 720px);
+    transform: translate(-50%, -50%);
+  }
+  .primary {
+    padding: .56em 1.2em .54em;
+    min-width: 9em;
+    color: var(--ink);
+    background: linear-gradient(172deg, #ffe764 38%, var(--gold) 39% 84%, #ee9429 85%);
+    font: 900 clamp(16px, min(2.1vw, 4vh), 27px)/1 var(--face);
+    letter-spacing: .045em;
+    text-transform: uppercase;
+    border: 3px solid var(--ink);
+    transform: skew(-12deg) rotate(-1.5deg);
+    box-shadow: 4px 5px 0 var(--ink);
+  }
+  .primary:not(:disabled):is(:hover,:focus-visible) { background: #fff2ad; }
+  .primary:active { translate: 2px 3px; box-shadow: 2px 2px 0 var(--ink); }
+  .primary:disabled { cursor: wait; }
+  .primary svg { width: 1em; height: .85em; margin-left: .4em; vertical-align: -.01em; }
+  #help {
+    display: block;
+    margin: clamp(12px, 2.3vh, 24px) auto 0;
+    padding: 7px 12px;
+    font-size: clamp(12px, 1vw, 15px);
+    background: #0c141fe6;
+    border-bottom: 2px solid var(--gold);
+  }
+  #help:hover { color: var(--gold); }
+  #help span { padding-right: .8em; margin-right: .8em; border-right: 1px solid #fff7; }
+  #status { padding: 10px; background: var(--ink); color: var(--paper); margin: 12px auto 0; max-width: 38em; }
+  #guide {
+    position: absolute;
+    top: 50%; left: 50%;
+    width: min(95vw, 820px);
+    transform: translate(-50%, -50%);
+    padding: clamp(12px, 3vh, 28px);
+    border: 3px solid #090f16;
+    background: #101822f7;
+    box-shadow: 5px 5px var(--gold);
+    cursor: default;
+  }
+  #guide h2 { margin: 0; font: italic 900 clamp(20px, 4vh, 30px)/1 var(--face); text-transform: uppercase; }
+  .bindings { display: grid; grid-template-columns: repeat(3,1fr); gap: 2vw; margin: 2.5vh 0; }
+  dl { margin: 0; text-align: left; font-size: clamp(12px, 1.35vw, 16px); }
+  dt { color: var(--gold); text-transform: uppercase; font-weight: 900; letter-spacing: .08em; }
+  dd { margin: 0; padding: clamp(3px, .85vh, 10px) 0; border-bottom: 1px solid #ffffff26; }
+  kbd { float: right; font: inherit; color: #89efff; }
+  #guide .primary { font-size: clamp(14px, 2vh, 18px); }
+  @media (max-width: 640px) and (orientation:portrait) {
+    #masthead { width: 86vw; top: 18%; }
+    #help span { display: none; }
+    .bindings { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .bindings dl:last-child { grid-column: span 2; }
+  }
+  @media (max-height: 430px) {
+    #masthead { top: 7%; }
+    #start { top: 69%; }
+    #guide { padding: 9px 14px 12px; }
+    dd { padding: 2px 0; }
+    #chapter { font-size: 9px; }
+    #help { padding: 4px 8px; }
+    dl { font-size: 11px; }
+  }
 </style>
-<canvas tabindex="0" aria-label="Range 07. Click to aim, then click to fire. WASD to move. R to reload. F to inspect."></canvas>
-<div id="status" role="status">Loading Range 07…</div>
+</head>
+<body>
+<canvas tabindex="0" aria-label="Overdrive. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<div id="menu">
+  <header id="masthead">
+    <svg id="logo" viewBox="0 0 427 88" role="img" aria-label="Overdrive" fill-rule="evenodd">
+      <defs>
+        <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
+          <stop stop-color="#fff596"/><stop offset=".39" stop-color="#ffda34"/>
+          <stop offset=".4" stop-color="#ffbf1b"/><stop offset="1" stop-color="#ff7d19"/>
+        </linearGradient>
+        <pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+          <circle cx="1.5" cy="1.5" r=".65" fill="#792615"/>
+        </pattern>
+        <path id="v" d="M0 0H15L21 39 27 0H42L30 60H12Z"/>
+        <path id="e" d="M0 0H36V13H15V24H32V35H15V47H37L34 60H0Z"/>
+        <path id="r" d="M0 0H31L40 9V29L32 36 42 60H26L18 39H15V60H0ZM15 12V27H23L26 24V15L23 12Z"/>
+        <g id="word" transform="translate(48 9) skewX(-13)">
+          <path d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
+          <use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
+          <path d="M179 0H209L222 12V48L209 60H179ZM194 13V47H202L207 42V18L202 13Z"/>
+          <use href="#r" x="227"/><path d="M273 0H288V60H273Z"/>
+          <use href="#v" x="292"/><use href="#e" x="338"/>
+        </g>
+      </defs>
+      <path fill="#11151d" d="M9 15L99 7 75 63 3 64 56 52 0 44 60 32Z"/>
+      <path fill="#ffb918" d="M15 21L60 19 55 27ZM3 43L54 39 48 47ZM13 60L57 52 47 60Z"/>
+      <g stroke="#10151e" stroke-linejoin="round">
+        <use href="#word" transform="translate(0 7)" stroke-width="11"/>
+        <use href="#word" stroke-width="10"/>
+      </g>
+      <use href="#word" fill="url(#paint)"/>
+      <use href="#word" fill="url(#dots)" opacity=".26"/>
+    </svg>
+    <div id="chapter">BREAK THE CYCLE</div>
+  </header>
+  <main id="start">
+    <button id="play" class="primary" disabled>
+      <span>Loading</span><svg viewBox="0 0 22 18" aria-hidden="true"><path fill="currentColor" d="M0 0H6L13 9 6 18H0L7 9ZM9 0H15L22 9 15 18H9L16 9Z"/></svg>
+    </button>
+    <button id="help" aria-controls="guide"><span>WASD move &nbsp; · &nbsp; Mouse aim &amp; fire</span>Controls</button>
+    <p id="status" role="status" hidden></p>
+  </main>
+  <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
+    <h2 id="guideTitle">Controls</h2>
+    <div class="bindings">
+      <dl>
+        <dt>Movement</dt>
+        <dd><kbd>WASD</kbd>Move</dd>
+        <dd><kbd>Shift</kbd>Sprint</dd>
+        <dd><kbd>V</kbd>Tactical sprint</dd>
+        <dd><kbd>Space</kbd>Jump / mantle</dd>
+        <dd><kbd>C</kbd>Slide</dd>
+        <dd><kbd>Q</kbd>Dodge</dd>
+      </dl>
+      <dl>
+        <dt>Combat</dt>
+        <dd><kbd>Mouse / ↑↓←→</kbd>Aim</dd>
+        <dd><kbd>Left click</kbd>Fire</dd>
+        <dd><kbd>Right click</kbd>Grapple</dd>
+        <dd><kbd>R</kbd>Reload</dd>
+        <dd><kbd>X</kbd>Swap weapon</dd>
+        <dd><kbd>T</kbd>Ability</dd>
+      </dl>
+      <dl>
+        <dt>Run</dt>
+        <dd><kbd>E</kbd>Open / activate</dd>
+        <dd><kbd>1 &nbsp;2 &nbsp;3</kbd>Upgrade</dd>
+        <dd><kbd>F / G</kbd>Inspect / gloves</dd>
+        <dd><kbd>Esc / P</kbd>Pause</dd>
+        <dd><kbd>Enter</kbd>Retry on defeat</dd>
+      </dl>
+    </div>
+    <button id="back" class="primary">Back</button>
+  </section>
+</div>
 <script type="module">
 import { open } from './host.mjs';
-const canvas = document.querySelector('canvas');
-const status = document.querySelector('#status');
-const fail = message => { status.hidden = false; status.textContent = String(message); };
-window.game = open(canvas, { onError: fail }).then(game => {
-  status.textContent = 'Click to aim  ·  WASD move  ·  R reload  ·  F inspect';
-  document.addEventListener('pointerlockchange', () => { status.hidden = !!document.pointerLockElement; });
-  return game;
-}).catch(fail);
+const $ = selector => document.querySelector(selector);
+const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
+let game, playing = false, requesting = false, started = false, failed = false;
+const ratio = () => Math.min(1.5, Math.sqrt(1440000 / (innerWidth * innerHeight)));
+const label = value => { $('#play span').textContent = value; };
+
+function error(reason) {
+  playing = requesting = false;
+  failed = true;
+  console.error(reason);
+  menu.hidden = false;
+  label('Reload');
+  play.disabled = false;
+  notice.hidden = false;
+  notice.textContent = navigator.gpu
+    ? 'The game could not start. Reload this page or try another browser with hardware acceleration.'
+    : 'Overdrive needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
+}
+
+function guide(visible) {
+  $('#guide').hidden = !visible;
+  $('#start').hidden = $('#masthead').hidden = visible;
+  (visible ? $('#back') : play).focus({ preventScroll: true });
+}
+
+function pause(reason) {
+  if (!game || failed || (!playing && !requesting)) return;
+  const wasPlaying = playing;
+  playing = requesting = false;
+  if (wasPlaying) game.clock('held').catch(error);
+  canvas.blur();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  menu.hidden = false;
+  $('#chapter').textContent = started ? 'RUN PAUSED' : 'BREAK THE CYCLE';
+  label(started ? 'Resume' : 'Play');
+  notice.hidden = !reason;
+  if (reason) notice.textContent = 'Mouse capture was blocked. Click again or open the game in its own tab.';
+  play.focus({ preventScroll: true });
+}
+
+function run() {
+  started = playing = true;
+  requesting = false;
+  menu.hidden = true;
+  canvas.focus({ preventScroll: true });
+  game.clock('live').catch(error);
+}
+
+function begin(event) {
+  if (failed) return location.reload();
+  if (!game || playing || requesting) return;
+  // Ask within the user gesture, but leave the clock held until the browser
+  // actually grants capture. The opening click never reaches the weapon.
+  requesting = true;
+  notice.hidden = true;
+  canvas.focus({ preventScroll: true });
+  game.grabPointer();
+}
+
+$('#help').onclick = () => guide(true);
+$('#back').onclick = () => guide(false);
+menu.addEventListener('click', event => {
+  if (!event.target.closest('#guide, #help, #back') && $('#guide').hidden) begin(event);
+});
+document.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('keydown', event => {
+  if (event.code !== 'Escape' && event.code !== 'KeyP') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (event.repeat) return;
+  if (!$('#guide').hidden) guide(false);
+  else if (playing || requesting) pause();
+  else if (event.code === 'KeyP' && started) begin(event);
+}, true);
+window.addEventListener('blur', () => pause());
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+window.game = open(canvas, { held: true, maxPixelRatio: ratio(), onPointerLockLost: pause, onError: error }).then(host => {
+  game = host;
+  document.addEventListener('pointerlockchange', () => {
+    if (requesting && document.pointerLockElement === canvas) run();
+  });
+  window.addEventListener('resize', () => {
+    game.renderScale({ maxPixelRatio: ratio() })
+      .then(() => !playing && game.draw(1)).catch(error);
+  });
+  if (!failed) {
+    label('Play');
+    play.disabled = false;
+    if ($('#guide').hidden) play.focus({ preventScroll: true });
+  }
+  return host;
+}).catch(error);
 </script>
+</body>
 </html>
