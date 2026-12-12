@@ -7,24 +7,34 @@
     let yz=rotate(vec2f(game.lens.z*.5,xz.y),game.eye.w);
     let ray=normalize(vec3f(rotate(vec2f(xz.x,yz.x),-game.eye.z),yz.y));
     let h=clamp(ray.z*1.35,0.,1.);
-    var color=mix(vec3f(.988,.855,.69),vec3f(.106,.632,.897),pow(h,.52));
+    var color=mix(vec3f(.988,.855,.69),vec3f(.088,.565,.887),pow(h,.56));
     let sun=dot(ray,normalize(vec3f(-.78,-.54,1.)));
-    color+=vec3f(1.,.934,.72)*(.09*pow(max(sun,0.),8.)+smoothstep(.995,.996,sun));
-    if ray.z>.012 {
-        // Integrate four slices of a wind-sheared cloud layer front to back.
+    let glare=pow(max(sun,0.),8.);
+    color=mix(color,vec3f(1.,.947,.751),.19*glare+.20*smoothstep(.981,.982,sun));
+    color=mix(color,vec3f(1.,.985,.821),smoothstep(.995,.9954,sun));
+    // Trace the silhouette across all four drifting slices. Only the lower
+    // slices cast the blue shadow, so the high edges catch the afternoon sun.
+    var cover=0.;
+    var base=0.;
+    if ray.z>.04 {
         let wind=vec2f(game.clock.x*.011,0.);
-        var trans=1.;
-        var light=vec3f(0.);
         for(var i=0u;i<4u;i++){
             let z=f32(i);
             let xy=(eye().xy+ray.xy*(178.+z*17.-eye().z)/ray.z)*.006+wind;
-            let d=noise(xy)+.32*noise(xy*3.4+z*.08)+.14*noise(xy*8.);
-            let a=smoothstep(.84,.91,d)*.72;
-            light+=trans*a*mix(vec3f(.702,.822,.932),vec3f(1.,.984,.901),min(1.,z*.53+.13));
-            trans*=1.-a;
+            let q=vec2f(dot(xy,vec2f(.75,.65)),dot(xy,vec2f(-.65,.75)));
+            let d=noise(xy)+.35*noise(q*3.7+z*vec2f(.46,.67))+.148*noise(xy*10.+z*.62)-.025*abs(z-1.2);
+            cover=max(cover,d);
+            base=max(base,d-.12*z);
         }
-        color=mix(color,color*trans+light,smoothstep(.016,.14,ray.z));
     }
+    let edge=clamp(.65*fwidth(cover),.002,.065);
+    let band=clamp(.65*fwidth(base),.003,.075);
+    let shadow=smoothstep(.90-band,.90+band,base);
+    var cloud=mix(vec3f(1.,.979,.881),vec3f(.746,.862,.962),shadow);
+    cloud=mix(cloud,vec3f(.563,.721,.894),smoothstep(1.06-band,1.06+band,base));
+    let ink=(1.-smoothstep(.874-edge,.874+edge,cover))*smoothstep(.72,.859,base);
+    cloud=mix(cloud,vec3f(.45,.616,.814),ink);
+    color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z));
     return vec4f(color+.012*(hash(p.xy)-.5),1.);
 }
 
