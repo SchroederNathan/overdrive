@@ -115,7 +115,9 @@ impl State {
             let r = b.width() * 0.5;
             let mut at = b.center();
             at[2] = (eye[2] + dir.z * (vector(at) - vector(eye)).length())
-                .clamp(b.z + 0.1, b.z + b.height() - 0.1);
+                // Dynamic clamp bounds pull float panic formatting into the web build.
+                .max(b.z + 0.1)
+                .min(b.z + b.height() - 0.1);
             let delta = vector(at) - vector(eye);
             let along = delta.dot(dir);
             if along < 0.
