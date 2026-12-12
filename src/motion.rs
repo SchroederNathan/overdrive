@@ -330,7 +330,7 @@ impl Motion {
             return;
         }
         if let Some(hook) = self.tether {
-            if !world::clear([self.x, self.y, self.eye()], hook) {
+            if !world::line_clear([self.x, self.y, self.eye()], hook) {
                 self.tether = None;
                 self.detached = true;
             }

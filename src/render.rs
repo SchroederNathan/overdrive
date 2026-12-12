@@ -54,6 +54,10 @@ const FONT: &[u8] = include_bytes!("../assets/letters.bin");
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Item([f32; 12]);
 impl Item {
+    pub(crate) fn placement(self) -> (usize, [f32; 3], [f32; 3], f32) {
+        let [x, y, z, yaw, w, d, h, id, ..] = self.0;
+        (id as usize, [x, y, z], [w, d, h], yaw)
+    }
     pub(crate) fn slope(mut self, u: f32, v: f32) -> Self {
         self.0[9] = u;
         self.0[10] = v;
@@ -189,7 +193,7 @@ struct Ink {
     state: State,
     opening: bool,
     art: Option<Art>,
-    scenery: Vec<landscape::Decor>,
+    scenery: &'static [landscape::Decor],
     slots: bool,
     batches: Vec<Batch>,
     sorted: Vec<Vec<Item>>,
@@ -257,7 +261,6 @@ impl Producer for Ink {
         let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
         let kit = landscape::kit(r);
         self.scenery = landscape::scenery();
-        self.scenery.extend(landscape::furnishings());
         self.sorted = (0..kit.len()).map(|_| Vec::new()).collect();
         const UV: [VertexFormat; 1] = [VertexFormat::Float32x2];
         let geom = |r: &mut Registrar<'_>, v: &[f32]| {
@@ -477,22 +480,15 @@ impl Ink {
         let (sn, cs) = s.yaw.sin_cos();
         let view_width = aspect / focal(&s);
         let court = s.in_court() || s.gate >= 22;
-        for d in &self.scenery {
+        for d in self.scenery {
             let i = d.item;
             // The sealed walls occlude the entire lower basin from the court.
-            // Keep its own swing points and the distant skyline above the wall.
-            if court
-                && d.distance < 1000.
-                && !(d.id == 16 && i.0[0].abs() < 62. && (i.0[1] - 752.).abs() < 62.)
-            {
+            if court && d.distance < 1000. {
                 continue;
             }
             let x = i.0[0] - p.x;
             let y = i.0[1] - p.y;
             let dist = x * x + y * y;
-            if d.id == 16 && dist < 1.9 && (p.eye() - i.0[2]).abs() < 1.3 {
-                continue;
-            }
             let r = d.radius;
             // Keep the distant skyline at every setting and promote smaller
             // set dressing into the middle distance on Far and Ultra.

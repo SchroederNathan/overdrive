@@ -3,7 +3,7 @@ use crate::{
     render::{Item, LAYOUT},
     world::*,
 };
-use exact_game_core::math::Vec3;
+use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
 fn vertex(
@@ -196,7 +196,14 @@ const SPILLWAYS: [&[[f32; 2]]; FALLS.len()] = [
     &[[-2.51, 2.99], [2.51, 2.99]],
 ];
 
-pub fn scenery() -> Vec<Decor> {
+/// Generated once in deterministic world coordinates. The render batches
+/// and the grapple spatial index consume the same placement records.
+pub fn scenery() -> &'static [Decor] {
+    static SCENE: std::sync::OnceLock<Vec<Decor>> = std::sync::OnceLock::new();
+    SCENE.get_or_init(place_scenery)
+}
+
+fn place_scenery() -> Vec<Decor> {
     let mut seed = 761u32;
     let mut rand = || {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -208,6 +215,7 @@ pub fn scenery() -> Vec<Decor> {
     scene.settlements(&mut rand);
     scene.landmarks();
     scene.skyline(&mut rand);
+    scene.0.extend(furnishings());
     scene.0
 }
 
@@ -267,13 +275,13 @@ impl Scenery {
             let side = if i % 2 == 0 { 1. } else { -1. };
             if id == 19 && b.kind == 1 {
                 // Face the chevrons along the longest wall-run surface.
-                let (sn, cs) = turn.sin_cos();
+                let (sn, cs) = sin_cos(turn);
                 let inset = 0.514 * w.min(d);
                 let reach = inset + 4.;
                 let west = path(x - reach * cs, y + reach * sn);
                 let east = path(x + reach * cs, y - reach * sn);
                 let sign = turn + if west < east { 0. } else { PI };
-                let (sn, cs) = sign.sin_cos();
+                let (sn, cs) = sin_cos(sign);
                 self.put(
                     36,
                     [x - inset * cs, y + inset * sn, z - h * 0.45],
@@ -351,7 +359,7 @@ impl Scenery {
                         for j in 0..5 {
                             let face = (i + j / 2) % 4;
                             let angle = face as f32 * FRAC_PI_2;
-                            let (sn, cs) = angle.sin_cos();
+                            let (sn, cs) = sin_cos(angle);
                             let (a, b) = if face % 2 == 0 {
                                 (b.hx, b.hy)
                             } else {
@@ -410,7 +418,7 @@ impl Scenery {
             if matches!(id, 21 | 48..=50) {
                 for j in 0..5 {
                     let a = j as f32 * FRAC_PI_2;
-                    let (sn, cs) = a.sin_cos();
+                    let (sn, cs) = sin_cos(a);
                     let along = rand() * 1.6 - 0.8;
                     let u = x + cs * (b.hx + 0.54) + sn * b.hx * along;
                     let v = y - sn * (b.hy + 0.54) + cs * b.hy * along;
@@ -666,7 +674,7 @@ impl Scenery {
                 }
                 let mut offset = 5. + rand() * 9.;
                 for _ in 0..12 {
-                    let (sn, cs) = a.sin_cos();
+                    let (sn, cs) = sin_cos(a);
                     let (u, v) = (x + offset * sn, y + offset * cs);
                     let at = |t: f32| (u + t * cs, v - t * sn);
                     let (l, m) = at(-span);
@@ -691,12 +699,13 @@ impl Scenery {
                                 // Rails continue away from the poles, framing the
                                 // shoulder without drawing a wall across the road.
                                 let rail = a + FRAC_PI_2 + rand() * 0.31 - 0.15;
+                                let (sin, cos) = sin_cos(rail);
                                 for k in 0..=choice % 3 {
                                     let t = 2.34 + k as f32 * 4.17;
-                                    let (ox, oy) = (px + t * rail.cos(), py - t * rail.sin());
+                                    let (ox, oy) = (px + t * cos, py - t * sin);
                                     if !verge(ox, oy, 0.83)
                                         || beside_stall(ox, oy)
-                                        || beside_stall(ox + 2. * rail.cos(), oy - 2. * rail.sin())
+                                        || beside_stall(ox + 2. * cos, oy - 2. * sin)
                                     {
                                         break;
                                     }
@@ -722,7 +731,7 @@ impl Scenery {
                 if let Some(s) = spans().iter().find(|s| s.crossing == i) {
                     rand();
                     let [u, v] = s.axis;
-                    let yaw = (-v).atan2(u);
+                    let yaw = atan2(-v, u);
                     if s.arch() {
                         rand();
                         self.put(56, s.center, [s.half, s.depth, s.height], yaw, 377.);
@@ -816,7 +825,7 @@ impl Scenery {
         // silhouette beyond all four edges of the playable basin.
         for i in 0..163 {
             let a = i as f32 * 2.39996;
-            let (s, c) = a.sin_cos();
+            let (s, c) = sin_cos(a);
             let t = (554. + rand() * 88.) / s.abs().max(c.abs());
             let w = 19. + rand() * 43.;
             let (x, y) = (s * t, 360. + c * t);
@@ -839,7 +848,7 @@ pub(crate) fn beside_stall(x: f32, y: f32) -> bool {
         .any(|p| (p.x - x).abs() < 3.4 && (p.y - y).abs() < 3.4)
 }
 
-pub fn furnishings() -> Vec<Decor> {
+fn furnishings() -> Vec<Decor> {
     let mut items = Vec::new();
     let mut put = |id, at, size, yaw, distance| {
         items.push(Decor {
@@ -870,7 +879,7 @@ pub fn furnishings() -> Vec<Decor> {
         let draw = [102., 173., 116., 148.][area];
         put(bed, [x, y, base], [width, depth, top - base], yaw, draw);
         put(67 + area, [x, y, top], [1.; 3], yaw, draw);
-        let (s, c) = yaw.sin_cos();
+        let (s, c) = sin_cos(yaw);
         for sign in [-1., 1.] {
             let shift = sign * (width * 0.5 + 0.83);
             let u = x + shift * c + 0.64 * s;

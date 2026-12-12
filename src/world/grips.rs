@@ -1,0 +1,180 @@
+//! Static scenery can carry the rope without turning the gaps between
+//! bridge planks, the hollow under an arch or the air around a tree solid.
+use super::{column, row, Block, CELLS};
+use crate::{landscape, meadow, render::Item};
+use exact_game_core::math::{sin_cos, Vec3};
+use std::sync::OnceLock;
+
+#[derive(Default)]
+struct Mesh {
+    bounds: Vec3,
+    // Origin and two edge vectors. Share one copy across every placement.
+    triangles: Vec<[Vec3; 3]>,
+}
+
+fn meshes() -> Vec<Mesh> {
+    let mut data = &include_bytes!("../../assets/frontier.bin")[..];
+    let mut models = Vec::new();
+    while !data.is_empty() {
+        let id = models.len();
+        let count = |i| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
+        let (n, m) = (count(0), count(4));
+        let (positions, rest) = data[8..].split_at(n * 16);
+        let (faces, rest) = rest.split_at(m * 10);
+        data = rest;
+        let mut mesh = Mesh::default();
+        // The solid terrain, wall and cliff boxes have their own line test.
+        // Omit particles, small plants, waving flags and turning rotors.
+        if matches!(id, 22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 67..=70) {
+            mesh.triangles.reserve(m);
+            for face in faces.chunks_exact(10) {
+                let [a, b, c] = [0, 2, 4].map(|i| {
+                    let offset = u16::from_le_bytes([face[i], face[i + 1]]) as usize * 16;
+                    let read = |j| {
+                        f32::from_le_bytes(
+                            positions[offset + j..offset + j + 4].try_into().unwrap(),
+                        )
+                    };
+                    Vec3::new(read(0), read(4), read(8))
+                });
+                if (id == 37 && face[9] == 3) || (id == 68 && a.y < -0.47 && a.z > 4.8) {
+                    continue;
+                }
+                for p in [a, b, c] {
+                    mesh.bounds.x = mesh.bounds.x.max(p.x.abs());
+                    mesh.bounds.y = mesh.bounds.y.max(p.y.abs());
+                    mesh.bounds.z = mesh.bounds.z.max(p.z.abs());
+                }
+                mesh.triangles.push([a, b - a, c - a]);
+            }
+        }
+        models.push(mesh);
+    }
+    models
+}
+
+struct Placement {
+    bounds: Block,
+    origin: Vec3,
+    axes: [Vec3; 3],
+}
+impl Placement {
+    fn local(&self, v: Vec3) -> Vec3 {
+        Vec3::new(
+            v.dot(self.axes[0]),
+            v.dot(self.axes[1]),
+            v.dot(self.axes[2]),
+        )
+    }
+
+    fn trace(&self, mesh: &Mesh, eye: Vec3, ray: Vec3, mut best: f32) -> f32 {
+        let src = self.local(eye - self.origin);
+        let dir = self.local(ray);
+        for &[a, u, v] in &mesh.triangles {
+            // Two-sided Möller–Trumbore intersection in mesh space. The
+            // fraction of the ray is invariant under nonuniform scaling.
+            let p = dir.cross(v);
+            let det = u.dot(p);
+            if det.abs() < 1e-8 {
+                continue;
+            }
+            let d = src - a;
+            let s = d.dot(p) / det;
+            if !(0. ..=1.).contains(&s) {
+                continue;
+            }
+            let q = d.cross(u);
+            let t = dir.dot(q) / det;
+            if t < 0. || s + t > 1. {
+                continue;
+            }
+            let distance = v.dot(q) / det;
+            if distance > 0. && distance < best {
+                best = distance;
+            }
+        }
+        best
+    }
+}
+
+struct Survey {
+    mesh: Vec<Mesh>,
+    items: Vec<Placement>,
+    cells: Vec<Vec<usize>>,
+}
+impl Survey {
+    fn new() -> Self {
+        let mut survey = Self {
+            mesh: meshes(),
+            items: Vec::new(),
+            cells: vec![Vec::new(); CELLS * CELLS],
+        };
+        for d in landscape::scenery() {
+            survey.add(d.item);
+        }
+        meadow::trees(|item| survey.add(item));
+        survey
+    }
+
+    fn add(&mut self, item: Item) {
+        let (id, [x, y, z], [w, d, h], yaw) = item.placement();
+        let mesh = &self.mesh[id];
+        if mesh.triangles.is_empty() || w * d * h == 0. {
+            return;
+        }
+        let (s, c) = sin_cos(yaw);
+        let r = mesh.bounds * Vec3::new(w.abs(), d.abs(), h.abs());
+        let hx = r.x * c.abs() + r.y * s.abs();
+        let hy = r.x * s.abs() + r.y * c.abs();
+        for j in row(y - hy)..=row(y + hy) {
+            for i in column(x - hx)..=column(x + hx) {
+                self.cells[j * CELLS + i].push(self.items.len());
+            }
+        }
+        self.items.push(Placement {
+            bounds: Block {
+                x,
+                y,
+                hx,
+                hy,
+                base: z - r.z,
+                top: z + r.z,
+                kind: id as u8,
+            },
+            origin: Vec3::new(x, y, z),
+            axes: [
+                Vec3::new(c, -s, 0.) / w,
+                Vec3::new(s, c, 0.) / d,
+                Vec3::Z / h,
+            ],
+        });
+    }
+}
+
+/// First contact as a fraction of a finite segment. Visit each spanned
+/// instance once and allocate nothing on subsequent casts or line checks.
+pub(super) fn contact(a: [f32; 3], b: [f32; 3]) -> Option<f32> {
+    static DATA: OnceLock<Survey> = OnceLock::new();
+    let survey = DATA.get_or_init(Survey::new);
+    let delta = std::array::from_fn(|i| b[i] - a[i]);
+    let eye = Vec3::new(a[0], a[1], a[2]);
+    let ray = Vec3::new(delta[0], delta[1], delta[2]);
+    let mut best = 1.;
+    let x0 = column(a[0].min(b[0]));
+    let y0 = row(a[1].min(b[1]));
+    for j in y0..=row(a[1].max(b[1])) {
+        for i in x0..=column(a[0].max(b[0])) {
+            for &k in &survey.cells[j * CELLS + i] {
+                let item = &survey.items[k];
+                let r = item.bounds;
+                if column(r.x - r.hx).max(x0) == i
+                    && row(r.y - r.hy).max(y0) == j
+                    && r.obstructs(a, delta)
+                {
+                    best = item.trace(&survey.mesh[r.kind as usize], eye, ray, best);
+                }
+            }
+        }
+    }
+    (best < 1.).then_some(best)
+}

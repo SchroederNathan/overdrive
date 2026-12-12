@@ -3,6 +3,7 @@
 use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
+mod grips;
 #[path = "world/lots.rs"]
 mod lots;
 pub(crate) use lots::*;
@@ -617,18 +618,28 @@ pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
     let mut lo = 0.;
     let mut hi = GRAPPLE_RANGE;
     if clear(eye, ray(hi)) {
-        return None;
-    }
-    for _ in 0..15 {
-        let mid = (lo + hi) * 0.5;
-        if clear(eye, ray(mid)) {
-            lo = mid;
-        } else {
-            hi = mid;
+        lo = hi;
+    } else {
+        for _ in 0..15 {
+            let mid = (lo + hi) * 0.5;
+            if clear(eye, ray(mid)) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
         }
+    }
+    if let Some(t) = grips::contact(eye, ray(lo)) {
+        lo *= t;
+    } else if lo == GRAPPLE_RANGE {
+        return None;
     }
     let hit = ray(lo - 0.01);
     (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1])).then_some(hit)
+}
+
+pub(crate) fn line_clear(a: [f32; 3], b: [f32; 3]) -> bool {
+    clear(a, b) && grips::contact(a, b).is_none()
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -891,6 +902,30 @@ mod tests {
             assert!(clear([0., 699., 19.65], hook));
             assert!(!clear([0., 681., 19.65], hook));
         }
+    }
+
+    #[test]
+    fn grapple_distinguishes_span_undersides_from_the_openings_beside_them() {
+        for arch in [true, false] {
+            let span = spans().iter().find(|s| s.arch() == arch).unwrap();
+            let [cx, cy, _] = span.center;
+            let [a, b] = span.axis;
+            // A board centre, between two planks' narrow air gaps.
+            let x = cx + 0.042 * span.half * a;
+            let y = cy + 0.042 * span.half * b;
+            let top = span.top_at(x, y).unwrap();
+            let z = top - if arch { span.height * 0.55 } else { 4. };
+            let hit = anchor(x, y, z, [0., 0., 1.]).expect("underside");
+            assert!(hit[2] < top && hit[2] > z + 2.);
+            let outside = anchor(x - 10. * b, y + 10. * a, z, [0., 0., 1.]);
+            assert!(outside.is_none(), "caught a phantom span: {outside:?}");
+        }
+    }
+
+    #[test]
+    fn grapple_does_not_reach_a_real_surface_outside_its_range() {
+        assert_eq!(anchor(0., 0., 91., [0., 0., -1.]), None);
+        assert!(anchor(0., 0., 87., [0., 0., -1.]).is_some());
     }
 
     #[test]

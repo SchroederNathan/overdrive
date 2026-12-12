@@ -201,6 +201,20 @@ fn grow(out: &mut Vec<Plant>, layer: usize, i: i32, j: i32, side: f32) {
     }
 }
 
+/// The same ironwoods support the rope at every graphics setting.
+/// Sample their full-size shapes once, independent of the presentation cache.
+pub(crate) fn trees(mut add: impl FnMut(Item)) {
+    let mut trees = Vec::new();
+    for j in -12..=71 {
+        for i in -42..=41 {
+            grow(&mut trees, 2, i, j, 12.);
+            for tree in trees.drain(..) {
+                add(Item::place(TREE, tree.at, tree.size, tree.yaw, tree.style));
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct Tile {
     key: Option<(i32, i32)>,
