@@ -6,8 +6,8 @@ use crate::{
     world,
 };
 use exact_game_core::{
-    math::{sin_cos, sqrt},
     Data, Input, Player,
+    math::{sin_cos, sqrt},
 };
 use exact_game_input::{AxisConfig, Bindings, Composite, POINTER_MOTION};
 use std::f32::consts::{PI, TAU};
@@ -259,6 +259,11 @@ impl State {
     }
     fn take_card(&mut self, index: usize) {
         let card = self.deck()[index];
+        // Cooldowns count down from the equipped perk's maximum. Keep the
+        // elapsed time, including fields that have already expired.
+        if card == 8 {
+            self.deploy = self.deploy.saturating_sub(450);
+        }
         if card < 9 {
             self.perks |= 1 << card;
         } else {
@@ -718,4 +723,27 @@ pub fn bindings() -> Bindings {
     }
     keys.validate().unwrap();
     keys
+}
+
+#[cfg(test)]
+mod field_tests {
+    use super::*;
+
+    #[test]
+    fn capacitor_keeps_the_age_of_live_and_spent_fields() {
+        for age in [0, 50, 239, 240, 370, 650, 899] {
+            let mut s = State {
+                deploy: 900 - age,
+                gadget: 1,
+                ..State::default()
+            };
+            while !s.deck().contains(&8) {
+                s.seed += 1;
+            }
+            let live = s.field_active();
+            s.take_card(s.deck().iter().position(|&n| n == 8).unwrap());
+            assert_eq!(s.deploy, 450u32.saturating_sub(age));
+            assert_eq!(s.field_active(), live);
+        }
+    }
 }
