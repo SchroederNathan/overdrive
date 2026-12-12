@@ -180,3 +180,15 @@ fn captured_motion_aims_for_one_tick_and_focus_loss_releases_fire() -> Result<()
     assert_eq!(after.shots, 1);
     Ok(())
 }
+
+#[test]
+fn glove_check_returns_to_ready_and_does_not_consume_ammo() {
+    let mut sim = game();
+    assert_eq!(tap(&mut sim, "gloves").gloves, 1);
+    assert_eq!(step(&mut sim, 155).gloves, 156);
+    let ready = step(&mut sim, 1);
+    assert_eq!((ready.gloves, ready.ammo), (0, 24));
+    tap(&mut sim, "gloves");
+    let shot = tap(&mut sim, "fire");
+    assert_eq!((shot.gloves, shot.ammo), (0, 23));
+}

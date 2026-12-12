@@ -88,7 +88,8 @@ fn hash(p:vec2f)->f32 {
     return fract((f.x+f.y)*f.z);
 }
 @fragment fn paint(o:Painted)->@location(0) vec4f {
-    let n=normalize(o.normal);
+    var n=normalize(o.normal);
+    if o.info.x>0. && dot(o.world,n)>0. { n=-n; }
     let c=o.color;
     let id=o.info.x;
     let l=dot(n,normalize(vec3f(-.58,-.44,.82)));
@@ -122,10 +123,11 @@ fn hash(p:vec2f)->f32 {
         rgb+=vec3f(.98,.95,.84)*(gloss*smoothstep(.958,.972,high)+.22*rim*max(0.,l+.18));
         if id==1. && abs(o.local.x)>3.35 && abs(o.local.x)<3.62 {
             let fleck=hash(floor(o.local.yz*9.));
-            if fleck>.972 {rgb*=.71;}
+            if fleck>.989 {rgb*=.78;}
         }
         // Animated bloom is painted into the prop near the pulse.
         rgb+=vec3f(.81,.43,.12)*max(0.,1.-game.clock.y/3.)*smoothstep(6.,22.,o.local.y);
+        if id==1. && c.r>.9 && c.b>.74 { rgb=mix(rgb,c,.75); }
         rgb+=grain*.016;
     }
     if (c.g>.79 && c.b>.82 && c.r<.72) || id==36. { rgb=c; }

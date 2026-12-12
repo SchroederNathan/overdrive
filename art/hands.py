@@ -21,13 +21,15 @@ def hand(root, joint, side):
         loft(p,'Binding',[oval(y,0,0,rad*2.01,rad*2.92) for y in (start,end)],c,.054)
     for z in [-2.1,2.1]:
         stroke(p,[(-1.72,-3.48,z),(-1.91,-1.2,z*1.12),(-1.76,1.7,z*1.32),(-1.18,3.0,z*1.53)],.123,SHELL,.028)
-    box(p,(-1.99,.57,.07),(.88,3.6,5.75),INK,.43,.07)
-    box(p,(-2.24,.72,.09),(.72,3.45,5.52),SHELL,.33,.035)
-    box(p,(-2.43,.81,.14),(.74,2.91,5.25),CREAM,.36,.03)
+    box(p,(-1.94,.44,.07),(.86,3.12,5.72),INK,.43,.07)
+    box(p,(-2.16,.52,.09),(.72,2.98,5.52),SHELL,.33,.035)
+    box(p,(-2.37,.56,.14),(.67,2.47,5.25),CREAM,.36,.03)
     for z in (-1.75,-.55,.7,1.91):
-        box(p,(-2.77,1.62,z),(.25,1.15,.92),'E7D5B9',.12,.023,rot(z=10))
+        box(p,(-2.64,1.12,z),(.58,1.57,1.09),'F7EBD1',.28,.038,rot(z=-5))
+    box(p,(-2.08,-2.14,.06),(.43,1.49,4.86),INK,.19,.025)
+    box(p,(-2.26,-2.1,.06),(.31,1.18,4.64),'CDBDA8',.145,.023)
     for j in range(7):
-        box(p,(-2.37,-1.64,-2.04+j*.68),(.12,.52,.09),SILVER,0,0,rot(x=25))
+        box(p,(-2.43,-2.11,-1.8+j*.6),(.07,.64,.069),LEATHER,0,0,rot(x=25))
     # Each digit is a three-piece taper. The last piece rounds over the nail bed.
     fingers=[]
     for i,(z,start,length,rad) in enumerate(((3,2.82,1,.98),(1.06,3.11,1.06,1),
@@ -43,8 +45,8 @@ def hand(root, joint, side):
                 loft(seg,'Fingerless',[oval(t*L,0,0,R*w,R*w*.96,12) for t,w in
                      [(-.25,.84),(.06,1.09),(.54,1),(.73,.94)]],GRAPHITE,.056)
                 loft(seg,'Welt',[oval(t*L,0,0,R*w,R*w,12) for t,w in [(.57,1.02),(.76,1.01),(.8,.94)]],INK,.038)
-                box(seg,(-side*R,.24*L,0),(.38,L*.61,R*1.14),BLACK,.18,.046)
-                box(seg,(-side*1.18*R,.26*L,0),(.28,L*.49,R*.84),SHELL,.135,.021)
+                box(seg,(-side*1.26*R,.26*L,0),(.78,L*.75,R*1.46),BLACK,.18,.046)
+                box(seg,(-side*1.66*R,.27*L,0),(.31,L*.55,R*.84),SHELL,.135,.021)
                 orb(seg,(0,.89*L,0),(R*.9,.46*L,R*.88),SKIN,.035)
             else:
                 profile=([(-.28,.55),(-.1,.94),(.18,1.04),(.59,.95),(.85,.91),(1.15,.8),(1.28,.44)]
@@ -70,15 +72,16 @@ def hand(root, joint, side):
     thumb=joint('Thumb tip',thenar)
     thumb.location=(0,5.45,0)
     loft(thumb,'Thumb end',[oval(y,0,0,w,w*.921) for y,w in [(-.61,.9),(.32,1.23),(1.74,1.14),(2.51,1.02),(2.89,.69),(3.04,.35)]],SKIN,.055)
-    orb(thumb,(-side*1.084,1.74,.18),(.165,1.01,.72),NAIL,.032,rot(y=side*9,z=-side*4),'Thumbnail')
+    orb(thumb,(-1.038,1.74,.27),(.205,1.02,.75),NAIL,.032,rot(y=14,z=-4),'Thumbnail')
     for j in (.35,.57):
-        stroke(thumb,[(-side*.87,j,-.65),(-side*1.22,j+.09,0),(-side*.95,j,.64)],.045,SEAM)
+        stroke(thumb,[(-.87,j,-.65),(-1.22,j+.09,0),(-.95,j,.64)],.045,SEAM)
     return fingers,thenar,thumb
 
 
 def sleeve(root,watch):
     # Local Z runs from wrist to elbow. The fabric pinches between alternating folds.
-    pipe(root,(0,0,-2.75),(0,0,3.6),(2.79,3.48),SKIN,22,.23,.065)
+    pipe(root,(0,0,-2.75),(0,0,.2),(2.79,3.08),BLACK,22,.23,.05)
+    pipe(root,(0,0,.2),(0,0,3.6),(2.98,3.48),SKIN,22,.23,.065)
     pipe(root,(0,0,-1.8),(0,0,.63),3.12,INK,24,.19,.065)
     pipe(root,(0,0,-1.52),(0,0,.34),3.22,GRAPHITE,24,.09,.04)
     pipe(root,(0,0,-.06),(0,0,.28),3.28,SHELL,24,.05,.025)

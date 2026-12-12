@@ -6,7 +6,7 @@ use exact_gpu_device::{Stages, VertexFormat};
 const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
 const PALETTE: usize = 36 * 48;
 const HEADER: usize = 8 * 16;
-const POSES: &[u8; 257 * PALETTE] = include_bytes!("../assets/poses.bin");
+const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 
 fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
     let (n, rest) = bytes.split_first_chunk::<4>().unwrap();
@@ -108,6 +108,7 @@ impl Producer for Ink {
         for (i, [x, y, z]) in s.targets().into_iter().enumerate() {
             params[4 + i] = [x, y, z, s.impact[i] as f32];
         }
+        params[7][0] = s.gloves as f32;
         let mut header = [0_u8; HEADER];
         for (word, value) in header.chunks_exact_mut(4).zip(params.into_iter().flatten()) {
             word.copy_from_slice(&value.to_le_bytes());
@@ -117,6 +118,8 @@ impl Producer for Ink {
             8 + s.reload
         } else if s.inspect > 0 {
             112 + s.inspect
+        } else if s.gloves > 0 {
+            256 + s.gloves
         } else if s.flash < 8 {
             1 + s.flash
         } else {

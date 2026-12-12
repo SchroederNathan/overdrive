@@ -78,7 +78,7 @@ def clips(actor, save):
     scene.render.fps=60
     n=0
     prev={}
-    for name,start,length in [('Ready',0,1),('Fire',0,8),('Reload',1,104),('Inspect',1,144)]:
+    for name,start,length in [('Ready',0,1),('Fire',0,8),('Reload',1,104),('Inspect',1,144),('Gloves',1,156)]:
         scene.timeline_markers.new(name,frame=n+1)
         for t in range(start,start+length):
             actor.act(name,t)

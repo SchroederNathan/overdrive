@@ -29,6 +29,7 @@ pub struct State {
     /// One-based clip positions. Zero means the clip is inactive.
     pub reload: u32,
     pub inspect: u32,
+    pub gloves: u32,
     pub hits: u32,
     pub impact: [u32; 3],
 }
@@ -50,6 +51,7 @@ impl Default for State {
             flash: NEVER,
             reload: 0,
             inspect: 0,
+            gloves: 0,
             hits: 0,
             impact: [NEVER; 3],
         }
@@ -119,6 +121,7 @@ impl State {
         if self.reload > 0 || self.ammo == 0 || (controls.pressed("reload") && self.ammo < CAPACITY)
         {
             self.inspect = 0;
+            self.gloves = 0;
             self.reload += 1;
             if self.reload == 72 {
                 self.ammo = CAPACITY;
@@ -128,6 +131,7 @@ impl State {
 
         if fire {
             self.inspect = 0;
+            self.gloves = 0;
             if self.flash < SHOT_PERIOD {
                 return (false, false);
             }
@@ -142,8 +146,13 @@ impl State {
             return (true, target.is_some());
         }
 
+        self.gloves = match self.gloves {
+            0 if self.inspect == 0 && controls.pressed("gloves") => 1,
+            0 | 156 => 0,
+            frame => frame + 1,
+        };
         self.inspect = match self.inspect {
-            0 if controls.pressed("inspect") => 1,
+            0 if self.gloves == 0 && controls.pressed("inspect") => 1,
             0 | 144 => 0,
             frame => frame + 1,
         };
@@ -175,6 +184,7 @@ pub fn bindings() -> Bindings {
         ("fire", "Space"),
         ("reload", "KeyR"),
         ("inspect", "KeyF"),
+        ("gloves", "KeyG"),
     ] {
         keys.bind_action(player, action, key).unwrap();
     }
