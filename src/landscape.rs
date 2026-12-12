@@ -157,20 +157,6 @@ pub struct Decor {
     pub radius: f32,
 }
 
-/// Keep decorative objects off usable road surfaces, platforms and pads.
-fn verge(x: f32, y: f32, r: f32) -> bool {
-    x.abs() + r < 499.
-        && y - r > -139.
-        && y + r < 859.
-        && !reserved(x, y, r + 1.)
-        && water(x, y).is_none()
-        && nearby(x, y, r).next().is_none()
-        && path(x, y) > r
-        && !pads()
-            .iter()
-            .any(|&[u, v, _]| (x - u).abs() < r + 1.68 && (y - v).abs() < r + 1.68)
-}
-
 // Outlet centre and width in metres, measured along each lip in FALLS.
 // The falling sheets, splash particles and foam atlas share this survey.
 const SPILLWAYS: [&[[f32; 2]]; FALLS.len()] = [
@@ -834,85 +820,6 @@ impl Scenery {
     }
 }
 
-struct Lot {
-    x: f32,
-    y: f32,
-    yaw: f32,
-    base: f32,
-    top: f32,
-    width: f32,
-    depth: f32,
-}
-
-// Survey a few dry, near-level sites off each approach. Align the long edge
-// with the local tangent of the track, facing the open road.
-fn lots() -> &'static [Lot] {
-    static DATA: std::sync::OnceLock<Vec<Lot>> = std::sync::OnceLock::new();
-    DATA.get_or_init(|| {
-        let mut nodes: Vec<Lot> = Vec::new();
-        for (i, &[cx, cy]) in crossings().iter().enumerate() {
-            let start = nodes.len();
-            for ring in 0..4 {
-                // On the steep outer rim the first approaches may have no
-                // suitable footing. Search a little farther down the slope.
-                if ring >= 2 + i % 2 && nodes.len() > start {
-                    break;
-                }
-                let tries = if ring == 3 { 1_440 } else { 96 };
-                for j in 0..tries {
-                    let angle =
-                        ((j * 37 + i * 7 + ring * 13) % 96) as f32 * std::f32::consts::TAU / 96.;
-                    let r = if ring == 3 {
-                        34. + (j / 96) as f32
-                    } else {
-                        11. + ring as f32 * 9.5 + ((i + j * 5) % 9) as f32
-                    };
-                    let (sn, cs) = angle.sin_cos();
-                    let (x, y) = (cx + r * sn, cy + r * cs);
-                    if !verge(x, y, 2.4)
-                        || nearby(x, y, 3.54).next().is_some()
-                        || path(x, y) > 8.
-                        || nodes
-                            .iter()
-                            .any(|n| (n.x - x).abs() < 8. && (n.y - y).abs() < 8.)
-                    {
-                        continue;
-                    }
-                    let yaw = (path(x + 0.5, y) - path(x - 0.5, y))
-                        .atan2(path(x, y + 0.5) - path(x, y - 0.5));
-                    let (s, c) = yaw.sin_cos();
-                    let width = [3.71, 2.63, 4.22, 2.74][sector(x, y)];
-                    let depth = 2.63;
-                    let mut base = ground(x, y);
-                    let mut top = base;
-                    for a in [-0.5, 0., 0.5] {
-                        for b in [-0.5, 0., 0.5] {
-                            let u = x + a * width * c + b * depth * s;
-                            let v = y - a * width * s + b * depth * c;
-                            let z = ground(u, v);
-                            base = base.min(z);
-                            top = top.max(z);
-                        }
-                    }
-                    if top - base < 0.78 {
-                        nodes.push(Lot {
-                            x,
-                            y,
-                            yaw,
-                            base: base - 0.14,
-                            top: top + 0.064,
-                            width,
-                            depth,
-                        });
-                        break;
-                    }
-                }
-            }
-        }
-        nodes
-    })
-}
-
 pub(crate) fn beside_stall(x: f32, y: f32) -> bool {
     lots()
         .iter()
@@ -939,6 +846,7 @@ pub fn furnishings() -> Vec<Decor> {
             top,
             width,
             depth,
+            ..
         },
     ) in lots().iter().enumerate()
     {

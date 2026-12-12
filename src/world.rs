@@ -3,6 +3,10 @@
 use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
+#[path = "world/lots.rs"]
+mod lots;
+pub(crate) use lots::*;
+
 /// Legal run entries at eight ordinary crossroads, two in each district.
 pub const STARTS: [[f32; 2]; 8] = [
     [0., 0.],
