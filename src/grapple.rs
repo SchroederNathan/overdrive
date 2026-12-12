@@ -1,0 +1,262 @@
+//! Retarget the Blender glove squeeze onto a reaching arm. Only the support
+//! hand and its sleeve move independently of the active first-person clip.
+use crate::{motion::REACH_TICKS, render::Item, State};
+use exact_game_core::math::{Lerp, Pose, Quat, Vec3};
+
+const SIZE: usize = 38 * 48;
+// Zero-based slots in the palette baked by art/rig.py.
+const PALM: usize = 3;
+const CUFF: usize = 35;
+const WRIST: Vec3 = Vec3::new(0., -5.4, 0.);
+
+fn joint(frame: &[u8], index: usize) -> Pose {
+    let words = frame[48 * index..][..48].as_chunks::<4>().0;
+    let column = |i: usize| {
+        let [x, y, z] = [i, i + 4, i + 8].map(|j| f32::from_le_bytes(words[j]));
+        Vec3::new(x, y, z)
+    };
+    let [x, y, z] = [0, 1, 2].map(column);
+    let scale = Vec3::new(x.length(), y.length(), z.length());
+    Pose {
+        translation: column(3),
+        rotation: Quat::from_columns(x / scale.x, y / scale.y, z / scale.z),
+        scale,
+    }
+}
+
+fn write(frame: &mut [u8], index: usize, p: Pose) {
+    let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| p.rotation.rotate(axis * p.scale));
+    let t = p.translation;
+    let rows = [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z];
+    for (dst, value) in frame[48 * index..][..48].chunks_exact_mut(4).zip(rows) {
+        dst.copy_from_slice(&value.to_le_bytes());
+    }
+}
+
+fn ease(t: f32, start: f32, end: f32) -> f32 {
+    let u = ((t - start) / (end - start)).clamp(0., 1.);
+    u * u * (3. - 2. * u)
+}
+
+pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
+    let original = &poses[frame * SIZE..][..SIZE];
+    let mut result: [u8; SIZE] = original.try_into().unwrap();
+    let body = s.body;
+    if body.reach == 0 {
+        return result;
+    }
+    let tick = body.reach as f32;
+    // While the support hand is busy, dip the reload to the belt on its
+    // existing clock. Keep the grip until the loose cassette is out of view.
+    let f = frame as f32;
+    let reload = ease(f, 10., 31.) * (1. - ease(f, 84., 109.));
+    let delay = 5. * reload;
+    let dip = Vec3::new(12., 0., -36.) * (ease(tick, 0., 5.) * reload);
+    if reload > 0. {
+        for matrix in result.chunks_exact_mut(48) {
+            let rows = matrix.as_chunks_mut::<4>().0;
+            for (i, delta) in [(3, dip.x), (11, dip.z)] {
+                rows[i] = (f32::from_le_bytes(rows[i]) + delta).to_le_bytes();
+            }
+        }
+    }
+    let detach = ease(tick, delay, 9. + delay * 0.4);
+    let turn = ease(tick, 1. + delay, 15.);
+    let punch = ease(tick, 6., 15.);
+    let settle = ease(tick, 15., REACH_TICKS as f32);
+    let [x, y, z] = body.cast_at;
+    let dir = Vec3::new(x - body.x, y - body.y, z - body.eye()).normalize_or_zero();
+    let (sy, cy) = s.yaw.sin_cos();
+    let (sp, cp) = s.pitch.sin_cos();
+    let side = dir.x * cy - dir.y * sy;
+    let up = dir.z * cp - (dir.x * sy + dir.y * cy) * sp;
+
+    // Clear the guard, roll the wrist, then lead with the knuckles. The
+    // shoulder absorbs the throw as the line takes the player's weight.
+    let hand = joint(original, PALM);
+    let cuff = joint(&result, CUFF);
+    let windup = Vec3::new(-18., 35., -13.2);
+    let aim = Vec3::new(-15.7 + side * 3.1, 49., -7.6 + up * 4.7);
+    let wrist = cuff.translation.lerp(windup, detach).lerp(aim, punch)
+        + Vec3::new(-1.2, -3.7, -1.1) * settle;
+    let target = Quat::from_axis_angle(Vec3::Z, -0.58 - side * 0.21)
+        * Quat::from_axis_angle(Vec3::X, 0.33 + up * 0.235)
+        * Quat::from_axis_angle(Vec3::Y, 0.11);
+    let rotation = hand.rotation.lerp(target, turn);
+    let palm = Pose {
+        translation: wrist - rotation.rotate(WRIST * hand.scale),
+        rotation,
+        scale: hand.scale,
+    };
+    write(&mut result, PALM, palm);
+
+    let elbow = Vec3::new(-34., 2., -31.) + dip * (1. - detach);
+    let back = (elbow - wrist).normalize_or_zero();
+    let across = Vec3::Z.cross(back).normalize_or_zero();
+    let arm = Quat::from_columns(across, back.cross(across), back);
+    write(
+        &mut result,
+        CUFF,
+        Pose {
+            translation: wrist,
+            rotation: cuff.rotation.lerp(arm, detach),
+            scale: cuff.scale,
+        },
+    );
+
+    // Sample the existing open palm through clenched fist, including the
+    // thumb's delayed opposition. Blend in parent space so joints stay joined.
+    let sample = &poses[(256 + 47 + (body.reach as usize * 2).min(30)) * SIZE..];
+    let reference = joint(sample, PALM);
+    for digit in 0..5 {
+        let (mut src, mut dst, mut parent) = (hand, reference, palm);
+        for segment in 0..3 {
+            let slot = 5 + digit * 3 + segment;
+            let a = joint(original, slot);
+            let b = joint(sample, slot);
+            let local = src
+                .rotation
+                .inverse()
+                .rotate(a.translation - src.translation);
+            let flex = (src.rotation.inverse() * a.rotation)
+                .lerp(dst.rotation.inverse() * b.rotation, detach);
+            parent = Pose {
+                translation: parent.translation + parent.rotation.rotate(local),
+                rotation: parent.rotation * flex,
+                scale: a.scale,
+            };
+            write(&mut result, slot, parent);
+            src = a;
+            dst = b;
+        }
+    }
+    result
+}
+
+/// A negative line width tags the animated cable. Each segment carries its
+/// two fractions along the cable so the shader can use the actual palm slot.
+pub fn cable(s: &State, items: &mut Vec<Item>) {
+    let p = s.body;
+    let reach = ease(p.reach as f32, 9., 14.);
+    if reach <= 0. {
+        return;
+    }
+    let mut strand = |a: f32, b: f32, width: f32, color: u32, coil: f32| {
+        items.push(Item::place(31, [a, b, reach], p.cast_at, 0., -width).slope(color as f32, coil));
+    };
+    strand(0., 1., 1., 0x2adefa, 0.);
+    for n in 0..24 {
+        strand(
+            (n as f32 / 24.).powi(2),
+            ((n + 1) as f32 / 24.).powi(2),
+            0.53,
+            0xeeffff,
+            1.,
+        );
+    }
+    // The charge returns to the gauntlet along the core.
+    let pulse = 1. - (s.time % 28) as f32 / 28.;
+    strand((pulse - 0.063).max(0.), pulse, 1.29, 0xfff9d8, 0.);
+    strand(0.986, 1., 2., 0xfbffff, 0.);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const FRAMES: &[u8] = include_bytes!("../assets/poses.bin");
+
+    #[test]
+    fn the_sleeve_and_fingertips_follow_the_turn_without_crossing() {
+        let mut s = State::default();
+        for frame in 0..=112 {
+            for tick in 0..=REACH_TICKS {
+                s.body.reach = tick;
+                s.body.cast_at = [0., 28., 12.];
+                let pose = palette(&s, FRAMES, frame);
+                let hand = joint(&pose, PALM);
+                let sleeve = joint(&pose, CUFF);
+                let gap = hand.transform(WRIST) - sleeve.translation;
+                assert!(gap.length() < 0.001);
+                let bend = hand
+                    .rotation
+                    .rotate(Vec3::Y)
+                    .dot(sleeve.rotation.rotate(-Vec3::Z));
+                assert!(
+                    bend > 42f32.to_radians().cos(),
+                    "frame {frame}, tick {tick}, bend {}",
+                    bend.acos().to_degrees()
+                );
+                let [base, mid, tip, hinge, thumb] =
+                    [5, 6, 7, 18, 19].map(|slot| joint(&pose, slot));
+                let index = [
+                    base.translation,
+                    mid.translation,
+                    tip.translation,
+                    tip.transform(Vec3::Y * 1.8),
+                ];
+                let pads = [
+                    hinge.translation,
+                    hinge.translation.lerp(thumb.translation, 0.5),
+                    thumb.translation,
+                    thumb.transform(Vec3::Y * 1.3),
+                    thumb.transform(Vec3::Y * 2.6),
+                ];
+                for pad in pads {
+                    for edge in index.windows(2) {
+                        let axis = edge[1] - edge[0];
+                        let t = ((pad - edge[0]).dot(axis) / axis.length_squared()).clamp(0., 1.);
+                        let d = (pad - edge[0] - axis * t).length() / hand.scale.y;
+                        assert!(
+                            d > 1.75,
+                            "thumb intersects index at frame {frame}, tick {tick}, clearance {d}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_solo_reload_keeps_the_loose_cassette_off_screen() {
+        let mut s = State::default();
+        for frame in 38..78 {
+            let source = &FRAMES[frame * SIZE..];
+            let grip = joint(source, PALM).translation - joint(source, 1).translation;
+            for tick in 1..=REACH_TICKS {
+                s.body.reach = tick;
+                let pose = palette(&s, FRAMES, frame);
+                let cassette = joint(&pose, 1).translation;
+                if cassette.z + 12. >= -cassette.y / 1.98 {
+                    let held = joint(&pose, PALM).translation - cassette;
+                    assert!(
+                        (held - grip).length() < 0.01,
+                        "separated at frame {frame}, tick {tick}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn casting_while_firing_keeps_the_other_arm_and_action_live() {
+        let mut s = State::default();
+        let mut lines = Vec::new();
+        cable(&s, &mut lines);
+        assert!(lines.is_empty());
+        for frame in 0..=8 {
+            s.body.reach = 0;
+            let original = palette(&s, FRAMES, frame);
+            assert_eq!(&original, &FRAMES[SIZE * frame..][..SIZE]);
+            s.body.reach = REACH_TICKS;
+            s.body.cast_at = [0., 24., 9.];
+            s.body.tether = Some(s.body.cast_at);
+            let extended = palette(&s, FRAMES, frame);
+            assert_ne!(&original[3 * 48..4 * 48], &extended[3 * 48..4 * 48]);
+            for i in [0, 1, 2, 4, 20, 34, 36, 37] {
+                assert_eq!(&extended[i * 48..][..48], &original[i * 48..][..48]);
+            }
+        }
+        cable(&s, &mut lines);
+        assert!(!lines.is_empty());
+    }
+}
