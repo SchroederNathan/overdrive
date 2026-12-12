@@ -4,12 +4,19 @@ fn elementTint(kind:f32)->vec3f {
     if kind==1. {return vec3f(.072,.92,1.);}
     if kind==2. {return vec3f(1.,.302,.054);}
     if kind==3. {return vec3f(.742,.365,1.);}
+    if kind==4. {return vec3f(1.,.13,.32);}
+    if kind==5. {return vec3f(1.,.386,.053);}
+    if kind==6. {return vec3f(.12,1.,.89);}
+    if kind==7. {return vec3f(1.,.72,.055);}
     return vec3f(1.,.686,.095);
 }
 fn elementHot(kind:f32)->vec3f {
     if kind==1. {return vec3f(.817,1.,1.);}
     if kind==2. {return vec3f(1.,.897,.316);}
     if kind==3. {return vec3f(1.,.736,1.);}
+    if kind==4. {return vec3f(1.,.86,.87);}
+    if kind==5. {return vec3f(1.,.94,.48);}
+    if kind==6. {return vec3f(.88,1.,1.);}
     return vec3f(1.,1.,.835);
 }
 
@@ -30,10 +37,17 @@ fn gearPaint(o:Painted, base:vec3f)->vec3f {
     let flash=max(0.,1.-age/4.);
     var rgb=base+tint*flash*.72*smoothstep(5.,21.,p.y);
     if kind==0. {return rgb;}
-    let skin=o.info.y<0.;
     let tm=game.clock.x;
     let discharge=max(0.,1.-age/10.);
-    let boost=.26+.65*discharge;
+    let tier=floor(game.clock.w/64.);
+    // Three nearly identical ivory inks in the Blender originals. Their
+    // blue channel stores the first rank at which each bar lights up.
+    let ink=round(c*255.);
+    if ink.r==253. && ink.g==254. && ink.b>=212. && ink.b<=214. {
+        let pip=ink.b-211.;
+        let light=mix(tint,hot,.29+.22*sin(tm*5.4-pip)+.48*discharge);
+        return select(vec3f(.083,.12,.173),light,pip<=tier);
+    }
     var phase=0.;
     if kind==1. && c.g>.72 && c.b>.78 {
         let crack=abs(fract(p.y*.283-floor(tm*12.)*.29)-.5);
@@ -42,14 +56,18 @@ fn gearPaint(o:Painted, base:vec3f)->vec3f {
         phase=fract(p.y*.083-abs(p.x)*.056-tm*.93+.046*p.z);
     } else if kind==3. && c.r>.61 && c.b>.9 && c.g<.74 {
         phase=fract(.083*p.y+abs(p.x)*.093+.06*p.z+tm*.81);
+    } else if kind==4. && c.r>.86 && c.b<.32 && c.g<.25 {
+        phase=fract(.113*p.y+.078*p.z-tm*1.18);
+    } else if kind==5. && c.r>.87 && c.g>.58 && c.b<.25 {
+        phase=fract(.066*p.y+.116*p.x-tm*.71);
+    } else if kind==6. && c.b>.89 && c.g>.77 && c.r<.77 {
+        phase=fract(.05*p.z-.097*p.y-tm*.97);
+    } else if kind==7. && c.r>.91 && c.b<.27 && c.g>.6 {
+        phase=fract(.046*p.y+.038*p.z-tm*.46);
     } else {return rgb;}
-    let stripe=step(.66,phase)+.52*step(.93,phase);
-    if skin {
-        // The wider body panels carry only the reflected stripe.
-        return mix(rgb,hot,step(.91,phase)*(.16+.4*discharge));
-    }
-    rgb=mix(.7*rgb,tint,min(.94,boost+.29*stripe));
-    return mix(rgb,hot,step(.93,phase)*(.6+.4*discharge));
+    let glint=step(.945-.015*tier,phase);
+    rgb=mix(rgb,tint,.19*discharge+.076*step(.79,phase));
+    return mix(rgb,hot,glint*(.115+.053*tier+.4*discharge));
 }
 
 // Styles 30-42 borrow the unit water quad. Anchor the charge to the animated

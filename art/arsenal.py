@@ -22,6 +22,9 @@ YELLOW, LEMON, ORANGE, RUST = "FFC219", "FFEB77", "FF641B", "BD3720"
 TEAL, AZURE, CYAN, MINT, PURPLE = "0E7097", "15BADA", "25F4FF", "AAFFF5", "BC6DFF"
 WOOD, AMBER, GRAIN, BRASS, RED = "913D28", "D8783B", "FFB462", "E3A33A", "EC2436"
 SIDES = (-1, 1)
+# These almost identical ivory inks are the three active pip markers
+# read by gearPaint. Preserve the low byte when editing their materials.
+PIPS = ("FDFED4", "FDFED5", "FDFED6")
 NAMES = ("Arc Comet", "Solar Flare", "Void Prism", "Sidewinder", "Wildfire", "Fang", "Breacher-12")
 
 
@@ -42,6 +45,29 @@ def studs(x, z, y, r, accent=STEEL):
 def stripe(x, z, y, w, h, shift, c=IVORY):
     for s in SIDES:
         fin([(x, z), (x + w, z), (x + w + shift, z + h), (x + shift, z + h)], s * y, 0.09, c)
+
+
+def gauge(x, z, scale=1):
+    box(x, 0, z, 4.2 * scale, 5.32 * scale, 0.37, INK, 0.19)
+    for i, c in enumerate(PIPS):
+        box(
+            x,
+            (i - 1) * 1.39 * scale,
+            z + 0.19,
+            2.95 * scale,
+            0.83 * scale,
+            0.18,
+            c,
+            0.16,
+            turn=-0.2,
+        )
+
+
+def hashes(x, z, depth, c):
+    for s in SIDES:
+        for i in range(4):
+            w = 1.48 + 0.42 * (3 - i)
+            box(x + i * 0.24, depth * s, z - 0.52 * i, w, 0.16, 0.22, c, tilt=0.1)
 
 
 def grip(c=BLACK):
@@ -94,7 +120,7 @@ def comet():
         fin([(-4, -3.15), (6, -3.15), (6, 3.4), (0.2, 3.4)], side * 3.52, 0.15, ORANGE)
         box(-12, side * 3.54, 1, 10, 0.17, 2.69, TEAL)
         for n in range(3):
-            box(-14 + n * 2.43, side * 3.66, 1, 1.7, 0.16, 0.77, MINT)
+            box(-14 + n * 2.43, side * 3.66, 1, 1.7, 0.16, 0.77, PIPS[n])
     for start, w in [(-6.85, 1.2), (-4.6, 2.9)]:
         stripe(start, -3.08, 3.63, w, 6.51, 5.3)
     studs(3.85, -1.5, 3.61, 0.76)
@@ -103,6 +129,14 @@ def comet():
     for i in range(11):
         box(-15.5 + i * 1.91, 0, 4.78, 1.13, 5.26, 0.53, GREY, 0.13)
     visor(-3.5, 7.54, 2.24, ORANGE)
+    box(11.2, 0, 2.62, 9.3, 4, 0.47, TEAL, 0.26)
+    for i in range(4):
+        box(8.2 + i * 1.8, 0, 2.87, 0.81, 4.21, 0.22, BLACK, 0.06, turn=-0.34)
+    hashes(2.37, 2.91, 3.65, RUST)
+    studs(17.84, 1.17, 2.72, 0.59)
+    studs(-5.03, -1.47, 3.55, 0.44)
+    stripe(-15.8, -5.4, 3.39, 1.31, 2.24, 1.7, BLACK)
+    stripe(-13.64, -5.4, 3.39, 1.31, 2.24, 1.7, BLACK)
     band(-43, -19, 0.4, 2.65, BLACK)
     for pos, w, r, c in [
         (-44, 4, 1.97, ORANGE),
@@ -138,6 +172,17 @@ def comet():
 
 def flare():
     grip(RUST)
+    box(0.28, 0, -1.8, 7.92, 6.03, 4.7, BLACK, 0.68)
+    box(2.5, 0, -2.34, 4.2, 6.17, 1.12, RUST, 0.21)
+    gauge(-5, 7.52)
+    for i in range(4):
+        box(-10 - i * 1.48, 0, 6.27, 0.75, 3.95, 0.44, STEEL, 0.08)
+    for i in range(3):
+        box(2 + i * 1.43, 0, 5.53, 0.83, 5.4, 0.13, BLACK, 0.05, turn=-0.31)
+    stripe(15, -0.05, 2.78, 1.84, 3.17, 2.61, IVORY)
+    stripe(17.63, -0.05, 2.79, 0.68, 3.17, 2.61, IVORY)
+    hashes(-2.3, 4.18, 3.62, RUST)
+    studs(18.27, -1.89, 2.8, 0.74)
     fin([(4, 3.6), (22, 3.1), (23, -6), (20, -7.3), (12, -2), (4, -2)], 0, 5.48, ORANGE)
     box(21.4, 0, -2, 2.5, 6.04, 11.3, INK, 0.31)
     for s in SIDES:
@@ -214,6 +259,13 @@ def prism():
         box(-13.42, s * 3.74, 0.02, 6.36, 0.24, 1.25, PURPLE, 0.12)
         box(-13.42, s * 3.87, 0.02, 5.2, 0.14, 0.55, CYAN)
     visor(-5, 8.63, 3.14, CYAN)
+    gauge(6.12, 3.61)
+    box(12, 0, 3.56, 6.95, 4.52, 0.46, BLACK, 0.2)
+    for y in (-1.43, 1.43):
+        box(11.94, y, 3.81, 6.44, 0.39, 0.16, AZURE)
+    stripe(13, 1.57, 3.26, 1.54, 1.94, 1.91, BLACK)
+    stripe(15.28, 1.57, 3.26, 0.83, 1.94, 1.91, BLACK)
+    hashes(-0.9, 1.34, 3.66, BLACK)
     box(-14, 0, 4.53, 16, 4, 1.18, BLACK, 0.19)
     for i in range(6):
         box(-20 + i * 1.65, 0, 5.2, 0.81, 4.3, 0.67, STEEL)
@@ -284,10 +336,23 @@ def sidewinder():
     band(5.72, 6.16, 0.71, 1.55, INK)
     band(6.11, 6.22, 0.71, 0.83, STEEL)
     band(6.21, 6.24, 0.71, 0.45, RED)
+    for i, c in enumerate(PIPS):
+        box(6.11, (i - 1) * 1.21, -1.37, 0.33, 0.71, 0.36, c, 0.04)
+    for s in SIDES:
+        for n in range(3):
+            box(-6.28 + n * 1.29, s * 2.93, 0.69, 0.64, 0.16, 2.27, RED, tilt=-0.6)
+        box(-2.4, s * 2.82, -0.97, 3.79, 0.18, 0.49, INK)
+    studs(-0.31, 1.5, 2.84, 0.61)
 
 
 def wildfire():
     grip(WOOD)
+    gauge(1.32, 2.74, 0.82)
+    stripe(-0.76, -2.88, 3.39, 0.67, 4.83, 2.93, WOOD)
+    stripe(-2, -2.88, 3.39, 0.38, 4.83, 2.93, WOOD)
+    for s in SIDES:
+        tube((5.41, s * 2.14, 1.21), (12.78, s * 2.14, -5.6), 0.19, GRAIN, n=6)
+        tube((6.6, s * 1.12, 0.17), (12.3, s * 1.12, -5.22), 0.11, GRAIN, n=6)
     fin(
         [(-10, 1.6), (5, 1.6), (14, -6.1), (15, -8.9), (11, -12.9), (6, -11), (1, -5), (-11, -4)],
         0,
@@ -412,6 +477,8 @@ def fang():
         )
         for i in range(4):
             box(1.68, side * 0.72, 1.92 + i * 1.46, 1.4, 0.21, 0.57, INK, tilt=0.57)
+            if i < 3:
+                box(1.52, side * 0.87, 1.92 + i * 1.46, 0.68, 0.13, 0.31, PIPS[i], tilt=0.29)
     joint(2)
     fin([(-0.36, 2.37), (-0.64, 9.36), (1.38, 17.85), (-0.17, 9.2), (0.14, 4.28)], 0, 1.56, MINT)
 
@@ -477,6 +544,17 @@ def breacher():
         box(-4, s * 2.53, 7.18, 0.18, 0.42, 1.44, "A7F644")
     box(-5, 0, 9.56, 2.18, 5.68, 1.11, BLACK, 0.36)
     box(-5, 0, 9.93, 2.19, 3.77, 0.73, YELLOW, 0.17)
+    for i, c in enumerate(PIPS):
+        box(-3.97, (i - 1) * 1.23, 9.58, 0.38, 0.79, 0.48, c)
+    for i in range(4):
+        box(-16 - i * 1.44, 0, 4.87, 0.72, 4.22, 0.33, BLACK, 0.08)
+    hashes(-18, 2.71, 4.76, BLACK)
+    stripe(11, -0.36, 3.19, 1.51, 2.77, 1.51, BLACK)
+    stripe(13.24, -0.36, 3.19, 0.65, 2.77, 1.51, BLACK)
+    studs(18.09, 1.03, 3.12, 0.76)
+    box(10, 0, 2.94, 12.01, 5.14, 0.63, BLACK, 0.19)
+    for n in range(4):
+        box(7.13 + n * 1.89, 0, 3.35, 0.7, 4.77, 0.26, GREY, 0.06)
     joint(1)
     box(-24, 0, -5.13, 14.5, 7.74, 4.83, GREY, 0.74)
     for i in range(7):

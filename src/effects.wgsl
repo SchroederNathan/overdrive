@@ -220,6 +220,23 @@ fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
     let d=length(q);
     let tint=elementTint(kind);
     let hot=elementHot(kind);
+    if kind==6. {
+        // A taper and a broken second stroke leave the blade tip on the
+        // outbound part of the cut. Both follow the faster third rank.
+        let t=age*24./select(18.,13.,floor(game.clock.w/64.)==3.);
+        let v=q.x/440.;
+        if t<3. || t>16. || v<0. || v>1. {return vec4f(0.);}
+        let arc=q.y+(.31+max(0.,t-7.)*.044)*q.x-.00035*q.x*q.x;
+        let width=(11.+9.*sin(v*3.14159))*(1.-v);
+        let edge=abs(arc)-width;
+        let alpha=smoothstep(3.,6.,t)*(1.-smoothstep(12.,16.,t));
+        if v>.1 && v<.82 && abs(arc+2.3*width+6.)<.21*width {
+            return vec4f(tint,alpha*.76);
+        }
+        if edge>2. {return vec4f(0.);}
+        let paint=select(tint,hot,abs(arc-.27*width)<.32*width);
+        return vec4f(select(paint,inkColor.rgb,edge>0.),alpha*(1.-v*v));
+    }
     let duration=array<f32,8>(4.,5.,9.,12.,6.,8.,11.,10.)[u32(kind)];
     let u=age/duration;
     if u>=1. || d>204. {return vec4f(0.);}
@@ -243,13 +260,33 @@ fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
         let flare=abs(fract(a*9.+u*.72)-.5);
         let radius=49.+80.*u+42.*flare;
         if u<.39 || flare>.32*u {line=abs(d-radius)*.54;}
-    }else{
+    }else if kind==3. {
         // Counter-rotating tails tighten into the centre of the prism.
         let tail=fract(3.*a+u*1.19);
         let radius=107.-69.*u+27.*tail;
         let orbit=abs(d-radius);
         if tail>.13 {line=orbit+2.*(1.-tail);}
         if fract(6.*a-u*1.4)<.39 {line=min(line,abs(d-radius*.68)+2.);}
+    }else if kind==4. {
+        // Twin echoes in the shape of the Sidewinder's badge.
+        let diamond=abs(q.x)+abs(q.y);
+        line=abs(diamond-47.-92.*u)*.72;
+        if u>.15 {line=min(line,abs(diamond-14.-89.*u)+1.4);}
+    }else if kind==5. {
+        let ray=a*7.+.16*u;
+        let variation=fract(.47*floor(ray));
+        let reach=96.+44.*variation+28.*u;
+        if d>22.+u*73. && d<reach {
+            let tip=d/reach;
+            line=abs(fract(ray)-.5)*d*.66+tip*tip*3.8;
+        }
+        if fract(a*14.)>.68 {line=min(line,abs(d-61.-59.*u)+1.6);}
+    }else{
+        // Stagger the shock fronts of the heavy cast by half a facet.
+        let sector=fract(a*8.+.26*u);
+        let face=d*cos((sector-.5)*.785398);
+        if sector>.07+.31*u {line=abs(face-59.-92.*u);}
+        if u>.19 && sector<.65 {line=min(line,abs(face-17.-96.*u)+1.48);}
     }
     let width=6.4-4.6*u;
     if line>width+1.7 {return glow;}
