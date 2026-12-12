@@ -1,18 +1,9 @@
 {
   "rogue-shooter-exact-stable": {
-    "total": 3477734,
-    "grow": [
-      {
-        "bytes": 8498,
-        "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."
-      },
-      {
-        "bytes": 295701,
-        "for": "Endless arena, articulated enemies, district props, glove and field effects, the Hollow Court and its gate score."
-      }
-    ],
+    "total": 3780185,
+    "grow": [],
     "tierAllowance": {
-      "bytes": 3454976,
+      "bytes": 3452928,
       "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
     }
   },
@@ -30,10 +21,14 @@
       {
         "bytes": 292851,
         "for": "Endless arena, articulated enemies, district props, glove and field effects, the Hollow Court and its gate score."
+      },
+      {
+        "bytes": 5663,
+        "for": "Terrain-aware enemy poses, winch cables, wave arrival effects and pursuit across raised routes."
       }
     ],
     "tierAllowance": {
-      "bytes": 3415040,
+      "bytes": 3421184,
       "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
     }
   }
