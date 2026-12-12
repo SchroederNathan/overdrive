@@ -522,7 +522,9 @@ impl State {
         let before = self.horde;
         self.pulse();
         let p = self.body;
-        let damage = self.horde.tick([p.x, p.y, p.z], self.time);
+        let damage =
+            self.horde
+                .tick_in_view([p.x, p.y, p.z], self.time, self.eye(), self.direction());
         if self.horde.bots.iter().any(|b| b.hp > 0 && b.strike == 9) {
             self.events |= 8192;
         }

@@ -37,6 +37,24 @@ pub struct Bot {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct Horde {
     pub bots: [Bot; 16],
+    regroup: u8,
+}
+
+/// Keep the simulation independent of screen size. Protect the entire
+/// forward half-space, including the crown of a tall bot behind cover.
+#[derive(Clone, Copy)]
+struct Sight {
+    eye: [f32; 3],
+    forward: Vec3,
+}
+
+impl Sight {
+    fn sees(self, bot: &Bot, x: f32, y: f32, z: f32) -> bool {
+        let center = [x, y, z + bot.height() * 0.5];
+        let depth = (xyz(center) - xyz(self.eye)).dot(self.forward);
+        depth >= -(bot.spawn_radius() + bot.height() * 0.5)
+            && (world::clear(self.eye, center) || world::clear(self.eye, [x, y, z + bot.height()]))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -220,7 +238,7 @@ impl Horde {
                 pressure,
                 ..Bot::default()
             };
-            if !self.place(slot, player, roll) {
+            if !self.place(slot, player, roll, None) {
                 self.bots[slot] = Bot::default();
             }
         }
@@ -228,9 +246,15 @@ impl Horde {
 
     /// The first search stays in the role's ring. Only widen it if a cliff,
     /// crowded corner or pool leaves no legal place for the whole body.
-    fn site(&self, slot: usize, [px, py, pz]: [f32; 3], seed: u32) -> Option<[f32; 3]> {
+    fn site(
+        &self,
+        slot: usize,
+        [px, py, pz]: [f32; 3],
+        seed: u32,
+        conceal: Option<Sight>,
+    ) -> Option<[f32; 3]> {
         let bot = self.bots[slot];
-        if bot.kind == 14 {
+        if bot.kind == 14 && conceal.is_none() {
             return Some([0., 757., world::floor(0., 757.) + 2.35]);
         }
         let ring = match bot.kind {
@@ -301,7 +325,8 @@ impl Horde {
             } else {
                 bot.width() * 0.5
             };
-            if !bot.fits(x, y, z, clearance) {
+            if !bot.fits(x, y, z, clearance) || conceal.is_some_and(|view| view.sees(&bot, x, y, z))
+            {
                 continue;
             }
             if !world::clear([x, y, z + bot.height() * 0.5], [px, py, pz + 1.]) {
@@ -318,11 +343,11 @@ impl Horde {
         site
     }
 
-    fn place(&mut self, slot: usize, player: [f32; 3], seed: u32) -> bool {
+    fn place(&mut self, slot: usize, player: [f32; 3], seed: u32, conceal: Option<Sight>) -> bool {
         let n = slot as u32;
         let bot = self.bots[slot];
         let [px, py, _] = player;
-        let Some([x, y, z]) = self.site(slot, player, seed) else {
+        let Some([x, y, z]) = self.site(slot, player, seed, conceal) else {
             return false;
         };
         self.bots[slot] = Bot {
@@ -350,9 +375,25 @@ impl Horde {
         true
     }
 
+    /// Standalone simulations use the default north-facing view.
+    pub fn tick(&mut self, player: [f32; 3], time: u32) -> u32 {
+        let [x, y, z] = player;
+        self.tick_in_view(player, time, [x, y, z + 1.65], [0., 1., 0.])
+    }
+
     /// Advance the whole pack from the same snapshot for separation. Delayed
     /// kills reduce remaining() on the exact tick they happen.
-    pub fn tick(&mut self, player: [f32; 3], time: u32) -> u32 {
+    pub(crate) fn tick_in_view(
+        &mut self,
+        player: [f32; 3],
+        time: u32,
+        eye: [f32; 3],
+        forward: [f32; 3],
+    ) -> u32 {
+        let sight = Sight {
+            eye,
+            forward: xyz(forward),
+        };
         let pack = self.bots;
         let mut damage = 0;
         for (i, b) in self.bots.iter_mut().enumerate() {
@@ -381,14 +422,32 @@ impl Horde {
             let cycle = if b.kind == 4 { 2. } else { 4.3 };
             b.stride = (b.stride + cycle * distance / b.height()) % std::f32::consts::TAU;
         }
-        for i in 0..self.bots.len() {
-            let b = &self.bots[i];
-            if b.hp != 0
-                && (b.stalled > 480
-                    || (!b.chamber
-                        && (b.xy() - Vec2::new(player[0], player[1])).length_squared() > 83. * 83.))
-            {
-                self.place(i, player, time);
+        self.regroup = self.regroup.saturating_sub(1);
+        if self.regroup == 0 {
+            let target = Vec2::new(player[0], player[1]);
+            // Bound even unsuccessful searches at a corner. Rotate the
+            // first slot so a large body cannot hold up the whole pack.
+            const INTERVAL: u8 = 8;
+            let first = (time / u32::from(INTERVAL)) as usize;
+            for offset in 0..self.bots.len() {
+                let i = (first + offset) % self.bots.len();
+                let b = self.bots[i];
+                if b.hp == 0 || b.charge != 0 || b.strike != 0 {
+                    continue;
+                }
+                let far = !b.chamber && (b.xy() - target).length_squared() > 83. * 83.;
+                if !far && b.stalled <= 480 {
+                    continue;
+                }
+                // Distance alone never removes a watched enemy. A genuinely
+                // trapped one gets four more seconds before a forced rescue.
+                if b.stalled <= 720 && sight.sees(&b, b.x, b.y, b.z) {
+                    continue;
+                }
+                let conceal = (b.stalled <= 900).then_some(sight);
+                self.place(i, player, time, conceal);
+                self.regroup = INTERVAL;
+                break;
             }
         }
         damage
@@ -587,7 +646,7 @@ impl Bot {
             self.progress_from = xyz(self.center());
             self.stalled = u32::from(!visible);
         } else {
-            self.stalled += 1;
+            self.stalled = self.stalled.saturating_add(1);
         }
         // Replan periodically, when reaching a corner or after a route
         // stops making progress. After a prolonged blockage jump over it.
@@ -1279,6 +1338,43 @@ mod tests {
     }
 
     #[test]
+    fn no_visible_departures_or_arrivals_when_regrouping() {
+        let player = [0.; 3];
+        let eye = [0., 0., 1.65];
+        for t in 0..32 {
+            let mut h = Horde::default();
+            h.bots[0] = unit(1, 0., 89.);
+            h.bots[0].z = 40.;
+            assert!(world::clear(eye, h.bots[0].center()));
+            h.bots[1] = unit(5, 0., -88.);
+            h.bots[1].hp = 12;
+            h.bots[1].freeze = 64;
+            h.bots[2] = unit(2, -10., -92.);
+            h.tick(player, t);
+            assert!(h.bots[0].y > 88., "watched bot disappeared");
+            assert_eq!((h.bots[1].hp, h.bots[1].freeze), (12, 63));
+            let returned = if h.bots[1].xy().length() < 60. { 1 } else { 2 };
+            let b = h.bots[returned];
+            assert!(b.xy().length() < 60.);
+            assert!(
+                b.y < 0. || !world::clear(eye, b.center()),
+                "visible arrival: {b:?}"
+            );
+            assert!(
+                h.bots[3 - returned].y < -87.,
+                "regrouped the entire pack at once"
+            );
+            for step in 1..=10 {
+                h.tick(player, t + step);
+            }
+            assert!(
+                h.bots[3 - returned].xy().length() < 60.,
+                "lost the next pursuer"
+            );
+        }
+    }
+
+    #[test]
     fn recovery_never_heals_an_injured_or_dead_enemy() {
         let mut h = Horde::default();
         h.bots[0] = unit(13, 300., 300.);
@@ -1288,7 +1384,8 @@ mod tests {
         assert!(h.bots[0].x.abs() < 50. && h.bots[0].y.abs() < 50.);
 
         // A close but permanently obstructed bot has a progress timeout too.
-        h.bots[1] = unit(4, 0., 11.);
+        let mut h = Horde::default();
+        h.bots[1] = unit(4, 0., -11.);
         h.bots[1].progress_from = xyz(h.bots[1].center());
         h.bots[1].stalled = 480;
         h.bots[1].hp = 5;
