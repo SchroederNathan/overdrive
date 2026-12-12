@@ -64,7 +64,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         }
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
-    assert_eq!(kit.len(), 55);
+    assert_eq!(kit.len(), 57);
     kit
 }
 
@@ -229,13 +229,16 @@ pub fn scenery() -> Vec<Decor> {
     for [x, y] in FALLS {
         let z = water(x, y - 0.2).unwrap();
         let h = floor(x, y + 0.1) - z;
-        put(30, x, y - 0.12, z, 7.7, 1., h + 0.05, 0., 1., 280.);
+        // The wet lip spans the deepest inset in the eroded cliff face.
+        put(30, x, y - 0.67, z, 7.7, 1., h + 0.06, 0., 1., 280.);
+        put(30, x, y + 0.84, z + h + 0.06, 7.72, 3.03, 1., 0., 3., 280.);
+        put(55, x, y - 1.06, z, 1., 1., 1., 0., 0., 100.);
         for i in 0..9 {
             let u = x + (i as f32 - 4.) * 0.92;
             put(
                 30,
                 u,
-                y - 0.3 - rand() * 0.5,
+                y - 0.79 - rand() * 0.58,
                 z,
                 1.45,
                 1.,
@@ -347,7 +350,7 @@ pub fn scenery() -> Vec<Decor> {
         [53., 432., 32., 27.],
         [-4., 677., 38., 40.],
     ] {
-        put(26, x, y, ground(x, y) + 1., w, 17., h, 0., 0., 400.);
+        put(56, x, y, ground(x, y) - 0.6, w, 17., h + 1.6, 0., 0., 400.);
     }
     for (x, y, turn) in [
         (55., 464., 0.4),
@@ -457,6 +460,23 @@ pub fn shade() -> Vec<u8> {
                 let occlusion = (exit - enter + 0.5).clamp(0., 1.);
                 let k = ((i + j * SIDE) * 4) as usize;
                 rgba[k] = rgba[k].min((255. - occlusion * 80.) as u8);
+            }
+        }
+    }
+    // Store depth and churn in the unused channels of the same atlas.
+    let scale = SIDE as f32 / 1000.;
+    for [x, y] in FALLS {
+        let level = water(x, y - 0.2).unwrap();
+        let center = [((x + 500.) * scale) as i32, ((y + 140.) * scale) as i32];
+        for j in (center[1] - 139).max(0)..(center[1] + 4).min(SIDE) {
+            for i in (center[0] - 54).max(0)..(center[0] + 54).min(SIDE) {
+                let u = (i as f32 + 0.5) / scale - 500.;
+                let v = (j as f32 + 0.5) / scale - 140.;
+                let k = ((i + j * SIDE) * 4) as usize;
+                let dx = ((u - x).abs() - 3.6).max(0.);
+                let dy = v - y + 0.87;
+                rgba[k + 1] = ((level - ground(u, v)) * 255.).clamp(0., 255.) as u8;
+                rgba[k + 2] = ((dx * dx + dy * dy) * 19.).min(255.) as u8;
             }
         }
     }

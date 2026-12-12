@@ -138,6 +138,7 @@ def finish(height=None):
     mesh.attributes.new("joint", "INT", "FACE").data.foreach_set("value", joints)
     assert not mesh.validate(), title
     obj = bpy.data.objects.new(title, mesh)
+    obj["overdrive_kit"] = True
     bpy.context.collection.objects.link(obj)
     obj.location = (len(models) % 6 * 5, len(models) // 6 * 6, 0)
     mesh.calc_loop_triangles()
@@ -881,7 +882,4 @@ if __name__ == "__main__":
     runpy.run_path(str(Path(__file__).with_name("biome.py")))["biome"](
         begin, solid, loft, tube, box, finish
     )
-    for obj in bpy.context.scene.objects:
-        if obj.type == "MESH" and obj.data.attributes.get("joint"):
-            obj["overdrive_kit"] = True
     (OUT / "frontier.bin").write_bytes(b"".join(models))

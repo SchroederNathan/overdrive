@@ -384,6 +384,7 @@ impl Ink {
             }
             let id = match d.id {
                 48..=50 if dist > 142. * 142. => 18,
+                56 if dist > 190. * 190. => 26,
                 45 if dist > 60. * 60. => 22,
                 id => id,
             };
@@ -517,7 +518,7 @@ impl Ink {
             }
             let start = items.len();
             items.extend_from_slice(bucket);
-            if id <= 22 || matches!(id, 26 | 27 | 29 | 48..=54) {
+            if id <= 22 || matches!(id, 26 | 27 | 29 | 48..=54 | 56) {
                 append(batches, &art.rims[id], start, items.len());
             }
             append(batches, &art.props[id], start, items.len());

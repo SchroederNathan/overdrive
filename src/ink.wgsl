@@ -111,6 +111,14 @@ fn transform(v:Vertex,line:bool)->Painted{
                 if t.params.y>0. && color.r>.85 {color=mix(color,vec3f(1.,.14,.035),.55+.35*sin(tm*30.));}
                 p.y-=t.params.x*.007;
             }
+            if model==55. {
+                let t0=fract(color.r+tm*(.92+.41*fract(color.r*51.)));
+                let arc=fract(color.r*23.);
+                p.z+=4.*t0*(1.-t0)*(.38+arc*1.27);
+                p.y-=t0*(.32+arc*1.86);
+                p.x+=t0*1.4*(fract(color.r*83.)-.5);
+                color=vec3f(.86,.992,1.);
+            }
             if model==37.&&id== -4. {
                 p=vec3f(rotate(p.xz-vec2f(0.,13.),tm*.74)+vec2f(0.,13.),p.y).xzy;
             }
@@ -271,7 +279,7 @@ fn trail(uv:vec2f)->f32 {
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
         rgb=mix(rgb,vec3f(1.,.862,.526),min(o.params.x*.066,.44));
-    }else if model==18. || model==25. || model==26. || (model>=48. && model<=51.) || model==24. {
+    }else if model==18. || model==25. || model==26. || model==56. || (model>=48. && model<=51.) || model==24. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
         let rock=noise(uv*vec2f(.36,.71));
         let trace=paperAt(uv*vec2f(.112,.17)+rock*.029);
@@ -291,7 +299,7 @@ fn trail(uv:vec2f)->f32 {
         rgb*=1.+(.13*lip-.253*cut)*(1.-abs(n.z));
         rgb*=1.+(trace.r*1.19+stroke.b*.52+stroke.a*.17)*near;
         rgb=mix(rgb,rgb*vec3f(.54,.69,.99),smoothstep(600.,710.,pos.y));
-        if slab && model!=24. && pos.y<371. {
+        if slab && model!=24. && model!=56. && pos.y<371. {
             let moss=smoothstep(.92,.99,o.local.z+.076*(rock-.48)+stroke.a*.156);
             rgb=mix(rgb,vec3f(.47,.583,.166)*(.74+.34*rock+trace.a),moss*.93);
         }
@@ -323,27 +331,40 @@ fn trail(uv:vec2f)->f32 {
         }else if water==3. {
             let u=noise(uv*vec2f(1.39,3.4)+vec2f(.33,-.72)*tm);
             let v=noise(uv*.52-tm*.33);
-            let streak=smoothstep(.92,.96,u+.32*v);
-            rgb=mix(vec3f(.016,.499,.638),vec3f(.06,.843,.854),v*.85+u*.3);
+            let bath=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.);
+            let shallow=1.-smoothstep(.01,.94,bath.g);
+            let mottle=paperAt(uv*vec2f(.24,.59)-tm*vec2f(.081,.144)).a;
+            let streak=smoothstep(.912,.959,u+.32*v+mottle*.58);
+            let wavelet=noise(uv*vec2f(2.71,9.23)+vec2f(.84,-1.86)*tm);
+            rgb=mix(vec3f(.023,.345,.482),vec3f(.085,.721,.793),v*.79+u*.34+wavelet*.19);
+            rgb=mix(rgb,vec3f(.34,.866,.796),shallow*.72);
+            rgb*=mix(sunlight(uv),vec3f(1.),.49);
             let moving=length(eye().xy-uv);
             let ripple=sin(moving*13.-tm*7.5+u*1.15);
             let wake=game.status.w*(1.-smoothstep(.2,2.9,moving))*smoothstep(.8,.93,ripple);
             let grazing=pow(1.-abs(normalize(eye()-pos).z),3.);
             rgb=mix(rgb,vec3f(.42,.82,.96),grazing*.51);
-            rgb=mix(rgb,vec3f(.835,.998,1.),max(wake,streak*.86));
+            let trough=1.-smoothstep(.04,.68,bath.b+wavelet*.23-.11*u);
+            let foam=smoothstep(.79,.84,shallow+.16*wavelet+.19*mottle);
+            let glitter=smoothstep(.963,1.,wavelet+.11*u);
+            rgb=mix(rgb,vec3f(.835,.998,1.),max(max(wake,streak*.86),max(foam*.92,trough)));
+            rgb+=glitter*vec3f(.25,.16,.085);
         }else{
             let flow=vec2f(pos.x*2.8,pos.z*.33+tm*4.7);
-            let foam=noise(flow)+.28*noise(flow*2.1);
+            let foam=noise(flow)+.28*noise(flow*2.1)+.081*noise(flow*5.);
             if water==2. && o.local.z>foam {discard;}
             if water==1. && abs(o.local.x)>.457+foam*.046 {discard;}
             rgb=mix(vec3f(.28,.814,.916),vec3f(.92,1.,1.),smoothstep(.48,.68,foam));
             if water==1. {
                 rgb=mix(rgb,vec3f(.29,.687,.86),.65*smoothstep(.35,.46,abs(o.local.x)));
-                rgb+=vec3f(.16,.11,.05)*step(.69,noise(vec2f(pos.x*6.,pos.z*.19+2.*tm)));
+                let stream=noise(vec2f(pos.x*8.,pos.z*.28+5.4*tm));
+                rgb*=.848+.222*stream;
+                rgb+=vec3f(.19,.14,.095)*step(.71,stream);
+                rgb=mix(rgb,vec3f(.89,.98,1.),.63*smoothstep(.914,.995,o.local.z));
             }
             if water==2.{rgb=vec3f(.85,1.,1.);}
         }
-    }else if model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
+    }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
     return vec4f(fog(rgb,pos,o.info.w)+grain*.022,1.);

@@ -356,3 +356,58 @@ def biome(begin, solid, loft, tube, box, finish):
         box(x, -1.28, 7.38, 0.97, 0.56, 0.28, "322A2D")
         box(x, -1.58, 7.31, 0.71, 0.11, 0.17, "FFEAA2")
     finish()
+
+    # Each drop shares a phase in the red channel. The shader computes a
+    # ballistic arc per drop, leaving the entire splash as one batched draw.
+    begin("Whitewater")
+    for i in range(120):
+        u, v = sample(-3.89, 3.89), sample(-0.38, 0.41)
+        w, h = sample(0.012, 0.064), sample(0.045, 0.164)
+        solid(
+            [(u - w, v, 0), (u, v + w, -h), (u + w, v, 0), (u, v, h)],
+            [(0, 1, 2), (2, 3, 0)],
+            f"{r.randrange(256):02X}FFFF",
+        )
+    finish()
+
+    # Scalloped limestone arch. Courses run across the span. The joints
+    # between the voussoirs thin towards the crown and widen at each foot.
+    begin("Needle bridge")
+
+    def spine(t, width, depth):
+        return (cos(t) * width, depth + 0.035 * sin(3 * t), sin(t) * width)
+
+    for i in range(18):
+        a, b = i * tau / 36, (i + 1) * tau / 36
+        thickness = sample(0.115, 0.185)
+        cross = [
+            (-0.86, -0.71),
+            (-0.68, -1.02),
+            (0.56, -0.91),
+            (1.04, -0.47),
+            (0.92, 0.43),
+            (0.47, 1.04),
+            (-0.54, 0.89),
+            (-0.96, 0.52),
+        ]
+
+        def section(t, scale, d=thickness, cross=cross):
+            return [
+                spine(
+                    t,
+                    1 + x * d * scale * sample(0.91, 1.06),
+                    y * d * scale * sample(0.9, 1.15),
+                )
+                for x, y in cross
+            ]
+
+        loft(
+            [
+                section(a - 0.006, 0.9),
+                section(a + 0.014, 1.0),
+                section(b - 0.01, 1.05),
+                section(b + 0.005, 0.94),
+            ],
+            pick(["DFAE7F", "CE9D71", "E3BF8C", "D2AA7D"]),
+        )
+    finish()
