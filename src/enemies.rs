@@ -106,6 +106,39 @@ fn point(v: Vec3) -> [f32; 3] {
 }
 
 impl Bot {
+    /// The gravity field can drag machines along their current support,
+    /// never across a cliff edge or through a wall. Titans hold their ground.
+    pub(crate) fn pull_towards(&mut self, center: [f32; 3], strength: f32) {
+        if self.hp == 0 || self.kind >= 12 || (!self.flies() && self.vz != 0.) {
+            return;
+        }
+        let step = strength.clamp(0., 0.3);
+        let delta = Vec2::new(center[0], center[1]) - self.xy();
+        let at = self.xy() + delta.normalize_or_zero() * step.min(delta.length());
+        let margin = self.width() * 0.5;
+        if at.x.abs() + margin > 500.
+            || (at.y - 360.).abs() + margin > 500.
+            || if self.chamber {
+                at.x.abs() + margin > 58. || (at.y - 752.).abs() + margin > 58.
+            } else {
+                in_keep(at.x, at.y, margin)
+            }
+        {
+            return;
+        }
+        let floor = self.terrain(at.x, at.y);
+        let z = if self.flies() {
+            (self.z + (center[2] - self.z).max(-step).min(step)).max(floor + 0.25)
+        } else {
+            world::span_support(at.x, at.y, self.z + 0.23)
+                .unwrap_or(floor)
+                .max(floor)
+        };
+        if (z - self.z).abs() <= 0.30 {
+            (self.x, self.y, self.z) = (at.x, at.y, z);
+        }
+    }
+
     pub fn animation(&self) -> [f32; 4] {
         // The first atlas float stores exact integers. Keep charge, freeze and
         // burn separate: the fragment pass uses these for its status effects.
@@ -228,7 +261,7 @@ impl Horde {
                 deck[index]
             };
             let hp = [
-                30u32, 32, 50, 82, 38, 36, 54, 78, 62, 115, 48, 72, 575, 1240, 2090,
+                34u32, 36, 56, 90, 40, 39, 60, 86, 68, 126, 54, 79, 720, 1550, 2600,
             ][kind as usize];
             // Scale after the roster fills, using widened arithmetic so even
             // arbitrarily late saves cannot overflow integer health.
@@ -604,13 +637,14 @@ impl Bot {
         // Faster pursuit and shorter rests create pressure without reducing
         // the telegraphed dodge window to an unreadable flash.
         let level = self.pressure.min(50);
+        let regular = self.kind < 12;
         Attack {
-            speed: speed * (1. + level as f32 * 0.006),
+            speed: speed * (if regular { 1.08 } else { 1. } + level as f32 * 0.006),
             reach,
             windup,
-            recovery: recovery * (100 - level) / 100,
-            radius,
-            damage: damage + (damage * level) / 80,
+            recovery: recovery * (if regular { 80 } else { 100 } - level) / 100,
+            radius: radius + if regular { 0.22 } else { 0. },
+            damage: damage + (damage * level) / 80 + if regular { (damage + 1) / 2 } else { 0 },
         }
     }
 
@@ -644,7 +678,7 @@ impl Bot {
                         || world::span_support(self.x, self.y, self.z + 0.04)
                             .is_some_and(|z| self.z <= z + 0.04))))
             && world::clear(self.center(), chest);
-        if visible && self.cooldown == 0 {
+        if visible && self.cooldown == 0 && (self.kind >= 12 || self.freeze <= 20) {
             if self.kind == 14 {
                 self.sequence = self.sequence.wrapping_add(1);
             }
@@ -1044,6 +1078,37 @@ mod tests {
         h.bots[0] = unit(2, 0., 12.);
         h.bots[1] = unit(2, 0., 6.);
         h
+    }
+
+    #[test]
+    fn a_gravity_field_moves_ground_units_but_respects_cliffs_and_boss_mass() {
+        let mut walker = unit(2, 0., 12.);
+        let mut boss = unit(12, 0., 12.);
+        for _ in 0..40 {
+            walker.pull_towards([6., 12., 7.], 0.22);
+            boss.pull_towards([6., 12., 7.], 0.22);
+            assert_eq!(walker.z, world::floor(walker.x, walker.y));
+        }
+        assert!(walker.x > 3.5 && walker.x < 4.5 && walker.z < 1.);
+        assert_eq!(boss.x, 0.);
+        let mut drone = unit(1, 0., 0.);
+        drone.z = 3.;
+        drone.pull_towards([1., 1., 0.], 0.2);
+        assert!(drone.x > 0. && drone.y > 0. && drone.z < 3.);
+    }
+
+    #[test]
+    fn a_stationary_target_gets_a_grace_period_then_comes_under_pressure() {
+        let mut h = Horde::default();
+        h.spawn(1, [0.; 3], 2);
+        let mut harm = 0;
+        for t in 0..360 {
+            harm += h.tick([0.; 3], t);
+            if t < 65 {
+                assert_eq!(harm, 0);
+            }
+        }
+        assert!(harm >= 80, "only {harm} damage in six seconds");
     }
 
     #[test]
