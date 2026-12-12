@@ -1,10 +1,15 @@
 {
   "rogue-shooter-exact-stable": {
     "total": 4000268,
-    "grow": [],
+    "grow": [
+      {
+        "bytes": 243489,
+        "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
+      }
+    ],
     "tierAllowance": {
-      "bytes": 3673088,
-      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects and the sound bank including five power cues."
+      "bytes": 3916800,
+      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects, sound bank and adaptive stereo score."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -33,11 +38,15 @@
       {
         "bytes": 6552,
         "for": "Keep angled HUD panels, stripes and meter segments aligned at every width."
+      },
+      {
+        "bytes": 246079,
+        "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
       }
     ],
     "tierAllowance": {
-      "bytes": 3639296,
-      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects and the sound bank including five power cues."
+      "bytes": 3885056,
+      "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects, sound bank and adaptive stereo score."
     }
   }
 }
