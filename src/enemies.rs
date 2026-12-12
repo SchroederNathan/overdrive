@@ -95,12 +95,13 @@ impl Bot {
         let speed = (self.pace * 31.) as u32;
         let rage = u32::from(self.hp <= self.max_hp / 2);
         let bits = self.flash | (self.strike << 4) | (gait << 8) | (speed << 16) | (rage << 21);
-        [
-            bits as f32,
-            self.charge as f32,
-            self.freeze as f32,
-            self.burn as f32,
-        ]
+        let windup = if self.charge == 0 {
+            0.
+        } else {
+            let duration = self.attack().windup.max(self.charge);
+            (duration + 1 - self.charge) as f32 / duration as f32
+        };
+        [bits as f32, windup, self.freeze as f32, self.burn as f32]
     }
     pub fn height(&self) -> f32 {
         [
@@ -846,6 +847,34 @@ mod tests {
             strikes += u32::from(h.bots[0].strike == 9);
         }
         assert!(strikes >= 5, "{strikes}");
+    }
+
+    #[test]
+    fn joint_motion_tracks_travel_and_attack_progress() {
+        let mut h = Horde::default();
+        h.bots[0] = unit(2, 0., 8.);
+        let before = h.bots[0].animation();
+        h.tick([0.; 3], 0);
+        let start = h.bots[0].animation();
+        assert_eq!(before[0], start[0], "no stride on a planted attack");
+        assert!(
+            (0. ..0.1).contains(&start[1]),
+            "the first windup frame must blend into rest"
+        );
+        for t in 1..h.bots[0].charge {
+            h.tick([0.; 3], t);
+        }
+        assert!(h.bots[0].animation()[1] > 0.96);
+        h.tick([0.; 3], 61);
+        let strike = h.bots[0].animation();
+        assert_eq!(strike[1], 0.);
+        assert_eq!((strike[0] as u32 >> 4) & 15, 9);
+        for t in 62..75 {
+            h.tick([0.; 3], t);
+        }
+        let walk = h.bots[0].animation()[0] as u32;
+        assert_ne!((walk >> 8) & 255, 0);
+        assert_ne!((walk >> 16) & 31, 0);
     }
 
     #[test]
