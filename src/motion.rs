@@ -966,27 +966,26 @@ mod tests {
     }
 
     #[test]
-    fn an_unassisted_walker_and_a_runner_can_reach_every_relay() {
-        use exact_game_core::math::atan2;
-
-        for tactical in [false, true] {
-            let mut p = Motion::default();
-            for [x, y] in world::GOALS {
-                for _ in 0..4000 {
-                    let direction = Vec2::new(x - p.x, y - p.y);
-                    if direction.length() <= 1.5 {
-                        break;
-                    }
-                    p.step(Control {
-                        yaw: atan2(direction.x, direction.y),
-                        forward: 1.0,
+    fn every_crossroads_has_multiple_exits_at_walk_and_tactical_speed() {
+        for [x, y] in world::STARTS {
+            for tactical in [false, true] {
+                let mut exits = 0;
+                for octant in 0..8 {
+                    let mut p = at(x, y);
+                    let walk = Control {
+                        yaw: octant as f32 * PI * 0.25,
+                        forward: 1.,
                         tactical,
                         ..Control::default()
-                    });
+                    };
+                    advance(&mut p, walk, if tactical { 63 } else { 126 });
+                    if Vec2::new(p.x - x, p.y - y).length() >= 10. {
+                        exits += 1;
+                    }
                 }
                 assert!(
-                    Vec2::new(x - p.x, y - p.y).length() <= 1.5,
-                    "missed relay {x},{y} at {p:?}"
+                    exits >= 3,
+                    "only {exits} exits from {x},{y}, tactical={tactical}"
                 );
             }
         }
