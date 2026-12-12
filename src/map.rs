@@ -318,7 +318,7 @@ impl Hud<'_> {
                 16.,
                 col - 35.,
                 CYAN,
-                "ROUND 1 UNLOCKS THE GRAPPLE.",
+                "HOLD E TO GRAPPLE A SURFACE.",
             );
         }
         if s.perks == 0 {

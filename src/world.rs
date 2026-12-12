@@ -599,81 +599,36 @@ pub fn pads() -> &'static [[f32; 3]] {
     })
 }
 
-pub fn anchors() -> &'static [[f32; 3]] {
-    static HOOKS: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
-    HOOKS.get_or_init(|| {
-        let mut points = vec![[1., 21., 11.]];
-        // A loose, staggered lattice of hooks makes traversing in any
-        // direction viable. Move the high hooks to the rims of tall mesas.
-        for j in 0..23 {
-            for i in 0..23 {
-                let x = -472. + i as f32 * 42.5 + 11. * sin(3.3 * j as f32 + 1.9 * i as f32);
-                let y = -112. + j as f32 * 42.5 + 11. * sin(2.4 * i as f32 - 3.8 * j as f32);
-                if reserved(x, y, 5.) || (x.abs() < 20. && (y - 12.).abs() < 27.) {
-                    continue;
-                }
-                let h = 11. + ((i * 5 + j * 7) % 8) as f32;
-                let z = floor(x, y);
-                if z - ground(x, y) < 34. {
-                    points.push([x, y, z + h]);
-                }
-            }
-        }
-        for (i, b) in blocks().iter().enumerate() {
-            if b.kind != FALL && (b.top - b.base < 20. || i % 2 == 0) {
-                continue;
-            }
-            let x = b.x + if i % 3 == 0 { -b.hx - 1.9 } else { b.hx + 1.9 };
-            let y = b.y - 0.51 * b.hy;
-            let z = b.top.min(ground(x, y) + 34.) + 1.7;
-            if !reserved(x, y, 3.) && floor(x, y) < z - 2. {
-                points.push([x, y, z]);
-            }
-        }
-        for [x, y] in OUTPOSTS.into_iter().skip(2) {
-            points.push([x, y, floor(x, y) + 10.]);
-        }
-        // Two staggered arcs keep a free line down the centre for the reveal.
-        // The threshold pair is reachable before taking the first step.
-        for side in [-1., 1.] {
-            for [x, y, z] in [
-                [26., 722., 37.],
-                [42., 752., 35.],
-                [26., 782., 37.],
-                [14., 752., 43.],
-            ] {
-                points.push([x * side, y, z]);
-            }
-        }
-        points
-    })
-}
+pub const GRAPPLE_RANGE: f32 = 88.;
 
-/// Pick the closest match in a forgiving forward cone, favouring near hooks
-/// when two line up. The sight test also applies to the tether during a swing.
+/// Return the first grip on the reticle ray. The near side of the contact
+/// stays visible to the same obstruction check as the line during a swing.
 pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
     let [dx, dy, dz] = dir;
     let magnitude = sqrt(dx * dx + dy * dy + dz * dz);
     if magnitude == 0. {
         return None;
     }
-    let mut best = None;
-    let mut score = 0.;
-    for &point in anchors() {
-        let (u, v, w) = (point[0] - x, point[1] - y, point[2] - z);
-        let dist2 = u * u + v * v + w * w;
-        if !(16. ..=3025.).contains(&dist2) {
-            continue;
-        }
-        let distance = sqrt(dist2);
-        let cosine = (u * dx + v * dy + w * dz) / (distance * magnitude);
-        let rating = cosine - 0.0012 * distance;
-        if cosine >= 0.9 && rating > score && clear([x, y, z], point) {
-            score = rating;
-            best = Some(point);
+    let eye = [x, y, z];
+    let ray = |d: f32| {
+        let k = d / magnitude;
+        [x + dx * k, y + dy * k, z + dz * k]
+    };
+    let mut lo = 0.;
+    let mut hi = GRAPPLE_RANGE;
+    if clear(eye, ray(hi)) {
+        return None;
+    }
+    for _ in 0..15 {
+        let mid = (lo + hi) * 0.5;
+        if clear(eye, ray(mid)) {
+            lo = mid;
+        } else {
+            hi = mid;
         }
     }
-    best
+    let hit = ray(lo - 0.01);
+    (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1])).then_some(hit)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -913,19 +868,28 @@ mod tests {
         let eye = [0., 0., 1.65];
         assert!(clear(eye, [0., 26., 1.65]));
         assert!(!clear(eye, [12., 22., 1.65]));
-        assert_eq!(
-            anchor(eye[0], eye[1], eye[2], [1., 21., 9.35]),
-            Some([1., 21., 11.])
-        );
-        assert_eq!(anchor(eye[0], eye[1], eye[2], [0., 0., 0.]), None);
     }
 
     #[test]
-    fn king_can_be_flanked_by_swinging_in_both_directions_from_the_threshold() {
-        for x in [-26., 26.] {
-            let hook = anchor(0., 699., 19.65, [x, 23., 17.35]);
-            assert_eq!(hook, Some([x, 722., 37.]));
-            assert!(!clear([0., 681., 19.65], hook.unwrap()));
+    fn grapple_aim_hits_the_first_surface_and_never_snaps_to_the_old_rings() {
+        let aim = |dir| anchor(0., 0., 1.65, dir);
+        let near = aim([12., 22., 1.]).unwrap();
+        assert!((near[0] - 4.5).abs() < 0.04 && (near[1] - 8.25).abs() < 0.04);
+        assert!(clear([0., 0., 1.65], near));
+        let ground = aim([0., 8., -1.65]).unwrap();
+        assert!((ground[1] - 8.).abs() < 0.04 && ground[2].abs() < 0.04);
+        assert_eq!(aim([0., 0., 0.]), None);
+        assert_eq!(aim([0., 0., 1.]), None);
+        assert_ne!(aim([1., 21., 9.35]), Some([1., 21., 11.]));
+    }
+
+    #[test]
+    fn grapple_reaches_both_court_walls_from_the_threshold() {
+        for x in [-62., 62.] {
+            let hook = anchor(0., 699., 19.65, [x, 23., 17.35]).unwrap();
+            assert!((hook[0] - x).abs() < 0.04 && (hook[2] - 37.).abs() < 0.04);
+            assert!(clear([0., 699., 19.65], hook));
+            assert!(!clear([0., 681., 19.65], hook));
         }
     }
 
@@ -970,10 +934,6 @@ mod tests {
                 assert!(
                     pads().iter().filter(local).count() >= 2,
                     "too few pads near {x},{y}"
-                );
-                assert!(
-                    anchors().iter().filter(local).count() >= 6,
-                    "too few anchors near {x},{y}"
                 );
                 assert!(nearby(x, y, 100.).count() >= 14, "no cover near {x},{y}");
             }

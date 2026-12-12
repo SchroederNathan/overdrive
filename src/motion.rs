@@ -26,7 +26,6 @@ pub struct Control {
     pub jump: bool,
     pub jump_held: bool,
     pub grapple: bool,
-    pub unlocked: bool,
     pub air_jump: bool,
     pub haste: bool,
 }
@@ -61,6 +60,7 @@ pub struct Motion {
     wall_lock: u8,
     rope: f32,
     detached: bool,
+    missed: bool,
     mantle: u8,
     start: Vec3,
     end: Vec3,
@@ -97,6 +97,7 @@ impl Default for Motion {
             wall_lock: 0,
             rope: 0.0,
             detached: false,
+            missed: false,
             mantle: 0,
             start: Vec3::ZERO,
             end: Vec3::ZERO,
@@ -324,7 +325,7 @@ impl Motion {
     }
 
     fn hook(&mut self, control: Control, forward: Vec2, v: &mut Vec2) {
-        if !control.unlocked || !control.grapple || self.detached {
+        if !control.grapple || self.detached {
             self.tether = None;
             return;
         }
@@ -337,6 +338,7 @@ impl Motion {
         }
         let (rise, run) = sin_cos(control.pitch);
         let ray = [forward.x * run, forward.y * run, rise];
+        self.missed = false;
         if let Some(hook) = world::anchor(self.x, self.y, self.eye(), ray) {
             let delta = self.to_hook(hook);
             let pull = delta.normalize_or_zero();
@@ -344,6 +346,13 @@ impl Motion {
             self.tether = Some(hook);
             *v += Vec2::new(pull.x, pull.y) * 5.0;
             self.launch(self.vz.max(8.5 + 4.0 * pull.z), false);
+        } else {
+            // Throw the line to its limit once. Holding a miss cannot grab
+            // a different surface while turning, or award an Overdrive link.
+            self.detached = true;
+            self.missed = true;
+            let eye = [self.x, self.y, self.eye()];
+            self.cast_at = std::array::from_fn(|i| eye[i] + ray[i] * world::GRAPPLE_RANGE);
         }
     }
 
@@ -380,6 +389,9 @@ impl Motion {
         if let Some(point) = self.tether {
             self.cast_at = point;
             self.reach = (self.reach + 1).min(REACH_TICKS);
+        } else if self.missed {
+            self.reach = (self.reach + 1).min(REACH_TICKS);
+            self.missed = self.reach < REACH_TICKS;
         } else {
             self.reach = self.reach.saturating_sub(1);
             if self.reach == 0 {
@@ -581,7 +593,6 @@ mod tests {
         jump_held: false,
         dodge: false,
         grapple: false,
-        unlocked: false,
         air_jump: false,
         haste: false,
     };
@@ -768,24 +779,45 @@ mod tests {
     }
 
     #[test]
-    fn grapple_needs_an_unlock_and_aim_then_swings_and_carries_momentum() {
+    fn grapple_miss_casts_once_and_retracts_even_when_held_or_tapped() {
+        for hold in [1, 48] {
+            let mut p = Motion::default();
+            let mut restored = p;
+            for tick in 0..48 {
+                let input = Control {
+                    grapple: tick < hold,
+                    pitch: FRAC_PI_2,
+                    ..Control::default()
+                };
+                p.step(input);
+                if tick == 11 {
+                    restored = data::decode::<Motion>(&data::encode(&p)).unwrap();
+                } else if tick > 11 {
+                    restored.step(input);
+                    assert_eq!(p, restored);
+                }
+                assert_eq!(p.tether, None);
+                assert!(p.grounded && p.speed() == 0.);
+                if tick == 15 {
+                    assert!(p.reach >= 14 && p.cast_at[2] > p.eye() + 40.);
+                }
+                if tick >= 36 {
+                    assert_eq!(p.reach, 0);
+                    assert_eq!(p.cast_at, [0.; 3]);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn grapple_on_a_cliff_swings_and_carries_momentum() {
         let mut p = Motion::default();
         let cast = Control {
             grapple: true,
-            unlocked: true,
-            pitch: 0.42,
+            yaw: -0.41,
+            pitch: 0.37,
             ..RUN
         };
-        p.step(Control {
-            unlocked: false,
-            ..cast
-        });
-        assert_eq!(p.tether, None);
-        p.step(Control {
-            pitch: -FRAC_PI_2,
-            ..cast
-        });
-        assert_eq!(p.tether, None);
         advance(&mut p, cast, 28);
         let anchor = p.tether.unwrap();
         assert!(p.speed() > 12.0 && p.z > 0.6);
@@ -801,7 +833,7 @@ mod tests {
             );
         }
         assert_eq!(p, loaded);
-        assert!(p.x < 0.0 && p.y > anchor[1] - 6.0);
+        assert!(p.x < 0. && p.to_hook(anchor).length() < 20., "{p:?}");
         let speed = p.speed();
         let mut launch = p;
         p.step(RUN);
@@ -820,8 +852,8 @@ mod tests {
         let mut p = Motion::default();
         let cast = Control {
             grapple: true,
-            unlocked: true,
-            pitch: 0.42,
+            yaw: -0.41,
+            pitch: 0.37,
             ..RUN
         };
         advance(&mut p, cast, 12);
@@ -997,10 +1029,11 @@ mod tests {
     }
 
     #[test]
-    fn terrain_and_camera_hold_up_under_mixed_input_at_every_anchor() {
+    fn terrain_and_camera_hold_up_under_mixed_input_at_every_cliff() {
         use exact_game_core::math::atan2;
-        for (index, &[x, y, z]) in world::anchors().iter().enumerate() {
-            let mut p = at(x, y - 7.);
+        for (index, b) in world::blocks().iter().enumerate() {
+            let (x, y, z) = (b.x, b.y - b.hy, b.top - 0.2);
+            let mut p = at(x, (y - 7.).max(-140.));
             p.z = support(p.x, p.y);
             for n in 0..200 {
                 let yaw = if n < 75 {
@@ -1023,7 +1056,6 @@ mod tests {
                     dodge: n % 69 == 27,
                     slide: n % 97 == 90,
                     grapple: n < 68,
-                    unlocked: true,
                     air_jump: true,
                     ..Control::default()
                 });

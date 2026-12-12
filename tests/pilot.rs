@@ -612,55 +612,45 @@ fn crossing_the_shore_starts_wading() {
 }
 
 #[test]
-fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
+fn grapple_is_available_before_round_one_without_capturing_right_click_or_build_navigation() {
     let mut p = Pilot::start();
-    let hook = world::anchors()[0];
+    let target = [-13., 30., 14.];
     for _ in 0..24 {
-        let facing = p.face(hook);
+        let facing = p.face(target);
         p.frame(&["MouseRight"]);
         if facing {
             break;
         }
     }
-    assert!(p.state().body.tether.is_none());
-    p.frame(&["MouseLeft"]);
-    for _ in 0..1000 {
-        if p.state().grapple() {
-            break;
-        }
-        p.fight([0., -6.]);
-    }
-    assert!(p.state().grapple());
-    // Different flanks can force a last-second dodge behind the wall.
-    // Step back into the open lane before aiming for the original hook.
-    for _ in 0..80 {
-        let s = p.state();
-        if s.distance([0., 0.]) < 1.5 && s.body.speed() < 0.1 {
-            break;
-        }
-        if s.distance([0., 0.]) >= 1.5 && p.face([0., 0., 1.65]) {
-            p.frame(&["KeyW", "ShiftLeft"]);
-        } else {
-            p.frame(&[]);
-        }
-    }
-    assert!(world::clear(p.state().eye(), hook));
-    for _ in 0..30 {
-        let facing = p.face(hook);
-        p.frame(&[]);
-        if facing {
-            break;
-        }
-    }
-    p.hold(&["MouseRight", "KeyW", "ShiftLeft"], 28);
+    assert_eq!(p.state().body.tether, None);
+    p.frame(&["KeyB"]);
+    p.frame(&["KeyE"]);
+    assert_eq!(p.state().shop.tab, 1);
+    p.frame(&["KeyB", "KeyE"]);
+    p.frame(&["KeyE"]);
+    assert_eq!(p.state().body.tether, None, "the shop owns that press");
+    p.frame(&[]);
+    p.hold(&["KeyE", "KeyW", "ShiftLeft"], 28);
     let swing = p.state().body;
-    assert_eq!(swing.tether, Some(hook));
+    assert_eq!(p.state().wave, 0);
+    let hit = swing
+        .tether
+        .expect("E should grip the waterfall cliff immediately");
+    for (actual, aimed) in hit.into_iter().zip(target) {
+        assert!((actual - aimed).abs() < 0.35, "missed aim: {hit:?}");
+    }
     assert!(swing.speed() > 12. && swing.z > 0.6);
     p.record("grapple");
-    p.frame(&["MouseRight", "KeyW", "Space"]);
+    p.frame(&["KeyE", "KeyW", "Space"]);
     let release = p.state().body;
     assert!(release.tether.is_none() && release.vz > 5.);
     assert!(release.speed() >= swing.speed() - 0.2);
+    p.hold(&["KeyE"], 10);
+    assert!(p.state().body.tether.is_none());
+    p.frame(&[]);
+    p.frame(&["KeyK"]);
+    assert!(p.state().body.tether.is_some());
+    p.check_replay();
 }
 
 #[test]
@@ -668,7 +658,7 @@ fn shop_freezes_the_countdown_until_the_player_closes_it() {
     let mut p = Pilot::start();
     p.hold(&[], 60);
     for _ in 0..1200 {
-        if p.state().grapple() {
+        if p.state().wait > 0 {
             break;
         }
         p.fight([0., -6.]);

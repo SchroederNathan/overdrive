@@ -218,7 +218,9 @@ impl State {
         100
     }
     pub fn grapple(&self) -> bool {
-        self.wave > 1 || self.wave == 1 && self.horde.remaining() == 0
+        self.body.tether.is_some()
+            || (self.body.reach == 0
+                && world::anchor(self.body.x, self.body.y, self.body.eye(), self.direction()).is_some())
     }
     fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);
@@ -323,8 +325,11 @@ impl State {
             dodge: c.pressed("dodge"),
             jump: c.pressed("jump"),
             jump_held: c.held("jump"),
-            grapple: c.held("grapple"),
-            unlocked: self.grapple(),
+            // E browses Build while the sheet is open. Start a cast only on
+            // a new press in play, never on a key held through the menu.
+            grapple: c.pressed("next")
+                || c.pressed("grapple")
+                || prev.tether.is_some() && (c.held("next") || c.held("grapple")),
             air_jump: self.has(0),
             haste: self.has(2),
         });
@@ -355,10 +360,12 @@ impl State {
         if p.wet && !prev.wet {
             self.events |= 8
         }
-        if p.tether.is_some() && prev.tether.is_none() {
+        if p.reach > 0 && prev.reach == 0 {
             self.inspect = 0;
             self.gloves = 0;
             self.recovery = 0;
+        }
+        if p.tether.is_some() && prev.tether.is_none() {
             self.events |= 16
         }
         if p.mode() == "SLIDE" && prev.mode() != "SLIDE" {
@@ -612,7 +619,6 @@ pub fn bindings() -> Bindings {
         ("tactical", "KeyV"),
         ("slide", "KeyC"),
         ("dodge", "KeyQ"),
-        ("grapple", "MouseRight"),
         ("build", "KeyB"),
         ("next", "KeyE"),
         ("cycle", "KeyX"),

@@ -589,18 +589,16 @@ impl Hud<'_> {
         };
         self.slab(self.w - 32. - w, y - 30., w, 32., INK);
         self.fit(self.w - 32. - w * 0.5, y - 23., 16., w - 20., tint, &gear);
-        if s.grapple() {
-            let room = 323. - w;
-            self.slab(x, y - 27., room + 4., 29., NAVY);
-            self.fit(
-                x + room * 0.5,
-                y - 20.,
-                15.,
-                room - 13.,
-                CYAN,
-                "RMB   GRAPPLE",
-            );
-        }
+        let room = 323. - w;
+        self.slab(x, y - 27., room + 4., 29., NAVY);
+        self.fit(
+            x + room * 0.5,
+            y - 20.,
+            15.,
+            room - 13.,
+            if s.grapple() { CYAN } else { COOL },
+            "E   GRAPPLE",
+        );
         if s.overclock > 0 {
             self.slab(x + 145., y - 58., 172., 28., INK);
             self.fit(
@@ -668,13 +666,7 @@ impl Hud<'_> {
         if crate::enemies::warning(s).is_some() {
             return;
         } else if s.wait > 0 && s.wave > 0 && !crate::arena::royal(s.wave) {
-            let bonus = if s.wave == 1 {
-                "GRAPPLE ONLINE   /   "
-            } else if !s.wounded {
-                "FLAWLESS   /   "
-            } else {
-                ""
-            };
+            let bonus = if s.wounded { "" } else { "FLAWLESS   /   " };
             self.tag(
                 x,
                 y,
@@ -689,14 +681,9 @@ impl Hud<'_> {
                 &format!("{}   /   X TO SWAP", NAMES[s.weapon as usize]),
             );
         } else if p.tether.is_some() {
-            self.tag(x, y, CYAN, "RELEASE RMB TO LAUNCH");
+            self.tag(x, y, CYAN, "SPACE   LAUNCH   /   RELEASE TO COAST");
         } else if p.mode() == "WALL RUN" {
             self.tag(x, y, CYAN, "SPACE   KICK OFF");
-        } else if s.grapple()
-            && s.horde.remaining() == 0
-            && world::anchor(p.x, p.y, p.eye(), s.direction()).is_some()
-        {
-            self.tag(x, y, CYAN, "HOLD RMB TO SWING");
         } else if s.wave == 0 && s.time > 0 && self.w > 1170. {
             self.tag(
                 x,
@@ -759,7 +746,7 @@ impl Hud<'_> {
             ("SPACE", "JUMP / MANTLE"),
             ("C", "SLIDE"),
             ("Q", "DODGE"),
-            ("RMB", "SWING"),
+            ("E / K", "GRAPPLE"),
             ("LMB", "FIRE"),
             ("R", "RELOAD"),
             ("X", "SWAP WEAPON"),

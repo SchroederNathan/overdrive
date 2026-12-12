@@ -793,9 +793,6 @@ impl Scenery {
         for &[x, y, z] in pads() {
             self.put(15, [x, y, z], [1.; 3], 0., 140.);
         }
-        for &[x, y, z] in anchors() {
-            self.styled(16, [x, y, z], [0.79; 3], 0., 1., 140.);
-        }
     }
 
     fn skyline(&mut self, rand: &mut impl FnMut() -> f32) {
