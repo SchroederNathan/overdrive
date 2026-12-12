@@ -1,18 +1,9 @@
 {
   "rogue-shooter-exact-stable": {
-    "total": 3780185,
-    "grow": [
-      {
-        "bytes": 2473,
-        "for": "Separate wave arrival timing from the ammo counter in the GPU frame data."
-      },
-      {
-        "bytes": 221597,
-        "for": "Blender shop illustrations, run economy, animated powers, attack telegraphs and five cast cues."
-      }
-    ],
+    "total": 4000268,
+    "grow": [],
     "tierAllowance": {
-      "bytes": 3677184,
+      "bytes": 3673088,
       "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects and the sound bank including five power cues."
     }
   },
@@ -38,10 +29,14 @@
       {
         "bytes": 211758,
         "for": "Blender shop illustrations, run economy, animated powers, attack telegraphs and five cast cues."
+      },
+      {
+        "bytes": 6552,
+        "for": "Keep angled HUD panels, stripes and meter segments aligned at every width."
       }
     ],
     "tierAllowance": {
-      "bytes": 3632128,
+      "bytes": 3639296,
       "for": "71 Blender field meshes, the arm rig, poses, shop prints, surface and glyph atlases, cel effects and the sound bank including five power cues."
     }
   }
