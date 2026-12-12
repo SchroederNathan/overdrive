@@ -112,7 +112,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
     assert!(
-        kit.len() >= 60,
+        kit.len() >= 71,
         "incomplete field kit; fix: bake the full Blender library"
     );
     kit
@@ -485,7 +485,7 @@ pub fn scenery() -> Vec<Decor> {
                     r += 0.4;
                 }
                 let u = x + sign * (r + 0.61);
-                if nearby(u, v, 0.71).next().is_some() || path(u, v) < 0.26 {
+                if nearby(u, v, 0.71).next().is_some() || path(u, v) < 0.26 || beside_stall(u, v) {
                     continue;
                 }
                 let bank = ground(u, v);
@@ -553,6 +553,8 @@ pub fn scenery() -> Vec<Decor> {
                 if !reserved(u, v, span + 1.)
                     && verge(l, m, 0.63)
                     && verge(r, n, 0.63)
+                    && !beside_stall(l, m)
+                    && !beside_stall(r, n)
                     && nearby(u, v, 2.).next().is_none()
                     && water(u, v).is_none()
                 {
@@ -571,7 +573,10 @@ pub fn scenery() -> Vec<Decor> {
                             for k in 0..=choice % 3 {
                                 let t = 2.34 + k as f32 * 4.17;
                                 let (ox, oy) = (px + t * rail.cos(), py - t * rail.sin());
-                                if !verge(ox, oy, 0.83) {
+                                if !verge(ox, oy, 0.83)
+                                    || beside_stall(ox, oy)
+                                    || beside_stall(ox + 2. * rail.cos(), oy - 2. * rail.sin())
+                                {
                                     break;
                                 }
                                 put(53, ox, oy, ground(ox, oy), 1., 1., 1., rail, 0., 84.);
@@ -758,6 +763,142 @@ pub fn scenery() -> Vec<Decor> {
     list
 }
 
+struct Lot {
+    x: f32,
+    y: f32,
+    yaw: f32,
+    base: f32,
+    top: f32,
+    width: f32,
+    depth: f32,
+}
+
+// Survey a few dry, near-level sites off each approach. Align the long edge
+// with the local tangent of the track, facing the open road.
+fn lots() -> &'static [Lot] {
+    static DATA: std::sync::OnceLock<Vec<Lot>> = std::sync::OnceLock::new();
+    DATA.get_or_init(|| {
+        let mut nodes: Vec<Lot> = Vec::new();
+        for (i, &[cx, cy]) in crossings().iter().enumerate() {
+            let start = nodes.len();
+            for ring in 0..4 {
+                // On the steep outer rim the first approaches may have no
+                // suitable footing. Search a little farther down the slope.
+                if ring >= 2 + i % 2 && nodes.len() > start {
+                    break;
+                }
+                let tries = if ring == 3 { 1_440 } else { 96 };
+                for j in 0..tries {
+                    let angle =
+                        ((j * 37 + i * 7 + ring * 13) % 96) as f32 * std::f32::consts::TAU / 96.;
+                    let r = if ring == 3 {
+                        34. + (j / 96) as f32
+                    } else {
+                        11. + ring as f32 * 9.5 + ((i + j * 5) % 9) as f32
+                    };
+                    let (sn, cs) = angle.sin_cos();
+                    let (x, y) = (cx + r * sn, cy + r * cs);
+                    if !verge(x, y, 2.4)
+                        || nearby(x, y, 3.54).next().is_some()
+                        || path(x, y) > 8.
+                        || nodes
+                            .iter()
+                            .any(|n| (n.x - x).abs() < 8. && (n.y - y).abs() < 8.)
+                    {
+                        continue;
+                    }
+                    let yaw = (path(x + 0.5, y) - path(x - 0.5, y))
+                        .atan2(path(x, y + 0.5) - path(x, y - 0.5));
+                    let (s, c) = yaw.sin_cos();
+                    let width = [3.71, 2.63, 4.22, 2.74][sector(x, y)];
+                    let depth = 2.63;
+                    let mut base = ground(x, y);
+                    let mut top = base;
+                    for a in [-0.5, 0., 0.5] {
+                        for b in [-0.5, 0., 0.5] {
+                            let u = x + a * width * c + b * depth * s;
+                            let v = y - a * width * s + b * depth * c;
+                            let z = ground(u, v);
+                            base = base.min(z);
+                            top = top.max(z);
+                        }
+                    }
+                    if top - base < 0.78 {
+                        nodes.push(Lot {
+                            x,
+                            y,
+                            yaw,
+                            base: base - 0.14,
+                            top: top + 0.064,
+                            width,
+                            depth,
+                        });
+                        break;
+                    }
+                }
+            }
+        }
+        nodes
+    })
+}
+
+pub(crate) fn beside_stall(x: f32, y: f32) -> bool {
+    lots()
+        .iter()
+        .any(|p| (p.x - x).abs() < 3.4 && (p.y - y).abs() < 3.4)
+}
+
+pub fn furnishings() -> Vec<Decor> {
+    let mut items = Vec::new();
+    let mut put = |id, at, size, yaw, distance| {
+        items.push(Decor {
+            id,
+            item: Item::place(id, at, size, yaw, 0.),
+            distance,
+            radius: 6.,
+        })
+    };
+    for (
+        i,
+        &Lot {
+            x,
+            y,
+            yaw,
+            base,
+            top,
+            width,
+            depth,
+        },
+    ) in lots().iter().enumerate()
+    {
+        let area = sector(x, y);
+        // Keep rigid wheels, rails and windmill legs on a level footing
+        // even beside a sloped road. The plinth reaches the lowest corner.
+        let bed = [20, 19, 19, 21][area];
+        let draw = [102., 173., 116., 148.][area];
+        put(bed, [x, y, base], [width, depth, top - base], yaw, draw);
+        put(67 + area, [x, y, top], [1.; 3], yaw, draw);
+        let (s, c) = yaw.sin_cos();
+        for sign in [-1., 1.] {
+            let shift = sign * (width * 0.5 + 0.83);
+            let u = x + shift * c + 0.64 * s;
+            let v = y - shift * s + 0.64 * c;
+            if !verge(u, v, 0.68) {
+                continue;
+            }
+            let z = ground(u, v);
+            match area {
+                0 if sign > 0. => put(59, [u, v, z], [0.78, 0.78, 0.71], yaw, 112.),
+                1 if sign < 0. && i % 2 == 0 => put(59, [u, v, z], [0.67; 3], yaw, 112.),
+                2 => put(51, [u, v, z - 0.05], [1.12, 1.17, 1.91], yaw, 65.),
+                3 => put(44, [u, v, z - 0.07], [1.23, 1.71, 2.9], yaw, 58.),
+                _ => put(23, [u, v, z - 0.09], [2.31, 2.42, 1.63], yaw, 73.),
+            }
+        }
+    }
+    items
+}
+
 // Sun visibility projected on the basin floor, independent of camera distance.
 pub fn shade() -> Vec<u8> {
     const SIDE: i32 = 1536;
@@ -813,4 +954,27 @@ fn the_whole_basin_has_working_settlements() {
         "missing caldera machinery"
     );
     assert!(count(56) >= 15, "no natural skyline");
+}
+
+#[test]
+fn all_routes_reach_furnished_ground_in_every_district() {
+    let mut counts = [0usize; 4];
+    for lot in lots() {
+        let (x, y) = (lot.x, lot.y);
+        let area = sector(x, y);
+        counts[area] += 1;
+        assert!(verge(x, y, 2.4));
+        assert!(nearby(x, y, 3.54).next().is_none());
+        assert!(lot.base <= ground(x, y) && lot.top >= ground(x, y));
+        assert!(lot.top - lot.base < 1.);
+    }
+    for count in counts {
+        assert!(count >= 30, "underserved district {counts:?}");
+    }
+    for &[x, y] in crossings() {
+        assert!(
+            lots().iter().any(|lot| (x - lot.x).hypot(y - lot.y) < 49.),
+            "empty crossroads {x},{y}"
+        );
+    }
 }

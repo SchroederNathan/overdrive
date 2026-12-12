@@ -49,7 +49,7 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
     let edge = world::path(x, y);
     let tree = id == TREE;
     if edge < 0.16
-        || (tree && edge <= 2.8)
+        || (tree && (edge <= 2.8 || crate::landscape::beside_stall(x, y)))
         || world::reserved(x, y, if tree { 4. } else { 1.2 })
         || x.abs() > 500.
         || !(-140. ..=860.).contains(&y)
@@ -331,6 +331,7 @@ mod tests {
                 assert!(z <= world::ground(u, v) + 0.001 && z >= world::ground(u, v) - 0.32);
                 if p.id == TREE {
                     assert!(world::path(u, v) > 2.8);
+                    assert!(!crate::landscape::beside_stall(u, v));
                 }
                 assert!(p.size.into_iter().all(|s| s.is_finite() && s > 0.));
             }
