@@ -169,11 +169,9 @@ impl Hud<'_> {
                 tab(i)
             };
             let active = i == index;
-            self.slab(
-                x,
-                y,
-                width,
-                height,
+            let face = Slab::within([x, y, width, height]);
+            self.paint(
+                face,
                 if active {
                     GOLD
                 } else if hover == Some(i as u8) {
@@ -181,9 +179,10 @@ impl Hud<'_> {
                 } else {
                     NAVY
                 },
+                1.,
             );
             if active {
-                self.sheet([x + 2., y + height - 4., width * 0.928, 4.], 0xE88224);
+                self.paint(face.part(0., height - 4., face.w, 4.), 0xE88224, 1.);
             }
             let color = if active { INK } else { WHITE };
             self.fit(x + width * 0.5, y + 19., 27., width - 64., color, title);

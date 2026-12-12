@@ -119,6 +119,45 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     }
 }
 
+// A slab is laid out in horizontal rows. Each row starts SLANT units
+// farther left per unit of height. Children share the parent's coordinate
+// system even if they are only a few pixels wide or tall.
+const SLANT: f32 = 0.30;
+
+#[derive(Clone, Copy)]
+struct Slab {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+}
+
+impl Slab {
+    fn within([x, y, w, h]: [f32; 4]) -> Self {
+        // Keep both extreme corners inside the original layout / hit box.
+        let lean = SLANT * h;
+        Self {
+            x: x + lean,
+            y,
+            w: w - lean,
+            h,
+        }
+    }
+
+    fn left_at(self, dy: f32) -> f32 {
+        self.x - SLANT * dy
+    }
+
+    fn part(self, dx: f32, dy: f32, w: f32, h: f32) -> Self {
+        Self {
+            x: self.left_at(dy) + dx,
+            y: self.y + dy,
+            w,
+            h,
+        }
+    }
+}
+
 struct Hud<'a> {
     items: &'a mut Vec<Item>,
     scale: f32,
@@ -142,13 +181,22 @@ impl Hud<'_> {
         ));
     }
 
-    fn slab(&mut self, x: f32, y: f32, w: f32, h: f32, color: u32) {
-        self.shape([x, y, w, h], color, 1., 3, 0.);
+    fn paint(&mut self, face: Slab, color: u32, alpha: f32) {
+        self.shape([face.x, face.y, face.w, face.h], color, alpha, 3, SLANT);
     }
 
-    fn panel(&mut self, x: f32, y: f32, w: f32, h: f32) {
-        self.slab(x - 3., y - 3., w + 6., h + 8., INK);
-        self.slab(x, y, w, h, NAVY);
+    fn slab(&mut self, x: f32, y: f32, w: f32, h: f32, color: u32) {
+        self.paint(Slab::within([x, y, w, h]), color, 1.);
+    }
+
+    fn panel(&mut self, rect: [f32; 4], accent: Option<(f32, u32)>) -> Slab {
+        let face = Slab::within(rect);
+        self.paint(face.part(-3., -3., face.w + 6., face.h + 8.), INK, 1.);
+        self.paint(face, NAVY, 1.);
+        if let Some((width, color)) = accent {
+            self.paint(face.part(0., 0., width, face.h), color, 1.);
+        }
+        face
     }
 
     fn mark(&mut self, x: f32, y: f32, d: f32, color: u32, kind: u32) {
@@ -190,28 +238,22 @@ impl Hud<'_> {
     fn tag(&mut self, x: f32, y: f32, color: u32, s: &str) {
         let cap = 19_f32.min((self.w - 80.) / width(1., s));
         let w = width(cap, s) + 42.;
-        self.panel(x - w * 0.5, y, w, cap + 20.);
-        self.slab(x - w * 0.5 - 3., y, 7., cap + 20., color);
+        self.panel([x - w * 0.5, y, w, cap + 20.], Some((7., color)));
         self.centered(x, y + 9., cap, color, s);
     }
 
-    fn meter(&mut self, [x, y, w, h]: [f32; 4], ratio: f32, color: u32, ticks: usize) {
-        let shape = if w > 300. { 0 } else { 3 };
-        self.shape([x - 3., y - 3., w + 6., h + 6.], INK, 1., shape, 0.);
-        self.shape([x, y, w, h], STEEL, 1., shape, 0.);
-        let fill = w * ratio.clamp(0., 1.);
+    fn meter(&mut self, rect: [f32; 4], ratio: f32, color: u32, ticks: usize) {
+        let bar = Slab::within(rect);
+        self.paint(bar.part(-3., -3., bar.w + 6., bar.h + 6.), INK, 1.);
+        self.paint(bar, STEEL, 1.);
+        let fill = bar.w * ratio.clamp(0., 1.);
         if fill > 0. {
-            self.shape([x, y, fill, h], color, 1., shape, 0.);
-            self.shape([x + 1., y, fill, 2.], WHITE, 0.53, shape, 0.);
+            self.paint(bar.part(0., 0., fill, bar.h), color, 1.);
+            self.paint(bar.part(0., 0., fill, 2.), WHITE, 0.53);
         }
         for i in 1..ticks {
-            self.shape(
-                [x + w * i as f32 / ticks as f32 - 1., y, 2., h],
-                INK,
-                0.8,
-                0,
-                0.20,
-            );
+            let x = bar.w * i as f32 / ticks as f32;
+            self.paint(bar.part(x - 1., 0., 2., bar.h), INK, 0.8);
         }
     }
 
@@ -231,7 +273,7 @@ impl Hud<'_> {
             let size = 34. + 15. * ease(t, 247., 268.);
             let mid = self.w * 0.5;
             let y = self.h - 115.;
-            self.shape([mid - 300., y - 14., 600., 78.], INK, 0.88, 3, 0.);
+            self.paint(Slab::within([mid - 300., y - 14., 600., 78.]), INK, 0.88);
             for dir in [-1., 1.] {
                 let x = mid + dir * 266.;
                 self.line([x - dir * 35., y + 24.], [x, y + 24.], 3., GOLD);
@@ -259,21 +301,33 @@ impl Hud<'_> {
         };
         let panel_w = 292_f32
             .max(width(16., &detail) + 55.)
-            .max(width(24., title) + 48.);
-        self.panel(28., 44., panel_w, 77.);
-        self.slab(28., 44., 7., 77., GOLD);
+            .max(width(24., title) + 60.);
+        let mission = self.panel([28., 44., panel_w, 77.], Some((7., GOLD)));
         self.slab(26., 18., 179., 33., INK);
         self.slab(30., 21., 171., 27., GOLD);
         self.fit(116., 26., 17., 150., WHITE, DISTRICTS[sector]);
-        self.slab(200., 21., 115., 28., INK);
+        self.slab(195., 21., 120., 28., INK);
         self.fit(257., 27., 15., 108., WHITE, &wave_label(s));
-        self.label(50., 59., 24., WHITE, title);
-        self.label(48., 94., 16., if left > 0 { GOLD } else { COOL }, &detail);
+        self.label(
+            mission.left_at(15.) + 16.,
+            mission.y + 15.,
+            24.,
+            WHITE,
+            title,
+        );
+        self.label(
+            mission.left_at(50.) + 16.,
+            mission.y + 50.,
+            16.,
+            if left > 0 { GOLD } else { COOL },
+            &detail,
+        );
 
         let prompt = s.time < 480 && s.wave < 2;
         let credit = if prompt { GOLD } else { NAVY };
-        self.slab(31., 126., 136., 34., INK);
-        self.slab(160., 126., 140., 34., credit);
+        let wallet = Slab::within([31., 126., 269., 34.]);
+        self.paint(wallet, INK, 1.);
+        self.paint(wallet.part(wallet.w - 130., 0., 130., wallet.h), credit, 1.);
         self.fit(100., 133., 18., 116., GOLD, &format!("{} CR", s.credits));
         self.fit(
             230.,
@@ -291,7 +345,7 @@ impl Hud<'_> {
                 13 => "WORLD-BREAKER",
                 _ => "THE HOLLOW KING",
             };
-            self.panel(x - w * 0.5, y - 7., w, 53.);
+            self.panel([x - w * 0.5, y - 7., w, 53.], None);
             self.centered(x, y, 21., WHITE, name);
             self.meter(
                 [x - w * 0.5 + 34., y + 28., w - 68., 13.],
@@ -311,8 +365,7 @@ impl Hud<'_> {
                 } else {
                     attack.to_owned()
                 };
-                self.panel(x - 188., top, 376., 67.);
-                self.slab(x - 188., top, 9., 67., tint);
+                self.panel([x - 188., top, 376., 67.], Some((9., tint)));
                 self.fit(x, top + 8., 20., 334., tint, &heading);
                 self.fit(x, top + 35., 22., 334., WHITE, counter);
             }
@@ -368,8 +421,8 @@ impl Hud<'_> {
         let y = self.h - 92.;
         let p = &s.body;
         let color = if s.health < 28 { RED } else { GREEN };
-        self.panel(26., y, 323., 65.);
-        self.slab(38., y - 29., 79., 30., INK);
+        self.panel([26., y, 323., 65.], None);
+        self.slab(38., y - 29., 89., 30., INK);
         self.centered(78., y - 23., 17., GOLD, &format!("LV {:02}", s.level()));
         let status = format!("{}   /   {} M/S", p.mode(), (p.speed() + 0.5) as u32);
         self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
@@ -411,7 +464,7 @@ impl Hud<'_> {
         let x = self.w - 349.;
         let i = s.weapon as usize;
         let color = [GOLD, CYAN, 0xFF803B, VIOLET][i];
-        self.panel(x, y, 323., 65.);
+        self.panel([x, y, 323., 65.], None);
         let banner = if s.reload > 0 {
             "RELOADING".to_string()
         } else if s.weapon != 0 {
@@ -466,7 +519,7 @@ impl Hud<'_> {
         self.fit(self.w - 32. - w * 0.5, y - 23., 16., w - 20., tint, &gear);
         if s.grapple() {
             let room = 323. - w;
-            self.slab(x, y - 27., room, 29., NAVY);
+            self.slab(x, y - 27., room + 4., 29., NAVY);
             self.fit(
                 x + room * 0.5,
                 y - 20.,
@@ -661,6 +714,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn slab_accents_follow_the_face_at_every_height_and_width() {
+        for (w, h) in [
+            (376., 67.),
+            (292., 77.),
+            (144., 39.),
+            (384., 65.),
+            (220., 67.),
+        ] {
+            let face = Slab::within([35., 48., w, h]);
+            let stripe = face.part(0., 0., 7., h);
+            let foot = face.part(0., h - 4., face.w, 4.);
+            assert!((stripe.left_at(h) - 35.).abs() < 0.001);
+            assert!((face.x + face.w - (35. + w)).abs() < 0.001);
+            assert!(stripe.x > stripe.left_at(h) + 0.25 * h);
+            for y in [0., h * 0.5, h] {
+                assert_eq!(stripe.left_at(y), face.left_at(y));
+            }
+            for y in [0., 2., 4.] {
+                assert!((foot.left_at(y) - face.left_at(h - 4. + y)).abs() < 0.001);
+            }
+        }
+    }
+
+    #[test]
     fn summaries_distinguish_the_next_boss() {
         let mut s = State::default();
         s.wait = 60;
@@ -677,7 +754,7 @@ mod tests {
     #[test]
     fn boss_callouts_follow_the_health_bar_onto_a_second_row() {
         for w in [760., 900., 1169., 1175., 1200., 1600., 1920.] {
-            let panel = 48. + width(24., "SLAY WORLD-BREAKER");
+            let panel = 60. + width(24., "SLAY WORLD-BREAKER");
             let (bar_w, top, callout) = boss_rows(w, panel);
             assert!(top > 160. || (w - bar_w) * 0.5 > panel + 28.);
             assert!(callout > top + 50.);

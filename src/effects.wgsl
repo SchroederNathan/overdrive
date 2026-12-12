@@ -276,7 +276,13 @@ struct Overlay {
 @vertex fn sprite(@location(0) uv:vec2f,@builtin(instance_index) index:u32)->Overlay{
     let t=atlas[exact_record(index).word0];
     var o:Overlay;
-    var xy=t.at.xy+t.at.zw*.5+rotate((uv-.5)*t.at.zw,t.size.w);
+    var xy=t.at.xy+uv*t.at.zw;
+    if t.size.z==3. {
+        // A shared shear keeps narrow accents parallel to the panel.
+        xy.x-=uv.y*t.at.w*t.size.w;
+    }else if t.size.w!=0. {
+        xy=t.at.xy+t.at.zw*.5+rotate((uv-.5)*t.at.zw,t.size.w);
+    }
     if t.size.z>=32. {xy.x+=(.5-uv.y)*t.at.w*.119;}
     o.clip=vec4f(xy*vec2f(2./(900.*aspect()),-2./900.)+vec2f(-1.,1.),1.,1.);
     o.uv=uv;o.paint=t.size;
@@ -317,7 +323,6 @@ struct Overlay {
         }
     }else if k==1u {a*=1.-smoothstep(.97,1.,dist);}
     else if k==2u {a*=1.-smoothstep(.97,1.,taxi);}
-    else if k==3u {if abs(p.x+p.y*.061)>.939 {discard;}}
     else if k==4u {if dist>1.||dist<.89{discard;}}
     else if k==5u {if dist>.76+.21*cos(12.*atan2(p.y,p.x)){discard;}}
     else if k==6u {if taxi>1.||taxi<.76{discard;}}
