@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 
 
 const dir = process.argv[2] ?? import.meta.dirname + '/dist';
-const { argumentsShape, seed, encode, decodeReport } = await import(resolve(dir, 'worker.mjs'));
+const { argumentsShape, seed, encode, input, decodeReport } = await import(resolve(dir, 'worker.mjs'));
 const tickRate = 60;
 const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
 const sizes = [[1280, 720, 1], [812, 375, 1.5], [393, 852, 1.5], [3440, 1440, 0.539]];
@@ -72,7 +72,10 @@ for (const [width, height, ratio] of sizes) {
       yaw: frame.readFloatLE(index - 8),
       pitch: frame.readFloatLE(index - 4),
       arrival: frame.readFloatLE(index + 40),
+      focal: frame.readFloatLE(index + 56),
       speed: frame.readFloatLE(index + 68),
+      attached: frame.readFloatLE(index + 84),
+      reachable: frame.readFloatLE(index + 88),
     };
   }
   function drag(x, y) {
@@ -143,6 +146,33 @@ for (const [width, height, ratio] of sizes) {
   // The two map-close edges and the final B release advanced the clock.
   tick += 3;
   assert(Math.abs(advance(1, 999, 1, 16).yaw - shot.yaw) < 1e-5);
+  // The optimized worker exports the input schema. Exercise the eight-byte
+  // preferences payload from the pause menu on the actual game instance.
+  const sendOptions = payload => {
+    put(encode({ at: wasm.next_tick(session), player: 0,
+      kind: { name: 'Message', 0: { topic: 'preferences', payload } } }, input));
+    request('input');
+  };
+  sendOptions([96, 2, 1, 0, 200, 1, 0, 2]);
+  request('devices_lock', 1);
+  request('devices_motion', 80, -80);
+  const wide = advance(1, 999, 1, 16);
+  assert(Math.abs(wide.focal - 1 / Math.tan(48 * Math.PI / 180)) < 1e-5);
+  assert(Math.abs(wide.yaw - shot.yaw - .4) < 1e-5);
+  assert(Math.abs(wide.pitch - spun.pitch + .4) < 1e-5);
+  sendOptions([60, 0, 0, 0, 50, 0, 100, 2]);
+  request('devices_motion', -80, 1200);
+  const narrow = advance(1, 999, 1, 16);
+  assert(Math.abs(narrow.focal - Math.sqrt(3)) < 1e-5);
+  assert(Math.abs(narrow.yaw - wide.yaw + .1) < 1e-5);
+  assert(Math.abs(narrow.pitch - wide.pitch + 1.5) < 1e-5);
+  assert.equal(narrow.reachable, 1);
+  for (const code of ['KeyE', 'KeyZ', 'KeyH']) {
+    key(code, true);
+    assert.equal(advance(1, 999, 1, 16).attached, +(code === 'KeyH'), code);
+    key(code, false);
+    assert.equal(advance(1, 999, 1, 16).attached, 0);
+  }
   wasm.session_free(session);
-  console.log(`Passed touch and mouse at ${width}×${height}, pixel ratio ${ratio}`);
+  console.log(`Passed touch, mouse and settings at ${width}×${height}, pixel ratio ${ratio}`);
 }
