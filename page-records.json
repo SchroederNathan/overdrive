@@ -1,9 +1,14 @@
 {
   "rogue-shooter-exact-stable": {
     "total": 3780185,
-    "grow": [],
+    "grow": [
+      {
+        "bytes": 2473,
+        "for": "Separate wave arrival timing from the ammo counter in the GPU frame data."
+      }
+    ],
     "tierAllowance": {
-      "bytes": 3452928,
+      "bytes": 3456000,
       "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
     }
   },
@@ -28,7 +33,7 @@
       }
     ],
     "tierAllowance": {
-      "bytes": 3421184,
+      "bytes": 3420160,
       "for": "71 Blender meshes, the arm rig and poses, cel shaders, surface and glyph atlases, and the sound bank including the gate cue."
     }
   }
