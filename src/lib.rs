@@ -75,11 +75,14 @@ impl Game for TheGame {
         w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {
-        let time = w.resource::<State>().time;
+        let (time, reload) = {
+            let s = w.resource::<State>();
+            (s.time, s.reload)
+        };
         let (shot, hit) = w.resource_mut::<State>().step(input);
         let s = *w.resource::<State>();
         if time != s.time {
-            audio::tick(w, shot, hit, s.reload);
+            audio::tick(w, shot, hit, reload, &s);
         }
         audio::events(w, audio::cues(&s, time != s.time), s.body.mode());
     }

@@ -1,5 +1,6 @@
 //! Transient cues follow simulation ticks. Wind and the score persist across draws.
 
+mod arsenal;
 mod score;
 
 use exact_game_audio::{play, Audio, Gain, Pitch, Samples, SoundId, Source, Voice};
@@ -7,9 +8,6 @@ use exact_game_core::{Present, Registration, World};
 
 const SHOT: &str = "shot";
 const HIT: &str = "hit";
-const OUT: &str = "out";
-const IN: &str = "in";
-const READY: &str = "ready";
 const AMBIENT: &str = "ambient";
 
 /// The cue generators write canonical mono PCM WAV files.
@@ -29,7 +27,7 @@ fn sample(wav: &[u8]) -> Source {
             && &wav[36..40] == b"data"
             && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
             && wav.len().is_multiple_of(2),
-        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py and uv run sound/score.py"
+        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py and uv run sound/score.py"
     );
     let (frames, _) = wav[44..].as_chunks::<2>();
     // Reserve 2 dB for the music when several effects land on the same beat.
@@ -48,7 +46,7 @@ macro_rules! cue {
     };
 }
 
-const CUES: [(&str, &[u8]); 25] = [
+const CUES: [(&str, &[u8]); 31] = [
     cue!("jump"),
     cue!("dodge"),
     cue!("land"),
@@ -74,41 +72,37 @@ const CUES: [(&str, &[u8]); 25] = [
     cue!("thunder"),
     cue!("vortex"),
     cue!("overdrive"),
+    cue!("sidewinder"),
+    cue!("wildfire"),
+    cue!("fang"),
+    cue!("breacher"),
+    cue!("goliath"),
+    cue!("breaker"),
 ];
 
 pub fn sounds() -> Audio {
     let mut bank = Audio::new()
         .sound(SHOT, sample(include_bytes!("../sound/shot.wav")))
         .sound(HIT, sample(include_bytes!("../sound/hit.wav")))
-        .sound(OUT, sample(include_bytes!("../sound/out.wav")))
-        .sound(IN, sample(include_bytes!("../sound/in.wav")))
-        .sound(READY, sample(include_bytes!("../sound/ready.wav")))
         .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
     for (name, bytes) in CUES {
         bank = bank.sound(name, sample(bytes));
     }
-    score::register(bank)
+    score::register(arsenal::register(bank))
 }
 
 pub fn register(reg: Registration) -> Registration {
     reg.list(exact_game_audio::list())
 }
 
-pub fn tick(w: &mut World, shot: bool, hit: bool, reload: u32) {
+pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::State) {
     if shot {
         play(w, SoundId::named(SHOT));
     }
     if hit {
         play(w, SoundId::named(HIT));
     }
-    // Clips include the hand motion leading into the accents on frames 26, 72 and 94.
-    let cue = match reload {
-        1 => OUT,
-        49 => IN,
-        81 => READY,
-        _ => return,
-    };
-    play(w, SoundId::named(cue));
+    arsenal::contacts(w, previous, s);
 }
 
 pub fn present(p: &mut Present, s: &crate::State) {
@@ -133,6 +127,17 @@ pub(crate) fn cues(s: &crate::State, advanced: bool) -> u32 {
     if advanced && s.cast.kind == 1 && s.cast.impact == 1 {
         bits |= 1 << 23;
     }
+    // The Court has its own score. Outside, land on the titan's first stomp.
+    if advanced && s.round_age == 16 && s.wait == 0 && s.gate == 0 {
+        let leader = &s.horde.bots[0];
+        if leader.hp > 0 {
+            bits |= match leader.kind {
+                12 => 1 << 29,
+                13 => 1 << 30,
+                _ => 0,
+            };
+        }
+    }
     bits
 }
 
@@ -153,8 +158,13 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
             ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
             ("step", "WALK") => (name, 0.67, 0.94 + variation),
             ("step", "WALL RUN" | "OVERDRIVE") => (name, 1.0, 1.10 + variation),
-            ("loot" | "relay" | "level" | "win" | "gate" | "overdrive", _) => (name, 1.0, 1.0),
-            ("arc" | "solar" | "void", _) => (name, 1.0, 1.0 + variation * 0.45),
+            (
+                "loot" | "relay" | "level" | "win" | "gate" | "overdrive" | "goliath" | "breaker",
+                _,
+            ) => (name, 1.0, 1.0),
+            ("arc" | "solar" | "void" | "sidewinder" | "wildfire" | "breacher", _) => {
+                (name, 1.0, 1.0 + variation * 0.45)
+            }
             _ => (name, 1.0, 1.0 + variation),
         };
         play(w, SoundId::named(sound))
@@ -188,7 +198,7 @@ mod tests {
         fn tick(w: &mut World, _: &Input, args: &Self) {
             if w.tick().0 == 0 || (args.combat && w.tick().0.is_multiple_of(7)) {
                 if args.combat {
-                    tick(w, true, true, 0);
+                    tick(w, true, true, 0, &crate::State::default());
                 }
                 events(w, args.flags, if args.wade { "WADE" } else { "SPRINT" });
             }
@@ -259,6 +269,12 @@ mod tests {
             "thunder",
             "vortex",
             "overdrive",
+            "sidewinder",
+            "wildfire",
+            "fang",
+            "breacher",
+            "goliath",
+            "breaker",
         ]
         .iter()
         .enumerate()
@@ -276,6 +292,102 @@ mod tests {
             SoundId::named("splash")
         );
         assert!(mix(0, false, false).sounds.is_empty());
+    }
+
+    #[test]
+    fn titan_cues_land_once_and_leave_the_king_to_the_gate_sequence() {
+        let mut s = crate::State::run(4, 0);
+        s.wait = 0;
+        for (wave, flag) in [(1, 0), (5, 1 << 29), (20, 1 << 30), (30, 0)] {
+            s.wave = wave;
+            s.horde.spawn(wave, [0.; 3], s.seed);
+            s.round_age = 15;
+            assert_eq!(cues(&s, true), 0);
+            s.round_age = 16;
+            assert_eq!(cues(&s, true), flag);
+            assert_eq!(cues(&s, false), 0);
+            s.round_age = 17;
+            assert_eq!(cues(&s, true), 0);
+            s.round_age = 16;
+            s.horde.bots[0].hp = 0;
+            assert_eq!(cues(&s, true), 0);
+        }
+    }
+
+    #[test]
+    fn every_shop_item_has_its_own_attack_and_follows_its_retimed_hand_contacts() {
+        use crate::{arsenal::KEYS, Args, State, TheGame, IDENTITY, SEED};
+        use exact_game_core::{InputEvent, InputKind, Player};
+        for (key, name) in KEYS.iter().zip([
+            "arc",
+            "solar",
+            "void",
+            "sidewinder",
+            "wildfire",
+            "fang",
+            "breacher",
+        ]) {
+            let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+            let mut delivery = Delivery::new(sim.lifetime());
+            let tap = |sim: &mut Sim, action: &str| {
+                for kind in [
+                    InputKind::Pressed(action.into()),
+                    InputKind::Released(action.into()),
+                ] {
+                    sim.input(InputEvent {
+                        at: sim.tick(),
+                        player: Player(0),
+                        kind,
+                    })
+                    .unwrap();
+                }
+                sim.step(1);
+            };
+            for action in ["build", "next", key, "build"] {
+                tap(&mut sim, action);
+            }
+            sim.deliver(&mut delivery, Policy::Live).unwrap();
+            let start = sim.tick();
+            tap(&mut sim, "fire");
+            tap(&mut sim, "reload");
+            let duration = sim.world().resource::<State>().reload_duration();
+            sim.step(duration.max(20) as u64);
+            let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
+            let mut stream = Stream::begin(1, start, 48_000, 60);
+            let mut mixer = Mixer::new(48_000, &sounds());
+            mixer
+                .push(&stream.batch(Commands::from_delivery(&cues)))
+                .unwrap();
+            let mut mix = Rendered::default();
+            mixer.render(start..sim.tick(), 60, &mut mix).unwrap();
+            assert!(mix.dropped.is_empty());
+            assert!(
+                mix.master().iter().all(|level| level.clipped == 0),
+                "{name}"
+            );
+            assert_eq!(mix.sounds[0].sound, SoundId::named(name));
+            // The first wave can activate during a longer reload.
+            let items = mix
+                .sounds
+                .iter()
+                .filter(|span| span.sound != SoundId::named("relay"));
+            assert_eq!(items.count(), if name == "fang" { 1 } else { 4 }, "{name}");
+            if duration > 0 {
+                let at = |frame: u32| 1 + ((frame - 1) * (duration - 1)).div_ceil(103);
+                for (part, frame) in [("out", 1), ("in", 49), ("ready", 81)] {
+                    let id = SoundId::named(&format!("{name}-{part}"));
+                    assert!(
+                        mix.sounds
+                            .iter()
+                            .any(|sound| sound.sound == id
+                                && sound.onset == u64::from(at(frame)) * 800),
+                        "{name}-{part}"
+                    );
+                }
+                let refill = at(72) as usize;
+                assert!(mix.master()[refill].rms > 0.035, "silent contact on {name}");
+            }
+        }
     }
 
     #[test]
