@@ -6,8 +6,8 @@ use crate::{
     world,
 };
 use exact_game_core::{
-    Data, Input, Player,
     math::{sin_cos, sqrt},
+    Data, Input, Player,
 };
 use exact_game_input::{AxisConfig, Bindings, Composite, POINTER_MOTION};
 use std::f32::consts::{PI, TAU};
@@ -285,7 +285,7 @@ impl State {
         self.queued_reload = false;
         self.notice = 130;
     }
-    fn effect(&mut self, pos: [f32; 3], kind: u8, amount: u32) {
+    fn effect(&mut self, pos: [f32; 3], kind: u8, amount: u32) -> &mut Effect {
         let old = self.effects.iter_mut().max_by_key(|e| e.age).unwrap();
         *old = Effect {
             pos,
@@ -294,6 +294,7 @@ impl State {
             element: self.weapon as u8,
             amount,
         };
+        old
     }
     fn update_motion(&mut self, input: &Input) {
         let c = input.player(Player(0));
@@ -446,7 +447,7 @@ impl State {
             if self.gadget == 1 && self.deploy % 14 == 0 {
                 b.hp = b.hp.saturating_sub(15);
                 b.flash = 5;
-                self.effect(center, 1, 15);
+                self.effect(center, 1, 15).element = 1;
                 break;
             }
         }
@@ -728,6 +729,20 @@ pub fn bindings() -> Bindings {
 #[cfg(test)]
 mod field_tests {
     use super::*;
+
+    #[test]
+    fn a_deployed_arc_keeps_its_color_after_a_swap() {
+        let mut s = State {
+            deploy: 896,
+            gadget: 1,
+            weapon: 3,
+            ..State::default()
+        };
+        s.horde.bots[0].hp = 20;
+        s.pulse();
+        let effect = s.effects.iter().find(|e| e.age == 0).unwrap();
+        assert_eq!(effect.element, 1);
+    }
 
     #[test]
     fn capacitor_keeps_the_age_of_live_and_spent_fields() {
