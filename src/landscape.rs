@@ -64,7 +64,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         }
         kit.push(r.geometry(&LAYOUT, dst, None));
     }
-    assert_eq!(kit.len(), 57);
+    assert_eq!(kit.len(), 60);
     kit
 }
 
@@ -286,6 +286,15 @@ pub fn scenery() -> Vec<Decor> {
         [86., 490., 21., 4.3, 0.24],
     ] {
         put(35, x, y, z, w, 1., 1.2, angle, 0., 240.);
+        // Same rotation and cable endpoints as the suspended deck mesh.
+        for sign in [-1., 1.] {
+            let u = x + sign * 11.94 * w * angle.cos();
+            let v = y - sign * 11.94 * w * angle.sin();
+            let base = floor(u, v) - 0.17;
+            if z > base + 0.3 {
+                put(57, u, v, base, 1.17, 1.15, z - base, angle, 0., 240.);
+            }
+        }
     }
     for [x, y, k] in [
         [26., 26., 1.],
@@ -315,6 +324,39 @@ pub fn scenery() -> Vec<Decor> {
             0.,
             200.,
         );
+    }
+    // The flag and an open-front shelter mark each distant salvage deck.
+    // Leave the south approach open and keep the chest in front of the awning.
+    for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(2) {
+        let z = floor(x, y);
+        let side = if i % 2 == 0 { 1. } else { -1. };
+        put(
+            59,
+            x + side * 2.99,
+            y - 2.74,
+            z,
+            1.,
+            1.,
+            1. + (i % 3) as f32 * 0.12,
+            0.29 * side,
+            0.,
+            205.,
+        );
+        put(
+            58,
+            x - side * 0.67,
+            y + 1.81,
+            z,
+            1.,
+            0.93,
+            1.,
+            0.09 * side,
+            0.,
+            133.,
+        );
+        if i % 3 == 0 {
+            put(53, x + side * 3.08, y + 0.6, z, 1., 1., 1., 1.57, 0., 100.);
+        }
     }
     // Keep the first vault visible from both ends of the approach.
     put(29, 5.94, 13.92, 6., 0.86, 0.68, 0.86, 1.57, 0., 190.);

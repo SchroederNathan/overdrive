@@ -411,3 +411,118 @@ def biome(begin, solid, loft, tube, box, finish):
             pick(["DFAE7F", "CE9D71", "E3BF8C", "D2AA7D"]),
         )
     finish()
+
+    # Lattice trestle, normalized from footing to deck so the same joinery
+    # can span a deep canyon or stand on top of a rock shelf.
+    begin("Cable trestle")
+    for side in (-1, 1):
+        for sign in (-1, 1):
+            x, y = side * 0.86, sign * 0.78
+            box(x, y, 0.5, 0.23, 0.26, 1.02, "5D413A")
+            box(x, y, 0.045, 0.47, 0.53, 0.09, "433B3B")
+            box(x, y, 0.963, 0.38, 0.4, 0.077, "D07D39")
+            for i in range(5):
+                for u, v in ((x, -y), (-x, y)):
+                    loft(
+                        [
+                            [
+                                (cx + dx * 0.066, cy + dy * 0.066, z)
+                                for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))
+                            ]
+                            for cx, cy, z in [
+                                (x, y, i * 0.192),
+                                (u, v, (i + 1) * 0.192),
+                            ]
+                        ],
+                        "9C5936",
+                    )
+    for i in range(6):
+        box(0, 0, i * 0.192, 2.1, 1.97, 0.008, "383338")
+    box(0, 0, 1, 2.63, 2.41, 0.017, "302931")
+    box(0, 0, 0.975, 2.51, 2.38, 0.02, "DDA03F")
+    finish()
+
+    # Scavenger camps, distinguished from relay buildings by their red-orange
+    # fabric awnings, rolled tarps, stove chimneys and patched timber floors.
+    begin("Salvage camp")
+    for x, y, h in [
+        (-1.98, -1.42, 3.3),
+        (-1.98, 1.42, 3.49),
+        (1.98, 1.42, 2.69),
+        (1.98, -1.42, 2.46),
+    ]:
+        tube((x, y, -1.12), (x, y, h + 0.27), 0.12, "492F25", 0.084, n=6)
+        for z in (0.42, h - 0.09, h + 0.025):
+            tube((x, y, z), (x, y, z + 0.085), 0.14, "B5A279", n=6)
+    for i in range(11):
+        box(
+            0,
+            (i - 5) * 0.284,
+            0.09,
+            4.23,
+            0.268,
+            0.12,
+            pick(["70503A", "966444", "AC774F"]),
+            turn=sample(-0.012, 0.012),
+        )
+    for i in range(8):
+
+        def edge(j):
+            x = (j - 4) * 0.58
+            z = 2.96 - x * 0.206 + 0.26 * cos(j * 0.785)
+            return [(x, -1.76, z - 0.13), (x, -0.25, z - 0.17), (x, 1.77, z + 0.18)]
+
+        a, b = edge(i), edge(i + 1)
+        c = pick(["C55231", "E76C34", "B74C2B", "DEA047"])
+        solid(a + b, [(0, 3, 4, 1), (1, 4, 5, 2)], c)
+        solid(
+            [a[0], b[0], V(b[0]) - up * sample(0.11, 0.29), V(a[0]) - up * 0.21],
+            [(0, 1, 2, 3)],
+            c,
+        )
+    for i in range(5):
+        box(
+            0.45,
+            0.97,
+            0.31 + i * 0.31,
+            2.69,
+            0.16,
+            0.28,
+            pick(["70503A", "BCD0AF", "986345"]),
+            turn=sample(-0.04, 0.04),
+        )
+    for x, y, w in [(1.18, -0.62, 0.81), (0.48, 0.46, 0.72), (-1.46, 0.78, 0.72)]:
+        box(x, y, 0.49, w, w, 0.66, "394145", 0.04)
+        for z in (0.28, 0.74):
+            box(x, y, z, w + 0.07, w + 0.07, 0.067, "85847C")
+        box(x, y - w * 0.51, 0.58, 0.32, 0.05, 0.12, "F2B341")
+    tube((-1.23, -0.76, 0.14), (-1.23, -0.76, 1.16), 0.4, "773E33", n=9)
+    tube((-1.23, -0.76, 1.16), (-1.23, -0.76, 4.22), 0.108, "453235", n=7)
+    tube((-1.23, -0.76, 4.22), (-1.23, -0.76, 4.44), 0.26, "61382B", 0.093, n=7)
+    for i in range(3):
+        tube(
+            (0.5 + i * 0.29, 0.42, 0.87),
+            (0.5 + i * 0.29, -0.58, 0.87),
+            0.134,
+            "A9894A",
+            n=8,
+        )
+    finish()
+
+    begin("Weather mast")
+    tube((0, 0, -0.68), (0, 0, 7.51), 0.106, "373134", 0.052, 6)
+    for i in range(4):
+        tube((0, 0, 5.0 + i * 0.62), (0, 0, 5.23 + i * 0.62), 0.111, "FED751", n=6)
+    for x, y in [(1.0, 0.0), (-1.0, 0.0), (0.0, 0.75)]:
+        tube((x, y, -0.17), (0, 0, 4.46), 0.032, "533A34", n=4)
+    for i in range(6):
+        a = i * 0.45
+        b = a + 0.45
+        start = V((a, 0.13 * sin(i * 1.33), 7.38 - 0.15 * a))
+        end = V((b, 0.13 * sin((i + 1) * 1.33), 7.38 - 0.15 * b))
+        solid(
+            [start, end, end - up * (1.11 - 0.29 * b), start - up * (1.11 - 0.29 * a)],
+            [(0, 1, 2, 3)],
+            "FFD23A" if i in (1, 2) else "E14A2A",
+        )
+    finish()

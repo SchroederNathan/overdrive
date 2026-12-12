@@ -111,6 +111,10 @@ fn transform(v:Vertex,line:bool)->Painted{
                 if t.params.y>0. && color.r>.85 {color=mix(color,vec3f(1.,.14,.035),.55+.35*sin(tm*30.));}
                 p.y-=t.params.x*.007;
             }
+            if model==59. && p.z>5. && p.x>.02 {
+                p.y+=p.x*.077*sin(4.8*tm-p.x*3.+t.at.x);
+                p.z+=p.x*.041*cos(tm*3.4-p.x*2.);
+            }
             if model==55. {
                 let t0=fract(color.r+tm*(.92+.41*fract(color.r*51.)));
                 let arc=fract(color.r*23.);
@@ -175,7 +179,9 @@ fn transform(v:Vertex,line:bool)->Painted{
 }
 @fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
     if face||o.info.z==0. {discard;}
-    return vec4f(.049,.058,.092,1.);
+    let tone=vec3f(.049,.058,.092);
+    if o.info.x>0. {return vec4f(tone,1.);}
+    return vec4f(fog(tone,o.world,o.info.w),1.);
 }
 @fragment fn shadow(o:Painted)->@location(0) vec4f{
     let p=o.local.xz-vec2f(0.,.5);
@@ -296,7 +302,11 @@ fn trail(uv:vec2f)->f32 {
             rgb=base*mix(vec3f(.444,.387,.429),vec3f(1.088,1.031,.956),band);
             rgb*=.92+.147*rock;
         }
-        rgb*=1.+(.13*lip-.253*cut)*(1.-abs(n.z));
+        let grit=noise(uv*vec2f(2.87,5.13));
+        rgb*=1.+(.13*lip-.29*cut)*(1.-abs(n.z));
+        rgb*=1.+.084*(grit-.5)+.061*(step(.57,rock)-.5);
+        let vein=paperAt(uv*vec2f(.043,.081)+.026*vec2f(rock,grit)).r;
+        rgb*=1.+vein*.87*(1.-smoothstep(39.,108.,o.info.w));
         rgb*=1.+(trace.r*1.19+stroke.b*.52+stroke.a*.17)*near;
         rgb=mix(rgb,rgb*vec3f(.54,.69,.99),smoothstep(600.,710.,pos.y));
         if slab && model!=24. && model!=56. && pos.y<371. {
@@ -304,7 +314,7 @@ fn trail(uv:vec2f)->f32 {
             rgb=mix(rgb,vec3f(.47,.583,.166)*(.74+.34*rock+trace.a),moss*.93);
         }
         if model==24. || model==51. {rgb*=sunlight(pos.xy);}
-    }else if model==19. || model==20. || model==53. || model==54. {
+    }else if model==19. || model==20. || model==53. || model==54. || model==57. || model==58. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
         let print=paperAt(uv*vec2f(.309,.286));
         rgb*=1.+(print.b*.86+print.r*.26)*(1.-smoothstep(9.,40.,o.info.w));
