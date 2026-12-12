@@ -401,3 +401,23 @@ fn survey_freezes_combat_and_remembers_discoveries() {
     assert!(!open.map);
     assert!(step(&mut sim, 1).body.y > at.body.y);
 }
+
+#[test]
+fn held_slide_carries_a_walking_jump_through_touchdown() {
+    for held in [false, true] {
+        let mut sim = game();
+        input(&mut sim, InputKind::Axis("move".into(), [0., 1.]));
+        step(&mut sim, 13);
+        assert!(!tap(&mut sim, "jump").body.grounded);
+        if held {
+            input(&mut sim, InputKind::Pressed("slide".into()));
+        }
+        let air = step(&mut sim, 12);
+        assert!(!air.body.grounded);
+        let landed = (0..80)
+            .map(|_| step(&mut sim, 1))
+            .find(|s| s.body.grounded)
+            .unwrap();
+        assert_eq!(landed.body.mode() == "SLIDE", held);
+    }
+}

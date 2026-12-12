@@ -283,6 +283,7 @@ impl State {
             sprint: c.held("sprint"),
             tactical: self.burst || c.held("tactical"),
             slide: c.pressed("slide"),
+            slide_held: c.held("slide"),
             dodge: c.pressed("dodge"),
             jump: c.pressed("jump"),
             jump_held: c.held("jump"),
@@ -317,6 +318,9 @@ impl State {
             self.events |= 8
         }
         if p.tether.is_some() && prev.tether.is_none() {
+            self.inspect = 0;
+            self.gloves = 0;
+            self.recovery = 0;
             self.events |= 16
         }
         if p.mode() == "SLIDE" && prev.mode() != "SLIDE" {
@@ -599,6 +603,9 @@ impl State {
             return true;
         }
 
+        if self.body.reach != 0 {
+            return false;
+        }
         self.gloves = match self.gloves {
             0 if self.inspect == 0 && controls.pressed("gloves") => 1,
             0 | 156 => 0,
