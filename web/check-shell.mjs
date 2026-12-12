@@ -14,7 +14,8 @@ const html = read('dist/index.html');
 assert.doesNotMatch(html, /open cache|near a cache|deploy field/i);
 assert.match(html, /data-key="KeyB">Build</);
 assert.match(html, /data-key="KeyT">Power</);
-const { actions, publications } = await import('./dist/schema.mjs');
+const { encode, decode, encodedSize } = await import('./dist/wire.mjs');
+const { actions, publications, messagesIn } = await import('./dist/schema.mjs');
 assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab');
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const sent = [];
@@ -22,6 +23,7 @@ let worker;
 class Worker {
   constructor() {
     worker = gameWorker(read('dist/worker.mjs'), {
+      env: { messagesIn, decode },
       refusalSource: read('dist/refusal.mjs'),
       modules: { './sound-worker.mjs': read('dist/sound-worker.mjs') },
       wasm: () => ({ devices_wants: () => 1 }),
@@ -73,6 +75,7 @@ for (const [, id] of html.matchAll(/\bid="([^"]+)"/g)) create('#' + id);
 for (const [, key] of html.matchAll(/\bdata-key="([^"]+)"/g)) create(key, key);
 for (const name of ['#play span', '#help span', '#stick i']) create(name);
 const $ = document.querySelector = name => elements.get(name);
+for (const id of ['#preferences', '#guide', '#touch']) $(id).hidden = true;
 const canvas = create('canvas');
 canvas.transferControlToOffscreen = () => ({});
 const lock = element => {
@@ -82,8 +85,10 @@ const lock = element => {
 const grant = () => lock(canvas);
 canvas.requestPointerLock = grant;
 document.exitPointerLock = () => lock(null);
+const store = new Map();
 const env = {
-  actions, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
+  localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
+  actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),
   devicePixelRatio: 2, KeyboardEvent: PageEvent, PointerEvent: PageEvent,
   record: (type, fields) => ({ type, ...fields }),
@@ -126,7 +131,35 @@ assert.equal($('#menu').hidden, false);
 assert(devices().some(e => e.name === 'Focus' && !e[0]), 'release held keys');
 await game.barrier();
 assert.equal(worker.frames.size, 0, 'pause must stop frame scheduling');
+$('#settings').onclick();
+assert.equal($('#preferences').hidden, false);
+assert.equal($('#start').hidden, true);
+assert.equal(+$('#fov').value, 78);
+$('#fov').value = '86';
+$('#detail').value = '2';
+$('#sensitivity').value = '145';
+$('#invert').checked = true;
+$('#hookKey').value = '2';
+$('#resolution').value = '80';
+$('#fov').oninput();
+click('#fov');
+assert.equal(document.pointerLockElement, null, 'changing the lens cannot resume');
+$('#apply').onclick();
+assert.equal($('#preferences').hidden, true);
+assert.equal(JSON.parse(store.get('overdrive.preferences')).fov, 86);
+assert.equal(worker.frames.size, 0);
+$('#settings').onclick();
+$('#defaults').onclick();
+assert.equal(+$('#fov').value, 78);
+key('Escape');
+$('#settings').onclick();
+assert.equal(+$('#fov').value, 86, 'escape cancels unconfirmed edits');
+key('Escape');
 click('#play');
+await game.barrier();
+const config = sent.filter(m => m.kind?.name === 'Message').at(-1);
+assert.equal(config.kind[0].topic, 'preferences');
+assert.deepEqual(config.kind[0].payload, [86, 2, 1, 100, 145, 1, 100, 2]);
 document.exitPointerLock();
 assert.deepEqual(clocks(), ['live', 'held', 'live', 'held']);
 canvas.requestPointerLock = () => Promise.reject(Error('denied'));

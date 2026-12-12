@@ -14,6 +14,7 @@ pub struct Preferences {
     pub sensitivity: u8,
     pub invert: u8,
     pub music: u8,
+    pub hook: u8,
 }
 
 impl Default for Preferences {
@@ -26,12 +27,13 @@ impl Default for Preferences {
             sensitivity: 100,
             invert: 0,
             music: 100,
+            hook: 0,
         }
     }
 }
 
 impl Preferences {
-    pub(crate) fn rows(&self) -> [(&'static str, u8, u8, u8, u8); 7] {
+    pub(crate) fn rows(&self) -> [(&'static str, u8, u8, u8, u8); 8] {
         [
             ("VERTICAL FOV", self.fov, 60, 96, 2),
             ("VIEW DISTANCE", self.detail, 0, 2, 1),
@@ -40,6 +42,7 @@ impl Preferences {
             ("LOOK SPEED", self.sensitivity, 25, 200, 5),
             ("INVERT Y", self.invert, 0, 1, 1),
             ("MUSIC", self.music, 0, 100, 5),
+            ("GRAPPLE KEY", self.hook, 0, 2, 1),
         ]
     }
 
@@ -52,7 +55,8 @@ impl Preferences {
             3 => &mut self.motion,
             4 => &mut self.sensitivity,
             5 => &mut self.invert,
-            _ => &mut self.music,
+            6 => &mut self.music,
+            _ => &mut self.hook,
         };
         *field = (i16::from(value) + sign * i16::from(step)).clamp(min.into(), max.into()) as u8;
     }

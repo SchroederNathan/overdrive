@@ -12,7 +12,7 @@ impl Hud<'_> {
             GOLD,
         );
         for (i, (name, value, min, max, _)) in s.prefs.rows().into_iter().enumerate() {
-            let top = y + 199. + 54. * i as f32;
+            let top = y + 192. + 50. * i as f32;
             let focus = s.options.selected as usize == i;
             self.slab(x - 325., top, 650., 47., if focus { GOLD } else { NAVY });
             let ink = if focus { INK } else { WHITE };
@@ -21,6 +21,7 @@ impl Hud<'_> {
                 0 => format!("{value} DEG"),
                 1 => ["NEAR", "FAR", "ULTRA"][value as usize].to_owned(),
                 2 | 5 => ["OFF", "ON"][value as usize].to_owned(),
+                7 => ["E", "Z", "H"][value as usize].to_owned(),
                 _ => format!("{value}%"),
             };
             self.meter(

@@ -553,6 +553,7 @@ fn web_preferences_clamp_and_apply_to_both_look_axes() {
             sensitivity: 150,
             invert: 1,
             music: 30,
+            hook: 2,
         },
     )
     .unwrap();
@@ -561,4 +562,24 @@ fn web_preferences_clamp_and_apply_to_both_look_axes() {
     assert_eq!((s.prefs.fov, s.prefs.detail, s.prefs.shadows), (96, 2, 0));
     assert_eq!((s.yaw, s.pitch), (0.375, -0.75));
     assert_eq!(s.prefs.music, 30);
+}
+
+#[test]
+fn selecting_a_new_grapple_key_preserves_build_navigation() {
+    let mut sim = game();
+    sim.send(
+        "preferences",
+        rogue_shooter_exact::preferences::Preferences {
+            hook: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    input(&mut sim, InputKind::Axis("look".into(), [-0.409, 0.361]));
+    assert!(tap(&mut sim, "next").body.tether.is_none());
+    input(&mut sim, InputKind::Axis("look".into(), [0., 0.]));
+    tap(&mut sim, "build");
+    assert_eq!(tap(&mut sim, "next").shop.tab, 1);
+    tap(&mut sim, "build");
+    assert!(tap(&mut sim, "hook_z").body.tether.is_some());
 }

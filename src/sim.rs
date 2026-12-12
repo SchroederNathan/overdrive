@@ -220,7 +220,8 @@ impl State {
     pub fn grapple(&self) -> bool {
         self.body.tether.is_some()
             || (self.body.reach == 0
-                && world::anchor(self.body.x, self.body.y, self.body.eye(), self.direction()).is_some())
+                && world::anchor(self.body.x, self.body.y, self.body.eye(), self.direction())
+                    .is_some())
     }
     fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);
@@ -314,6 +315,7 @@ impl State {
             self.burst = false;
         }
         let prev = self.body;
+        let hook = ["next", "hook_z", "hook_h"][self.prefs.hook as usize];
         self.body.step(Control {
             yaw,
             pitch,
@@ -328,9 +330,9 @@ impl State {
             jump_held: c.held("jump"),
             // E browses Build while the sheet is open. Start a cast only on
             // a new press in play, never on a key held through the menu.
-            grapple: c.pressed("next")
+            grapple: c.pressed(hook)
                 || c.pressed("grapple")
-                || prev.tether.is_some() && (c.held("next") || c.held("grapple")),
+                || prev.tether.is_some() && (c.held(hook) || c.held("grapple")),
             air_jump: self.has(0),
             haste: self.has(2),
         });
@@ -613,6 +615,8 @@ pub fn bindings() -> Bindings {
         ("fire", "MouseLeft"),
         ("fire", "KeyJ"),
         ("grapple", "KeyK"),
+        ("hook_z", "KeyZ"),
+        ("hook_h", "KeyH"),
         ("touch_look", "KeyL"),
         ("jump", "Space"),
         ("sprint", "ShiftLeft"),

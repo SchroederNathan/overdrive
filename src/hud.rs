@@ -597,7 +597,7 @@ impl Hud<'_> {
             15.,
             room - 13.,
             if s.grapple() { CYAN } else { COOL },
-            "E   GRAPPLE",
+            ["E   GRAPPLE", "Z   GRAPPLE", "H   GRAPPLE"][s.prefs.hook as usize],
         );
         if s.overclock > 0 {
             self.slab(x + 145., y - 58., 172., 28., INK);
@@ -746,7 +746,7 @@ impl Hud<'_> {
             ("SPACE", "JUMP / MANTLE"),
             ("C", "SLIDE"),
             ("Q", "DODGE"),
-            ("E / K", "GRAPPLE"),
+            (["E / K", "Z / K", "H / K"][s.prefs.hook as usize], "GRAPPLE"),
             ("LMB", "FIRE"),
             ("R", "RELOAD"),
             ("X", "SWAP WEAPON"),
