@@ -267,6 +267,7 @@ impl Producer for Ink {
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
                 self.state = scene.0;
+                crate::court::camera(&mut self.state);
                 self.plan();
                 if !self.slots {
                     for i in 0..SLOTS as u32 {

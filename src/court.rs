@@ -106,3 +106,87 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
         meshes[66].push(Item::place(66, point, [size; 3], a, 0.));
     }
 }
+
+/// Only the renderer's copy rides this rail. The saved approach, the two
+/// door motors, and the time until the first attack still run on one clock.
+pub(crate) fn camera(s: &mut State) {
+    use arena::ease;
+    if s.gate <= 22 || s.gate >= arena::HANDOFF - 5 {
+        return;
+    }
+    let t = s.gate as f32;
+    let align = 1. - ease(t, 22., 101.);
+    let through = ease(t, 108., 214.);
+    let rise = ease(t, 248., 302.);
+    let arc = ease(t, 202., 293.);
+    let back = ease(t, 303., 345.);
+    let blend = |rail: f32, player: f32| rail + (player - rail) * back;
+    // Descend to the latch, skim under the lintel, then bank left to
+    // separate the crown from the stationary rings in the background.
+    let x = 4.2 * align - 7. * arc;
+    let y = 654. - 2. * align + 80. * ease(t, 117., 306.);
+    let lift = 3.4 * align + 6.4 * rise;
+    let aim_y = 690. + 67. * through;
+    // Dip toward the summoning circle before the first prongs emerge.
+    let dip = ease(t, 207., 254.) * (1. - ease(t, 271., 299.));
+    let aim_z = 33.2 - 6. * through - 5.6 * dip + 9.1 * rise;
+    let p = &mut s.body;
+    let distance = x.hypot(aim_y - y);
+    s.yaw = blend((-x).atan2(aim_y - y), s.yaw);
+    s.pitch = blend((aim_z - p.eye() - lift).atan2(distance), s.pitch);
+    p.x = blend(x, p.x);
+    p.y = blend(y, p.y);
+    p.z += lift * (1. - back);
+    p.roll += (0.078 * arc - 0.06 * align) * (1. - back);
+    p.fov = blend(-0.255 + 0.13 * through - 0.22 * rise, p.fov);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn camera_clears_the_seal_frames_the_king_and_returns_before_combat() {
+        let mut run = State::run(16, 7);
+        run.wave = 30;
+        run.gate = 1;
+        run.wait = 0;
+        let mut previous: Option<State> = None;
+        let mut passed = false;
+        let mut close = false;
+        for _ in 0..arena::HANDOFF {
+            run.cross_gate();
+            let mut frame = run;
+            camera(&mut frame);
+            if frame.gate <= 22 || frame.gate >= 345 {
+                assert_eq!(frame, run);
+            }
+            if frame.gate <= 22 {
+                continue;
+            }
+            let p = frame.body;
+            if (p.y - 690.).abs() < 3. {
+                passed = true;
+                assert!(arena::aperture(frame.gate as f32) > 0.90);
+                assert!(p.x.abs() < 5.);
+            }
+            if p.y > 731. && p.x < -5. && p.eye() > 24. && frame.gate >= 292 {
+                close = true;
+                assert!(frame.body.fov < -0.2);
+                let head = crate::render::project(&frame, 16. / 9., [0., 757., 39.]).unwrap();
+                assert!((640. ..960.).contains(&head[0]) && (110. ..650.).contains(&head[1]));
+            }
+            if let Some(old) = previous {
+                let q = old.body;
+                assert!(p.eye() > 18.7);
+                assert!((p.y - q.y).abs() < 1.9);
+                assert!((p.x - q.x).abs() < 0.6);
+                assert!((frame.yaw - old.yaw).abs() < 0.035);
+                assert!((frame.pitch - old.pitch).abs() < 0.036);
+                assert!((p.fov - q.fov).abs() < 0.03);
+            }
+            previous = Some(frame);
+        }
+        assert!(passed && close);
+    }
+}
