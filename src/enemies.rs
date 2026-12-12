@@ -583,8 +583,10 @@ impl Bot {
         let mut y = next.y.clamp(-139.9, 859.9);
         let edge = self.width() * 0.5;
         if self.chamber {
-            x = x.clamp(-58. + edge, 58. - edge);
-            y = y.clamp(694. + edge, 810. - edge);
+            // Width is bounded by the roster. Variable f32::clamp bounds
+            // otherwise pull the float panic formatter into WebAssembly.
+            x = x.max(-58. + edge).min(58. - edge);
+            y = y.max(694. + edge).min(810. - edge);
         } else if in_keep(x, y, edge) {
             if self.x.abs() > 67. + edge {
                 x = self.x;
