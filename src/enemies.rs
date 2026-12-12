@@ -27,6 +27,11 @@ pub struct Bot {
     stalled: u32,
     best_range: f32,
     vz: f32,
+    pressure: u32,
+    chamber: bool,
+    stride: f32,
+    pace: f32,
+    sequence: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
@@ -42,19 +47,38 @@ pub struct Hit {
     pub damage: u32,
 }
 
-// The renderer uses these same kind numbers for the mesh atlas.
-// The director varies the formation around the player, but always introduces
-// a new class alone or in a pair before it arrives in a mixed group.
-const WAVES: [&[u8]; 8] = [
-    &[2, 0, 0, 4],
-    &[2, 1, 2, 4, 5, 0],
-    &[6, 0, 5, 2, 3, 1, 4],
-    &[7, 0, 2, 8, 1, 3, 2, 5, 4],
-    &[9, 8, 2, 4, 10, 3, 5, 4, 0, 2, 7],
-    &[12, 0, 1, 9, 6, 11, 5, 2],
-    &[8, 6, 7, 3, 1, 0, 10, 11, 2, 4, 5, 9, 2, 8],
-    &[13, 11, 3, 4, 1, 8, 10, 9, 7, 5],
-];
+// A lead group, flankers and a rear guard occupy different radii. Choose
+// without replacement in each role before repeating an archetype.
+const VANGUARD: &[u8] = &[4, 5, 1, 6, 8];
+const SKIRMISH: &[u8] = &[2, 0, 3, 7];
+const SUPPORT: &[u8] = &[9, 10, 11];
+
+fn draw(mut seed: u32) -> u32 {
+    seed ^= seed >> 16;
+    seed = seed.wrapping_mul(0x7feb352d);
+    seed ^= seed >> 15;
+    seed = seed.wrapping_mul(0x846ca68b);
+    seed ^ (seed >> 16)
+}
+
+fn boss(wave: u32) -> Option<u8> {
+    if wave == 0 {
+        None
+    } else if wave.is_multiple_of(30) {
+        Some(14)
+    } else if wave.is_multiple_of(20) {
+        Some(13)
+    } else if wave.is_multiple_of(5) {
+        Some(12)
+    } else {
+        None
+    }
+}
+
+// No exterior spawn or recovery may drop through the sealed sanctum.
+fn in_keep(x: f32, y: f32, margin: f32) -> bool {
+    x.abs() <= 64. + margin && (y - 752.).abs() <= 64. + margin
+}
 
 fn xyz([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x, y, z)
@@ -64,18 +88,32 @@ fn point(v: Vec3) -> [f32; 3] {
 }
 
 impl Bot {
+    pub fn animation(&self) -> [f32; 4] {
+        // The first atlas float stores exact integers. Keep charge, freeze and
+        // burn separate: the fragment pass uses these for its status effects.
+        let gait = (self.stride * (256. / std::f32::consts::TAU)) as u32 & 255;
+        let speed = (self.pace * 31.) as u32;
+        let rage = u32::from(self.hp <= self.max_hp / 2);
+        let bits = self.flash | (self.strike << 4) | (gait << 8) | (speed << 16) | (rage << 21);
+        [
+            bits as f32,
+            self.charge as f32,
+            self.freeze as f32,
+            self.burn as f32,
+        ]
+    }
     pub fn height(&self) -> f32 {
         [
-            1.0, 0.95, 1.95, 2.5, 1.25, 1.1, 1.85, 2.5, 2.15, 3., 1.5, 2.2, 6.6, 16.,
+            1.0, 0.95, 1.95, 2.5, 1.25, 1.1, 1.85, 2.5, 2.15, 3., 1.5, 2.2, 6.6, 16., 24.,
         ][self.kind as usize]
     }
     fn width(&self) -> f32 {
         [
-            1.38, 1.2, 1.2, 1.7, 1.35, 1.6, 1.3, 1.9, 1.55, 2.8, 1.8, 2.2, 5., 12.,
+            1.38, 1.2, 1.2, 1.7, 1.35, 1.6, 1.3, 1.9, 1.55, 2.8, 1.8, 2.2, 5., 12., 17.,
         ][self.kind as usize]
     }
     fn flies(&self) -> bool {
-        matches!(self.kind, 0 | 1 | 10 | 11)
+        matches!(self.kind, 0 | 1 | 7 | 10 | 11 | 14)
     }
     fn xy(&self) -> Vec2 {
         Vec2::new(self.x, self.y)
@@ -91,45 +129,91 @@ impl Horde {
     }
     pub fn spawn(&mut self, wave: u32, player: [f32; 3], seed: u32) {
         *self = Self::default();
-        let Some(&pack) = WAVES.get(wave.wrapping_sub(1) as usize) else {
+        if wave == 0 {
             return;
-        };
-        for (slot, &kind) in pack.iter().enumerate() {
-            let hp = [30, 32, 50, 82, 38, 36, 54, 78, 62, 115, 48, 72, 650, 1500][kind as usize];
+        }
+        let leader = boss(wave);
+        let chamber = leader == Some(14);
+        let pressure = wave - 1;
+        let count = (6 + pressure.div_ceil(2).min(10)) as usize
+            - if chamber {
+                5
+            } else if leader.is_some() {
+                2
+            } else {
+                0
+            };
+        let roll = draw(seed ^ wave.wrapping_mul(0x9e3779b9));
+        let mut cycle = [0u32; 3];
+        for slot in 0..count {
+            let kind = if slot == 0 && leader.is_some() {
+                leader.unwrap()
+            } else {
+                let role = match (slot + (roll % 5) as usize) % 5 {
+                    0 | 1 => 0,
+                    4 if wave >= 3 => 2,
+                    _ => 1,
+                };
+                let deck = [VANGUARD, SKIRMISH, SUPPORT][role];
+                let n = if wave == 1 {
+                    [3, 2, 0][role]
+                } else {
+                    deck.len()
+                };
+                let first = draw(roll.wrapping_add(role as u32)) % n as u32;
+                let index = (first + cycle[role]) as usize % n;
+                cycle[role] += 1;
+                deck[index]
+            };
+            let hp = [
+                30u32, 32, 50, 82, 38, 36, 54, 78, 62, 115, 48, 72, 575, 1240, 2090,
+            ][kind as usize];
+            // Scale after the roster fills, using widened arithmetic so even
+            // arbitrarily late saves cannot overflow integer health.
+            let extra = u64::from(pressure) * u64::from(hp) / if kind >= 12 { 90 } else { 72 };
+            let hp = hp.saturating_add(extra.min(u32::MAX as u64) as u32);
             self.bots[slot] = Bot {
                 kind,
                 hp,
                 max_hp: hp,
+                chamber,
+                pressure,
                 ..Bot::default()
             };
-            self.place(slot, player, seed, wave == 1);
+            self.place(slot, player, roll);
         }
     }
 
     /// Score nearby drop sites. Skipping off-map candidates rather than
     /// clamping them avoids stacking on top of the player at a map corner.
-    fn place(&mut self, slot: usize, [px, py, pz]: [f32; 3], seed: u32, intro: bool) {
+    fn place(&mut self, slot: usize, [px, py, pz]: [f32; 3], seed: u32) {
         let n = slot as u32;
-        let phase = seed.wrapping_mul(0x9E3779B9) >> 16;
-        let mut angle = if intro {
-            [0., -0.51, 0.83, -1.25][slot]
-        } else {
-            phase as f32 * (std::f32::consts::TAU / 65536.) + n as f32 * 2.4
-        };
+        let phase = draw(seed) >> 16;
+        let mut angle = phase as f32 * (std::f32::consts::TAU / 65536.) + n as f32 * 2.4;
         let bot = self.bots[slot];
         let mut best = f32::INFINITY;
-        let mut site = [0.; 3];
-        for attempt in 0..24u32 {
+        let mut site = None;
+        for attempt in 0..48u32 {
             let (dx, dy) = sin_cos(angle);
             angle += 2.4;
-            let r = if intro && slot == 0 && attempt == 0 {
-                17.
-            } else {
-                18. + ((seed.wrapping_add(n * 7).wrapping_add(attempt * 11)) % 13) as f32
+            let ring = match bot.kind {
+                1 | 4 | 5 | 6 | 8 => 16.,
+                9..=11 => 24.,
+                12.. => 28.,
+                _ => 19.,
             };
+            let r = ring + (draw(seed.wrapping_add(n * 7 + attempt * 11)) % 10) as f32;
             let x = px + dx * r;
             let y = py + dy * r;
             if !(-499.0..=499.).contains(&x) || !(-139.0..=859.).contains(&y) {
+                continue;
+            }
+            let w = bot.width() * 0.5;
+            if bot.chamber {
+                if x.abs() > 60. - w || (y - 752.).abs() > 60. - w {
+                    continue;
+                }
+            } else if in_keep(x, y, w) {
                 continue;
             }
             let floor = world::floor(x, y);
@@ -138,11 +222,11 @@ impl Horde {
             if self.bots.iter().enumerate().any(|(i, o)| {
                 i != slot
                     && o.hp != 0
-                    && (Vec2::new(x, y) - o.xy()).length() < 1. + (bot.width() + o.width()) * 0.5
+                    && (Vec2::new(x, y) - o.xy()).length() < 1. + w + o.width() * 0.5
             }) {
                 score += 100.;
             }
-            if world::nearby(x, y, bot.width() * 0.5).any(|b| b.top > z + 0.25) {
+            if world::nearby(x, y, w).any(|b| b.top > z + 0.25) {
                 score += 50.;
             }
             if score >= best {
@@ -153,14 +237,22 @@ impl Horde {
             }
             if score < best {
                 best = score;
-                site = [x, y, z];
+                site = Some([x, y, z]);
                 if best < 2. {
                     break;
                 }
             }
         }
-        let [x, y, z] = site;
-        // A lost bot keeps its damage and statuses. Discard old path and aim.
+        let [x, y, z] = if bot.kind == 14 {
+            [0., 757., world::floor(0., 757.) + 2.35]
+        } else if let Some(site) = site {
+            site
+        } else {
+            // Only possible for an invalid initial position in the sealed
+            // keep. Slot recovery never fabricates an origin at (0,0,0).
+            let y = if bot.chamber { 734. } else { 675. };
+            [0., y, world::floor(0., y)]
+        };
         self.bots[slot] = Bot {
             x,
             y,
@@ -172,7 +264,15 @@ impl Horde {
             burn: bot.burn,
             freeze: bot.freeze,
             flash: bot.flash,
-            cooldown: 75 + 11 * n,
+            pressure: bot.pressure,
+            chamber: bot.chamber,
+            sequence: bot.sequence,
+            cooldown: if bot.kind == 14 {
+                80
+            } else {
+                48 + draw(seed.wrapping_add(n)) % 64
+            },
+            stride: n as f32 * 1.44 % std::f32::consts::TAU,
             ..Bot::default()
         };
     }
@@ -201,14 +301,20 @@ impl Horde {
                 }
             }
             damage += b.pursue(player, time, i, &pack);
+            let distance = (b.xy() - pack[i].xy()).length();
+            let gait = (distance * 60. / (b.height() * 1.7)).min(1.);
+            b.pace += (gait - b.pace) * 0.28;
+            let cycle = if b.kind == 4 { 2. } else { 4.3 };
+            b.stride = (b.stride + cycle * distance / b.height()) % std::f32::consts::TAU;
         }
         for i in 0..self.bots.len() {
             let b = &self.bots[i];
             if b.hp != 0
                 && (b.stalled > 480
-                    || (b.xy() - Vec2::new(player[0], player[1])).length_squared() > 92. * 92.)
+                    || (!b.chamber
+                        && (b.xy() - Vec2::new(player[0], player[1])).length_squared() > 83. * 83.))
             {
-                self.place(i, player, time, false);
+                self.place(i, player, time);
             }
         }
         damage
@@ -343,16 +449,22 @@ impl Bot {
             11 => (5.3, 23., 38, 122, 1.45, 7), // Sentinel
             12 if self.hp <= self.max_hp / 2 => (8., 18., 32, 52, 2.5, 12),
             12 => (6., 14., 46, 90, 3.0, 12), // Goliath
+            14 if self.hp <= self.max_hp / 3 => (10.1, 63., 26, 29, 3.35, 21),
+            14 if self.sequence % 3 == 2 => (8.1, 60., 72, 47, 5.7, 24),
+            14 => (8.1, 60., 41, 47, 3.6, 18),
             _ if self.hp <= self.max_hp / 2 => (9., 38., 38, 42, 3.25, 17),
             _ => (6.3, 32., 62, 75, 4.5, 17), // World-Breaker
         };
+        // Faster pursuit and shorter rests create pressure without reducing
+        // the telegraphed dodge window to an unreadable flash.
+        let level = self.pressure.min(50);
         Attack {
-            speed,
+            speed: speed * (1. + level as f32 * 0.006),
             reach,
             windup,
-            recovery,
+            recovery: recovery * (100 - level) / 100,
             radius,
-            damage,
+            damage: damage + (damage * level) / 80,
         }
     }
 
@@ -383,7 +495,10 @@ impl Bot {
             && (self.flies() || self.z <= world::floor(self.x, self.y) + 0.3)
             && world::clear(self.center(), chest);
         if visible && self.cooldown == 0 {
-            self.charge = attack.windup;
+            if self.kind == 14 {
+                self.sequence = self.sequence.wrapping_add(1);
+            }
+            self.charge = self.attack().windup;
             self.aim = chest;
             self.stalled = 0;
             return 0;
@@ -429,9 +544,9 @@ impl Bot {
         if visible {
             // Ranged units spread laterally. Melee enemies stay close without
             // running through the player and losing their facing.
-            let radius = attack.reach * 0.62;
+            let radius = attack.reach * if self.kind == 14 { 0.48 } else { 0.62 };
             let lateral = if attack.reach > 4. {
-                0.44 * sin(phase)
+                0.56 * sin(phase)
             } else {
                 0.
             };
@@ -463,8 +578,20 @@ impl Bot {
     }
 
     fn travel(&mut self, next: Vec2, target_z: f32, phase: f32) {
-        let x = next.x.clamp(-499.9, 499.9);
-        let y = next.y.clamp(-139.9, 859.9);
+        let mut x = next.x.clamp(-499.9, 499.9);
+        let mut y = next.y.clamp(-139.9, 859.9);
+        let edge = self.width() * 0.5;
+        if self.chamber {
+            x = x.clamp(-61. + edge, 61. - edge);
+            y = y.clamp(691. + edge, 813. - edge);
+        } else if in_keep(x, y, edge) {
+            if self.x.abs() > 64. + edge {
+                x = self.x;
+            }
+            if (self.y - 752.).abs() > 64. + edge {
+                y = self.y;
+            }
+        }
         let support =
             world::nearby(x, y, self.width() * 0.3).fold(world::ground(x, y), |h, b| h.max(b.top));
         if support - self.z > 0.23 {
@@ -529,6 +656,14 @@ fn detour(start: Vec2, target: Vec2, step: f32, padding: f32) -> Option<Vec2> {
     let radius = (start - mid).length() + padding + 7.;
     let mut walls = [Rect::default(); LIMIT];
     let mut n = 0;
+    let keep = Rect {
+        min: Vec2::new(-64. - padding, 688. - padding),
+        max: Vec2::new(64. + padding, 816. + padding),
+    };
+    if keep.cuts(start, target) && !keep.cuts(target, target) && !keep.cuts(start, start) {
+        walls[0] = keep;
+        n += 1;
+    }
     for b in world::nearby(mid.x, mid.y, radius) {
         if b.top <= step {
             continue;
@@ -627,34 +762,90 @@ mod tests {
     }
 
     #[test]
-    fn all_waves_spawn_locally_even_at_the_map_edges() {
+    fn every_fifth_round_brings_a_boss_and_thirty_has_priority_over_twenty() {
         let mut types = 0u32;
-        for wave in 1..=8 {
-            let [gx, gy] = world::GOALS[(wave as usize - 1) / 2];
-            for [x, y] in [[gx, gy], [-499., -139.], [499., 859.]] {
-                let player = [x, y, world::floor(x, y)];
+        for wave in (1u32..=65).chain([999_999, u32::MAX]) {
+            let expected = if wave.is_multiple_of(30) {
+                Some(14)
+            } else if wave.is_multiple_of(20) {
+                Some(13)
+            } else if wave.is_multiple_of(5) {
+                Some(12)
+            } else {
+                None
+            };
+            for [x, y] in [[0., 0.], [-499., -139.], [499., 859.], [1., 674.]] {
+                let chamber = expected == Some(14);
+                let player = if chamber {
+                    [0., 699., 18.]
+                } else {
+                    [x, y, world::floor(x, y)]
+                };
                 let mut h = Horde::default();
                 h.spawn(wave, player, u32::MAX);
                 let mut repeat = Horde::default();
                 repeat.spawn(wave, player, u32::MAX);
                 assert_eq!(repeat, h);
-                assert!((4..=16).contains(&h.remaining()));
-                let mut bosses = 0;
+                assert!((5..=16).contains(&h.remaining()), "wave {wave}");
+                let mut boss = None;
                 for b in h.bots.iter().filter(|b| b.hp > 0) {
                     types |= 1 << b.kind;
                     assert!((-500.0..=500.0).contains(&b.x) && (-140.0..=860.0).contains(&b.y));
                     assert!(b.z >= world::floor(b.x, b.y));
-                    let d = (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y);
-                    assert!((100.0..=2500.0).contains(&d), "{wave} {b:?} {d}");
+                    assert_eq!(b.x.abs() <= 64. && (688. ..=816.).contains(&b.y), chamber);
+                    let d = (b.x - player[0]) * (b.x - player[0])
+                        + (b.y - player[1]) * (b.y - player[1]);
+                    assert!((100.0..=3600.0).contains(&d), "{wave} {b:?} {d}");
                     if b.kind >= 12 {
-                        bosses += 1;
-                        assert_eq!((wave, b.kind), if wave == 6 { (6, 12) } else { (8, 13) });
+                        assert_eq!(boss.replace(b.kind), None);
                     }
                 }
-                assert_eq!(bosses, u32::from(matches!(wave, 6 | 8)));
+                assert_eq!(boss, expected);
             }
         }
-        assert_eq!(types, 0x3fff);
+        assert_eq!(types, 0x7fff);
+    }
+
+    #[test]
+    fn different_seeds_change_the_roster_and_later_cycles_scale_beyond_the_slot_limit() {
+        let spawn = |wave, seed| {
+            let mut h = Horde::default();
+            h.spawn(wave, [0.; 3], seed);
+            h
+        };
+        assert_eq!(spawn(0, 1).remaining(), 0);
+        assert_ne!(
+            spawn(7, 1).bots.map(|b| b.kind),
+            spawn(7, 2).bots.map(|b| b.kind)
+        );
+        let early = spawn(5, 1);
+        let late = spawn(75, 1);
+        assert!(late.remaining() > early.remaining());
+        assert!(late.bots[0].max_hp > early.bots[0].max_hp);
+        assert!(late.bots[0].attack().speed > early.bots[0].attack().speed);
+        assert!(late.bots[0].attack().recovery < early.bots[0].attack().recovery);
+    }
+
+    #[test]
+    fn the_hollow_king_stays_within_the_room_and_changes_pattern_after_damage() {
+        let mut h = Horde::default();
+        h.spawn(30, [0., 699., 18.], 42);
+        let awake = h.bots[0].attack();
+        h.bots[0].hp = h.bots[0].max_hp / 4;
+        let enraged = h.bots[0].attack();
+        assert!(awake.recovery > enraged.recovery && awake.windup > enraged.windup);
+        let mut strikes = 0;
+        for t in 0..1200 {
+            h.tick([57., 809., 18.], t);
+            for bot in h.bots.iter().filter(|b| b.hp > 0) {
+                assert!(
+                    bot.x.abs() < 62. && (690. ..814.).contains(&bot.y),
+                    "{bot:?}"
+                );
+            }
+            strikes += u32::from(h.bots[0].strike == 9);
+        }
+        assert!(strikes >= 5, "{strikes}");
     }
 
     #[test]
@@ -778,16 +969,15 @@ mod tests {
     #[test]
     fn every_pack_reaches_ground_and_rooftop_players_before_fallback_is_needed() {
         for wave in 1..=8 {
-            let sector = (wave as usize - 1) / 2;
             for [x, y] in [
-                world::GOALS[sector],
+                [36., 72.],
                 world::CHESTS[wave as usize * 2],
                 [0., 0.],
                 [0., 17.],
                 [6., 12.],
                 [-123., 212.],
                 [17., -2.],
-                [-8., 770.],
+                [-8., 650.],
                 [496., -139.],
                 [-100., 300.],
             ] {
