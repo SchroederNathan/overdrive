@@ -1,6 +1,6 @@
 # Overdrive launch trailer
 
-The [30-second cut](../Overdrive-Launch.mp4) mixes first-person gameplay with choreographed camera moves and an original score. It hides the HUD. The replays below use the normal game camera, HUD and adaptive music. The input streams match the 60 Hz simulation at game revision `129c2b2`.
+The [30-second cut](../Overdrive-Launch.mp4) mixes first-person gameplay with choreographed camera moves and an original score. It hides the HUD. The replays below use the normal game camera, HUD and adaptive music. The original cut used the 60 Hz simulation at game revision `129c2b2`. Cloud Run and Oasis swing now aim at surfaces with the free grapple. For the original grapple inputs and exact boss timings below, use the game and replay files together at revision `65486cb`. The current pilot writes a fresh run with its own timing.
 
 ## Movement and powers
 

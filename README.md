@@ -12,7 +12,9 @@ Select **Play** in a WebGPU browser with hardware acceleration enabled. You star
 
 The first six machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
-Clear round one to unlock the grapple. Aim at a blue ring and hold the right mouse button. Steer through the swing, then release to keep your speed or jump to launch. Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
+Your grapple works from the first jump. Aim at a surface more than 2 m away and within **88 m**. When the center dot turns cyan, hold **E** to swing. Try a bridge deck, tree trunk or the top of a wall. Steer through the swing and release to keep your speed, or jump to launch. A miss reels the line back into your glove.
+
+Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
 
 ### Trigger Overdrive
 
@@ -28,13 +30,25 @@ Open **Build** during a fight or between rounds. The action and the next wave's 
 
 ### Arsenal and Powers
 
-Buy weapons in **Arsenal** and equip one independent ability in **Powers**. Each purchase equips the item. Switch back to anything you own for free. Weapon ammo and the shared power cooldown survive a swap. Select an equipped purchase again to upgrade it to Mk 2 for 180 CR, then Mk 3 for 310 CR. Each upgrade adds 20% of the item's base damage.
+Press **B**, then **E** from Mods to open Arsenal. Choose **1–8** or click a card. Each purchase equips the item. Select the equipped card again to buy **Mk 2 for 180 CR** and **Mk 3 for 310 CR**. Each rank adds 20% of base damage along with the card's listed upgrade. **X** cycles through owned items. Each keeps its own ammo count. The reload reminder appears at 25% or less.
 
-| Item | Price | Effect |
+![The eight Arsenal cards, including the equipped Yellowjacket and its first upgrade](docs/arsenal.jpg)
+
+| Card | Item | Price | Effect and upgrades |
+| --- | --- | ---: | --- |
+| 1 | Arc Comet | 90 CR | Lightning jumps to two more machines. Mk 2 adds four charges and Mk 3 extends each jump to 15 m. |
+| 2 | Solar Flare | 95 CR | Scorches a group around the impact. Each rank widens the eruption by a meter. |
+| 3 | Void Prism | 100 CR | Freezes two machines in a line. Each rank adds one more target. |
+| 4 | Sidewinder | 65 CR | Every third pulse arcs to nearby machines. Mk 2 adds six charges and Mk 3 triggers the arc every other pulse. |
+| 5 | Wildfire | 85 CR | Ignites a fan of enemies. Mk 2 adds two charges and Mk 3 widens the fan. |
+| 6 | Fang | 60 CR | Sweeps nearby machines without using ammo. Mk 2 extends reach and Mk 3 speeds up the next swing. |
+| 7 | Breacher-12 | 100 CR | Shatters a cluster with a shockwave. Mk 2 adds two charges and Mk 3 expands the wave to 6 m. |
+| 8 | Yellowjacket | Starter | Gains a bonus at 8 m/s. Mk 2 adds eight charges and Mk 3 doubles the speed bonus. |
+
+The **Powers** tab equips an independent ability on **T**. Select it again for the same Mk 2 and Mk 3 prices. You can switch back to anything you own for free. Swapping powers keeps the current cooldown and lets a cast in progress finish.
+
+| Power | Price | Effect |
 | --- | ---: | --- |
-| Arc Comet | 90 CR | Lightning jumps to two more nearby enemies. |
-| Solar Flare | 95 CR | Ignites targets. A burning enemy that falls spreads fire to others within 4 m and in line of sight. |
-| Void Prism | 100 CR | Heavy frost hits slow enemies and set up Shatter. |
 | Gravity Bomb | 100 CR | Pulls regular enemies together for 1.2 seconds before imploding. Recharges in 10 seconds. |
 | Fire Bomb | 85 CR | Erupts on impact and burns the area for 3 seconds. Recharges in 8 seconds. |
 | Storm Grenade | 95 CR | Chains lightning through up to six enemies and interrupts regular attacks. Recharges in 9 seconds. |
@@ -52,6 +66,8 @@ Once all eight slots are full, **Services** replaces Mods. Pit Stop heals up to 
 ## Survive the waves
 
 Ordinary packs grow to 16 enemies. Health keeps scaling after the pack fills, and later waves pursue faster and rest less between attacks. From round three, support machines can lead your movement. Change direction after their aim locks. Watch the charge, the incoming streak and the impact ring.
+
+Goliath lands in a ring of debris. World-Breaker arrives through a spinning breach. Each has a distinct sound and a title that settles into the health bar. Track the boss on radar even while more than ten machines remain.
 
 Bosses alternate between two attacks and speed up at half health. The warning names the attack and suggests a move. A **red countdown** shows when the attack would hit your current position. Moving clear removes the clock.
 
@@ -75,13 +91,13 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 | Q | Dodge on the ground or in midair |
 | Mouse or arrow keys | Aim |
 | Left click or J | Fire. Hold for repeated shots. |
-| Right click or K | Hold to grapple after round one |
+| E or K | Hold to grapple, release to coast, jump to launch |
 | R | Reload early. Empty weapons reload automatically. |
 | X / T | Cycle owned weapons / cast your power |
 | F / G | Inspect the weapon / check the gloves |
 | B | Open Build or resume play |
 | Q / E in Build | Browse tabs |
-| 1 / 2 / 3 in Build | Buy, equip or upgrade the corresponding card |
+| 1–8 in Arsenal, 1–3 on other tabs | Buy, equip or upgrade a card |
 | R in Mods | Pay to reroll the three offers |
 | M | Open or close the map |
 | P | Pause or resume |
@@ -91,6 +107,14 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 You can also move the mouse in Build and click a tab, card, Reroll or Resume. If the browser blocks pointer capture, click again or select the keyboard option.
 
 On touchscreens, drag on the left to move and on the right to look. Push farther to sprint and past the stick's edge for tactical sprint. Hold **Hook** to grapple. Tap **Build**, then a tab and a card. Tap **Resume** to return to the fight, **Power** to cast and **Swap** to switch weapons.
+
+### Settings
+
+On the web, choose **Settings** on the title screen or press **Esc** or **P** during play. Select **Apply** and resume. The browser remembers the settings on this device when local storage is available.
+
+- Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance. Web resolution scale ranges from 60% to 150%, subject to the pixel budget.
+- You can toggle contact shadows, reduce camera motion, adjust look sensitivity, invert vertical look and change music volume. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
+- In the desktop app, press **P**, then **O**. Use **W / S** to select a row, **A / D** to adjust, **R** for defaults, **O** to go back and **P** to resume. Settings carry through retries until you quit.
 
 ## Run locally
 
@@ -149,7 +173,7 @@ bun web/check-shell.mjs
 bun web/replay.mjs
 ```
 
-The first two Bun checks exercise WebAssembly input and the page lifecycle, including touch navigation in Build. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
+The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
 
 To check enemy movement, run `./game test looking_back_during_a_retreat`. The pilot sprints, slides through a half turn, and backs up while watching the pack. It checks every tick for sudden jumps by nearby or visible enemies. After recording the pilot, use `target/pilot/pursuit.script` and 780 frames in the capture command below to watch the same chase.
 
@@ -191,12 +215,14 @@ Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Y
 
 [Frontier.blend](assets/Frontier.blend) contains 71 editable meshes in seven collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
 
-[Store.blend](assets/Store.blend) contains six editable miniatures in the Arsenal and Powers collections. The [store bake](art/store.py) generates that library and six orthographic illustrations in one 1152 × 384 [RGBA atlas](assets/store.rgba). The [shop](src/hud/market.rs) animates the illustrations over halftone panels. Only the atlas ships with the game.
+[Arsenal.blend](assets/Arsenal.blend) contains seven additional articulated models. The [Arsenal bake](art/arsenal.py) exports their meshes and the eight shop portraits. The [animation bake](art/arsenal_motion.py) creates the hand and item tracks used by [the runtime](src/grapple/arsenal.rs). The [Store library](assets/Store.blend) and [store bake](art/store.py) provide the original miniatures and Powers illustrations.
 
 Save manual edits separately before rebuilding. The [rig bake](art/bake.py) rewrites the Blender scene, glTF export, meshes and joint poses. The [frontier bake](art/frontier.py) builds the robots, equipment and landmarks, calls [biome.py](art/biome.py) for vegetation and scenery and [arena.py](art/arena.py) for the Court and district props, then writes `assets/frontier.bin` and the Blender library.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P art/bake.py
+blender -b --factory-startup --python-exit-code 1 -P art/arsenal.py
+blender -b --factory-startup --python-exit-code 1 -P art/arsenal_motion.py
 blender -b --factory-startup --python-exit-code 1 -P art/frontier.py
 blender -b --factory-startup --python-exit-code 1 -P art/store.py
 ```
@@ -207,9 +233,10 @@ On macOS the Blender executable is usually `/Applications/Blender.app/Contents/M
 uv run --with pillow python art/surfaces.py
 uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.ttf
 uv run sound/synthesize.py
+uv run sound/arsenal.py
 uv run sound/score.py
 ```
 
 The [interactive score](src/audio/score.rs) arranges the trailer theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during Overdrive and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the Overdrive activation cue.
 
-The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Overdrive activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The remaining sound effects run at 48 kHz. The reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
+The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Overdrive activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The [Arsenal generator](sound/arsenal.py) adds 24 cues at 12 kHz for the new equipment and titan entrances. The Yellowjacket reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
