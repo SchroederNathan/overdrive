@@ -181,6 +181,12 @@ impl State {
             } else if b.freeze > 0 {
                 burst.element = 3;
             }
+            // Lock before applying damage. Secondary KOs still pay and trigger
+            // purchased mods, but cannot start another blast on this tick.
+            if self.drive.active > 0 && self.drive.pulse == 0 {
+                self.drive.pulse = crate::drive::PULSE;
+                self.discharge(b.center(), 6., 26, 1);
+            }
             if self.has(13) && b.freeze > 0 {
                 self.discharge(b.center(), 6., 32, 3);
             }

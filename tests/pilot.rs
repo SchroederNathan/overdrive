@@ -758,3 +758,48 @@ fn looking_back_during_a_retreat_keeps_the_same_pursuers_in_sight() {
     p.check_replay();
     p.record("pursuit");
 }
+
+#[test]
+fn trailer_routes_chain_into_overdrive_during_play() {
+    for (entry, script, frames) in [
+        (4, include_str!("../video/launch/rust-ridge.script"), 129),
+        (0, include_str!("../video/launch/wall-kick.script"), 129),
+        (0, include_str!("../video/launch/oasis-swing.script"), 388),
+    ] {
+        let mut session = Start::<TheGame>::new(
+            IDENTITY,
+            Args {
+                entry,
+                paused: false,
+            },
+        )
+        .seed(SEED)
+        .session(None)
+        .unwrap();
+        session.attach(VIEW, [1280., 720.], 1.).unwrap();
+        let mut run = World::new(session, Some(bindings()), Box::new(())).unwrap();
+        run.arrive().unwrap();
+        run.resume_live().unwrap();
+        let mut events = held::script(script).unwrap().into_iter().peekable();
+        let mut starts = 0;
+        let mut blasts = 0;
+        for tick in 0..frames {
+            while let Some((_, held::Line::Event(e))) = events.next_if(|(at, _)| *at == tick) {
+                run.apply(e).unwrap();
+            }
+            run.session.advance(1).unwrap();
+            let s = run.sim().world().resource::<State>();
+            if s.events & (1 << 24) != 0 {
+                assert_eq!(s.drive.active, 240);
+                starts += 1;
+            }
+            if s.drive.pulse == 30 {
+                assert!(s.drive.active > 0 && s.events & 256 != 0);
+                blasts += 1;
+            }
+        }
+        assert!(events.next().is_none());
+        assert_eq!(starts, 1, "entry {entry}, {frames} ticks");
+        assert_eq!(blasts, 1, "entry {entry}, {frames} ticks");
+    }
+}

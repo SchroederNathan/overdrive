@@ -105,6 +105,14 @@ pub fn drive() -> Scenario {
             ConditionValue::new(s.body.y < -2. && !s.body.grounded, format!("{:?}", s.body))
         },
     )))
+    .step(Step::press(P, "dodge"))
+    .expect(Expect::world(Condition::new(
+        "sliding into a jump and dodging in the air starts Overdrive",
+        |read| {
+            let s = read.resource::<State>();
+            ConditionValue::new(s.events & (1 << 24) != 0, format!("events {:#x}", s.events))
+        },
+    )))
     .expect(Expect::pin(Pin::default()))
 }
 

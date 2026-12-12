@@ -4,6 +4,7 @@ pub mod arena;
 pub mod audio;
 pub mod build;
 mod court;
+pub mod drive;
 pub mod enemies;
 mod grapple;
 mod hud;
@@ -20,7 +21,7 @@ pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0003,
+    logic: 0xd7d1_011e_ad05_0004,
     content: 0,
 };
 

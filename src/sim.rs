@@ -40,6 +40,7 @@ pub struct State {
     pub time: u32,
     pub seed: u32,
     pub body: Motion,
+    pub drive: crate::drive::Drive,
     pub yaw: f32,
     pub pitch: f32,
     pub sway_x: f32,
@@ -106,6 +107,7 @@ impl Default for State {
             time: 0,
             seed: 1,
             body: Motion::default(),
+            drive: Default::default(),
             yaw: 0.,
             pitch: 0.,
             sway_x: 0.,
@@ -220,6 +222,7 @@ impl State {
         self.round_pay = 0;
         self.wounded = false;
         if arena::royal(self.wave) {
+            self.drive = Default::default();
             self.gate = 1;
             return;
         }
@@ -350,6 +353,7 @@ impl State {
         if p.mode() == "SLIDE" && prev.mode() != "SLIDE" {
             self.events |= 32
         }
+        self.link_motion(prev);
         if p.wet && self.events & (8 | 16384 | 4) != 0 {
             self.effect([p.x, p.y, world::water(p.x, p.y).unwrap_or(p.z)], 3, 0);
         }
