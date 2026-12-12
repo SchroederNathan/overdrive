@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 pub mod arena;
 pub mod audio;
+pub mod build;
 mod court;
 pub mod enemies;
 mod grapple;
@@ -9,6 +10,7 @@ mod hud;
 mod landscape;
 mod meadow;
 pub mod motion;
+pub mod powers;
 mod render;
 mod sim;
 pub mod world;
@@ -18,7 +20,7 @@ pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0002,
+    logic: 0xd7d1_011e_ad05_0003,
     content: 0,
 };
 

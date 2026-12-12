@@ -61,7 +61,7 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
     if world::pads()
         .iter()
         .any(|&[px, py, _]| (x - px).abs() < pad && (y - py).abs() < pad)
-        || world::CHESTS.iter().any(|&[px, py]| {
+        || world::OUTPOSTS.iter().any(|&[px, py]| {
             let r = if tree { 3. } else { 0.86 };
             (x - px).abs() < r && (y - py).abs() < r
         })

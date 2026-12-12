@@ -74,6 +74,7 @@ impl State {
         if self.gate == 1 {
             self.return_at = [self.body.x, self.body.y, self.body.z, self.yaw, self.pitch];
             self.deploy = 0;
+            self.cast = Default::default();
             self.flash = 999;
             self.reload = 0;
             self.inspect = 0;
@@ -118,6 +119,7 @@ impl State {
         self.yaw = yaw;
         self.pitch = pitch;
         self.deploy = 0;
+        self.cast = Default::default();
         self.events |= 64;
     }
 }

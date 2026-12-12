@@ -728,9 +728,9 @@ impl Scenery {
     }
 
     fn landmarks(&mut self) {
-        // Pennants are a constant landmark for vaults. The backdrop changes
+        // Pennants are a constant landmark for outposts. The backdrop changes
         // from merchant stalls to hoists, mining headframes and shrine gates.
-        for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(2) {
+        for (i, [x, y]) in OUTPOSTS.into_iter().enumerate().skip(2) {
             let z = floor(x, y);
             let side = if x > 0. { -1. } else { 1. };
             self.put(

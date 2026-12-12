@@ -18,7 +18,7 @@ pub const STARTS: [[f32; 2]; 8] = [
     [-278., 761.],
     [272., 676.],
 ];
-pub const CHESTS: [[f32; 2]; 32] = [
+pub const OUTPOSTS: [[f32; 2]; 32] = [
     [2.6, 7.],
     [-6., 6.],
     [-303., 91.],
@@ -233,7 +233,7 @@ fn sample(x: f32, y: f32) -> f32 {
     }
     // Grade the freight yards through the first stride of each staircase.
     // The approach from either side always starts at the bottom step.
-    for &[u, v] in &CHESTS[9..] {
+    for &[u, v] in &OUTPOSTS[9..] {
         let dx = (x - u).abs();
         let dy = (y - v).abs();
         if dx < 38. && dy < 26. {
@@ -458,8 +458,8 @@ fn build() -> Vec<Block> {
     }
 
     // Lift the larger shelters, then stagger low stacked freight up one
-    // side. Each cache can be reached by climbing even without a grapple.
-    for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(2) {
+    // side. Each outpost can be reached by climbing even without a grapple.
+    for (i, [x, y]) in OUTPOSTS.into_iter().enumerate().skip(2) {
         let steps = if i < 9 { 0 } else { [0, 1, 0, 3, 1, 2][i % 6] };
         let height = 1.5 * (steps + 1) as f32;
         let deck = Block::new(DECK, [x, y], [3.65, 3.48], height);
@@ -630,7 +630,7 @@ pub fn anchors() -> &'static [[f32; 3]] {
                 points.push([x, y, z]);
             }
         }
-        for [x, y] in CHESTS.into_iter().skip(2) {
+        for [x, y] in OUTPOSTS.into_iter().skip(2) {
             points.push([x, y, floor(x, y) + 10.]);
         }
         // Two staggered arcs keep a free line down the centre for the reveal.
@@ -1007,7 +1007,7 @@ mod tests {
 
     #[test]
     fn climbable_routes_up_each_salvage_platform() {
-        for (i, [x, y]) in CHESTS.into_iter().enumerate().skip(9) {
+        for (i, [x, y]) in OUTPOSTS.into_iter().enumerate().skip(9) {
             let side = if x < 0. { -1. } else { 1. };
             let mut h = floor(x, y);
             for step in 0..=3 {
@@ -1015,7 +1015,7 @@ mod tests {
                 let next = floor(u, y);
                 assert!(
                     h - next < 1.7,
-                    "unclimbable cache {i}, step {step}: {h} to {next}"
+                    "unclimbable outpost {i}, step {step}: {h} to {next}"
                 );
                 if next <= ground(u, y) {
                     break;
@@ -1055,7 +1055,7 @@ mod tests {
     }
 
     #[test]
-    fn shoreline_depth_remains_walkable_and_caches_do_not_clip_into_cliffs() {
+    fn shoreline_depth_remains_walkable_and_outposts_do_not_clip_into_cliffs() {
         for [cx, cy] in FALLS {
             for i in -32..=32 {
                 for j in -80..=24 {
@@ -1068,13 +1068,13 @@ mod tests {
                 }
             }
         }
-        for [x, y] in CHESTS {
+        for [x, y] in OUTPOSTS {
             let h = floor(x, y);
             for dx in [-0.8, 0.8] {
                 for dy in [-0.8, 0.8] {
                     assert!(
                         (floor(x + dx, y + dy) - h).abs() < 0.15,
-                        "uneven cache support at {x},{y}"
+                        "uneven outpost support at {x},{y}"
                     );
                 }
             }

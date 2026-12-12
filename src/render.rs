@@ -24,10 +24,10 @@ fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
 use crate::{landscape, world};
 const SLOTS: usize = 6144;
 pub(crate) fn hud_slots(s: &State) -> usize {
-    if s.map {
+    if s.map || s.choosing {
         1320
     } else {
-        512
+        640
     }
 }
 const FONT: &[u8] = include_bytes!("../assets/letters.bin");
@@ -319,16 +319,7 @@ impl Producer for Ink {
                 s.gate as f32,
                 (s.in_court() || s.gate >= 22) as u8 as f32,
             ],
-            [
-                s.field[0],
-                s.field[1],
-                (if s.has(8) { 450u32 } else { 900u32 }).saturating_sub(s.deploy) as f32,
-                if s.field_active() {
-                    s.gadget as f32
-                } else {
-                    0.
-                },
-            ],
+            crate::powers::uniform(&s),
         ];
         let mut header = [0u8; HEADER];
         for (word, value) in header
@@ -457,19 +448,6 @@ impl Ink {
                 depth >= -r && up.abs() <= depth * slope + r * plane
             });
         }
-        for (i, [x, y]) in world::CHESTS.into_iter().enumerate() {
-            if court || s.distance([x, y]) > 135. {
-                continue;
-            }
-            let opened = s.opened & (1 << i) != 0;
-            sorted[14].push(Item::place(
-                14,
-                [x, y, world::floor(x, y)],
-                [1., 1., if opened { 0.55 } else { 1. }],
-                0.,
-                if opened { -1. } else { ((i % 6) / 2) as f32 },
-            ));
-        }
         for b in &s.horde.bots {
             if b.hp == 0 {
                 continue;
@@ -479,7 +457,7 @@ impl Ink {
             if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
                 sorted[31].push(line);
             }
-            if b.charge > 0 && b.kind >= 9 {
+            if b.charge > 0 && (9..12).contains(&b.kind) {
                 let [x, y, _] = b.aim;
                 let r = b.blast_radius() * 2.17;
                 sorted[30].push(Item::place(
@@ -490,7 +468,7 @@ impl Ink {
                     5.,
                 ));
             }
-            if b.strike > 0 {
+            if b.strike > 0 && b.kind < 12 {
                 sorted[31].push(Item::line(
                     b.center(),
                     b.aim,
@@ -500,9 +478,8 @@ impl Ink {
             }
         }
         crate::grapple::cable(&s, &mut sorted[31]);
-        if s.field_active() && s.distance([s.field[0], s.field[1]]) > 0.8 {
-            sorted[41].push(Item::place(41, s.field, [0.86; 3], 0., s.gadget as f32));
-        }
+        crate::enemies::draw_attacks(&s, sorted);
+        crate::powers::draw(&s, sorted);
         if s.weapon != 0 {
             let id = 31 + s.weapon as usize;
             sorted[id].push(Item::place(id, [0.; 3], [1.; 3], 0., 0.));

@@ -15,21 +15,6 @@ use std::f32::consts::{PI, TAU};
 const NEVER: u32 = 999;
 const MAX_PITCH: f32 = 89. * PI / 180.;
 pub const NAMES: [&str; 4] = ["YELLOWJACKET", "ARC COMET", "SOLAR FLARE", "VOID PRISM"];
-pub const PERKS: [(&str, &str); 12] = [
-    ("AIR STEP", "Jump again in midair"),
-    ("SIPHON", "Recover 6 HP per kill"),
-    ("REDLINE", "Move 20% faster"),
-    ("STORM CELL", "Chain hits to nearby bots"),
-    ("IRON HEART", "Gain 45 maximum HP"),
-    ("SURGE", "Deal 35% more damage"),
-    ("CRYO CELL", "Slow targets on contact"),
-    ("FIELD KIT", "Heal 2x faster"),
-    ("CAPACITOR", "Halve deploy cooldown"),
-    ("AMPLIFIER", "Gain 10% base damage"),
-    ("PLATING", "Gain 15 maximum HP"),
-    ("RECLAIM", "Heal 2 more HP per kill"),
-];
-
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 pub struct Effect {
     pub pos: [f32; 3],
@@ -78,16 +63,31 @@ pub struct State {
     pub round_age: u32,
     pub horde: Horde,
     pub choosing: bool,
+    pub shop: crate::build::Shop,
+    pub credits: u32,
+    pub earned: u32,
+    pub round_pay: u32,
+    pub power: u32,
+    pub power_tier: [u32; 4],
+    pub cast: crate::powers::Cast,
+    pub barrier: u32,
+    pub overclock: u32,
+    pub(crate) guard: u32,
+    pub(crate) revive: bool,
+    pub(crate) wounded: bool,
+    pub(crate) hot_swap: u32,
+    pub(crate) swap_lock: u32,
+    pub(crate) arc_lock: u32,
+    pub(crate) slam_lock: u32,
+    pub(crate) trail_lock: u32,
+    pub(crate) vault_lock: u32,
     pub gate: u32,
     pub return_at: [f32; 5],
     pub entry: u32,
-    pub boosts: [u32; 3],
     pub paused: bool,
     pub map: bool,
-    pub discovered: u32,
     pub wait: u32,
     pub perks: u32,
-    pub opened: u32,
     pub weapon: u32,
     pub inventory: u32,
     stock: [u32; 4],
@@ -96,8 +96,6 @@ pub struct State {
     pub events: u32,
     pub notice: u32,
     pub deploy: u32,
-    pub field: [f32; 3],
-    pub gadget: u32,
     double_tap: u32,
     burst: bool,
 }
@@ -130,16 +128,31 @@ impl Default for State {
             round_age: 0,
             horde: Horde::default(),
             choosing: false,
+            shop: crate::build::Shop::default(),
+            credits: 100,
+            earned: 0,
+            round_pay: 0,
+            power: 0,
+            power_tier: [0; 4],
+            cast: crate::powers::Cast::default(),
+            barrier: 0,
+            overclock: 0,
+            guard: 0,
+            revive: false,
+            wounded: false,
+            hot_swap: 0,
+            swap_lock: 0,
+            arc_lock: 0,
+            slam_lock: 0,
+            trail_lock: 0,
+            vault_lock: 0,
             gate: 0,
             return_at: [0.; 5],
             entry: 0,
-            boosts: [0; 3],
             paused: false,
             map: false,
-            discovered: 0,
             wait: 60,
             perks: 0,
-            opened: 0,
             weapon: 0,
             inventory: 1,
             stock: [24, 16, 10, 8],
@@ -148,8 +161,6 @@ impl Default for State {
             events: 0,
             notice: 0,
             deploy: 0,
-            field: [0.; 3],
-            gadget: 0,
             double_tap: 0,
             burst: false,
         }
@@ -181,17 +192,13 @@ impl State {
         };
         let [x, y] = world::STARTS[entry as usize % world::STARTS.len()];
         s.place_at(x, y, world::floor(x, y));
+        s.restock();
         s
     }
     pub fn level(&self) -> u32 {
-        1 + self.perks.count_ones() + self.boosts.iter().sum::<u32>()
-    }
-    pub fn nearby_chest(&self) -> Option<usize> {
-        world::CHESTS.iter().enumerate().position(|(i, &[x, y])| {
-            self.opened & (1 << i) == 0
-                && self.distance([x, y]) < 3.
-                && (world::floor(x, y) - self.body.z).abs() < 2.2
-        })
+        self.perks.count_ones()
+            + self.tier.iter().sum::<u32>()
+            + self.power_tier.iter().sum::<u32>()
     }
     pub fn capacity(&self) -> u32 {
         [24, 16, 10, 8][self.weapon as usize]
@@ -200,29 +207,10 @@ impl State {
         self.perks & (1 << id) != 0
     }
     pub fn max_health(&self) -> u32 {
-        100 + u32::from(self.has(4)) * 45 + self.boosts[1] * 15
+        100
     }
     pub fn grapple(&self) -> bool {
         self.wave > 1 || self.wave == 1 && self.horde.remaining() == 0
-    }
-    pub fn deck(&self) -> [usize; 3] {
-        // Deal without replacement, including earlier picks in this run.
-        let mut deck = [0; 3];
-        let mut seen = self.perks;
-        if seen.count_ones() > 6 {
-            return [9, 10, 11];
-        }
-        let mut v = self.seed.wrapping_add(self.wave.wrapping_mul(0x9e37));
-        for card in &mut deck {
-            v = v.wrapping_mul(1664525).wrapping_add(1013904223);
-            let mut n = ((v >> 8) % 9) as usize;
-            while seen & (1 << n) != 0 {
-                n = (n + 1) % 9
-            }
-            seen |= 1 << n;
-            *card = n;
-        }
-        deck
     }
     fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);
@@ -240,42 +228,13 @@ impl State {
         self.events |= 1024;
     }
     fn clear_round(&mut self) {
-        self.choosing = matches!(self.wave, 1 | 2 | 3 | 5 | 8 | 12 | 16)
-            || self.wave.is_multiple_of(5) && self.wave >= 20 && !arena::royal(self.wave);
-        self.wait = if self.choosing {
-            420
-        } else if arena::royal(self.wave) {
-            210
-        } else {
-            145
-        };
+        self.wait = if arena::royal(self.wave) { 210 } else { 160 };
         self.events |= if arena::royal(self.wave) { 4096 } else { 128 };
-        let heal = if self.wave.is_multiple_of(5) {
-            self.max_health()
-        } else {
-            32
-        };
-        self.health = (self.health + heal).min(self.max_health());
+        self.restock();
+        self.health =
+            (self.health + if self.wave.is_multiple_of(5) { 20 } else { 6 }).min(self.max_health());
     }
-    fn take_card(&mut self, index: usize) {
-        let card = self.deck()[index];
-        // Cooldowns count down from the equipped perk's maximum. Keep the
-        // elapsed time, including fields that have already expired.
-        if card == 8 {
-            self.deploy = self.deploy.saturating_sub(450);
-        }
-        if card < 9 {
-            self.perks |= 1 << card;
-        } else {
-            let value = &mut self.boosts[card - 9];
-            *value = (*value + 1).min(1000);
-        }
-        self.choosing = false;
-        self.health = self.max_health();
-        self.wait = 120;
-        self.events |= 64;
-    }
-    fn equip(&mut self, id: usize) {
+    pub(crate) fn equip(&mut self, id: usize) {
         self.stock[self.weapon as usize] = self.ammo;
         self.weapon = id as u32;
         self.ammo = self.stock[id];
@@ -285,7 +244,7 @@ impl State {
         self.queued_reload = false;
         self.notice = 130;
     }
-    fn effect(&mut self, pos: [f32; 3], kind: u8, amount: u32) -> &mut Effect {
+    pub(crate) fn effect(&mut self, pos: [f32; 3], kind: u8, amount: u32) -> &mut Effect {
         let old = self.effects.iter_mut().max_by_key(|e| e.age).unwrap();
         *old = Effect {
             pos,
@@ -388,67 +347,13 @@ impl State {
     }
     fn inventory(&mut self, input: &Input) {
         let c = input.player(Player(0));
-        if c.pressed("use") && self.reload == 0 {
-            if let Some(i) = self.nearby_chest() {
-                self.opened |= 1 << i;
-                let id = 1 + ((self.seed.wrapping_add(i as u32)) % 3) as usize;
-                let rank = 1 + (i as u32 % 6) / 2;
-                self.inventory |= 1 << id;
-                self.tier[id] = self.tier[id].max(rank);
-                self.stock[id] = [24, 16, 10, 8][id];
-                if self.weapon as usize == id {
-                    self.ammo = self.capacity();
-                }
-                self.equip(id);
-                let [x, y] = world::CHESTS[i];
-                self.effect([x, y, world::floor(x, y) + 0.9], 5, id as u32);
-                self.health = (self.health + 25).min(self.max_health());
-                self.events |= 64;
-            }
-        } else if c.pressed("cycle") && self.reload == 0 {
+        if c.pressed("cycle") && self.reload == 0 {
             let id = (1..=4)
                 .map(|n| (self.weapon as usize + n) % 4)
                 .find(|i| self.inventory & (1 << i) != 0)
                 .unwrap();
-            self.equip(id);
-        }
-        self.deploy = self.deploy.saturating_sub(1);
-        if c.pressed("deploy") && self.weapon != 0 && self.deploy == 0 {
-            self.gadget = self.weapon;
-            self.deploy = if self.has(8) { 450 } else { 900 };
-            self.field = [self.body.x, self.body.y, self.body.z];
-            self.events |= 2048;
-            self.effect(self.field, 4, self.gadget);
-        }
-    }
-    pub fn field_active(&self) -> bool {
-        self.deploy > if self.has(8) { 210 } else { 660 }
-    }
-    fn pulse(&mut self) {
-        if !self.field_active() {
-            return;
-        }
-        let [x, y, z] = self.field;
-        for b in &mut self.horde.bots {
-            if b.hp == 0 {
-                continue;
-            }
-            let center = b.center();
-            let d = (b.x - x) * (b.x - x) + (b.y - y) * (b.y - y);
-            if d > 17. * 17. || !world::clear([x, y, z + 1.], center) {
-                continue;
-            }
-            if self.gadget == 3 {
-                b.freeze = 20;
-            }
-            if self.gadget == 2 {
-                b.burn = 40;
-            }
-            if self.gadget == 1 && self.deploy % 14 == 0 {
-                b.hp = b.hp.saturating_sub(15);
-                b.flash = 5;
-                self.effect(center, 1, 15).element = 1;
-                break;
+            if id != self.weapon as usize {
+                self.equip(id);
             }
         }
     }
@@ -476,14 +381,7 @@ impl State {
             return (false, false);
         }
         self.events = 0;
-        if self.choosing {
-            self.wait = self.wait.saturating_sub(1);
-            let choice = ["one", "two", "three"]
-                .iter()
-                .position(|key| c.pressed(key));
-            if choice.is_some() || self.wait == 0 {
-                self.take_card(choice.unwrap_or(0));
-            }
+        if self.shop_input(input) {
             return (false, false);
         }
         self.time = self.time.wrapping_add(1);
@@ -500,11 +398,6 @@ impl State {
         }
         self.round_age = self.round_age.saturating_add(1);
         self.update_motion(input);
-        for (i, &p) in world::CHESTS.iter().enumerate() {
-            if self.discovered & (1 << i) == 0 && self.distance(p) < 48. {
-                self.discovered |= 1 << i;
-            }
-        }
         if self.wait > 0 {
             self.wait -= 1;
             if self.wait == 65 && arena::royal(self.wave) {
@@ -520,7 +413,7 @@ impl State {
         }
         self.inventory(input);
         let before = self.horde;
-        self.pulse();
+        crate::powers::tick(self, c.pressed("deploy"));
         let p = self.body;
         let damage =
             self.horde
@@ -532,8 +425,6 @@ impl State {
             self.health = self.health.saturating_sub(damage.min(30));
             self.hurt = 0;
             self.events |= 512;
-        } else if self.hurt > 210 && self.time % if self.has(7) { 5 } else { 10 } == 0 {
-            self.health = (self.health + 1).min(self.max_health());
         }
         let fire = if self.health > 0 {
             self.animate(input)
@@ -543,18 +434,9 @@ impl State {
         let mut hit = false;
         if fire {
             let dmg = [20, 22, 48, 85][self.weapon as usize]
-                * (100
-                    + self.boosts[0] * 10
-                    + 20 * (self.tier[self.weapon as usize] - 1)
-                    + if self.has(5) { 35 } else { 0 })
+                * (100 + 20 * (self.tier[self.weapon as usize] - 1))
                 / 100;
-            let element = if self.has(3) {
-                3
-            } else if self.has(6) {
-                2
-            } else {
-                [0, 3, 1, 2][self.weapon as usize]
-            };
+            let element = [0, 3, 1, 2][self.weapon as usize];
             if self.weapon != 0 {
                 self.events |= 1 << (14 + self.weapon);
             }
@@ -594,10 +476,6 @@ impl State {
         if dead > 0 {
             self.kills = self.kills.saturating_add(dead);
             self.events |= 256;
-            if self.health > 0 {
-                let siphon = 6 * u32::from(self.has(1)) + self.boosts[2] * 2;
-                self.health = (self.health + dead * siphon).min(self.max_health());
-            }
             for (i, b) in before.bots.iter().enumerate() {
                 if b.hp > 0 && self.horde.bots[i].hp == 0 {
                     self.effect(b.center(), 2, b.max_hp);
@@ -661,7 +539,7 @@ impl State {
             return true;
         }
 
-        if self.body.reach != 0 {
+        if self.body.reach != 0 || crate::powers::casting(self) {
             return false;
         }
         self.gloves = match self.gloves {
@@ -709,7 +587,8 @@ pub fn bindings() -> Bindings {
         ("slide", "KeyC"),
         ("dodge", "KeyQ"),
         ("grapple", "MouseRight"),
-        ("use", "KeyE"),
+        ("build", "KeyB"),
+        ("next", "KeyE"),
         ("cycle", "KeyX"),
         ("one", "Digit1"),
         ("two", "Digit2"),
@@ -726,41 +605,4 @@ pub fn bindings() -> Bindings {
     }
     keys.validate().unwrap();
     keys
-}
-
-#[cfg(test)]
-mod field_tests {
-    use super::*;
-
-    #[test]
-    fn a_deployed_arc_keeps_its_color_after_a_swap() {
-        let mut s = State {
-            deploy: 896,
-            gadget: 1,
-            weapon: 3,
-            ..State::default()
-        };
-        s.horde.bots[0].hp = 20;
-        s.pulse();
-        let effect = s.effects.iter().find(|e| e.age == 0).unwrap();
-        assert_eq!(effect.element, 1);
-    }
-
-    #[test]
-    fn capacitor_keeps_the_age_of_live_and_spent_fields() {
-        for age in [0, 50, 239, 240, 370, 650, 899] {
-            let mut s = State {
-                deploy: 900 - age,
-                gadget: 1,
-                ..State::default()
-            };
-            while !s.deck().contains(&8) {
-                s.seed += 1;
-            }
-            let live = s.field_active();
-            s.take_card(s.deck().iter().position(|&n| n == 8).unwrap());
-            assert_eq!(s.deploy, 450u32.saturating_sub(age));
-            assert_eq!(s.field_active(), live);
-        }
-    }
 }

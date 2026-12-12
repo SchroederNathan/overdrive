@@ -1,0 +1,414 @@
+//! Run currency, equipment and the rotating three-slot mod counter.
+use crate::{sim::NAMES, State};
+use exact_game_core::{Data, Input, Player};
+
+pub const POWERS: [&str; 4] = ["NONE", "GRAVITY BOMB", "FIRE BOMB", "STORM GRENADE"];
+pub const PERKS: [(&str, &str); 18] = [
+    ("AIR STEP", "Jump a second time in midair."),
+    ("REAPER", "Heal 2 HP per kill above 8 m/s."),
+    ("REDLINE", "Move 20% faster on foot."),
+    ("STATIC DASH", "Dodge to zap nearby foes."),
+    ("KINETIC GUARD", "Dodging shields 8 HP for 1s."),
+    ("SHOCK LANDING", "Hard landings blast nearby foes."),
+    ("FROST TRAIL", "Slide to freeze nearby foes."),
+    ("SLIPSTREAM", "Wall runs refresh your dodge."),
+    ("CAPACITOR", "Power recharges 25% sooner."),
+    ("SUPERNOVA", "Expand power radius by 35%."),
+    ("AFTERSHOCK", "Powers echo a second blast."),
+    ("RECYCLE", "Kills cut power cooldown by 0.5s."),
+    ("OVERDRAFT", "Earn 5 extra CR per close kill."),
+    ("SHATTER", "Frozen foes explode on death."),
+    ("HOT SWAP", "Swap for a triple hit every 4s."),
+    ("VOLT VAULT", "Grappling shocks nearby foes."),
+    ("LAST STAND", "Survive one lethal hit at 35 HP."),
+    ("BOUNTY", "Flawless rounds pay 40 extra CR."),
+];
+
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub struct Shop {
+    pub tab: u8,
+    pub age: u32,
+    pub cursor: [f32; 2],
+    pub pointer: bool,
+    pub sold: u8,
+    cards: [u8; 3],
+    rolls: u32,
+    feedback: u8,
+    timer: u32,
+}
+impl Default for Shop {
+    fn default() -> Self {
+        Self {
+            tab: 0,
+            age: 0,
+            cursor: [640., 450.],
+            pointer: false,
+            sold: 0,
+            cards: [0, 3, 8],
+            rolls: 0,
+            feedback: 0,
+            timer: 0,
+        }
+    }
+}
+impl Shop {
+    pub fn message(&self) -> &'static str {
+        if self.timer == 0 {
+            return "";
+        }
+        [
+            "",
+            "NOT ENOUGH CR",
+            "MOD INSTALLED",
+            "EQUIPPED",
+            "UPGRADED",
+            "ALREADY OWNED",
+            "NEW OFFERS",
+            "SUPPLY CLAIMED",
+            "AT CAPACITY",
+            "SOLD OUT",
+        ][self.feedback as usize]
+    }
+    fn notify(&mut self, n: u8) {
+        self.feedback = n;
+        self.timer = 84;
+    }
+}
+
+pub struct Offer {
+    pub id: usize,
+    pub name: &'static str,
+    pub detail: &'static str,
+    pub tag: &'static str,
+    pub status: &'static str,
+    pub price: u32,
+}
+
+impl State {
+    pub fn offer(&self, i: usize) -> Offer {
+        let id = i + 1;
+        if self.shop.tab == 0 {
+            let full = self.perks.count_ones() >= 8;
+            let id = if full {
+                18 + i
+            } else {
+                self.shop.cards[i] as usize
+            };
+            let (name, detail, tag, price) = if full {
+                [
+                    ("PIT STOP", "Repair 25 missing HP.", "SERVICE", 75),
+                    ("RESERVE", "Store a 30 HP shield.", "SERVICE", 110),
+                    (
+                        "OVERCLOCK",
+                        "Next 3 powers recharge in half the time.",
+                        "SERVICE",
+                        130,
+                    ),
+                ][i]
+            } else {
+                let (name, detail) = PERKS[id];
+                let tag = match id {
+                    0 | 2 | 7 => "MOBILITY",
+                    1 | 4 | 16 => "SURVIVAL",
+                    8..=11 => "POWER",
+                    12 | 17 => "CREDITS",
+                    _ => "COMBO",
+                };
+                let base = [
+                    75, 85, 65, 85, 95, 70, 65, 65, 80, 65, 95, 85, 65, 70, 65, 70, 95, 60,
+                ][id];
+                (name, detail, tag, base + self.perks.count_ones() * 15)
+            };
+            let status = if self.shop.sold & (1 << i) != 0 {
+                "SOLD"
+            } else {
+                "BUY"
+            };
+            return Offer {
+                id,
+                name,
+                detail,
+                tag,
+                price,
+                status,
+            };
+        }
+        let (name, detail, tag, rank, current, cost) = if self.shop.tab == 1 {
+            (
+                NAMES[id],
+                [
+                    "Lightning chains across three foes.",
+                    "Ignite targets for lingering burn.",
+                    "Heavy cryo hits freeze targets.",
+                ][i],
+                ["ARC", "FIRE", "FROST"][i],
+                self.tier[id],
+                self.weapon,
+                [90, 95, 100][i],
+            )
+        } else {
+            (
+                POWERS[id],
+                [
+                    "Pull enemies in, then implode.",
+                    "Erupt on impact and burn the area.",
+                    "Lightning staggers up to six foes.",
+                ][i],
+                ["VORTEX", "INFERNO", "CHAIN"][i],
+                self.power_tier[id],
+                self.power,
+                [100, 85, 95][i],
+            )
+        };
+        let (status, price) = match rank {
+            0 => ("BUY", cost),
+            _ if current != id as u32 => ("EQUIP", 0),
+            1 => ("UPGRADE", 180),
+            2 => ("UPGRADE", 310),
+            _ => ("EQUIPPED", 0),
+        };
+        Offer {
+            id,
+            name,
+            detail,
+            tag,
+            status,
+            price,
+        }
+    }
+    pub fn reroll_price(&self) -> u32 {
+        20 + self.shop.rolls.min(8) * 10
+    }
+    pub(crate) fn restock(&mut self) {
+        self.shop.sold = 0;
+        self.shop.rolls = 0;
+        self.deal();
+    }
+    fn deal(&mut self) {
+        let mut state = self.seed
+            ^ self.wave.wrapping_mul(0x9e3779b9)
+            ^ self.shop.rolls.wrapping_mul(0xa511e9b3);
+        let mut used = self.perks;
+        if self.shop.rolls > 0 {
+            for id in self.shop.cards {
+                used |= 1 << id;
+            }
+        }
+        // Include a traversal and a combat option when those pools still
+        // contain unowned mods. The third is a wildcard.
+        for i in 0..3 {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            let start = (state >> 8) as usize % PERKS.len();
+            let pool = match i {
+                0 => 0x00ff,
+                1 => 0xef00,
+                _ => u32::MAX,
+            };
+            let choices = if pool & !used & 0x3ffff != 0 {
+                pool
+            } else {
+                u32::MAX
+            };
+            let id = (0..PERKS.len())
+                .map(|j| (start + j) % PERKS.len())
+                .find(|j| (choices & !used) & (1 << j) != 0)
+                .unwrap();
+            used |= 1 << id;
+            self.shop.cards[i] = id as u8;
+        }
+        self.shop.sold = 0;
+    }
+}
+
+impl State {
+    fn pay(&mut self, price: u32) -> bool {
+        if let Some(left) = self.credits.checked_sub(price) {
+            self.credits = left;
+            self.events |= 64;
+            true
+        } else {
+            self.shop.notify(1);
+            false
+        }
+    }
+    fn buy(&mut self, i: usize) {
+        let item = self.offer(i);
+        let id = item.id;
+        if self.shop.tab == 0 {
+            if self.shop.sold & (1 << i) != 0 {
+                self.shop.notify(9);
+                return;
+            }
+            if (id == 18 && self.health == self.max_health())
+                || (id == 19 && self.barrier >= 30)
+                || (id == 20 && (self.overclock > 0 || self.power == 0))
+            {
+                self.shop.notify(8);
+                return;
+            }
+            if !self.pay(item.price) {
+                return;
+            }
+            self.shop.sold |= 1 << i;
+            match id {
+                18 => self.health = (self.health + 25).min(self.max_health()),
+                19 => {
+                    self.guard = 0;
+                    self.barrier = 30;
+                }
+                20 => self.overclock = 3,
+                _ => {
+                    self.perks |= 1 << id;
+                    if id == 8 {
+                        self.deploy = self.deploy * 3 / 4;
+                    }
+                    if self.perks.count_ones() == 8 {
+                        self.shop.sold = 0;
+                    }
+                }
+            }
+            self.shop.notify(if id >= 18 { 7 } else { 2 });
+            return;
+        }
+        let weapon = self.shop.tab == 1;
+        let (rank, current) = if weapon {
+            (self.tier[id], self.weapon)
+        } else {
+            (self.power_tier[id], self.power)
+        };
+        if current == id as u32 && rank == 3 {
+            self.shop.notify(5);
+            return;
+        }
+        if !self.pay(item.price) {
+            return;
+        }
+        let next = rank + u32::from(item.price > 0);
+        if weapon {
+            self.tier[id] = next;
+            if self.weapon != id as u32 {
+                self.inventory |= 1 << id;
+                self.reload = 0;
+                self.equip(id);
+            }
+        } else {
+            self.power_tier[id] = next;
+            self.power = id as u32;
+        }
+        self.shop
+            .notify(if next > rank && rank > 0 { 4 } else { 3 });
+    }
+    // A captured mouse steers a virtual cursor on the same reference sheet
+    // used by the HUD. Opening, browsing and closing never advance combat.
+    pub(crate) fn shop_input(&mut self, input: &Input) -> bool {
+        let c = input.player(Player(0));
+        if c.pressed("build") && self.gate == 0 {
+            self.choosing = !self.choosing;
+            self.shop.age = 0;
+            self.shop.timer = 0;
+            self.shop.pointer = false;
+            self.shop.cursor = [640., 450.];
+            return true;
+        }
+        if !self.choosing {
+            return false;
+        }
+        self.shop.age = self.shop.age.saturating_add(1);
+        self.shop.timer = self.shop.timer.saturating_sub(1);
+        let [dx, dy] = c.axis("look");
+        if dx != 0. || dy != 0. {
+            self.shop.pointer = true;
+            self.shop.cursor[0] = (self.shop.cursor[0] + dx * 440.).clamp(0., 1280.);
+            self.shop.cursor[1] = (self.shop.cursor[1] - dy * 440.).clamp(0., 900.);
+        }
+        let action = if c.pressed("next") {
+            Some((self.shop.tab + 1) % 3)
+        } else if c.pressed("dodge") {
+            Some((self.shop.tab + 2) % 3)
+        } else if c.pressed("reload") {
+            Some(6)
+        } else if c.pressed("fire") && self.shop.pointer {
+            crate::hud::shop_hit(self.shop.cursor)
+        } else {
+            ["one", "two", "three"]
+                .iter()
+                .position(|key| c.pressed(key))
+                .map(|i| i as u8 + 3)
+        };
+        match action {
+            Some(tab @ 0..=2) => {
+                self.shop.tab = tab;
+                self.shop.timer = 0;
+            }
+            Some(n @ 3..=5) => self.buy((n - 3) as usize),
+            Some(6) if self.shop.tab == 0 && self.perks.count_ones() < 8 => {
+                if self.pay(self.reroll_price()) {
+                    self.shop.rolls = self.shop.rolls.saturating_add(1);
+                    self.deal();
+                    self.shop.notify(6);
+                }
+            }
+            Some(7) => self.choosing = false,
+            _ => {}
+        }
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn repeated_purchases_cannot_refill_stock_or_reset_a_cast() {
+        let mut s = State::run(5, 0);
+        s.shop.tab = 1;
+        s.buy(0);
+        assert_eq!((s.credits, s.weapon, s.tier[1]), (10, 1, 1));
+        s.ammo = 4;
+        s.buy(0);
+        assert_eq!(s.tier[1], 1);
+        s.credits = 2400;
+        for _ in 0..4 {
+            s.buy(0);
+        }
+        assert_eq!((s.ammo, s.tier[1], s.credits), (4, 3, 1910));
+        s.buy(2);
+        s.buy(0);
+        assert_eq!((s.ammo, s.weapon, s.credits), (4, 1, 1810));
+        s.shop.tab = 2;
+        s.buy(0);
+        s.deploy = 210;
+        s.buy(2);
+        s.buy(0);
+        assert_eq!((s.deploy, s.power, s.credits), (210, 1, 1615));
+    }
+    #[test]
+    fn mods_are_distinct_and_rerolls_do_not_resell_installed_parts() {
+        for seed in 1..50 {
+            let mut s = State::run(seed, 0);
+            s.credits = 5000;
+            for slot in 0..8 {
+                let cards = s.shop.cards;
+                assert!(cards.iter().all(|id| !s.has(*id as usize)));
+                assert!(cards[0] != cards[1] && cards[1] != cards[2] && cards[0] != cards[2]);
+                s.buy(0);
+                assert_eq!(s.perks.count_ones(), slot + 1);
+                if slot == 7 {
+                    break;
+                }
+                let cr = s.credits;
+                s.buy(0);
+                assert_eq!(s.credits, cr);
+                s.shop.rolls += 1;
+                s.deal();
+                assert!(s.shop.cards.iter().all(|id| !cards.contains(id)));
+            }
+            s.health = 70;
+            s.buy(0);
+            s.buy(0);
+            assert_eq!(s.health, 95);
+            s.buy(1);
+            assert_eq!(s.barrier, 30);
+        }
+    }
+}

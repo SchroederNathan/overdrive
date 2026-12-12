@@ -19,6 +19,22 @@ pub fn drive() -> Scenario {
         "enter the arena, reload, jump and reverse direction",
         start(),
     )
+    .step(Step::press(P, "build"))
+    .step(Step::press(P, "next"))
+    .step(Step::press(P, "one"))
+    .expect(Expect::world(Condition::new(
+        "buying the arc kit freezes the countdown and charges once",
+        |read| {
+            let s = *read.resource::<State>();
+            ConditionValue::new(
+                s.choosing && s.credits == 10 && s.wait == 60 && s.weapon == 1,
+                format!("{:?}", s.shop),
+            )
+        },
+    )))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::press(P, "build"))
+    .step(Step::press(P, "cycle"))
     .step(Step::hold(P, "fire", 15))
     .step(Step::press(P, "inspect"))
     .step(Step::advance(35))
@@ -367,15 +383,18 @@ fn interrupting_a_stretch_brings_the_smg_back_before_a_tap_fires() {
 }
 
 #[test]
-fn salvage_is_unique_and_can_be_swapped_without_refilling() {
+fn shop_equips_a_new_weapon_but_swapping_never_refills_ammo() {
     let mut sim = game();
-    input(&mut sim, InputKind::Axis("move".into(), [0.37, 1.]));
-    let s = step(&mut sim, 78);
-    assert_eq!(s.nearby_chest(), Some(0));
-    let loot = tap(&mut sim, "use");
-    assert_eq!(loot.opened, 1);
-    assert_ne!(loot.weapon, 0);
-    assert_eq!(tap(&mut sim, "use").opened, 1);
+    tap(&mut sim, "build");
+    tap(&mut sim, "next");
+    let loot = tap(&mut sim, "one");
+    assert_eq!((loot.credits, loot.weapon, loot.inventory), (10, 1, 3));
+    let denied = tap(&mut sim, "two");
+    assert_eq!(
+        (denied.credits, denied.weapon, denied.inventory),
+        (10, 1, 3)
+    );
+    tap(&mut sim, "build");
     let left = tap(&mut sim, "fire").ammo;
     assert_eq!(tap(&mut sim, "cycle").weapon, 0);
     let back = tap(&mut sim, "cycle");
@@ -415,12 +434,11 @@ fn the_arena_starts_even_if_the_player_stands_still() {
 }
 
 #[test]
-fn survey_freezes_combat_and_remembers_discoveries() {
+fn survey_freezes_combat_and_preserves_the_wallet() {
     let mut sim = game();
     input(&mut sim, InputKind::Axis("move".into(), [0., 1.]));
     let at = step(&mut sim, 15);
-    assert_eq!(at.discovered & 3, 3);
-    assert_eq!(at.discovered >> 18, 0);
+    assert_eq!(at.credits, 100);
     let frozen = tap(&mut sim, "map");
     assert!(frozen.map);
     assert_eq!(frozen.time, at.time);
@@ -448,4 +466,15 @@ fn held_slide_carries_a_walking_jump_through_touchdown() {
             .unwrap();
         assert_eq!(landed.body.mode() == "SLIDE", held);
     }
+}
+
+#[test]
+fn opening_a_build_freezes_the_run_including_the_next_wave() {
+    let mut sim = game();
+    let opened = tap(&mut sim, "build");
+    assert!(opened.choosing);
+    let held = step(&mut sim, 90);
+    assert_eq!((held.time, held.wait, held.wave), (0, 60, 0));
+    assert!(!tap(&mut sim, "build").choosing);
+    assert_eq!(step(&mut sim, 60).wave, 1);
 }
