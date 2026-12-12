@@ -67,7 +67,9 @@ fn powerPlate(t:Item,p:vec3f)->vec4f {
         at=mix(palm,at,flight);
         size=mix(select(.079,.028,shape==31.)*smoothstep(4.,10.,age),size,flight);
     }
-    let near=select(.37,select(.096,.045,shape==35.),shape>=33. && shape!=34.);
+    var near=select(.37,select(.096,.045,shape==35.),shape>=33. && shape!=34.);
+    if shape==40. {near=.056;}
+    if shape==41. {near=.132;}
     size=min(size,max(.01,at.y*near));
     let v=at+vec3f(uv.x,0.,uv.y)*size;
     var c=clip(v);
@@ -86,7 +88,29 @@ fn powerPaint(o:Painted)->vec4f {
     let ink=vec3f(.059,.04,.129);
     let a=atan2(p.y,p.x+.00001)*.159155;
     var c=tint;
-    if shape==33. {
+    if shape==40. || shape==41. {
+        // Hostile orbs stay red across every attack. Only the hot core
+        // changes from amber through peach to magenta.
+        let core=vec3f(1.,.94-.13*kind,.082+.19*kind);
+        let danger=vec3f(1.,.063,.016);
+        if shape==40. {
+            let sweep=fract(a*3.-t*1.8);
+            let rim=abs(d-.74-.13*sweep);
+            let edge=d-.12*abs(sin(a*12.566));
+            if edge>.54 && (rim>.098 || sweep>.68) {discard;}
+            c=select(ink,danger,edge<.46 || rim<.063);
+            if d<.32 {c=core;}
+            if d<.19 {c=vec3f(1.);}
+        }else{
+            let sector=a*11.+t*.32;
+            let tooth=.23+.18*hash(vec2f(floor(sector),kind));
+            let ridge=abs(d-.44-tooth*(1.-2.*abs(fract(sector)-.5)));
+            let width=.155*(1.-t);
+            if ridge>width {discard;}
+            c=select(ink,danger,ridge<width*.76);
+            if ridge<width*.38 {c=core;}
+        }
+    }else if shape==33. {
         // Two tongues rise at different rates, with a cut-out ink contour.
         let h=p.y*.5+.5;
         let curl=sin(12.57*t-7.*h);
