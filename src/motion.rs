@@ -46,6 +46,8 @@ pub struct Motion {
     height: f32,
     slide: u8,
     slide_cooldown: u8,
+    slide_buffer: u8,
+    pad_latched: bool,
     jump_buffer: u8,
     coyote: u8,
     spent_jump: bool,
@@ -78,6 +80,8 @@ impl Default for Motion {
             height: EYE,
             slide: 0,
             slide_cooldown: 0,
+            slide_buffer: 0,
+            pad_latched: false,
             jump_buffer: 0,
             coyote: 0,
             spent_jump: false,
@@ -142,6 +146,11 @@ impl Motion {
         let wish = input / input.length().max(1.0);
         let mut v = Vec2::new(self.vx, self.vy);
         self.slide = self.slide.saturating_sub(1);
+        self.slide_buffer = if control.slide && v.length() > 4.0 {
+            8
+        } else {
+            self.slide_buffer.saturating_sub(1)
+        };
         self.slide_cooldown = self.slide_cooldown.saturating_sub(1);
         self.dodge_cooldown = self.dodge_cooldown.saturating_sub(1);
         self.wall_lock = self.wall_lock.saturating_sub(1);
@@ -209,7 +218,7 @@ impl Motion {
             self.wall = Vec2::ZERO;
         }
         if self.grounded
-            && control.slide
+            && self.slide_buffer > 0
             && self.slide_cooldown == 0
             && v.length() > 4.0
             && !self.wet
@@ -217,6 +226,7 @@ impl Motion {
         {
             v += v.normalize_or_zero() * 4.4;
             self.slide = 42;
+            self.slide_buffer = 0;
             self.slide_cooldown = 56;
         }
         let pace = if control.tactical {
@@ -453,17 +463,23 @@ impl Motion {
             self.vz = 0.0;
             self.grounded = true;
             self.wall = Vec2::ZERO;
-            if world::pads().iter().any(|&[px, py, pz]| {
-                let dx = px - x;
-                let dy = py - y;
-                dx * dx + dy * dy <= 1.35 * 1.35 && (pz - floor).abs() < 0.55
-            }) {
-                self.launch(23.5, false);
-            }
         } else {
             self.z = next;
             self.grounded = false;
             self.slide = 0;
+        }
+        // Trigger on contact. Standing still after landing on the same
+        // plate must not launch the player into an endless series of jumps.
+        if self.grounded || self.pad_latched {
+            let over_pad = world::pads().iter().any(|&[px, py, pz]| {
+                let dx = px - x;
+                let dy = py - y;
+                dx * dx + dy * dy <= 1.35 * 1.35 && (pz - floor).abs() < 0.55
+            });
+            if self.grounded && over_pad && !self.pad_latched {
+                self.launch(23.5, false);
+            }
+            self.pad_latched = over_pad;
         }
         self.wet = world::water(x, y).is_some_and(|water| water > self.z + 0.05);
         if self.wet {
@@ -774,5 +790,116 @@ mod tests {
             assert!(p.x <= 4.5 - RADIUS + 0.001 && p.z < 0.1);
         }
         assert!(p.y > 11.0 && p.vx == 0.0);
+    }
+
+    #[test]
+    fn tapping_slide_during_touchdown_preserves_incoming_speed() {
+        let mut p = Motion::default();
+        advance(&mut p, RUN, 18);
+        p.step(Control { jump: true, ..RUN });
+        for _ in 0..50 {
+            p.step(RUN);
+            if p.vz < 0.0 && p.z < 0.35 {
+                break;
+            }
+        }
+        assert!(!p.grounded);
+        p.step(Control { slide: true, ..RUN });
+        advance(&mut p, RUN, 6);
+        assert!(p.grounded && p.mode() == "SLIDE" && p.speed() > 11.0);
+    }
+
+    #[test]
+    fn every_pad_launches_once_then_rearms_after_walking_off() {
+        for &[x, y, z] in world::pads() {
+            let mut p = at(x, y);
+            p.step(Control::default());
+            assert!(p.vz > 20.0, "inert plate at {x}, {y}");
+            advance(&mut p, Control::default(), 125);
+            assert!(
+                p.grounded && (p.z - z).abs() < 0.01,
+                "repeated launch at {x}, {y}"
+            );
+        }
+        let mut p = at(3., 26.);
+        advance(&mut p, Control::default(), 125);
+        advance(&mut p, RUN, 17);
+        assert!(p.grounded);
+        advance(&mut p, Control { yaw: PI, ..RUN }, 30);
+        assert!(!p.grounded && p.vz > 0.0);
+    }
+
+    #[test]
+    fn an_unassisted_walker_and_a_runner_can_reach_every_relay() {
+        use exact_game_core::math::atan2;
+
+        for tactical in [false, true] {
+            let mut p = Motion::default();
+            for [x, y] in world::GOALS {
+                for _ in 0..4000 {
+                    let direction = Vec2::new(x - p.x, y - p.y);
+                    if direction.length() <= 1.5 {
+                        break;
+                    }
+                    p.step(Control {
+                        yaw: atan2(direction.x, direction.y),
+                        forward: 1.0,
+                        tactical,
+                        ..Control::default()
+                    });
+                }
+                assert!(
+                    Vec2::new(x - p.x, y - p.y).length() <= 1.5,
+                    "missed relay {x},{y} at {p:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn terrain_and_camera_hold_up_under_mixed_input_at_every_anchor() {
+        use exact_game_core::math::atan2;
+        for (index, &[x, y, z]) in world::anchors().iter().enumerate() {
+            let mut p = at(x, y - 7.);
+            p.z = support(p.x, p.y);
+            for n in 0..200 {
+                let yaw = if n < 75 {
+                    atan2(x - p.x, y - p.y)
+                } else {
+                    index as f32 + 0.014 * n as f32
+                };
+                let horizontal = Vec2::new(x - p.x, y - p.y).length();
+                let pitch = atan2(z - p.eye(), horizontal);
+                let before = p;
+                p.step(Control {
+                    yaw,
+                    pitch,
+                    forward: 1.,
+                    side: if index % 2 == 0 { 0.3 } else { -0.3 },
+                    tactical: true,
+                    haste: true,
+                    jump: n % 41 == 0,
+                    jump_held: n % 41 < 20,
+                    dodge: n % 69 == 27,
+                    slide: n % 97 == 90,
+                    grapple: n < 68,
+                    unlocked: true,
+                    air_jump: true,
+                    ..Control::default()
+                });
+                let travel = Vec2::new(p.x - before.x, p.y - before.y).length();
+                assert!(
+                    travel <= 32.1 * DT && p.speed() < 32.01,
+                    "discontinuity {index} {n} {p:?}"
+                );
+                assert!(
+                    p.z + 0.0002 >= support(p.x, p.y),
+                    "penetration {index} {n} {p:?}"
+                );
+                assert!((0.6..2.1).contains(&(p.eye() - p.z)));
+                assert!(p.roll.abs() <= 0.16 && p.fov <= 0.21);
+                assert!((-500.0..=500.0).contains(&p.x) && (-140.0..=860.0).contains(&p.y));
+            }
+        }
     }
 }
