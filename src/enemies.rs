@@ -638,6 +638,7 @@ impl Bot {
         }
         self.yaw = atan2(delta.x, delta.y);
         let visible = range <= attack.reach
+            && !self.climbing()
             && (self.flies()
                 || (self.z - self.terrain(self.x, self.y)).abs() <= 0.3
                 || world::span_support(self.x, self.y, self.z + 0.05)
@@ -808,6 +809,16 @@ impl Bot {
             if let Some((span, _)) =
                 world::span_below(px, py, target_z + 0.05).filter(|&(_, z)| target_z - z < 3.)
             {
+                // Keep the winch anchored at the first point of contact.
+                // Lateral movement resumes only once the feet reach the deck.
+                if self.climbing()
+                    && span
+                        .top_at(self.x, self.y)
+                        .is_some_and(|top| top > self.z + 0.23)
+                {
+                    x = self.x;
+                    y = self.y;
+                }
                 if let Some(top) = span.top_at(x, y) {
                     deck = Some(top);
                 } else if let Some(top) = span.top_at(self.x, self.y) {
@@ -1391,6 +1402,33 @@ mod tests {
         );
         h.bots[0].charge = 5;
         assert_eq!(h.shoot(eye, dir, 30, 0).unwrap().damage, 30);
+    }
+
+    #[test]
+    fn climbing_onto_a_suspended_span_uses_one_fixed_attachment() {
+        let span = world::spans().iter().find(|s| !s.arch()).unwrap();
+        let [x, y, _] = span.center;
+        let [u, v] = span.axis;
+        let target = [x, y, span.top_at(x, y).unwrap()];
+        let mut h = Horde::default();
+        h.bots[0] = unit(4, x + 5. * u, y + 5. * v);
+        h.tick(target, 0);
+        let hook = h.bots[0].xy();
+        let mut ticks = 0;
+        for t in 1..600 {
+            h.tick(target, t);
+            let b = h.bots[0];
+            if !b.climbing() {
+                break;
+            }
+            ticks += 1;
+            assert!(
+                (b.xy() - hook).length() < 0.001,
+                "drifted off the cable at {t}"
+            );
+        }
+        assert!(ticks > 12);
+        assert!((h.bots[0].z - target[2]).abs() < 1.);
     }
 
     #[test]
