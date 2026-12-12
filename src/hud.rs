@@ -417,6 +417,68 @@ impl Hud<'_> {
         self.fit(x, 193., 16., 130., GOLD, &label);
     }
 
+    fn overdrive(&mut self, s: &State, y: f32) {
+        use crate::drive::{DURATION, PULSE, WINDOW};
+        let d = s.drive;
+        let active = d.active > 0;
+        // Activation consumes the move chain. Keep all three cells lit
+        // throughout the bonus and drain the separate timing rail instead.
+        let (lit, time, accent) = if active {
+            (3, d.active as f32 / DURATION as f32, GOLD)
+        } else {
+            (d.links(), d.window as f32 / WINDOW as f32, CYAN)
+        };
+        let face = Slab::within([47., y, 324., 35.]);
+        self.paint(face, INK, 1.);
+        self.paint(
+            face.part(2., 2., 114., 27.),
+            if active { GOLD } else { NAVY },
+            1.,
+        );
+        let x = face.left_at(15.);
+        self.centered(
+            x + 59.,
+            y + 7.,
+            16.,
+            if active { INK } else { CYAN },
+            "OVERDRIVE",
+        );
+        for i in 0..3 {
+            let cell = face.part(121. + i as f32 * 20., 6., 16., 19.);
+            self.paint(cell, if i < lit { accent } else { STEEL }, 1.);
+            if i < lit {
+                let flash = if active {
+                    d.active > DURATION - 7 || d.pulse > PULSE - 6
+                } else {
+                    i + 1 == lit && d.window > WINDOW - 6
+                };
+                self.paint(
+                    cell.part(0., 0., cell.w, if flash { cell.h } else { 4. }),
+                    WHITE,
+                    0.79,
+                );
+            }
+        }
+        if active {
+            let t = d.active.div_ceil(6);
+            self.fit(x + 224., y + 8., 15., 79., WHITE, "KO WAVES");
+            self.centered(
+                x + 288.,
+                y + 8.,
+                15.,
+                GOLD,
+                &format!("{}.{}S", t / 10, t % 10),
+            );
+        } else {
+            self.fit(x + 247., y + 8., 15., 115., COOL, "LINK 3 MOVES");
+        }
+        let rail = face.part(2., 30., face.w - 4., 3.);
+        self.paint(rail, STEEL, 1.);
+        if time > 0. {
+            self.paint(rail.part(0., 0., rail.w * time, rail.h), accent, 1.);
+        }
+    }
+
     fn vitals(&mut self, s: &State) {
         let y = self.h - 92.;
         let p = &s.body;
@@ -424,7 +486,11 @@ impl Hud<'_> {
         self.panel([26., y, 323., 65.], None);
         self.slab(38., y - 29., 89., 30., INK);
         self.centered(78., y - 23., 17., GOLD, &format!("LV {:02}", s.level()));
-        let status = format!("{}   /   {} M/S", p.mode(), (p.speed() + 0.5) as u32);
+        let mode = match p.mode() {
+            "OVERDRIVE" => "TAC SPRINT",
+            other => other,
+        };
+        let status = format!("{mode}   /   {} M/S", (p.speed() + 0.5) as u32);
         self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
         self.label(128., y - 20., 15., COOL, &status);
         self.mark(63., y + 32., 52., INK, 2);
@@ -437,11 +503,12 @@ impl Hud<'_> {
             color,
             5,
         );
+        self.overdrive(s, y - 64.);
         if s.barrier > 0 {
-            self.slab(39., y - 58., 147., 28., INK);
+            self.slab(57.5, y - 92., 147., 28., INK);
             self.fit(
-                112.,
-                y - 52.,
+                131.,
+                y - 86.,
                 16.,
                 124.,
                 CYAN,
@@ -583,7 +650,13 @@ impl Hud<'_> {
 
     fn prompts(&mut self, s: &State) {
         let x = self.w * 0.5;
-        let y = self.h * 0.76;
+        // At the minimum HUD width, the longest tag can span both stacks.
+        // Keep its lower edge clear of the barrier tab even at 900 high.
+        let y = if s.barrier > 0 && self.w < 1200. {
+            (self.h * 0.76).min(self.h - 239.)
+        } else {
+            self.h * 0.76
+        };
         let p = &s.body;
         // Boss calls take priority over movement hints. Keep them close
         // enough to the reticle to read while tracking an enemy.
@@ -665,6 +738,14 @@ impl Hud<'_> {
             "PAUSED",
             "JUMP ALONG A WALL TO RUN. FACE A LEDGE AND JUMP TO CLIMB.",
             GOLD,
+        );
+        self.fit(
+            x,
+            y + 194.,
+            19.,
+            self.w - 72.,
+            GOLD,
+            "LINK 3 DIFFERENT MOVES FOR OVERDRIVE. KOS TRIGGER SHOCKWAVES.",
         );
         for (n, (key, action)) in [
             ("WASD", "MOVE"),
@@ -763,6 +844,35 @@ mod tests {
     }
 
     #[test]
+    fn drive_lights_up_with_each_distinct_move_and_clears_on_expiry() {
+        let mut s = State::default();
+        let quads = |s: &State| {
+            let mut items = Vec::new();
+            compose(s, 1., &mut items);
+            items.len()
+        };
+        let idle = quads(&s);
+        s.events = 32;
+        s.link_motion(s.body);
+        let first = quads(&s);
+        assert!(first > idle);
+        s.link_motion(s.body);
+        assert_eq!(quads(&s), first);
+        s.events = 16;
+        s.link_motion(s.body);
+        assert!(quads(&s) > first);
+        s.events = 2;
+        s.link_motion(s.body);
+        assert!(s.drive.active > 0);
+        assert!(quads(&s) > first);
+        s.events = 0;
+        for _ in 0..crate::drive::DURATION {
+            s.link_motion(s.body);
+        }
+        assert_eq!(quads(&s), idle);
+    }
+
+    #[test]
     fn shop_handles_sold_and_maxed_out_cards_at_both_widths() {
         let mut s = State::run(55, 0);
         s.choosing = true;
@@ -816,7 +926,7 @@ mod tests {
     #[test]
     fn every_encounter_and_run_screen_fits_the_overlay_budget() {
         let mut items = Vec::new();
-        for aspect in [16. / 9., 4. / 3., 9. / 16.] {
+        for aspect in [16. / 9., 4. / 3., 760. / 900., 9. / 16.] {
             let mut check = |s: &State| {
                 items.clear();
                 compose(s, aspect, &mut items);
@@ -839,6 +949,8 @@ mod tests {
                     s.hot_swap = 60;
                     s.barrier = 30;
                     s.overclock = 2;
+                    s.drive.active = crate::drive::DURATION;
+                    s.drive.pulse = crate::drive::PULSE;
                 }
                 s.horde.spawn(wave, [0.; 3], 42);
                 for (i, fx) in s.effects.iter_mut().enumerate() {
