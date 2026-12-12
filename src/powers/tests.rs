@@ -146,3 +146,20 @@ fn every_cast_has_a_charge_flight_and_a_bounded_impact() {
         );
     }
 }
+
+#[test]
+fn lethal_fire_blasts_ignite_targets_before_the_kill_is_resolved() {
+    let mut s = State::default();
+    let b = &mut s.horde.bots[0];
+    b.kind = 2;
+    b.hp = 10;
+    let center = xyz(b.center());
+    let burst = Cast {
+        kind: FIRE,
+        center,
+        ..Cast::default()
+    };
+    burst.burst(&mut s, 20);
+    assert_eq!(s.horde.bots[0].hp, 0);
+    assert_eq!(s.horde.bots[0].burn, 46);
+}

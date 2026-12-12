@@ -121,6 +121,10 @@ impl Cast {
                 && (to - self.center).length_squared() <= r * r
                 && world::clear(point(self.center), point(to))
             {
+                if self.kind == FIRE {
+                    // Kill effects read burn before the next field tick.
+                    b.burn = b.burn.max(46);
+                }
                 b.hp = b.hp.saturating_sub(amount);
                 b.flash = 5;
             }
