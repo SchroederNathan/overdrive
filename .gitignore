@@ -1,6 +1,7 @@
 /engine
 /target
 /web/dist
+/web/node_modules
 /.cloudflare/
 /.wrangler/
 
