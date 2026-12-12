@@ -521,6 +521,20 @@ fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
     assert!(p.state().choosing);
     p.choose(&[0, 1, 2, 3, 4, 5, 6, 7, 8]);
     assert!(p.state().grapple());
+    // Different flanks can force a last-second dodge behind the wall.
+    // Step back into the open lane before aiming for the original hook.
+    for _ in 0..80 {
+        let s = p.state();
+        if s.distance([0., 0.]) < 1.5 && s.body.speed() < 0.1 {
+            break;
+        }
+        if s.distance([0., 0.]) >= 1.5 && p.face([0., 0., 1.65]) {
+            p.frame(&["KeyW", "ShiftLeft"]);
+        } else {
+            p.frame(&[]);
+        }
+    }
+    assert!(world::clear(p.state().eye(), hook));
     for _ in 0..30 {
         let facing = p.face(hook);
         p.frame(&[]);
