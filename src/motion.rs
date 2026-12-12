@@ -20,6 +20,7 @@ pub struct Control {
     pub sprint: bool,
     pub tactical: bool,
     pub slide: bool,
+    pub slide_held: bool,
     pub dodge: bool,
     pub jump: bool,
     pub jump_held: bool,
@@ -223,11 +224,9 @@ impl Motion {
             && v.length() > 4.0
             && !self.wet
             && !self.dodging()
+            && self.tether.is_none()
         {
-            v += v.normalize_or_zero() * 4.4;
-            self.slide = 42;
-            self.slide_buffer = 0;
-            self.slide_cooldown = 56;
+            v = self.begin_slide(v);
         }
         let pace = if control.tactical {
             13.2
@@ -278,8 +277,35 @@ impl Motion {
         let scale = 32.0 / v.length().max(32.0);
         self.vx = v.x * scale;
         self.vy = v.y * scale;
+        let airborne = !self.grounded;
         self.move_and_land();
+        // An airborne hold outlives the short tap buffer. Consume it at first
+        // contact, after water, pads and wall clipping have resolved and before
+        // ground drag can eat the incoming momentum.
+        if airborne
+            && self.grounded
+            && (control.slide_held || self.slide_buffer > 0)
+            && !self.wet
+            && !self.dodging()
+            && self.tether.is_none()
+            && self.speed() > 0.1
+        {
+            let slide = self.begin_slide(Vec2::new(self.vx, self.vy));
+            self.vx = slide.x;
+            self.vy = slide.y;
+        }
         self.camera(right);
+    }
+
+    fn begin_slide(&mut self, v: Vec2) -> Vec2 {
+        self.slide = 42;
+        self.slide_buffer = 0;
+        // A short slide-jump may land low again while the boost is cooling.
+        if self.slide_cooldown > 0 {
+            return v;
+        }
+        self.slide_cooldown = 56;
+        v.normalize_or_zero() * (v.length() + 4.4).min(32.)
     }
 
     fn launch(&mut self, vz: f32, variable: bool) {
@@ -529,6 +555,7 @@ mod tests {
         yaw: 0.0,
         pitch: 0.0,
         slide: false,
+        slide_held: false,
         jump: false,
         jump_held: false,
         dodge: false,
@@ -807,6 +834,74 @@ mod tests {
         p.step(Control { slide: true, ..RUN });
         advance(&mut p, RUN, 6);
         assert!(p.grounded && p.mode() == "SLIDE" && p.speed() > 11.0);
+    }
+
+    #[test]
+    fn held_slide_catches_the_first_landing_tick_once_at_walk_and_sprint() {
+        for sprint in [false, true] {
+            let mut p = Motion::default();
+            let pace = Control { sprint, ..RUN };
+            advance(&mut p, pace, 14);
+            p.step(Control {
+                jump: true,
+                jump_held: true,
+                ..pace
+            });
+            let held = Control {
+                jump_held: true,
+                slide_held: true,
+                ..pace
+            };
+            p.step(Control {
+                slide: true,
+                ..held
+            });
+            advance(&mut p, held, 13);
+            assert!(!p.grounded && p.slide_buffer == 0);
+            let mut released = p;
+            for _ in 0..45 {
+                if p.grounded {
+                    break;
+                }
+                p.step(held);
+                released.step(Control {
+                    slide_held: false,
+                    ..held
+                });
+            }
+            assert_eq!(p.mode(), "SLIDE", "held through impact");
+            assert!(p.speed() > released.speed() + 3.);
+            assert!(
+                released.grounded && released.mode() != "SLIDE",
+                "expired tap"
+            );
+            advance(&mut p, held, 75);
+            assert!(p.grounded && p.mode() != "SLIDE", "holding must not repeat");
+        }
+    }
+
+    #[test]
+    fn slide_jump_can_land_low_before_impulse_cooldown() {
+        let mut p = Motion::default();
+        let held = Control {
+            slide_held: true,
+            ..RUN
+        };
+        advance(&mut p, RUN, 12);
+        p.step(Control {
+            slide: true,
+            ..held
+        });
+        p.step(Control { jump: true, ..held });
+        let takeoff = p.speed();
+        for _ in 0..45 {
+            p.step(held);
+            if p.grounded {
+                break;
+            }
+        }
+        assert_eq!(p.mode(), "SLIDE");
+        assert!(p.speed() <= takeoff + 0.01, "no free second impulse");
     }
 
     #[test]
