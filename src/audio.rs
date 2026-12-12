@@ -42,7 +42,7 @@ macro_rules! cue {
     };
 }
 
-const CUES: [(&str, &[u8]); 19] = [
+const CUES: [(&str, &[u8]); 24] = [
     cue!("jump"),
     cue!("dodge"),
     cue!("land"),
@@ -62,6 +62,11 @@ const CUES: [(&str, &[u8]); 19] = [
     cue!("solar"),
     cue!("void"),
     cue!("gate"),
+    cue!("cast"),
+    cue!("implosion"),
+    cue!("eruption"),
+    cue!("thunder"),
+    cue!("vortex"),
 ];
 
 pub fn sounds() -> Audio {
@@ -104,6 +109,20 @@ pub fn present(p: &mut Present) {
         out.instance(AMBIENT)
             .look(Voice::new(SoundId::named(AMBIENT)));
     });
+}
+
+/// The active cast carries its original element across shop swaps. Only the
+/// first live frame of a gravity field starts its long inward sweep.
+pub(crate) fn cues(s: &crate::State, advanced: bool) -> u32 {
+    let mut bits = s.events;
+    if bits & (1 << 20) != 0 {
+        bits &= !(1 << 20);
+        bits |= 1 << (19 + s.cast.kind);
+    }
+    if advanced && s.cast.kind == 1 && s.cast.impact == 1 {
+        bits |= 1 << 23;
+    }
+    bits
 }
 
 /// Play at most one of each event per tick, even during a chain reaction.
@@ -204,8 +223,30 @@ mod tests {
     #[test]
     fn traversal_and_encounter_events_reach_the_mixer_on_the_expected_bits() {
         for (bit, name) in [
-            "jump", "dodge", "land", "splash", "grapple", "slide", "loot", "level", "break",
-            "hurt", "relay", "deploy", "win", "enemy", "step", "arc", "solar", "void", "gate",
+            "jump",
+            "dodge",
+            "land",
+            "splash",
+            "grapple",
+            "slide",
+            "loot",
+            "level",
+            "break",
+            "hurt",
+            "relay",
+            "deploy",
+            "win",
+            "enemy",
+            "step",
+            "arc",
+            "solar",
+            "void",
+            "gate",
+            "cast",
+            "implosion",
+            "eruption",
+            "thunder",
+            "vortex",
         ]
         .iter()
         .enumerate()
@@ -223,6 +264,24 @@ mod tests {
             SoundId::named("splash")
         );
         assert!(mix(0, false, false).sounds.is_empty());
+    }
+
+    #[test]
+    fn the_cast_keeps_its_element_through_swaps_and_does_not_loop_while_paused() {
+        let mut s = crate::State::default();
+        s.cast.impact = 1;
+        s.cast.kind = 1;
+        s.power = 2;
+        assert_eq!(cues(&s, true), 1 << 23);
+        assert_eq!(cues(&s, false), 0);
+        s.cast.impact = 73;
+        s.events = (1 << 20) | 256;
+        for kind in 1..=3 {
+            s.cast.kind = kind;
+            let bits = cues(&s, true);
+            assert_eq!(bits, (1 << (19 + kind)) | 256);
+            mix_for(bits, false, false, 90);
+        }
     }
 
     #[test]

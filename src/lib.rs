@@ -75,9 +75,7 @@ impl Game for TheGame {
         if time != s.time {
             audio::tick(w, shot, hit, s.reload);
         }
-        if s.events != 0 {
-            audio::events(w, s.events, s.body.mode());
-        }
+        audio::events(w, audio::cues(&s, time != s.time), s.body.mode());
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {
         audio::present(p);

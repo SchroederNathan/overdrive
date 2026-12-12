@@ -403,6 +403,57 @@ def hollow_gate():
     save("gate", reduced, .58, RATE // 4)
 
 
+def powers():
+    """Time the glove release and gravity crescendo to the saved cast clocks."""
+    rng = np.random.default_rng(5701)
+
+    def print_cue(name, t, dry, peak):
+        # Keep a little headroom for hits coincident with an explosion.
+        mix = room(t, rng, np.tanh(dry))
+        hz = np.fft.rfftfreq(t.size, 1 / RATE)
+        tone = np.interp(hz, [0, 30, 4750, 6000], [0, 1, 1, 0])
+        pcm = np.fft.irfft(np.fft.rfft(mix) * tone)[::4]
+        pcm[:20] *= np.linspace(0, 1, 20)
+        save(name, pcm, peak, RATE // 4)
+
+    t = clock(.61)
+    release = 14 / 60
+    wind = band(t, rng, 280, 2000) * np.exp(-((t - release) / .076) ** 2)
+    coil = bend(t, 106, 1190, .23) * np.clip(1 - t / release, 0, 1) ** .6
+    flick = env(t, .043) * (bend(t, 1270, 135, .026) + .73 * band(t, rng, 690, 4300))
+    print_cue("cast", t, .38 * (wind + coil) + delay(flick, release), .26)
+
+    # The field draws inward for 72 frames. Resolve to silence just before
+    # the implosion, which also plays independently on a second blast.
+    t = clock(1.2)
+    u = t / 1.2
+    swell = np.sin(np.pi * u ** 3) ** .65
+    swirl = band(t, rng, 85, 940) * (.63 + .37 * np.sin(TAU * (3 * t + 5 * t ** 2)))
+    glide = sum(np.sin(TAU * h * (t + .33 * t ** 3)) for h in (65, 98, 132))
+    print_cue("vortex", t, .25 * glide * (.3 + swell) + .58 * swirl * swell, .24)
+    t = clock(.84)
+    sink = bend(t, 420, 44, .046) * env(t, .26)
+    glass = ring(t, [(440, .53), (659, .24), (1321, .21), (2637, .15)], .18)
+    snap = band(t, rng, 360, 4000) * env(t, .041)
+    print_cue("implosion", t, .75 * snap + sink + delay(glass, .04), .44)
+
+    t = clock(1.35)
+    boom = bend(t, 187, 49, .026) * env(t, .23)
+    roar = (band(t, rng, 50, 330) + .53 * band(t, rng, 250, 1800)) * env(t, .32)
+    fire = band(t, rng, 650, 4300)
+    embers = sum(np.exp(-((t - k) / .0024) ** 2) for k in rng.uniform(.02, 1.15, 43))
+    flare = fire * (env(t, .033) + .49 * embers * env(t, .51))
+    print_cue("eruption", t, boom + roar + flare + .5 * delay(roar, .12), .46)
+
+    t = clock(.95)
+    bolt = band(t, rng, 1150, 4350) * env(t, .012)
+    peal = band(t, rng, 46, 400) * env(t, .19, .023)
+    crackle = sum(delay((bolt + bend(t, f, 216, .006) * env(t, .025))
+                        * (.89 - .095 * i), i / 20)
+                  for i, f in enumerate((2113, 1319, 1760, 3136, 2349, 2637)))
+    print_cue("thunder", t, 1.1 * crackle + .61 * peal + .35 * delay(peal, .22), .41)
+
+
 if __name__ == "__main__":
     save("shot", shot(), .66)
     save("hit", hit(), .24)
@@ -414,3 +465,4 @@ if __name__ == "__main__":
     objectives()
     machines()
     hollow_gate()
+    powers()
