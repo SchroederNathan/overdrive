@@ -331,3 +331,143 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
         (0, 100, 0, 0)
     );
 }
+
+#[test]
+fn walk_double_tap_slide_jump_and_air_dodge_chain() {
+    let mut p = Pilot::start();
+    p.hold(&["KeyW"], 18);
+    assert_eq!(p.state().body.mode(), "WALK");
+    p.hold(&["KeyW", "ShiftLeft"], 9);
+    assert_eq!(p.state().body.mode(), "SPRINT");
+    p.frame(&["KeyW"]);
+    p.hold(&["KeyW", "ShiftLeft"], 12);
+    let sprint = p.state().body;
+    assert_eq!(sprint.mode(), "OVERDRIVE");
+    p.hold(&["KeyW", "KeyC"], 8);
+    let slide = p.state().body;
+    assert_eq!(slide.mode(), "SLIDE");
+    assert!(slide.speed() > sprint.speed() && slide.eye() < sprint.eye() - 0.5);
+    p.frame(&["KeyW", "Space"]);
+    assert!(p.state().body.vz > 7.);
+    p.frame(&["KeyA", "KeyQ"]);
+    let dodge = p.state().body;
+    assert!(dodge.dodging() && dodge.vx < -15. && dodge.z > 0.);
+    p.record("slide-jump");
+}
+
+#[test]
+fn ledge_cache_requires_approach_and_cannot_duplicate_ammo() {
+    let mut p = Pilot::start();
+    p.hold(&["KeyA"], 62);
+    p.hold(&["KeyW", "ShiftLeft"], 39);
+    assert!(p.state().body.y < 4.);
+    p.hold(&["KeyW", "Space"], 6);
+    assert_eq!(p.state().body.mode(), "MANTLE");
+    p.record("mantle");
+    p.hold(&["KeyW"], 20);
+    let s = p.state();
+    assert!(s.body.grounded && s.body.z > 1.5 && s.nearby_chest() == Some(1));
+    p.frame(&["KeyE"]);
+    let loot = p.state();
+    assert!(loot.weapon > 0 && loot.opened == 2 && loot.inventory.count_ones() == 2);
+    p.frame(&["MouseLeft", "KeyT"]);
+    assert!(p.state().field_active());
+    let cooldown = p.state().deploy;
+    p.frame(&["KeyE"]);
+    p.frame(&["KeyX", "KeyT"]);
+    assert_eq!(p.state().weapon, 0);
+    assert_eq!(p.state().deploy, cooldown - 2);
+    p.frame(&[]);
+    p.frame(&["KeyX"]);
+    let back = p.state();
+    assert_eq!((back.weapon, back.ammo), (loot.weapon, loot.ammo - 1));
+}
+
+#[test]
+fn wall_kick_and_launch_plate_lift_the_player() {
+    let mut p = Pilot::start();
+    // Release early enough to coast alongside the wall as we turn north.
+    p.hold(&["KeyD"], 41);
+    p.hold(&["KeyW", "ShiftLeft"], 45);
+    p.frame(&["KeyW", "ShiftLeft", "Space"]);
+    p.hold(&["KeyW", "ShiftLeft"], 22);
+    assert_eq!(p.state().body.mode(), "WALL RUN", "{:?}", p.state().body);
+    p.record("wall-run");
+    p.frame(&["KeyW", "ShiftLeft", "Space"]);
+    let kick = p.state().body;
+    assert!(kick.vx < -5. && kick.vz > 7.);
+    let mut p = Pilot::start();
+    let [x, y, z] = world::pads()[0];
+    assert!(p.face([x, y, z + 1.65]));
+    for _ in 0..150 {
+        p.frame(&["KeyW", "KeyV"]);
+        if p.state().body.vz > 20. {
+            break;
+        }
+    }
+    assert!(p.state().body.vz > 20.);
+    p.hold(&["KeyW"], 50);
+    assert!(p.state().body.z > z + 9.);
+    p.record("launch");
+}
+
+#[test]
+fn crossing_the_shore_starts_wading() {
+    let mut p = Pilot::start();
+    p.hold(&["KeyW", "KeyV"], 60);
+    for _ in 0..160 {
+        let forward = p.face([-14., 21., 1.65]);
+        if forward {
+            p.frame(&["KeyW", "ShiftLeft"]);
+        } else {
+            p.frame(&[]);
+        }
+        if p.state().body.wet {
+            break;
+        }
+    }
+    let state = p.state();
+    assert!(state.body.wet);
+    assert_eq!(state.body.mode(), "WADE");
+    p.record("water");
+}
+
+#[test]
+fn first_wave_unlocks_a_swing_that_carries_speed_into_a_jump() {
+    let mut p = Pilot::start();
+    let hook = world::anchors()[0];
+    for _ in 0..24 {
+        let facing = p.face(hook);
+        p.frame(&["MouseRight"]);
+        if facing {
+            break;
+        }
+    }
+    assert!(p.state().body.tether.is_none());
+    p.frame(&["MouseLeft"]);
+    for _ in 0..600 {
+        if p.state().choosing {
+            break;
+        }
+        p.fight([0., 0.]);
+    }
+    assert!(p.state().choosing);
+    p.choose();
+    assert!(p.state().grapple());
+    for _ in 0..30 {
+        let facing = p.face(hook);
+        p.frame(&[]);
+        if facing {
+            break;
+        }
+    }
+    p.hold(&["MouseRight", "KeyW", "ShiftLeft"], 28);
+    let swing = p.state().body;
+    assert_eq!(swing.tether, Some(hook));
+    assert!(swing.speed() > 12. && swing.z > 0.6);
+    p.record("grapple");
+    p.frame(&["MouseRight", "KeyW", "Space"]);
+    let release = p.state().body;
+    assert!(release.tether.is_none() && release.vz > 5.);
+    assert!(release.speed() >= swing.speed() - 0.2);
+}
