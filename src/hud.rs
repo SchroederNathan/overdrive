@@ -1,13 +1,15 @@
 //! In-game instruments, event callouts and run screens. Positions are laid
 //! out in the same 900-unit space as the overlay, with extra room in portrait.
 use crate::{
+    build::{PERKS, POWERS},
     render::{project, text, width, Item},
-    sim::{NAMES, PERKS},
+    sim::NAMES,
     world, State,
 };
 use exact_game_core::math::{atan2, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
+mod illustration;
 #[path = "map.rs"]
 mod map;
 mod market;
@@ -34,15 +36,6 @@ fn perks(s: &State) -> impl Iterator<Item = &'static str> + '_ {
         .iter()
         .enumerate()
         .filter_map(|(i, (name, _))| s.has(i).then_some(*name))
-}
-
-fn boosts(s: &State) -> impl Iterator<Item = String> + '_ {
-    let first = PERKS.len() - s.boosts.len();
-    PERKS[first..]
-        .iter()
-        .zip(s.boosts)
-        .filter(|(_, count)| *count > 0)
-        .map(|((name, _), count)| format!("{name} X{count}"))
 }
 
 fn mission_title(s: &State, boss: bool) -> &'static str {
@@ -79,6 +72,7 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     let mut hud = Hud {
         items,
         scale,
+        origin: [0.; 2],
         w: 900. * aspect / scale,
         h: 900. / scale,
     };
@@ -93,7 +87,7 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
         } else if s.health == 0 {
             hud.ending(s);
         } else {
-            hud.upgrade(s);
+            hud.market(s);
         }
         return;
     }
@@ -118,6 +112,7 @@ pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
 struct Hud<'a> {
     items: &'a mut Vec<Item>,
     scale: f32,
+    origin: [f32; 2],
     w: f32,
     h: f32,
 }
@@ -126,8 +121,8 @@ impl Hud<'_> {
     fn shape(&mut self, [x, y, w, h]: [f32; 4], color: u32, alpha: f32, kind: u32, angle: f32) {
         let k = self.scale;
         self.items.push(Item::ui(
-            x * k,
-            y * k,
+            x * k + self.origin[0],
+            y * k + self.origin[1],
             w * k,
             h * k,
             color,
@@ -163,7 +158,14 @@ impl Hud<'_> {
 
     fn label(&mut self, x: f32, y: f32, size: f32, color: u32, s: &str) {
         let k = self.scale;
-        text(self.items, x * k, y * k, size * k, color, s);
+        text(
+            self.items,
+            x * k + self.origin[0],
+            y * k + self.origin[1],
+            size * k,
+            color,
+            s,
+        );
     }
 
     fn centered(&mut self, x: f32, y: f32, size: f32, color: u32, s: &str) {
@@ -258,12 +260,25 @@ impl Hud<'_> {
         self.label(50., 59., 24., WHITE, title);
         self.label(48., 94., 16., if left > 0 { GOLD } else { COOL }, &detail);
 
+        let prompt = s.time < 480 && s.wave < 2;
+        let credit = if prompt { GOLD } else { NAVY };
+        self.slab(31., 126., 136., 34., INK);
+        self.slab(160., 126., 140., 34., credit);
+        self.fit(100., 133., 18., 116., GOLD, &format!("{} CR", s.credits));
+        self.fit(
+            230.,
+            133.,
+            18.,
+            120.,
+            if prompt { INK } else { WHITE },
+            "B    BUILD",
+        );
         if let Some(bot) = boss {
             let x = self.w * 0.5;
             let w = (self.w * 0.33).clamp(330., 550.);
             // Drop to a second row when a longer objective needs more room.
             let y = if x - w * 0.5 < panel_w + 54. {
-                148.
+                169.
             } else {
                 30.
             };
@@ -307,12 +322,6 @@ impl Hud<'_> {
         let (u, v) = sin_cos(s.time as f32 * 0.032);
         self.line([x, y], [x + u * 71., y - v * 71.], 1.5, 0x25778A);
         self.centered(x - sn * 76., y - cs * 76. - 7., 14., WHITE, "N");
-        for (i, &p) in world::CHESTS.iter().enumerate() {
-            if s.opened & (1 << i) == 0 && s.distance(p) < 38. {
-                let [u, v] = map(p[0], p[1]);
-                self.mark(u, v, 9., CYAN, 6);
-            }
-        }
         let left = s.horde.remaining();
         if left <= 10 {
             for b in s.horde.bots.iter().filter(|b| b.hp > 0) {
@@ -354,6 +363,17 @@ impl Hud<'_> {
             color,
             5,
         );
+        if s.barrier > 0 {
+            self.slab(39., y - 58., 147., 28., INK);
+            self.fit(
+                112.,
+                y - 52.,
+                16.,
+                124.,
+                CYAN,
+                &format!("+{}   BARRIER", s.barrier),
+            );
+        }
         let ready = 1. - p.dodge_cooldown as f32 / 42.;
         self.meter([165., y + 40., 73., 9.], ready, CYAN, 1);
         self.label(
@@ -402,7 +422,8 @@ impl Hud<'_> {
             &format!("{:02}", s.ammo),
         );
         self.label(x + 251., y + 29., 20., COOL, &format!("/ {}", s.capacity()));
-        let gear = if i == 0 {
+        let power = s.power as usize;
+        let gear = if power == 0 {
             if s.inventory > 1 {
                 "X   SWAP"
             } else {
@@ -410,37 +431,35 @@ impl Hud<'_> {
             }
             .to_owned()
         } else if s.deploy > 0 {
-            format!("T   {}S", s.deploy.div_ceil(60))
+            format!("T   {}   {}S", POWERS[power], s.deploy.div_ceil(60))
         } else {
-            format!("T   {}", ["", "ARC FIELD", "FIRE FIELD", "CRYO FIELD"][i])
+            format!("T   {}", POWERS[power])
         };
-        let w = width(15., &gear) + 32.;
-        self.slab(self.w - 32. - w, y - 26., w, 28., INK);
-        self.centered(self.w - 32. - w * 0.5, y - 20., 15., color, &gear);
+        let w = (width(16., &gear) + 32.).clamp(120., 202.);
+        let tint = if s.deploy > 0 {
+            COOL
+        } else {
+            [GOLD, VIOLET, 0xFF883E, CYAN][power]
+        };
+        self.slab(self.w - 32. - w, y - 30., w, 32., INK);
+        self.fit(self.w - 32. - w * 0.5, y - 23., 16., w - 20., tint, &gear);
         if s.grapple() {
-            self.slab(self.w - w - 188., y - 26., 154., 28., NAVY);
-            self.fit(self.w - w - 111., y - 20., 15., 133., CYAN, "RMB   GRAPPLE");
+            let room = 323. - w;
+            self.slab(x, y - 27., room, 29., NAVY);
+            self.fit(
+                x + room * 0.5,
+                y - 20.,
+                15.,
+                room - 13.,
+                CYAN,
+                "RMB   GRAPPLE",
+            );
         }
     }
 
     fn targets(&mut self, s: &State, aspect: f32) {
         let k = self.scale;
         let screen = |p: [f32; 3]| project(s, aspect, p).map(|[x, y]| [x / k, y / k]);
-        for (i, &[x, y]) in world::CHESTS.iter().enumerate() {
-            if s.opened & (1 << i) != 0 || !(3.0..32.0).contains(&s.distance([x, y])) {
-                continue;
-            }
-            let top = [x, y, world::floor(x, y) + 1.67];
-            if let Some([u, v]) = screen(top) {
-                if world::clear(s.eye(), top) {
-                    self.mark(u, v, 22., INK, 2);
-                    self.mark(u, v, 17., CYAN, 6);
-                    if s.horde.remaining() == 0 && s.distance([x, y]) < 12. {
-                        self.centered(u, v - 35., 16., WHITE, "CACHE");
-                    }
-                }
-            }
-        }
         // Use the hit's world position so numbers stay on the target as the
         // player turns, then rise and shrink during their final few ticks.
         for (i, e) in s.effects.iter().enumerate() {
@@ -477,15 +496,26 @@ impl Hud<'_> {
         let x = self.w * 0.5;
         let y = self.h * 0.76;
         let p = &s.body;
-        if let Some(i) = s.nearby_chest() {
-            if s.reload == 0 {
-                self.tag(
-                    x,
-                    y,
-                    CYAN,
-                    &format!("E   OPEN MK {} CACHE", 1 + (i % 6) / 2),
-                );
-            }
+        // Boss calls take priority over movement hints. Keep them close
+        // enough to the reticle to read while tracking an enemy.
+        if let Some((attack, counter)) = crate::enemies::warning(s) {
+            let top = if self.w < 1170. { 227. } else { 119. };
+            self.panel(x - 188., top, 376., 67.);
+            self.slab(x - 188., top, 9., 67., RED);
+            self.fit(x, top + 8., 20., 334., RED, attack);
+            self.fit(x, top + 35., 22., 334., WHITE, counter);
+        } else if s.wait > 0 && s.wave > 0 && !crate::arena::royal(s.wave) {
+            let hook = if s.wave == 1 {
+                "GRAPPLE ONLINE   /   "
+            } else {
+                ""
+            };
+            self.tag(
+                x,
+                y,
+                GOLD,
+                &format!("{hook}+{} CR   /   B   BUILD", s.round_pay),
+            );
         } else if s.notice > 0 {
             self.tag(
                 x,
@@ -507,7 +537,7 @@ impl Hud<'_> {
                 x,
                 self.h - 79.,
                 WHITE,
-                "WASD   MOVE   /   LMB   FIRE   /   M   MAP",
+                "WASD   MOVE   /   LMB   FIRE   /   B   BUILD",
             );
         }
     }
@@ -532,12 +562,8 @@ impl Hud<'_> {
         let minutes = s.time / 3600;
         let seconds = s.time / 60 % 60;
         let line = format!(
-            "ROUND {:02}   /   KILLS {}   /   CACHES {}   /   {:02}:{:02}",
-            s.wave,
-            s.kills,
-            s.opened.count_ones(),
-            minutes,
-            seconds
+            "ROUND {:02}   /   KILLS {}   /   {} CR EARNED   /   {:02}:{:02}",
+            s.wave, s.kills, s.earned, minutes, seconds
         );
         self.fit(x, y + 244., 24., self.w - 90., WHITE, &line);
         self.tag(x, y + 338., GOLD, "ENTER   NEW RUN");
@@ -564,10 +590,10 @@ impl Hud<'_> {
             ("LMB", "FIRE"),
             ("R", "RELOAD"),
             ("X", "SWAP WEAPON"),
-            ("T", "DEPLOY FIELD"),
-            ("E", "OPEN CACHE"),
+            ("T", "CAST POWER"),
+            ("B", "BUILD MENU"),
             ("F / G", "INSPECT"),
-            ("1 2 3", "CHOOSE UPGRADE"),
+            ("M", "BASIN MAP"),
         ]
         .into_iter()
         .enumerate()
@@ -582,176 +608,18 @@ impl Hud<'_> {
             let build = perks(s).collect::<Vec<_>>().join("   /   ");
             self.fit(x, y + 556., 17., self.w - 90., GOLD, &build);
         }
-        if s.boosts != [0; 3] {
-            let stacks = boosts(s).collect::<Vec<_>>().join("   /   ");
-            self.fit(x, y + 584., 17., self.w - 90., CYAN, &stacks);
-        }
-        self.tag(x, y + 615., GOLD, "P   RESUME");
-    }
-
-    fn upgrade(&mut self, s: &State) {
-        let x = self.w * 0.5;
-        let y = self.h * 0.5;
-        let story = match s.wave {
-            1 => "GRAPPLE ONLINE! HOLD RMB ON A BLUE RING TO SWING.",
-            2 => "THE SWARM CAN TRACK YOU ACROSS THE BASIN.",
-            3 => "EVERY FIFTH ROUND DRAWS A TITAN INTO THE FIGHT.",
-            5 => "GOLIATH WAS ONLY THE FIRST. KEEP MOVING.",
-            8 => "LOOK FOR BLUE CACHE MARKERS ON YOUR RADAR.",
-            12 => "THE KING IS CALLING HIS MACHINES HOME.",
-            16 => "WORLD-BREAKER WAKES EVERY 20 ROUNDS.",
-            20 => "THE FIRST SEAL IS BROKEN. THE COURT OPENS AT 30.",
-            25 => "FIVE ROUNDS UNTIL THE KING OPENS HIS GATES.",
-            _ => "OVERCHARGE YOUR BUILD. THESE BONUSES STACK.",
-        };
-        self.title(
-            y - 314.,
-            &format!("ROUND {:02} CLEAR   /   LEVEL {:02}", s.wave, s.level() + 1),
-            "PICK AN UPGRADE",
-            story,
-            if s.wave == 1 { CYAN } else { GOLD },
-        );
-        let stack = self.w < 885.;
-        let w = if stack {
-            620.
-        } else {
-            (self.w / 3. - 48.).min(318.)
-        };
-        let h = if stack { 119. } else { 253. };
-        for (i, perk) in s.deck().into_iter().enumerate() {
-            let (title, detail) = PERKS[perk];
-            let accent = [
-                CYAN, GREEN, GOLD, CYAN, GREEN, 0xFF8D43, CYAN, GREEN, VIOLET, GOLD, CYAN, GREEN,
-            ][perk];
-            let u = if stack {
-                x
-            } else {
-                x + (i as f32 - 1.) * (w + 30.)
-            };
-            let v = if stack {
-                y - 92. + i as f32 * (h + 17.)
-            } else {
-                y - 70.
-            };
-            let l = u - w * 0.5;
-            self.slab(l - 1., v + 6., w + 6., h + 4., accent);
-            self.panel(l, v, w, h);
-            self.slab(l + 20., v + 12., 47., 40., INK);
-            self.slab(l + 20., v + 12., 5., 40., accent);
-            self.centered(l + 44., v + 20., 22., accent, &(i + 1).to_string());
-            let count = perk
-                .checked_sub(PERKS.len() - s.boosts.len())
-                .map_or(0, |j| s.boosts[j]);
-            if count > 0 {
-                let label = format!("OWNED X{count}");
-                let y = v + if stack { 34. } else { 26. };
-                self.fit(l + w - 75., y, 16., 104., accent, &label);
-            }
-            if stack {
-                self.emblem(l + 129., v + 59., accent, perk);
-                self.label(l + 202., v + 26., 29., WHITE, title);
-                self.label(l + 202., v + 69., 20., accent, detail);
-            } else {
-                self.emblem(u, v + 79., accent, perk);
-                self.fit(u, v + 151., 32., w - 42., WHITE, title);
-                self.fit(u - 6., v + 205., 20., w - 54., accent, detail);
-            }
-        }
-        self.tag(
+        self.fit(
             x,
-            y + if stack { 354. } else { 240. },
-            GOLD,
+            y + 583.,
+            17.,
+            self.w - 90.,
+            CYAN,
             &format!(
-                "1   /   2   /   3      AUTO-PICK 1 IN {}S",
-                s.wait.div_ceil(60)
+                "{} CR     /     {}     /     {}",
+                s.credits, NAMES[s.weapon as usize], POWERS[s.power as usize]
             ),
         );
-    }
-
-    fn emblem(&mut self, x: f32, y: f32, color: u32, perk: usize) {
-        self.mark(x, y, 100., INK, 2);
-        self.mark(x, y, 95., color, 6);
-        match perk {
-            0 => {
-                for t in [y - 9., y + 7.] {
-                    for side in [-1., 1.] {
-                        self.line([x, t - 5.], [x + side * 16., t + 6.], 7., color);
-                    }
-                }
-            }
-            1 => {
-                for dir in [1., -1.] {
-                    self.mark(x + dir * 8., y - 6., 22., color, 1);
-                    self.line([x + dir * 11., y - 2.], [x, y + 11.], 15., color);
-                }
-                self.mark(x, y + 24., 8., color, 2);
-            }
-            4 | 7 => {
-                if perk == 4 {
-                    self.mark(x, y, 60., color, 6);
-                }
-                if perk == 7 {
-                    self.mark(x, y, 49., color, 4);
-                }
-                self.shape([x - 16., y - 5., 32., 10.], color, 1., 0, 0.);
-                self.shape([x - 5., y - 16., 10., 32.], color, 1., 0, 0.);
-            }
-            2 => {
-                for t in [-14., 0., 14.] {
-                    self.shape([x + t - 4., y - 15., 8., 30.], color, 1., 0, 0.45);
-                }
-            }
-            3 | 5 => {
-                self.line([x + 7., y - 21.], [x - 10., y + 2.], 8., color);
-                self.line([x - 13., y + 1.], [x + 13., y - 1.], 8., color);
-                self.line([x + 11., y - 2.], [x - 6., y + 21.], 8., color);
-                if perk == 3 {
-                    self.mark(x + 19., y - 11., 9., color, 1);
-                    self.mark(x - 19., y + 11., 9., color, 1);
-                }
-            }
-            6 => {
-                for n in 0..6 {
-                    let (a, b) = sin_cos(n as f32 * TAU / 6.);
-                    self.line([x, y], [x + a * 21., y + b * 21.], 5., color);
-                    self.mark(x + a * 21., y + b * 21., 8., color, 2);
-                }
-            }
-            9 => {
-                // Amplifier, three rising signal bars.
-                for (i, h) in [13., 23., 33.].into_iter().enumerate() {
-                    self.shape(
-                        [x - 18. + i as f32 * 12., y + 12. - h, 8., h],
-                        color,
-                        1.,
-                        0,
-                        0.,
-                    );
-                }
-            }
-            10 => {
-                // Plating, two reinforced chevrons under the top plate.
-                self.line([x - 17., y - 13.], [x + 17., y - 13.], 6., color);
-                for dy in [-3., 9.] {
-                    for side in [-1., 1.] {
-                        self.line([x + side * 16., y + dy - 3.], [x, y + dy + 6.], 6., color);
-                    }
-                }
-            }
-            11 => {
-                // Reclaim, a rising plus.
-                self.line([x - 11., y - 8.], [x + 11., y - 8.], 7., color);
-                self.line([x, y - 19.], [x, y + 3.], 7., color);
-                for side in [-1., 1.] {
-                    self.line([x + side * 15., y + 9.], [x, y + 18.], 6., color);
-                }
-            }
-            _ => {
-                self.mark(x, y, 44., color, 4);
-                self.line([x, y], [x, y - 14.], 5., color);
-                self.line([x, y], [x + 12., y + 5.], 5., color);
-            }
-        }
+        self.tag(x, y + 615., GOLD, "P   RESUME");
     }
 }
 #[cfg(test)]
@@ -759,13 +627,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn summaries_distinguish_stack_counts_and_the_next_boss() {
+    fn summaries_distinguish_the_next_boss() {
         let mut s = State::default();
-        s.boosts = [2, 0, 5];
-        assert_eq!(
-            boosts(&s).collect::<Vec<_>>(),
-            ["AMPLIFIER X2", "RECLAIM X5"]
-        );
         s.wait = 60;
         for (wave, title) in [
             (4, "TITAN INBOUND"),
@@ -787,10 +650,7 @@ mod tests {
                 for wave in [0, 1, 4, 5, 10, 20, 30, 101] {
                     s.wave = wave;
                     s.horde.spawn(wave, [0.; 3], 74);
-                    s.perks = (1u32 << wave.min(7)) - 1;
-                    s.boosts = if wave >= 20 { [1000; 3] } else { [0; 3] };
-                    s.discovered = mask;
-                    s.opened = if wave == 30 { mask } else { mask & 0xa5_5aa5 };
+                    s.perks = mask & 255;
                     items.clear();
                     compose(&s, aspect, &mut items);
                     assert!(
@@ -824,7 +684,8 @@ mod tests {
                 s.wait = 0;
                 if wave >= 20 {
                     s.perks = 127;
-                    s.boosts = [1000; 3];
+                    s.power = 3;
+                    s.deploy = 360;
                 }
                 s.horde.spawn(wave, [0.; 3], 42);
                 for (i, fx) in s.effects.iter_mut().enumerate() {
@@ -835,7 +696,10 @@ mod tests {
                 }
                 check(&s);
                 s.choosing = true;
-                check(&s);
+                for tab in 0..3 {
+                    s.shop.tab = tab;
+                    check(&s);
+                }
                 s.choosing = false;
             }
             s.paused = true;

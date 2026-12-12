@@ -1,7 +1,6 @@
 //! North-up survey of the playable kilometre. The court, terrain profiles,
-//! cache pins and player marker all use the gameplay coordinate system.
+//! launch pads and player marker all use the gameplay coordinate system.
 use super::*;
-use exact_game_core::math::floor;
 
 const LAND: [u32; 4] = [0x28534E, 0x274A67, 0x663F37, 0x41395E];
 const ACCENT: [u32; 4] = [0x88F2BE, 0x8BCDF7, 0xFFAA75, 0xCEA9FC];
@@ -23,50 +22,7 @@ impl Chart {
     }
 
     fn district(self, index: usize) -> [f32; 2] {
-        // Reserve clear space between both the exact and approximate marks.
         self.pin([-378., [17., 242., 578., 710.][index]])
-    }
-
-    fn search(self, [x, y]: [f32; 2]) -> Option<[f32; 2]> {
-        if x.abs() < 175. {
-            return None;
-        }
-        // Reveal the 100m survey cell only. Move the question mark within
-        // its cell if the waterfall symbol already occupies the centre.
-        let mut u = floor((x + 500.) / 100.) * 100. - 450.;
-        let v = floor((y + 140.) / 100.) * 100. - 90.;
-        for (i, [a, b]) in world::FALLS.into_iter().enumerate() {
-            if (a - u).abs() < 39. && v < b + 20. && v > b - world::pool(i).length - 20. {
-                u += if a > u { -30. } else { 30. };
-                break;
-            }
-        }
-        Some(self.pin([u, v]))
-    }
-
-    fn cache_pin(self, at: [f32; 2], [px, py]: [f32; 2], used: &[[f32; 2]]) -> [f32; 2] {
-        let clear = |[x, y]: [f32; 2]| {
-            (self.left + 9. ..=self.left + self.side - 9.).contains(&x)
-                && (self.top + 9. ..=self.top + self.side - 9.).contains(&y)
-                && (x - px) * (x - px) + (y - py) * (y - py) >= 24. * 24.
-                && used
-                    .iter()
-                    .all(|&[a, b]| (x - a) * (x - a) + (y - b) * (y - b) >= 19. * 19.)
-        };
-        if clear(at) {
-            return at;
-        }
-        // A second discovered cache can lie on the same bearing. Fan its
-        // badge out with a short leader back to the precise location.
-        let angle = atan2(at[1] - py, at[0] - px);
-        for step in [0., 1., -1., 2., -2., 3., -3., 4.] {
-            let (a, b) = sin_cos(angle + step * TAU / 8.);
-            let next = [at[0] + 25. * b, at[1] + 25. * a];
-            if clear(next) {
-                return next;
-            }
-        }
-        at
     }
 }
 
@@ -237,27 +193,24 @@ impl Hud<'_> {
 
     fn pins(&mut self, c: Chart, s: &State) {
         let [px, py] = c.pin([s.body.x, s.body.y]);
-        let mut used = [[0.; 2]; world::CHESTS.len()];
-        let mut count = 0;
-        for (i, &p) in world::CHESTS.iter().enumerate() {
-            let mask = 1 << i;
-            if (s.discovered | s.opened) & mask == 0 && s.distance(p) >= 48. {
-                // Only hint at the remote caches. Their region is revealed
-                // here, the exact position is recorded after exploration.
-                if let Some([u, v]) = c.search(p) {
-                    self.mark(u, v, 24., INK, 1);
-                    self.centered(u, v - 8., 16., COOL, "?");
-                }
+        // The map is for planning routes. Show the launch network and
+        // the last few enemies from the same roster as the radar.
+        for &[x, y, _] in world::pads() {
+            let [u, v] = c.pin([x, y]);
+            if DISTRICTS.iter().enumerate().any(|(i, _)| {
+                let [a, b] = c.district(i);
+                (a - 18. ..a + 150.).contains(&u) && (b - 12. ..b + 26.).contains(&v)
+            }) {
                 continue;
             }
-            let at = c.pin(p);
-            let [x, y] = c.cache_pin(at, [px, py], &used[..count]);
-            used[count] = [x, y];
-            count += 1;
-            if at != [x, y] {
-                self.line(at, [x, y], 1.5, COOL);
+            self.mark(u, v, 10., GREEN, 2);
+        }
+        if s.horde.remaining() <= 10 {
+            for bot in s.horde.bots.iter().filter(|b| b.hp > 0) {
+                let [x, y] = c.pin([bot.x, bot.y]);
+                self.mark(x, y, 14., INK, 1);
+                self.mark(x, y, 10., RED, 1);
             }
-            self.cache(x, y, s.opened & mask != 0);
         }
         self.mark(px, py, 31., INK, 1);
         self.mark(px, py, 28., CYAN, 4);
@@ -272,28 +225,19 @@ impl Hud<'_> {
         }
     }
 
-    fn cache(&mut self, x: f32, y: f32, opened: bool) {
-        self.mark(x, y, 17., INK, 1);
-        if opened {
-            self.line([x - 4., y], [x - 1., y + 3.], 2.5, GREEN);
-            self.line([x - 1., y + 3.], [x + 5., y - 4.], 2.5, GREEN);
-        } else {
-            self.mark(x, y, 13., CYAN, 6);
-        }
-    }
-
     fn key(&mut self, c: Chart) {
         let y = c.top + c.side + 26.;
         let size = 16_f32.min(c.side / 38.);
-        for (i, name) in ["COURT", "CACHE", "OPENED", "SEARCH", "FALLS"]
+        for (i, name) in ["COURT", "LAUNCH", "PLAYER", "HOSTILE", "FALLS"]
             .into_iter()
             .enumerate()
         {
             let x = c.left + 14. + i as f32 * c.side / 5.;
             match i {
                 0 => self.mark(x, y, 19., GOLD, 6),
-                1 | 2 => self.cache(x, y, i == 2),
-                3 => self.centered(x, y - 9., 18., COOL, "?"),
+                1 => self.mark(x, y, 12., GREEN, 2),
+                2 => self.mark(x, y, 17., CYAN, 4),
+                3 => self.mark(x, y, 12., RED, 1),
                 _ => self.mark(x, y, 13., WATER, 1),
             }
             self.label(x + 16., y - size * 0.5, size, WHITE, name);
@@ -305,17 +249,6 @@ impl Hud<'_> {
         let boss = s.horde.bots.iter().any(|b| b.kind >= 12 && b.hp > 0);
         let objective = mission_title(s, boss);
         let heading = format!("{}   /   {}", DISTRICTS[sector], wave_label(s));
-        let known = world::CHESTS
-            .iter()
-            .enumerate()
-            .filter(|(i, p)| (s.discovered | s.opened) & (1 << i) != 0 || s.distance(**p) < 48.)
-            .count();
-        let caches = format!(
-            "{} OF {} FOUND    /    {} OPENED",
-            known,
-            world::CHESTS.len(),
-            s.opened.count_ones()
-        );
         self.shape([x - 4., y - 4., w + 8., h + 8.], INK, 1., 0, 0.);
         self.shape([x, y, w, h], NAVY, 1., 0, 0.);
         self.shape([x, y, w, 5.], GOLD, 1., 0, 0.);
@@ -342,14 +275,25 @@ impl Hud<'_> {
             }
         }
         let row = if compact { y + 114. } else { y + 230. };
-        self.fit(x + col * 0.5, row, 18., col - 32., CYAN, &caches);
-        self.meter(
-            [x + 22., row + 35., col - 44., 10.],
-            known as f32 / world::CHESTS.len() as f32,
+        self.fit(
+            x + col * 0.5,
+            row,
+            18.,
+            col - 32.,
             CYAN,
-            6,
+            &format!("{} CR   /   {} EARNED", s.credits, s.earned),
         );
-
+        self.fit(
+            x + col * 0.5,
+            row + 28.,
+            17.,
+            col - 30.,
+            WHITE,
+            &format!(
+                "{}   /   {}",
+                NAMES[s.weapon as usize], POWERS[s.power as usize]
+            ),
+        );
         let (u, v) = if compact {
             (x + col, y + 17.)
         } else {
@@ -362,7 +306,7 @@ impl Hud<'_> {
             18.,
             col - 40.,
             GOLD,
-            &format!("LEVEL {level:02}   /   UPGRADES"),
+            &format!("LEVEL {level:02}   /   {} OF 8 MODS", s.perks.count_ones()),
         );
         if !compact && s.perks == 0 && h >= 600. {
             self.mark(x + col * 0.5, v + 118., 84., INK, 2);
@@ -384,7 +328,7 @@ impl Hud<'_> {
                 17.,
                 col - 36.,
                 COOL,
-                "CLEAR A ROUND TO LEVEL UP.",
+                "OPEN BUILD TO BUY MODS.",
             );
         }
         let step = if compact {
@@ -393,15 +337,14 @@ impl Hud<'_> {
             ((h - 455.) * 0.25).min(31.)
         };
         let first = v + if compact { 32. } else { 37. };
-        let slots = perks(s).count();
-        for (n, name) in perks(s).map(str::to_owned).chain(boosts(s)).enumerate() {
+        for (n, name) in perks(s).enumerate() {
             self.fit(
                 u + col * (0.25 + 0.5 * (n % 2) as f32),
                 first + (n / 2) as f32 * step,
                 17.,
                 col * 0.5 - 20.,
-                if n < slots { WHITE } else { CYAN },
-                &name,
+                WHITE,
+                name,
             );
         }
         if !compact {
@@ -412,7 +355,7 @@ impl Hud<'_> {
                 16.,
                 w - 34.,
                 COOL,
-                "SEARCH THE ? ZONES FOR LOOT.",
+                "B   BUY GEAR BETWEEN FIGHTS.",
             );
             self.fit(
                 x + w * 0.5,
@@ -420,64 +363,26 @@ impl Hud<'_> {
                 16.,
                 w - 36.,
                 COOL,
-                "GET WITHIN 48 M TO MARK A CACHE.",
+                "NEW MODS AFTER EVERY CLEAR.",
             );
         }
     }
 }
 
 #[test]
-fn adjacent_caches_and_the_player_keep_separate_marks() {
-    let c = Chart {
-        left: 0.,
-        top: 0.,
+fn launch_points_and_royal_arena_stay_on_the_chart() {
+    let map = Chart {
+        left: 36.,
+        top: 54.,
         side: 555.,
     };
-    for location in [
-        [0., 0.],
-        [-25., 0.],
-        [100., 35.],
-        world::CHESTS[0],
-        world::CHESTS[1],
-    ] {
-        let player = c.pin(location);
-        let mut used = Vec::new();
-        for point in world::CHESTS {
-            let [x, y] = c.cache_pin(c.pin(point), player, &used);
-            let distance = |&[a, b]: &[f32; 2]| sqrt((x - a) * (x - a) + (y - b) * (y - b));
-            assert!(distance(&player) >= 24.);
-            assert!(
-                used.iter().all(|p| distance(p) >= 18.),
-                "cache {point:?} blocked at {location:?}"
-            );
-            used.push([x, y]);
-        }
-    }
-}
-
-#[test]
-fn district_names_clear_both_search_areas_and_revealed_caches() {
-    for side in [555., 638., 690.] {
-        let chart = Chart {
-            left: 0.,
-            top: 0.,
-            side,
-        };
-        let size = 17_f32.min(side * 0.027);
-        for (i, name) in DISTRICTS.iter().enumerate() {
-            let [u, v] = chart.district(i);
-            let right = u + width(size, &format!("0{}  {name}", i + 1)) + 18.;
-            for p in world::CHESTS {
-                for ([x, y], r) in [(chart.pin(p), 9.)]
-                    .into_iter()
-                    .chain(chart.search(p).map(|q| (q, 12.)))
-                {
-                    assert!(
-                        x + r < u - 6. || x - r > right || y + r < v - 8. || y - r > v + size + 8.,
-                        "{name} touches the pin for {p:?} at width {side}"
-                    );
-                }
-            }
-        }
+    for [x, y] in world::pads()
+        .iter()
+        .map(|&[x, y, _]| [x, y])
+        .chain([crate::arena::CENTRE])
+    {
+        let [u, v] = map.pin([x, y]);
+        assert!((map.left..map.left + map.side).contains(&u));
+        assert!((map.top..map.top + map.side).contains(&v));
     }
 }
