@@ -712,47 +712,29 @@ impl Scenery {
                 }
             }
 
-            // Tie the skyline to pairs of actual raised ledges. Arch feet cut
-            // into the shelf, cable trestles rise from its surveyed roof height.
+            // Preserve the seeded lanterns and rails at subsequent junctions.
+            // The original survey used one draw for direction, one for height
+            // and a third only on stone arches for the course thickness.
             if choice < 5 && !reserved(x, y, 54.) {
-                let angle = rand() * PI;
-                let (sn, cs) = angle.sin_cos();
-                let side = |sign: f32| {
-                    nearby(x, y, 45.)
-                        .filter(|b| {
-                            b.top - b.base > 7.
-                                && b.hx.min(b.hy) > 2.
-                                && (b.x - x) * cs * sign - (b.y - y) * sn * sign > 12.
-                        })
-                        .min_by(|p, q| {
-                            let distance = |b: &Block| {
-                                ((b.x - x) - sign * 27. * cs).abs()
-                                    + ((b.y - y) + sign * 27. * sn).abs()
-                            };
-                            distance(p).total_cmp(&distance(q))
-                        })
-                };
-                if let (Some(a), Some(b)) = (side(-1.), side(1.)) {
-                    let (u, v) = ((a.x + b.x) * 0.5, (a.y + b.y) * 0.5);
-                    let (dx, dy) = (b.x - a.x, b.y - a.y);
-                    let w = 0.5 * dx.hypot(dy);
-                    let yaw = (-dy).atan2(dx);
-                    if area == 2 || area == 1 && choice < 3 {
-                        let z = a.top.max(b.top) + 6. + rand() * 8.;
-                        self.put(35, [u, v, z], [w / 11.94, 0.85, 1.12], yaw, 242.);
-                        for end in [a, b] {
+                rand();
+                if let Some(s) = spans().iter().find(|s| s.crossing == i) {
+                    rand();
+                    let [u, v] = s.axis;
+                    let yaw = (-v).atan2(u);
+                    if s.arch() {
+                        rand();
+                        self.put(56, s.center, [s.half, s.depth, s.height], yaw, 377.);
+                    } else {
+                        self.put(35, s.center, [s.half / 11.94, 0.85, 1.12], yaw, 242.);
+                        for [x, y, top] in s.ends {
                             self.put(
                                 57,
-                                [end.x, end.y, end.top - 0.1],
-                                [1.14, 1.14, z - end.top + 0.1],
+                                [x, y, top - 0.1],
+                                [1.14, 1.14, s.center[2] - top + 0.1],
                                 yaw,
                                 242.,
                             );
                         }
-                    } else {
-                        let z = a.top.min(b.top) - 3.6;
-                        let height = w * (0.64 + rand() * 0.58) + (a.top - b.top).abs() * 0.57;
-                        self.put(56, [u, v, z], [w, 11. + rand() * 12., height], yaw, 377.);
                     }
                 }
             }

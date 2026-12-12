@@ -492,7 +492,12 @@ impl Motion {
         }
         self.x = x;
         self.y = y;
-        let floor = support(x, y);
+        let mut floor = support(x, y);
+        if self.vz <= 0. {
+            if let Some(deck) = world::span_support(x, y, high) {
+                floor = floor.max(deck);
+            }
+        }
         let next = self.z + self.vz * DT;
         if next <= floor || (self.grounded && self.z - floor <= STEP && self.vz <= 0.0) {
             if self.grounded {
@@ -1036,5 +1041,75 @@ mod tests {
                 assert!((-500.0..=500.0).contains(&p.x) && (-140.0..=860.0).contains(&p.y));
             }
         }
+    }
+
+    #[test]
+    fn spans_catch_descents_allow_walks_and_release_at_the_edges() {
+        let mut kinds = [false; 2];
+        for s in world::spans() {
+            let [x, y, z] = s.center;
+            let [u, v] = s.axis;
+            let height = if s.arch() {
+                z + s.height * 1.16
+            } else {
+                z - 1.785
+            };
+            if height < support(x, y) + 6. {
+                continue;
+            }
+            kinds[usize::from(s.arch())] = true;
+            let mut p = Motion {
+                x,
+                y,
+                z: height + 0.3,
+                vz: -30.,
+                grounded: false,
+                ..Motion::default()
+            };
+            p.step(Control::default());
+            assert!(
+                p.grounded && (p.z - height).abs() < 0.03,
+                "landing {s:?} {p:?}"
+            );
+            for _ in 0..22 {
+                p.step(Control {
+                    side: u,
+                    forward: v,
+                    ..RUN
+                });
+                assert!(p.grounded, "walking {s:?}");
+            }
+            p.vx = 0.;
+            p.vy = 0.;
+            advance(
+                &mut p,
+                Control {
+                    side: -v,
+                    forward: u,
+                    ..RUN
+                },
+                58,
+            );
+            assert!(!p.grounded && p.z < height - 0.3, "walking off {s:?}");
+            let mut q = Motion {
+                x,
+                y,
+                z: height - 2.5,
+                vz: 2.,
+                grounded: false,
+                ..Motion::default()
+            };
+            advance(
+                &mut q,
+                Control {
+                    side: -v,
+                    forward: u,
+                    ..RUN
+                },
+                17,
+            );
+            assert!(!q.grounded && q.z < height - 2., "passing under {s:?}");
+        }
+        assert_eq!(kinds, [true, true]);
     }
 }

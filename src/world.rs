@@ -672,6 +672,133 @@ pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
     best
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Span {
+    pub crossing: usize,
+    pub ends: [[f32; 3]; 2],
+    pub center: [f32; 3],
+    pub axis: [f32; 2],
+    pub half: f32,
+    pub height: f32,
+    pub depth: f32,
+}
+impl Span {
+    pub fn arch(&self) -> bool {
+        self.depth > 0.
+    }
+}
+pub(crate) fn spans() -> &'static [Span] {
+    static DATA: OnceLock<Vec<Span>> = OnceLock::new();
+    DATA.get_or_init(|| {
+        // Survey marks inside the two bearing ledges. For stone, the last
+        // two values are rise and thickness. Cables use deck datum and zero.
+        let survey: &[(usize, [f32; 2], [f32; 2], f32, f32)] = &[
+            (2, [-265., -65.], [-315., -122.], 50.100937, 20.280766),
+            (4, [-69., -69.], [-113., -125.], 36.254837, 22.23206),
+            (11, [-411., 38.], [-390., -13.], 35.638298, 18.74241),
+            (13, [-157., -14.], [-234., 16.], 41.30063, 19.62592),
+            (16, [111., 13.], [123., -53.], 31.57243, 16.94182),
+            (18, [303., 35.], [279., -18.], 38.551796, 14.513902),
+            (22, [-273., 64.], [-334., 123.], 49.428802, 12.48032),
+            (27, [208., 125.], [155., 114.], 36.049248, 12.947964),
+            (29, [340., 63.], [412., 68.], 37.66727, 11.862785),
+            (32, [-337., 211.], [-395., 193.], 71.219086, 0.),
+            (34, [-135., 192.], [-209., 233.], 92.463615, 0.),
+            (36, [39., 214.], [-3., 169.], 58.051437, 19.839838),
+            (38, [188., 255.], [196., 190.], 23.412933, 14.414339),
+            (45, [-145., 331.], [-68., 321.], 38.931164, 14.956255),
+            (48, [161., 352.], [188., 255.], 42.145775, 0.),
+            (50, [367., 300.], [376., 254.], 97.12382, 0.),
+            (52, [-458., 375.], [-473., 341.], 32.25435, 22.47291),
+            (55, [-241., 393.], [-197., 354.], 47.881775, 0.),
+            (57, [-28., 400.], [17., 374.], 47.007126, 0.),
+            (59, [211., 412.], [185., 351.], 48.89057, 0.),
+            (61, [396., 396.], [347., 350.], 45.84886, 22.057493),
+            (64, [-347., 457.], [-395., 456.], 20.832901, 0.),
+            (66, [-186., 506.], [-164., 428.], 22.85244, 0.),
+            (68, [34., 525.], [-23., 444.], 13.77948, 0.),
+            (73, [-415., 618.], [-369., 615.], 26.084923, 0.),
+            (75, [-173., 597.], [-214., 528.], 12.234971, 0.),
+            (77, [11., 601.], [-13., 556.], 14.432526, 0.),
+            (80, [252., 599.], [329., 569.], 17.85433, 0.),
+            (82, [489., 613.], [425., 589.], 42.895653, 14.629177),
+            (84, [-334., 699.], [-280., 649.], 39.747368, 12.10664),
+            (89, [257., 652.], [303., 642.], 37.662685, 12.5940695),
+            (91, [490., 657.], [433., 642.], 37.22654, 21.826927),
+            (93, [-338., 790.], [-396., 774.], 23.682816, 12.921474),
+            (98, [189., 801.], [222., 727.], 40.404762, 14.148993),
+            (100, [379., 797.], [373., 714.], 44.748695, 16.17134),
+        ];
+        survey
+            .iter()
+            .map(|&(crossing, a, b, height, depth)| {
+                let ends = [a, b].map(|[x, y]| {
+                    let block = nearby(x, y, 0.)
+                        .next()
+                        .expect("missing span support; fix: move the survey mark inside a ledge");
+                    [block.x, block.y, block.top]
+                });
+                let [[x, y, p], [u, v, q]] = ends;
+                let (dx, dy) = (u - x, v - y);
+                let length = sqrt(dx * dx + dy * dy);
+                let z = if depth > 0. { p.min(q) - 3.6 } else { height };
+                Span {
+                    crossing,
+                    ends,
+                    center: [(x + u) * 0.5, (y + v) * 0.5, z],
+                    axis: [dx / length, dy / length],
+                    half: length * 0.5,
+                    height,
+                    depth,
+                }
+            })
+            .collect()
+    })
+}
+
+/// Only catch feet on or above the top skin. A player beneath a span
+/// keeps the ordinary terrain and block supports, even while ascending.
+pub(crate) fn span_support(x: f32, y: f32, high: f32) -> Option<f32> {
+    // Sampled crown of the 18 irregular courses of the limestone asset
+    // along the crest. Interpolate across the narrow mortar seams.
+    const CROWN: [f32; 45] = [
+        0.367, 0.467, 0.593, 0.648, 0.705, 0.741, 0.788, 0.833, 0.883, 0.915, 0.946, 1.028, 1.049,
+        1.074, 1.086, 1.095, 1.105, 1.116, 1.125, 1.138, 1.138, 1.138, 1.160, 1.157, 1.152, 1.146,
+        1.134, 1.085, 1.068, 1.050, 1.099, 1.094, 1.070, 1.039, 0.962, 0.922, 0.886, 0.889, 0.847,
+        0.790, 0.733, 0.661, 0.511, 0.388, 0.395,
+    ];
+    let mut best = None;
+    for s in spans() {
+        let [cx, cy, z] = s.center;
+        let [u, v] = s.axis;
+        let (dx, dy) = (x - cx, y - cy);
+        let across = dy * u - dx * v;
+        let half_width = if s.arch() { 0.115 * s.depth } else { 0.83 };
+        if across.abs() > half_width {
+            continue;
+        }
+        let t = (dx * u + dy * v) / s.half;
+        let top = if s.arch() {
+            if t.abs() > 1.1 {
+                continue;
+            }
+            let f = (22. + 20. * t).clamp(0., 44.);
+            let i = (f as usize).min(43);
+            z + s.height * (CROWN[i] + (CROWN[i + 1] - CROWN[i]) * (f - i as f32))
+        } else {
+            // The bridge planks follow the same parabolic sag as the cables.
+            if t.abs() > 1.005 {
+                continue;
+            }
+            z + 1.12 * (0.056 + 1.65 * (t * t - 1.))
+        };
+        if top <= high && best.is_none_or(|h| top > h) {
+            best = Some(top);
+        }
+    }
+    best
+}
+
 impl Block {
     fn obstructs(&self, a: [f32; 3], d: [f32; 3]) -> bool {
         let mut lo = 0_f32;
