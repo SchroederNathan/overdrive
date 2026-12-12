@@ -236,6 +236,8 @@ pub(crate) fn warning(s: &State) -> Option<(&'static str, &'static str)> {
     })
 }
 
+#[path = "strikes.rs"]
+mod strikes;
 #[path = "telegraphs.rs"]
 mod telegraphs;
 pub(crate) use telegraphs::draw_attacks;
@@ -289,6 +291,45 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn each_regular_attack_has_a_charge_flight_and_impact_with_bounded_cost() {
+        let mut out = vec![Vec::new(); 32];
+        let mut s = State::default();
+        for kind in 0..12 {
+            let mut bot = Bot {
+                kind,
+                hp: 100,
+                max_hp: 100,
+                y: -4.,
+                aim: [0., 0., 1.],
+                ..Bot::default()
+            };
+            let windup = bot.attack().windup;
+            for tick in 0..=windup + 9 {
+                bot.charge = windup.saturating_sub(tick);
+                bot.strike = if tick < windup { 0 } else { windup + 9 - tick };
+                s.horde.bots[0] = bot;
+                out[30].clear();
+                out[31].clear();
+                draw_attacks(&s, &mut out);
+                let count = out[30].len() + out[31].len();
+                if tick == windup + 9 {
+                    assert_eq!(count, 0);
+                } else {
+                    assert!(
+                        (1..=8).contains(&count),
+                        "kind {kind} tick {tick} drew {count}"
+                    );
+                    assert!(!out[30].is_empty());
+                }
+            }
+            s.horde.bots[0].strike = 8;
+            s.horde.bots[0].hp = 0;
+            draw_attacks(&s, &mut out);
+            assert!(out[30].is_empty() && out[31].is_empty());
         }
     }
 

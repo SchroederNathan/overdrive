@@ -18,6 +18,7 @@ struct Paint<'a> {
 }
 
 pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
+    strikes::draw(s, sorted);
     let Some(h) = s.horde.active_hazard() else {
         return;
     };
