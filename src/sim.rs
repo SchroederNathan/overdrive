@@ -153,7 +153,12 @@ impl State {
         sqrt(dx * dx + dy * dy)
     }
     pub fn objective(&self) -> usize {
-        (self.wave / 2).min(3) as usize
+        let advance = if self.horde.remaining() == 0 {
+            self.wave
+        } else {
+            self.wave.saturating_sub(1)
+        };
+        (advance / 2).min(3) as usize
     }
     pub fn nearby_chest(&self) -> Option<usize> {
         world::CHESTS.iter().enumerate().position(|(i, &[x, y])| {

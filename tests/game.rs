@@ -373,3 +373,15 @@ fn run_pause_stops_all_motion_and_the_director() {
     assert!(!tap(&mut sim, "pause").paused);
     assert!(step(&mut sim, 10).body.y > stop.body.y);
 }
+
+#[test]
+fn defend_the_current_relay_until_the_last_hostile_is_gone() {
+    let mut s = State::default();
+    for i in 0..4 {
+        s.wave = (i + 1) * 2;
+        s.horde.spawn(s.wave, [0.; 3], 0);
+        assert_eq!(s.objective(), i as usize);
+        s.horde = Default::default();
+        assert_eq!(s.objective(), (i + 1).min(3) as usize);
+    }
+}
