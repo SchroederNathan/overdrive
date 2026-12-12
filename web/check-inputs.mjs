@@ -1,0 +1,95 @@
+// Run after building the web page with Bun. The optional argument is a second
+// copy of the same build, e.g. a directory downloaded from the public site.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { argumentsShape, seed, tickRate } from './dist/schema.mjs';
+import { encode, decodeReport } from './dist/wire.mjs';
+
+const dir = process.argv[2] ?? import.meta.dirname + '/dist';
+const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
+const sizes = [[1280, 720, 1], [812, 375, 1.5], [393, 852, 1.5], [3440, 1440, 0.539]];
+
+for (const [width, height, ratio] of sizes) {
+  const wasm = new WebAssembly.Instance(module, {}).exports;
+  const session = wasm.session_new(1, 1n);
+  const request = (name, ...args) => assert.equal(wasm[name](session, ...args), 0, name);
+  const put = bytes => {
+    const at = wasm.allocate(session, bytes.length);
+    new Uint8Array(wasm.memory.buffer, at, bytes.length).set(bytes);
+  };
+  const output = () => Buffer.from(wasm.memory.buffer, wasm.output(session), wasm.output_len(session));
+  const key = (code, down) => {
+    put(new TextEncoder().encode(code));
+    request('devices_key', +down);
+  };
+  const args = encode({ paused: false }, argumentsShape);
+  const start = Buffer.alloc(args.length + 8);
+  start.set(args);
+  start.writeBigUInt64LE(seed, args.length);
+  put(start);
+  request('make');
+  request('devices_install');
+  request('attach', 0, width, height, ratio);
+  request('frame', 0, 1);
+  assert(wasm.output_len(session) > 0, 'the held start needs a frame before any input');
+  request('report', 0, 1);
+  const report = decodeReport(output());
+  assert.equal(report.tick, 0);
+  assert(report.pixels.every(n => n > 0));
+  request('devices_focus', 1);
+
+  // Read the frame buffer actually sent to the GPU. In render.rs the first
+  // vector is position and look, the second is the clock and ammo counter.
+  let tick = 0;
+  function advance(n, flash, shots, ammo) {
+    request('advance', BigInt(n));
+    tick += n;
+    request('frame', 0, 1);
+    const frame = output();
+    const marker = Buffer.from(new Float32Array([tick / tickRate, flash, shots, ammo]).buffer);
+    const index = frame.indexOf(marker);
+    assert(index >= 16, `missing frame header or unexpected ammo at tick ${tick}`);
+    return {
+      yaw: frame.readFloatLE(index - 8),
+      pitch: frame.readFloatLE(index - 4),
+      speed: frame.readFloatLE(index + 68),
+    };
+  }
+  function drag(x, y) {
+    for (const phase of [0, 1, 2]) request('devices_pointer', width / 2 + x, height / 2 + y, 0, 0, phase);
+  }
+  drag(-100, 40);
+  assert.equal(advance(1, 999, 0, 24).yaw, 0);
+  for (const code of ['KeyL', 'KeyW', 'KeyV']) key(code, true);
+  drag(8, 9);
+  drag(14, 10);
+  const turn = advance(1, 999, 0, 24);
+  assert(Math.abs(turn.yaw - .132) < 1e-5 && Math.abs(turn.pitch + .114) < 1e-5);
+  assert(advance(16, 999, 0, 24).speed > 12);
+  key('KeyJ', true);
+  drag(-10, -14);
+  const shot = advance(1, 0, 1, 23);
+  assert(Math.abs(shot.yaw - .072) < 1e-5 && Math.abs(shot.pitch + .03) < 1e-5);
+  request('devices_focus', 0);
+  request('devices_focus', 1);
+  drag(200, 200);
+  const stopped = advance(18, 18, 1, 23);
+  assert.equal(stopped.yaw, shot.yaw);
+  assert.equal(stopped.speed, 0);
+
+  // Locked motion can exceed the entire display in either direction.
+  request('devices_lock', 1);
+  request('devices_motion', 8000, -2000);
+  const spun = advance(1, 19, 1, 23);
+  assert(Math.abs(spun.yaw - (shot.yaw + 20 - 6 * Math.PI)) < 1e-5);
+  assert(Math.abs(spun.pitch - 89 * Math.PI / 180) < 1e-5);
+  request('devices_lock', 0);
+  request('devices_motion', -8000, 2000);
+  assert.equal(advance(1, 20, 1, 23).yaw, spun.yaw);
+  request('devices_lock', 1);
+  request('devices_motion', -8000, 0);
+  assert(Math.abs(advance(1, 21, 1, 23).yaw - shot.yaw) < 1e-5);
+  wasm.session_free(session);
+  console.log(`Passed touch and mouse at ${width}×${height}, pixel ratio ${ratio}`);
+}
