@@ -67,6 +67,16 @@ fn mission_title(s: &State, boss: bool) -> &'static str {
         "THIN THE SWARM"
     }
 }
+
+fn boss_rows(width: f32, panel_w: f32) -> (f32, f32, f32) {
+    let w = (width * 0.33).clamp(330., 550.);
+    if (width - w) * 0.5 < panel_w + 54. {
+        (w, 169., 227.)
+    } else {
+        (w, 30., 119.)
+    }
+}
+
 pub(crate) fn compose(s: &State, aspect: f32, items: &mut Vec<Item>) {
     let scale = (900. * aspect / 760.).min(1.);
     let mut hud = Hud {
@@ -275,13 +285,7 @@ impl Hud<'_> {
         );
         if let Some(bot) = boss {
             let x = self.w * 0.5;
-            let w = (self.w * 0.33).clamp(330., 550.);
-            // Drop to a second row when a longer objective needs more room.
-            let y = if x - w * 0.5 < panel_w + 54. {
-                169.
-            } else {
-                30.
-            };
+            let (w, y, top) = boss_rows(self.w, panel_w);
             let name = match bot.kind {
                 12 => "MECH-TITAN  /  GOLIATH",
                 13 => "WORLD-BREAKER",
@@ -295,6 +299,23 @@ impl Hud<'_> {
                 if bot.flash > 0 { WHITE } else { RED },
                 10,
             );
+            if let Some((attack, counter)) = crate::enemies::warning(s) {
+                let p = s.body;
+                // A countdown means the player's position is in the actual
+                // damage footprint. Moving out of it clears the clock.
+                let danger = s.horde.danger([p.x, p.y, p.z]);
+                let tint = if danger.is_some() { RED } else { GOLD };
+                let heading = if let Some((ticks, _)) = danger {
+                    let t = ticks.div_ceil(6);
+                    format!("{attack}    /    {}.{}S", t / 10, t % 10)
+                } else {
+                    attack.to_owned()
+                };
+                self.panel(x - 188., top, 376., 67.);
+                self.slab(x - 188., top, 9., 67., tint);
+                self.fit(x, top + 8., 20., 334., tint, &heading);
+                self.fit(x, top + 35., 22., 334., WHITE, counter);
+            }
         }
     }
 
@@ -455,6 +476,21 @@ impl Hud<'_> {
                 "RMB   GRAPPLE",
             );
         }
+        if s.overclock > 0 {
+            self.slab(x + 145., y - 58., 172., 28., INK);
+            self.fit(
+                x + 231.,
+                y - 52.,
+                16.,
+                149.,
+                CYAN,
+                &format!("OVERCLOCK   X{}", s.overclock),
+            );
+        }
+        if s.hot_swap > 0 {
+            self.slab(x, y - 58., 144., 28., INK);
+            self.fit(x + 72., y - 52., 16., 127., GOLD, "HOT SWAP   3X");
+        }
     }
 
     fn targets(&mut self, s: &State, aspect: f32) {
@@ -498,15 +534,13 @@ impl Hud<'_> {
         let p = &s.body;
         // Boss calls take priority over movement hints. Keep them close
         // enough to the reticle to read while tracking an enemy.
-        if let Some((attack, counter)) = crate::enemies::warning(s) {
-            let top = if self.w < 1170. { 227. } else { 119. };
-            self.panel(x - 188., top, 376., 67.);
-            self.slab(x - 188., top, 9., 67., RED);
-            self.fit(x, top + 8., 20., 334., RED, attack);
-            self.fit(x, top + 35., 22., 334., WHITE, counter);
+        if crate::enemies::warning(s).is_some() {
+            return;
         } else if s.wait > 0 && s.wave > 0 && !crate::arena::royal(s.wave) {
-            let hook = if s.wave == 1 {
+            let bonus = if s.wave == 1 {
                 "GRAPPLE ONLINE   /   "
+            } else if !s.wounded {
+                "FLAWLESS   /   "
             } else {
                 ""
             };
@@ -514,7 +548,7 @@ impl Hud<'_> {
                 x,
                 y,
                 GOLD,
-                &format!("{hook}+{} CR   /   B   BUILD", s.round_pay),
+                &format!("{bonus}+{} CR   /   B   BUILD", s.round_pay),
             );
         } else if s.notice > 0 {
             self.tag(
@@ -641,6 +675,45 @@ mod tests {
     }
 
     #[test]
+    fn boss_callouts_follow_the_health_bar_onto_a_second_row() {
+        for w in [760., 900., 1169., 1175., 1200., 1600., 1920.] {
+            let panel = 48. + width(24., "SLAY WORLD-BREAKER");
+            let (bar_w, top, callout) = boss_rows(w, panel);
+            assert!(top > 160. || (w - bar_w) * 0.5 > panel + 28.);
+            assert!(callout > top + 50.);
+            assert!(callout + 67. < 310.);
+        }
+    }
+
+    #[test]
+    fn shop_handles_sold_and_maxed_out_cards_at_both_widths() {
+        let mut s = State::run(55, 0);
+        s.choosing = true;
+        s.tier = [1, 3, 2, 3];
+        s.power_tier = [0, 3, 2, 3];
+        s.inventory = 15;
+        s.shop.sold = 0b101;
+        let mut items = Vec::new();
+        for aspect in [16. / 9., 4. / 3., 1., 390. / 844.] {
+            for pointer in [true, false] {
+                s.shop.pointer = pointer;
+                for (mods, credits, equipped) in [(0, 0, 0), (7, 10, 2), (8, u32::MAX, 3)] {
+                    s.credits = credits;
+                    s.perks = (1 << mods) - 1;
+                    s.weapon = equipped;
+                    s.power = equipped;
+                    for tab in 0..3 {
+                        s.shop.tab = tab;
+                        items.clear();
+                        compose(&s, aspect, &mut items);
+                        assert!((200..crate::render::hud_slots(&s)).contains(&items.len()));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn map_fits_all_boss_rounds_and_full_inventory() {
         let mut s = State::default();
         s.map = true;
@@ -686,6 +759,9 @@ mod tests {
                     s.perks = 127;
                     s.power = 3;
                     s.deploy = 360;
+                    s.hot_swap = 60;
+                    s.barrier = 30;
+                    s.overclock = 2;
                 }
                 s.horde.spawn(wave, [0.; 3], 42);
                 for (i, fx) in s.effects.iter_mut().enumerate() {

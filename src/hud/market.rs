@@ -183,11 +183,11 @@ impl Hud<'_> {
                 },
             );
             if active {
-                self.slab(x, y + height - 4., width, 4., 0xE88224);
+                self.sheet([x + 2., y + height - 4., width * 0.928, 4.], 0xE88224);
             }
             let color = if active { INK } else { WHITE };
             self.fit(x + width * 0.5, y + 19., 27., width - 64., color, title);
-            if i == 0 || i == 2 {
+            if !narrow && (i == 0 || i == 2) {
                 let left = i == 0;
                 let x = if left { x + 34. } else { x + width - 40. };
                 self.slab(x - 14., y + 16., 32., 32., INK);
