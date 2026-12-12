@@ -9,7 +9,7 @@ pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xa9e5_59c9_8436_66f9,
+    logic: 0xa9e5_59c9_8436_66fa,
     content: 0,
 };
 

@@ -4,12 +4,14 @@ use exact_game_core::{
     Data, Input, Player,
 };
 use exact_game_input::{AxisConfig, Bindings, Composite, POINTER_MOTION};
+use std::f32::consts::{PI, TAU};
 
 const CAPACITY: u32 = 24;
 const SHOT_PERIOD: u32 = 7;
 const NEVER: u32 = 999;
 const EYE: f32 = 1.65;
 const TARGET_RADIUS: f32 = 0.64;
+const MAX_PITCH: f32 = 89.0 * PI / 180.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 pub struct State {
@@ -73,10 +75,12 @@ impl State {
         ]
     }
 
-    /// The view points along +Y at rest. Intersect the center ray with each
-    /// target's XZ plane. The camera bounds keep all three planes in front.
+    /// All target planes are beyond the +Y edge of the walkable platform.
     fn aimed_target(&self) -> Option<usize> {
         let (right, forward) = sin_cos(self.yaw);
+        if forward <= 0.0 {
+            return None;
+        }
         let rise = tan(self.pitch);
         self.targets().into_iter().position(|[x, y, z]| {
             let distance = (y - self.y) / forward;
@@ -87,10 +91,17 @@ impl State {
     }
 
     fn motion(&mut self, [dx, dy]: [f32; 2], [side, forward]: [f32; 2]) {
-        let yaw = (self.yaw + dx).clamp(-0.73, 0.73);
-        let pitch = (self.pitch + dy).clamp(-0.28, 0.32);
+        // Keep the angle small across repeated turns, even for a whole
+        // revolution's worth of mouse samples delivered in one tick.
+        let mut yaw = (self.yaw + dx) % TAU;
+        if yaw >= PI {
+            yaw -= TAU;
+        } else if yaw < -PI {
+            yaw += TAU;
+        }
+        let pitch = (self.pitch + dy).clamp(-MAX_PITCH, MAX_PITCH);
         let lag = |old: f32, delta: f32| old * 0.8 + 0.2 * (delta * 35.0).clamp(-1.0, 1.0);
-        self.sway_x = lag(self.sway_x, yaw - self.yaw);
+        self.sway_x = lag(self.sway_x, dx);
         self.sway_y = lag(self.sway_y, pitch - self.pitch);
         self.yaw = yaw;
         self.pitch = pitch;
@@ -103,7 +114,7 @@ impl State {
         let y = (self.y + scale * (forward * c - side * s)).clamp(-1.5, 1.5);
         let travel = sqrt((x - self.x) * (x - self.x) + (y - self.y) * (y - self.y));
         self.walk += 0.16 * ((travel / speed).min(1.0) - self.walk);
-        self.stride = (self.stride + travel * 3.8) % std::f32::consts::TAU;
+        self.stride = (self.stride + travel * 3.8) % TAU;
         self.x = x;
         self.y = y;
     }

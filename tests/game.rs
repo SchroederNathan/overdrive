@@ -5,6 +5,7 @@ use exact_game_scenario::{
     Step,
 };
 use rogue_shooter_exact::{bindings, Args, State, TheGame, IDENTITY, SEED};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 const P: Player = Player(0);
 
@@ -31,6 +32,23 @@ pub fn drive() -> Scenario {
                 let s = *read.resource::<State>();
                 ConditionValue::new(
                     s.shots == 4 && s.hits == 4 && s.ammo == 23 && s.impact[0] == 0,
+                    format!("{s:?}"),
+                )
+            },
+        )))
+        .expect(Expect::pin(Pin::default()))
+        .step(Step::advance(7))
+        .step(Step::axis(P, "look", [0.47, -0.045]))
+        .step(Step::axis(P, "look", [FRAC_PI_2, 0.0]))
+        .step(Step::advance(1))
+        .step(Step::axis(P, "look", [0.0; 2]))
+        .step(Step::press(P, "fire"))
+        .expect(Expect::world(Condition::new(
+            "after a half turn the targets are behind the camera",
+            |read| {
+                let s = *read.resource::<State>();
+                ConditionValue::new(
+                    (s.yaw.abs() - PI).abs() < 0.0001 && s.shots == 5 && s.hits == 4,
                     format!("{s:?}"),
                 )
             },
@@ -155,7 +173,7 @@ fn inspect_ends_on_time_and_can_be_interrupted_by_both_actions() {
 }
 
 #[test]
-fn look_and_walk_are_bounded_and_settle_after_release() {
+fn walking_and_vertical_look_stay_bounded_and_settle_after_release() {
     let mut sim = game();
     input(&mut sim, InputKind::Axis("move".into(), [1.0, 1.0]));
     let s = step(&mut sim, 90);
@@ -164,11 +182,37 @@ fn look_and_walk_are_bounded_and_settle_after_release() {
     input(&mut sim, InputKind::Axis("move".into(), [0.0; 2]));
     input(&mut sim, InputKind::Axis("look".into(), [1.0, -1.0]));
     let s = step(&mut sim, 1);
-    assert_eq!((s.yaw, s.pitch), (0.73, -0.28));
+    assert_eq!((s.yaw, s.pitch), (1.0, -1.0));
     assert!(s.sway_x.abs() > 0.0 && s.sway_y.abs() > 0.0);
+    let down = step(&mut sim, 3);
+    assert!((-FRAC_PI_2..-1.5).contains(&down.pitch));
+    input(&mut sim, InputKind::Axis("look".into(), [0.0, 1.0]));
+    let up = step(&mut sim, 4);
+    assert!((1.5..FRAC_PI_2).contains(&up.pitch));
     input(&mut sim, InputKind::Axis("look".into(), [0.0; 2]));
     let s = step(&mut sim, 60);
     assert!(s.walk < 0.001 && s.sway_x.abs() < 0.001 && s.sway_y.abs() < 0.001);
+}
+
+#[test]
+fn turning_across_the_wrap_keeps_sway_in_the_direction_of_motion() {
+    for direction in [-1.0, 1.0] {
+        let mut sim = game();
+        input(
+            &mut sim,
+            InputKind::Axis("look".into(), [direction * (PI - 0.01), 0.0]),
+        );
+        step(&mut sim, 1);
+        input(&mut sim, InputKind::Axis("look".into(), [0.0; 2]));
+        step(&mut sim, 60);
+        input(
+            &mut sim,
+            InputKind::Axis("look".into(), [direction * 0.02, 0.0]),
+        );
+        let s = step(&mut sim, 1);
+        assert!((s.yaw + direction * (PI - 0.01)).abs() < 0.0001);
+        assert!(s.sway_x * direction > 0.0);
+    }
 }
 
 fn right_target(look: [f32; 2]) -> Scenario {
@@ -222,6 +266,22 @@ fn captured_motion_aims_for_one_tick_and_focus_loss_releases_fire() -> Result<()
     let after = *host.sim().world().resource::<State>();
     assert_eq!((after.yaw, after.pitch), (hit.yaw, hit.pitch));
     assert_eq!(after.shots, 1);
+    host.apply(Event::Focus(true))?;
+    host.apply(Event::PointerLock(true))?;
+    // Two samples in one tick travel several window widths, then reverse.
+    for direction in [1.0, -1.0] {
+        for _ in 0..2 {
+            host.apply(Event::Motion([direction * 2000.0, 0.0]))?;
+        }
+        host.session.advance(1)?;
+        let yaw = host.sim().world().resource::<State>().yaw;
+        let expected = if direction > 0.0 {
+            hit.yaw + 10.0 - 2.0 * TAU
+        } else {
+            hit.yaw
+        };
+        assert!((yaw - expected).abs() < 0.0001, "{yaw} vs {expected}");
+    }
     Ok(())
 }
 
