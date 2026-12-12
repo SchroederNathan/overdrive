@@ -2,27 +2,51 @@
 
 Overdrive is an open-world first-person roguelike built as an external game for Expo Exact3.
 See README.md for the endless arena, controls, asset generation and replay capture.
-The 60 Hz simulation in src/sim.rs uses src/motion.rs for traversal, src/world.rs for the basin
-and src/enemies.rs for the pursuing waves. The Hollow Court transitions live in src/arena.rs. The native and web entry points are src/main.rs and
-web/index.html. The portable replay drive lives in tests/game.rs. The pilot in tests/pilot.rs
-plays through round 30 and back into the basin through the native input path and records them for WebAssembly checks.
+The native and web entry points are `src/main.rs` and `web/index.html`. The 60 Hz simulation in
+`src/sim.rs` uses `src/motion.rs` for traversal and `src/world.rs` for the basin.
+
+## Gameplay and input
+
+- `src/enemies.rs` creates the waves, scales pursuit and attack recovery, and locks support
+  attacks onto a predicted position. `src/enemies/boss.rs` defines the six boss attacks and
+  predicts when a position is in danger. `src/enemies/telegraphs.rs` draws their footprints.
+  The Hollow Court transitions in `src/arena.rs` take priority every 30 rounds.
+- `src/build.rs` owns the three shop tabs, credits spent, mod offers, rerolls, upgrades and
+  services. `src/build/triggers.rs` settles kills and round rewards and applies reactive mods.
+  The Build menu pauses gameplay while its own cursor and animation clocks advance.
+- `src/powers.rs` saves the cast from the glove charge through impact. The power slot is independent
+  of the weapon slot. A swap preserves the running cooldown and the active cast's original
+  element, tier and modifiers.
+- In play, B opens Build, T casts and X swaps weapons. In Build, Q and E browse, 1–3 select a
+  card, R rerolls mods and B resumes. The captured mouse uses the drawing and hit rectangles
+  in `src/hud/market.rs`. The touch handler `shopKey` in `web/index.html` maps both wide and
+  stacked layouts to the same actions using the panel and tab publications in `src/lib.rs`.
 
 ## Commands
 
-Run each from this directory. Each forwards to the engine's tool.
+Run these commands from this directory. The game wrapper forwards them to the engine's tool.
 
 | Command | What it does |
 |---|---|
 | `./game test [filter]` | The hostless tests. A filter that names no test is refused with the names. |
-| `./game prove` | The drive's hashes on this machine and as wasm32, each uninterrupted, from a save loaded back at every pin and from a fresh start: all must agree at every pin. |
+| `./game prove` | Compares native and wasm32 hashes for the drive in `tests/game.rs`. Uninterrupted runs, restores at every pin and fresh starts must agree at every pin. |
 | `./game inspect` | Builds once, renders deterministic offscreen PNGs into `target/inspect/` (`start.png`, `settled.png`, plus any `inspect/*.script` or `--shot NAME:TICKS[:INPUT]`), and prints luminance, clipping, contrast, and pixel-delta diagnostics. |
-| `./game ship` | `test`, `prove`, then the delivery pages, held to their tier and to `page-records.json`; prints the directory to publish. |
+| `./game ship` | Runs `test` and `prove`, checks delivery pages against their tier and `page-records.json`, then prints the directory to publish. |
 | `./game dev` | The loop that reloads a running game. Until it is built, its refusal names the command that builds and serves the page once. |
 | `./game guide` | Prints the engine's guide, as it is at this game's engine. Read it before writing. |
 | `./game engine --at <path>` | Points this game at an engine checkout (the `engine` link, which is never committed). |
 | `./game engine <commit>` | Moves the game to another engine commit, and keeps the move only where `test` and `prove` pass. |
 
-`cargo run` opens the window; `./game inspect` renders deterministic offscreen screenshots and objective lighting/contrast diagnostics into `target/inspect/` so you can visually verify composition, exposure, and motion after every visual edit.
+`cargo run` opens the window. After every visual edit, use `./game inspect` to verify composition,
+exposure and motion in the offscreen screenshots and lighting diagnostics in `target/inspect/`.
+
+The pilot in `tests/pilot.rs` drives native keyboard and mouse events through three builds,
+including the first and second visits to the Court. Run
+`OVERDRIVE_RECORD=1 cargo test --locked --test pilot -- --nocapture` to write replay scripts
+under `target/pilot/`. The default victory recording reaches round 31. With a fresh unbundled
+development page, `bun web/check-inputs.mjs` checks WebAssembly input, `bun web/check-shell.mjs`
+checks the page lifecycle and touch controls, and `bun web/replay.mjs` compares the recorded
+native hash with WebAssembly. See README.md for the build and capture commands.
 
 ## The engine
 
@@ -30,21 +54,30 @@ Run each from this directory. Each forwards to the engine's tool.
 every dependency on it is a path through the `engine` link. Every command first checks that
 the link's checkout is at that commit with nothing changed, and that this game's
 `rust-toolchain.toml`, its profiles, its `[workspace.package]` and its lock are the engine's.
-Do not edit those to make a build pass: a command that refuses says which one differs.
+Do not edit those to make a build pass. A command that refuses says which one differs.
 
 ## Lighting and look
 
-The custom Exact3 producer in src/render.rs draws the meshes and joint palettes generated by art/bake.py and art/frontier.py.
-The WGSL in src/ink.wgsl and src/effects.wgsl controls shading, outlines, effects and counters.
+The custom Exact3 producer in `src/render.rs` draws the meshes and joint palettes generated by
+`art/bake.py` and `art/frontier.py`. The Blender script `art/store.py` builds `assets/Store.blend`
+and the 3 × 2 illustration atlas `assets/store.rgba`. The top row holds Arsenal items and the
+bottom row holds Powers. `src/hud/illustration.rs` selects the corresponding tiles and draws mod
+and service icons. The HUD and map live in `src/hud.rs` and `src/map.rs`.
+
+`src/ink.wgsl`, `src/abilities.wgsl` and `src/effects.wgsl` shade the world, equipment, effects
+and overlays. `src/powers/visual.rs` draws casts and fields. `src/enemies/strikes.rs` draws
+regular enemy charges, travel and impacts. The audio cues in `src/audio.rs` use the bank
+generated by `sound/synthesize.py`.
+
 Check the recorded range sequence when editing rig contacts or animation clocks.
 
 ## Rules
 
 - **A refusal names its fix.** Every refusal ends `fix: …` with the command or the edit. Do that.
-- **Deterministic.** A tick uses `exact_game_core::math`, never host math, clocks or threads;
-  arithmetic that may wrap says so. `./game prove` is what shows it.
-- **`present` only reads.** What is seen is declared from saved state; a tick never draws.
+- **Deterministic.** A tick uses `exact_game_core::math`, never host math, clocks or threads.
+  Arithmetic that may wrap says so. `./game prove` is what shows it.
+- **`present` only reads.** What is seen is declared from saved state. A tick never draws.
 - **A pin moves only on purpose.** A changed rule moves the pins in `tests/game.rs` (the report
-  prints the new values); `IDENTITY.logic` changes when an older save would mean something else.
+  prints the new values). `IDENTITY.logic` changes when an older save would mean something else.
 - **Check first.** A new rule gets its line in the scenario, and a seeded failure the test
   refuses, before the rule is written.
