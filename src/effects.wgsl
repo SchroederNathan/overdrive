@@ -36,7 +36,7 @@
     cloud=mix(cloud,vec3f(.45,.616,.814),ink);
     color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z));
     if game.reserved.w>.5 {color=courtSky(ray,cover,edge,shadow);}
-    return vec4f(color+.012*(hash(p.xy)-.5),1.);
+    return vec4f(printColor(color)+.012*(hash(p.xy)-.5),1.);
 }
 
 // The existing 28 diamonds per event cover the flash, fragments and smoke.
@@ -70,7 +70,15 @@ struct Spark {
     var mode=0.;
     var offset=vec2f(0.);
     var depth=0.;
-    if i==27u && !wet {
+    if large && data.size.y>=600. && i>=24u {
+        // Stagger a white-hot core, two broken rings and a starburst.
+        // Reuse four of the 28 shards so a boss costs no extra draws.
+        mode=8.+f32(i-24u);
+        let spread=min(1.,u*2.6);
+        let radius=array<f32,4>(6.,13.,18.,22.)[i-24u];
+        offset=corner*radius*(.34+.66*spread);
+        depth=.04*f32(i-24u);
+    }else if i==27u && !wet {
         // One radial plate, drawn behind the hand-inked fragments.
         mode=1.;
         let size=select(.42,.91,large||charge);
@@ -143,7 +151,23 @@ struct Spark {
     let tint=elementTint(kind);
     let hot=elementHot(kind);
     var rgb=select(tint,hot,r>.58);
-    if mode==1. {
+    if mode>=8. {
+        let a=atan2(o.local.y,o.local.x+.0001)*.159155;
+        let d=length(q);
+        let tooth=abs(fract(a*17.+u*.32)-.5);
+        let fade=1.-u;
+        if mode==8. {
+            if d>(.51+tooth*.46)*fade {discard;}
+            rgb=select(vec3f(1.,.73,.13),vec3f(1.,1.,.84),d<.42*fade);
+        }else if mode<11. {
+            let err=abs(d-.58-.044*tooth);
+            if err>.081*fade || fract(a*9.+.27*mode+u*.6)<u*.87 {discard;}
+            rgb=select(ink,select(vec3f(1.,.54,.04),hot,mode==10.),err<.055*fade);
+        }else{
+            if tooth>.125*fade || d>.68-2.6*tooth || d<.11+.49*u {discard;}
+            rgb=select(vec3f(1.,.29,.034),vec3f(1.,.89,.37),tooth<.05);
+        }
+    }else if mode==1. {
         let d=length(q);
         let turn=atan2(o.local.y,o.local.x+.0001)*.159155;
         let teeth=abs(fract(10.*turn)-.5);
@@ -207,7 +231,7 @@ fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
     if kind==1. {
         // Rotating, forked arcs. Each angular sector gets its own reach.
         let sector=5.*a+u*.31;
-        let reach=103.+48.*fract(.43*floor(sector));
+        let reach=87.+41.*fract(.43*floor(sector));
         let zig=abs(fract(d*.029-u)-.5);
         let bolt=(fract(sector)-.5)+.46*(zig-.25);
         if d>21.+u*40. && d<reach+u*18. {
@@ -254,18 +278,38 @@ fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
     }
     if age<12. && radial>34. && game.action.x==0. && game.status.x==0. {
         let flash=discharge(point,game.lens.w,age);
-        if flash.a>0. {return flash;}
+        if flash.a>0. {return vec4f(flash.rgb,flash.a*smoothstep(34.,105.,radial));}
     }
     let edge=point/vec2f(540.*aspect(),540.);
     let shade=smoothstep(.39,1.92,dot(edge,edge));
     let pain=1.-smoothstep(0.,28.,game.condition.x);
-    if game.condition.y>11. && shade>.16 {
-        let spoke=hash(floor(normalize(point)*445.));
-        if spoke>.918 && shade>1.02-(game.condition.y*.032)*spoke {
-            return vec4f(1.,.968,.89,.38*shade);
+    let ring=max(abs(edge.x),abs(edge.y));
+    let boost=max(game.drive.y,game.drive.w);
+    let kickout=max(boost,game.drive.z);
+    let speed=max(smoothstep(8.,21.,game.condition.y),kickout);
+    let glow=vec3f(.02,.72,.98);
+    // Split each border into lanes. The tip of each ink stroke moves
+    // outwards on its own clock, disappearing before the next one forms.
+    if ring>.57 && speed>.01 && game.status.x==0. {
+        let side=abs(edge.x)>abs(edge.y);
+        let lane=select(edge.x*aspect(),edge.y,side)*24./ring;
+        let seed=hash(vec2f(floor(lane),select(0.,2.,side)+step(0.,edge.x+edge.y)));
+        let phase=fract(seed*19.+game.clock.x*(1.7+seed*2.1));
+        let tip=1.04-(.15+.33*speed)*(.49+.51*seed)*(1.-phase);
+        let k=smoothstep(tip,tip+.15,ring);
+        let weight=(.025+.064*seed+.055*kickout)*k;
+        let stroke=abs(fract(lane)-.5);
+        if stroke<weight && seed>.29 {
+            let tint=select(glow,gold.rgb,seed>.81);
+            let rgb=mix(paper.rgb,tint,game.drive.x*step(.41,seed));
+            return vec4f(rgb,speed*k*(.52+.28*boost)*(1.-.68*pain));
         }
     }
-    return vec4f(mix(vec3f(.041,.063,.1),vec3f(1.,.095,.049),pain),(.19+.65*pain)*shade);
+    let outer=smoothstep(.74,1.1,ring);
+    let tint=mix(glow,gold.rgb,game.drive.y);
+    let wash=mix(vec3f(.041,.063,.1),tint,(.28*game.drive.x+.69*boost)*outer);
+    let alpha=.19*shade+outer*(.21*kickout+.12*game.drive.x);
+    return vec4f(mix(wash,vec3f(1.,.095,.049),pain),mix(alpha,.84*shade,pain));
 }
 
 struct Overlay {

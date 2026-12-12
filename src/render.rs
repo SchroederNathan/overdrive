@@ -7,7 +7,7 @@ use exact_gpu_device::{Stages, VertexFormat};
 
 pub(crate) const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
 const PALETTE: usize = 38 * 48;
-const HEADER: usize = 9 * 16;
+const HEADER: usize = 10 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 
 fn mesh(r: &mut Registrar<'_>, bytes: &[u8]) -> GeometryId {
@@ -108,6 +108,29 @@ pub(crate) fn text(items: &mut Vec<Item>, mut x: f32, y: f32, size: f32, c: u32,
         }
         x += (FONT[j] as f32 + 1.) * k;
     }
+}
+// Keep the reticle, world-space labels and frustum on the same lens. The
+// short zoom on a knockout never changes the player's aim or simulation.
+fn momentum(s: &State) -> [f32; 4] {
+    use crate::{arena::ease, drive::DURATION};
+    let remaining = s.drive.active as f32;
+    let onset = ease(DURATION as f32 - remaining, 0., 5.);
+    let charge = ease(remaining, 0., 22.) * onset;
+    let surge = ease(remaining, DURATION as f32 - 23., DURATION as f32) * onset;
+    let impact = s
+        .effects
+        .iter()
+        .filter(|e| e.kind == 2 && e.age < 18)
+        .map(|e| {
+            let (power, life) = if e.amount >= 600 {
+                (1., 18.)
+            } else {
+                (0.43, 10.)
+            };
+            power * (1. - ease(e.age as f32, 0., life))
+        })
+        .fold(0., f32::max);
+    [charge, surge, impact, ease(s.drive.pulse as f32, 9., 30.)]
 }
 fn focal(s: &State) -> f32 {
     1. / (0.583 + s.body.fov * 0.5).tan()
@@ -268,6 +291,8 @@ impl Producer for Ink {
             if let Some(scene) = scene {
                 self.state = scene.0;
                 crate::court::camera(&mut self.state);
+                let [charge, surge, impact, _] = momentum(&self.state);
+                self.state.body.fov += 0.035 * charge + 0.055 * surge - 0.047 * impact;
                 self.plan();
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
@@ -327,6 +352,7 @@ impl Producer for Ink {
                 (s.in_court() || s.gate >= 22) as u8 as f32,
             ],
             crate::powers::uniform(&s),
+            momentum(&s),
         ];
         let mut header = [0u8; HEADER];
         for (word, value) in header

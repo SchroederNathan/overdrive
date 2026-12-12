@@ -3,7 +3,7 @@ const SPARK_JOINT = 38u;
 struct Frame {
     eye: vec4f, clock: vec4f, motion: vec4f, action: vec4f,
     lens: vec4f, condition: vec4f, status: vec4f, reserved: vec4f,
-    field: vec4f,
+    field: vec4f, drive: vec4f, // charge, ignition, knockout, electric pulse
     joints: array<vec4f,114>,
 }
 struct Item { at:vec4f, size:vec4f, params:vec4f }
@@ -211,6 +211,13 @@ fn arrival(o:Painted)->f32{
 fn plate(value:f32,edge:f32,width:f32)->f32{
     return smoothstep(edge-width,edge+width,value);
 }
+// Keep the indigo in shaded ink while giving the sunlit paint a warmer lift.
+fn printColor(c:vec3f)->vec3f {
+    let y=dot(c,vec3f(.299,.587,.114));
+    let pigment=mix(vec3f(y),c,1.062);
+    let tint=mix(vec3f(-.012,-.009,.004),vec3f(.017,.012,.004),smoothstep(.15,.74,y));
+    return pigment+tint+game.reserved.w*vec3f(.025,.009,.022)*(1.-y);
+}
 fn cel(light:f32,width:f32)->f32{
     return .29*plate(light,-.24,width)+.50*plate(light,.135,width)+.21*plate(light,.61,width);
 }
@@ -271,7 +278,17 @@ fn sunlight(uv:vec2f)->vec3f {
         }
         if id==1.&&c.r>.9 && c.b>.74 {rgb=mix(rgb,c,.75);}
         if id==f32(SPARK_JOINT)||(c.g>.79&&c.b>.82&&c.r<.72) {rgb=c;}
-        return vec4f(gearPaint(o,rgb)+grain*.015,1.);
+        rgb=gearPaint(o,rgb);
+        if game.drive.x>0. {
+            // A narrow gold glint travels from the cuffs to the front of
+            // the rig. Use the posed mesh so it also follows a glove cast.
+            let gleam=fract(dot(pos,vec3f(.004,.008,.006))-tm*.95);
+            let line=1.-smoothstep(.007,.026,abs(gleam-.5));
+            let edge=1.-smoothstep(.16,.34,abs(dot(view,n)));
+            let energy=vec3f(.035,.76,.99)*edge*(.46+.42*game.drive.w);
+            rgb+=game.drive.x*(energy+vec3f(1.,.71,.28)*line*(.32+.18*band));
+        }
+        return vec4f(printColor(rgb)+grain*.015,1.);
     }
     let dist=length(pos-eye());
     rgb=c*mix(vec3f(.43,.387,.559),vec3f(1.16,1.09,.988),band)+vec3f(.021,.029,.069)*(1.-band);
@@ -453,5 +470,5 @@ fn sunlight(uv:vec2f)->vec3f {
         let weight=select(.79,.48,model==42.)*(1.-smoothstep(9.,42.,dist));
         rgb=mix(rgb,vec3f(.043,.057,.081),weight*ink);
     }
-    return vec4f(fog(rgb,pos,dist)+grain*.018,1.);
+    return vec4f(printColor(fog(rgb,pos,dist))+grain*.018,1.);
 }
