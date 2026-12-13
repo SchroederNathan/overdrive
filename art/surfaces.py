@@ -1,4 +1,4 @@
-"""Bake four wrapping pen-and-wash masks for Overdrive. Run with uv run --with pillow."""
+"""Bake four wrapping pen-and-wash masks for OVERSLOP. Run with uv run --with pillow."""
 
 from math import cos, sin
 from pathlib import Path

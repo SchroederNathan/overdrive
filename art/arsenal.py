@@ -1,4 +1,4 @@
-"""Overdrive enamel props. Run in a fresh Blender 5.2 session.
+"""OVERSLOP enamel props. Run in a fresh Blender 5.2 session.
 
 The same triangles appear in first person and the shop prints. Face attribute
 joint selects the frame, the floating power cell or a moving accent. The
@@ -600,7 +600,7 @@ def icon(mesh):
 
 
 def run():
-    scene = bpy.data.scenes.new("Overdrive • Enamel series")
+    scene = bpy.data.scenes.new("OVERSLOP • Enamel series")
     scene.display.shading.color_type = "MATERIAL"
     starter = yellowjacket()
     tiles = [icon(starter)]

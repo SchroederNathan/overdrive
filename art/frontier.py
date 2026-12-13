@@ -1,4 +1,4 @@
-"""Overdrive's field kit. Run in an empty Blender scene, including via Blender MCP.
+"""OVERSLOP's field kit. Run in an empty Blender scene, including via Blender MCP.
 
 Each model has one mesh with indexed enamel colours. The face attribute "joint"
 drives linked hips, knees, elbows, rotors and attack poses on the GPU. +Y is forward.
@@ -139,7 +139,7 @@ def finish(height=None):
     assert not mesh.validate(), title
     obj = bpy.data.objects.new(title, mesh)
     objects.append((title, obj))
-    obj["overdrive_kit"] = True
+    obj["overslop_kit"] = True
     bpy.context.collection.objects.link(obj)
     obj.location = (len(models) % 6 * 5, len(models) // 6 * 6, 0)
     mesh.calc_loop_triangles()
@@ -1417,7 +1417,7 @@ def landmarks():
                 )
     finish()
 
-    begin("Overdrive switchboard")
+    begin("OVERSLOP switchboard")
     # West-facing wall, oriented toward the starting lane.
     box(0, 0, 0, 0.15, 6.5, 2.17, INK, 0.02)
     box(-0.083, 0, 0, 0.04, 6.31, 1.98, "E56929")
@@ -1566,7 +1566,7 @@ def landmarks():
 
 def library():
     """Save a clean, editable contact sheet with mesh data in original units."""
-    scene = bpy.data.scenes.new("Overdrive | Basin")
+    scene = bpy.data.scenes.new("OVERSLOP | Basin")
     scene.display.shading.color_type = "MATERIAL"
     groups = {}
     for index, (name, obj) in enumerate(objects):
@@ -1608,7 +1608,7 @@ def library():
 if __name__ == "__main__":
     # Only replace the collection this script owns.
     for obj in list(bpy.context.scene.objects):
-        if obj.get("overdrive_kit"):
+        if obj.get("overslop_kit") or obj.get("overdrive_kit"):
             bpy.data.objects.remove(obj, do_unlink=True)
     for k in range(14):
         robot(k)

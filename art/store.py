@@ -1,4 +1,4 @@
-"""Overdrive shop miniatures. Run with Blender 5.2 in a clean background session.
+"""OVERSLOP shop miniatures. Run with Blender 5.2 in a clean background session.
 
 The Blender library keeps the original polygonal enamel, inset lights, orbit
 paths and effect geometry. Only the six orthographic prints ship to the GPU.
@@ -487,7 +487,7 @@ def print_icon(mesh, gear):
 
 
 def library():
-    scene = bpy.data.scenes.new("Overdrive • Black Market")
+    scene = bpy.data.scenes.new("OVERSLOP • Black Market")
     scene.display.shading.color_type = "MATERIAL"
     tiles = []
     for row, title in enumerate(["Arsenal", "Powers"]):
