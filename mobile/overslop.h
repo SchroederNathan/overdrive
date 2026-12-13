@@ -23,6 +23,7 @@ void overslop_back(Overslop *);
 void overslop_frame(Overslop *, uint64_t timestamp_ns);
 uint64_t overslop_preferences(Overslop *);
 uint64_t overslop_frames(Overslop *);
+bool overslop_has_run(Overslop *);
 // -1 failed, 0 loading, 1 ready, 2 renew the native surface.
 int overslop_status(Overslop *);
 void overslop_message(Overslop *, char *output, uint32_t capacity);

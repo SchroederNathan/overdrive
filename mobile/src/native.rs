@@ -131,6 +131,7 @@ struct Shared {
     queued: AtomicBool,
     status: AtomicI32,
     frames: AtomicU64,
+    has_run: AtomicBool,
     prefs: AtomicU64,
     audio: Speaker,
     message: Mutex<String>,
@@ -193,7 +194,9 @@ impl Run {
             for _ in 0..steps {
                 shared.audio.push(self.play.tick()?);
             }
-            shared.prefs.store(pack(self.play.state().prefs), Release);
+            let state = self.play.state();
+            shared.prefs.store(pack(state.prefs), Release);
+            shared.has_run.store(state.health > 0, Release);
             if !self.dirty && previous.is_some() && previous == self.play.still() {
                 return Ok(());
             }
@@ -322,6 +325,7 @@ pub extern "C" fn overslop_new(entry: u32, preferences: u64) -> *mut Overslop {
             queued: AtomicBool::new(false),
             status: AtomicI32::new(0),
             frames: AtomicU64::new(0),
+            has_run: AtomicBool::new(false),
             prefs: AtomicU64::new(preferences),
             audio: Speaker::new(),
             message: Mutex::new(String::new()),
@@ -428,6 +432,10 @@ pub extern "C" fn overslop_preferences(game: &Overslop) -> u64 {
 #[no_mangle]
 pub extern "C" fn overslop_frames(game: &Overslop) -> u64 {
     game.shared.frames.load(Relaxed)
+}
+#[no_mangle]
+pub extern "C" fn overslop_has_run(game: &Overslop) -> bool {
+    game.shared.has_run.load(Acquire)
 }
 #[no_mangle]
 pub extern "C" fn overslop_status(game: &Overslop) -> i32 {

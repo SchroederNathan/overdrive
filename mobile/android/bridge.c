@@ -30,6 +30,7 @@ METHOD(void, touch)(JNIEnv *env, jclass cls, jlong handle, jint id, jint phase, 
 METHOD(void, back)(JNIEnv *env, jclass cls, jlong handle) { overslop_back(GAME); }
 METHOD(void, frame)(JNIEnv *env, jclass cls, jlong handle, jlong stamp) { overslop_frame(GAME, stamp); }
 METHOD(jlong, settings)(JNIEnv *env, jclass cls, jlong handle) { return overslop_preferences(GAME); }
+METHOD(jboolean, hasRun)(JNIEnv *env, jclass cls, jlong handle) { return overslop_has_run(GAME); }
 METHOD(jlong, frames)(JNIEnv *env, jclass cls, jlong handle) { return overslop_frames(GAME); }
 METHOD(jint, status)(JNIEnv *env, jclass cls, jlong handle) { return overslop_status(GAME); }
 METHOD(jstring, message)(JNIEnv *env, jclass cls, jlong handle) {

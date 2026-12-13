@@ -1,5 +1,6 @@
 package dev.nathanschroeder.overslop;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -41,6 +42,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
     private static native void frame(long game, long nanos);
     private static native long settings(long game);
     private static native long frames(long game);
+    private static native boolean hasRun(long game);
     private static native int status(long game);
     private static native String message(long game);
     private static native void samples(long game, ByteBuffer pcm);
@@ -63,8 +65,20 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(16, 24, 34));
-        view = new SurfaceView(this);
-        root.addView(view);
+        view = new SurfaceView(this) {
+            @Override public boolean onTouchEvent(MotionEvent event) { return input(event); }
+            @Override public boolean performClick() { return super.performClick(); }
+        };
+        view.setContentDescription("OVERSLOP game");
+        root.addView(view, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        // A foldable or multi-window desktop may supply a square or portrait
+        // window even in a landscape game. Keep every thumb target on screen.
+        root.addOnLayoutChangeListener((v, l, t, r, b, pl, pt, pr, pb) -> {
+            int h = Math.min(b - t, (r - l) * 3 / 4);
+            if (h > 0 && view.getLayoutParams().height != h) {
+                view.setLayoutParams(new FrameLayout.LayoutParams(-1, h, Gravity.CENTER));
+            }
+        });
         badge = new ImageView(this);
         badge.setImageResource(R.drawable.mark);
         int side = Math.round(172 * getResources().getDisplayMetrics().density);
@@ -108,7 +122,6 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
             }
             return insets;
         });
-        view.setOnTouchListener(this::input);
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -147,7 +160,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
         width = height = 0;
     }
 
-    private boolean input(View v, MotionEvent e) {
+    private boolean input(MotionEvent e) {
         if (!playing || !attached || failed) return false;
         int action = e.getActionMasked();
         int p = e.getActionIndex();
@@ -210,9 +223,12 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
     }
 
     private void navigateBack() {
-        if (game == 0 || failed || frames(game) <= 1) finish();
+        if (game == 0 || failed || !hasRun(game)) finish();
         else back(game);
     }
+    // API 33+ registers the platform dispatcher in onCreate. Earlier Android
+    // versions still dispatch the hardware button through this method.
+    @SuppressLint("GestureBackNavigation")
     @Override public void onBackPressed() { navigateBack(); }
     @Override protected void onResume() {
         super.onResume();

@@ -1,9 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.vulkan.version" android:version="0x00401000" android:required="true"/>
     <uses-feature android:name="android.hardware.touchscreen.multitouch" android:required="true"/>
-    <application android:allowBackup="false" android:icon="@mipmap/ic_launcher"
-        android:label="OVERSLOP" android:theme="@style/Game" android:appCategory="game"
-        android:enableOnBackInvokedCallback="true">
+    <application android:icon="@mipmap/ic_launcher"
+        android:label="OVERSLOP" android:theme="@style/Game" android:appCategory="game">
         <activity android:name=".Game" android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode|density"
             android:screenOrientation="sensorLandscape">
