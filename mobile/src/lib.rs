@@ -12,7 +12,7 @@ mod tests {
         sim.step(60);
         let s = sim.world().resource::<game::State>();
         assert_eq!(s.wave, 1);
-        assert_eq!(s.horde.remaining(), 6);
+        assert_eq!(s.horde.remaining(), 9);
     }
 }
 

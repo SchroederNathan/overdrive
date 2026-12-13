@@ -122,7 +122,7 @@ mod tests {
         let before = s.horde;
         s.horde.bots[0].hp = 0;
         s.settle(&before);
-        assert_eq!((s.kills, s.earned), (2, 12));
+        assert_eq!((s.kills, s.earned), (2, 8));
         assert_eq!((s.horde.bots[2].hp, s.horde.bots[3].hp), (74, 10));
         assert_eq!(s.drive.pulse, PULSE);
         assert_eq!(s.effects.iter().filter(|e| e.kind == 5).count(), 1);

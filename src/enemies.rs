@@ -29,6 +29,7 @@ pub struct Bot {
     waypoint: Option<Vec2>,
     reroute: u32,
     stalled: u32,
+    seeking: u32,
     progress_from: Vec3,
     vz: f32,
     pressure: u32,
@@ -38,9 +39,14 @@ pub struct Bot {
     sequence: u32,
 }
 
+// Hits, chain reactions and field visits each use one bit per enemy.
+pub(crate) const CAPACITY: usize = 24;
+const _: () = assert!(CAPACITY <= u32::BITS as usize);
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct Horde {
-    pub bots: [Bot; 16],
+    pub bots: [Bot; CAPACITY],
+    next: u8,
     regroup: u8,
     alert_rest: u8,
     hazard: Option<boss::Hazard>,
@@ -286,11 +292,13 @@ impl Horde {
         let leader = boss(wave);
         let chamber = leader == Some(14);
         let pressure = wave - 1;
-        let count = (6 + pressure.div_ceil(2).min(10)) as usize
+        // Grow from nine to twenty-four in the first twenty rounds. Leave
+        // breathing room for the large silhouettes and floor hazards.
+        let count = 9 + (pressure.min(20) * 3).div_ceil(4) as usize
             - if chamber {
-                5
+                8
             } else if leader.is_some() {
-                2
+                3
             } else {
                 0
             };
@@ -317,11 +325,11 @@ impl Horde {
                 deck[index]
             };
             let hp = [
-                34u32, 36, 56, 90, 40, 39, 60, 86, 68, 126, 54, 79, 720, 1550, 2600,
+                19u32, 20, 31, 52, 22, 21, 34, 48, 38, 72, 30, 43, 660, 1410, 2350,
             ][kind as usize];
             // Scale after the roster fills, using widened arithmetic so even
             // arbitrarily late saves cannot overflow integer health.
-            let extra = u64::from(pressure) * u64::from(hp) / if kind >= 12 { 90 } else { 72 };
+            let extra = u64::from(pressure) * u64::from(hp) / if kind >= 12 { 90 } else { 110 };
             let hp = hp.saturating_add(extra.min(u32::MAX as u64) as u32);
             self.bots[slot] = Bot {
                 kind,
@@ -511,7 +519,23 @@ impl Horde {
         };
         let pack = self.bots;
         let mut damage = 0;
-        for (i, b) in self.bots.iter_mut().enumerate() {
+        // Round-robin admission keeps fast attackers from reserving all
+        // subsequent openings. Waiting units still move, flank and separate.
+        let reserved = pack
+            .iter()
+            .filter(|b| b.hp > 0 && (b.kind >= 12 || b.charge > 1))
+            .count();
+        let first = usize::from(self.next);
+        let pressure = pack.iter().find(|b| b.hp > 0).map_or(0, |b| b.pressure);
+        let mut turn = reserved < 3 + (pressure / 10).min(3) as usize;
+        let mut order: [usize; CAPACITY] = std::array::from_fn(|i| (first + i) % CAPACITY);
+        // A slow climber gets priority over a skirmisher already on its
+        // third pass. Break ties in the saved round-robin order.
+        if turn {
+            order.sort_unstable_by_key(|&i| (pack[i].sequence, (CAPACITY + i - first) % CAPACITY));
+        }
+        for i in order {
+            let b = &mut self.bots[i];
             if b.hp == 0 {
                 continue;
             }
@@ -530,7 +554,10 @@ impl Horde {
                     }
                 }
             }
-            damage += b.pursue(player, time, i, &pack, velocity);
+            damage += b.pursue(player, time, i, &pack, velocity, &mut turn);
+            if b.kind < 12 && b.charge != 0 && pack[i].charge == 0 {
+                self.next = ((i + 1) % CAPACITY) as u8;
+            }
             // Wall travel advances the gait too. A real free fall folds
             // the stride back toward rest instead of running in mid-air.
             let distance = if b.flies() {
@@ -754,10 +781,14 @@ impl Bot {
         Attack {
             speed: speed * (if regular { 1.08 } else { 1. } + level as f32 * 0.006),
             reach,
-            windup,
-            recovery: recovery * (if regular { 80 } else { 100 } - level) / 100,
-            radius: radius + if regular { 0.22 } else { 0. },
-            damage: damage + (damage * level) / 80 + if regular { (damage + 1) / 2 } else { 0 },
+            windup: if regular { windup.max(40) } else { windup },
+            recovery: recovery * (if regular { 90 } else { 100 } - level) / 100,
+            radius,
+            damage: if regular {
+                (damage * (80 + level) + 50) / 100
+            } else {
+                damage + (damage * level) / 110
+            },
         }
     }
 
@@ -792,6 +823,7 @@ impl Bot {
         i: usize,
         pack: &[Bot],
         velocity: [f32; 2],
+        turn: &mut bool,
     ) -> u32 {
         let [px, py, pz] = player;
         let target = Vec2::new(px, py);
@@ -827,17 +859,40 @@ impl Bot {
                         || world::span_support(self.x, self.y, self.z + 0.04)
                             .is_some_and(|z| self.z <= z + 0.04))))
             && world::clear(self.center(), chest);
-        if visible && self.cooldown == 0 && (self.kind >= 12 || self.freeze <= 20) {
+        // Reserve impact times, since different attack lengths can otherwise
+        // make staggered windups hit the same frame. Give a titan's release
+        // extra clearance. The titan always owns its hazard clock.
+        let mut can_commit = || {
             if self.kind >= 12 {
-                self.sequence = self.sequence.wrapping_add(1);
+                return true;
             }
+            if !*turn || self.freeze > 20 {
+                return false;
+            }
+            // Keep this opening for the first eligible pursuer until its
+            // impact fits. A quicker arm behind it must not cut the line.
+            *turn = false;
+            pack.iter().all(|o| {
+                o.hp == 0
+                    || o.charge == 0
+                    || (o.charge - 1).abs_diff(attack.windup) >= if o.kind >= 12 { 17 } else { 6 }
+            })
+        };
+        if visible && self.cooldown == 0 && can_commit() {
+            self.sequence = self.sequence.wrapping_add(1);
             self.windup = attack.windup;
             self.charge = self.windup;
             self.aim = chest;
             self.lead(chest, velocity);
             self.stalled = 0;
+            self.seeking = 0;
             return 0;
         }
+        self.seeking = if visible {
+            0
+        } else {
+            self.seeking.saturating_add(1)
+        };
         // Compare both ends of the bot's path to the *current* target. A
         // retreating player can widen the gap even during a clean pursuit.
         if visible
@@ -863,7 +918,9 @@ impl Bot {
         {
             self.reroute = 20 + (i as u32 % 9);
             let approach = self.approach(player);
-            self.waypoint = if self.stalled < 210 {
+            // Changing waypoints can look like progress when a packed
+            // corner repeatedly sends the same walker round a wall.
+            self.waypoint = if self.stalled < 210 && self.seeking < 300 {
                 let step = if self.flies() {
                     8.
                 } else {
@@ -888,7 +945,9 @@ impl Bot {
         if visible {
             // Ranged units spread laterally. Melee enemies stay close without
             // running through the player and losing their facing.
-            let radius = attack.reach * if self.kind == 14 { 0.48 } else { 0.62 };
+            let rise = self.center()[2] - chest[2];
+            let radius = sqrt((attack.reach * attack.reach - rise * rise).max(0.))
+                * if self.kind == 14 { 0.48 } else { 0.62 };
             let lateral = if attack.reach > 4. {
                 0.56 * sin(phase)
             } else {
@@ -917,7 +976,27 @@ impl Bot {
         };
         let speed = attack.speed * slow / 60.;
         let movement = steering * (speed / steering.length().max(1.));
-        self.travel(self.xy() + movement, player, phase);
+        let mut next = self.xy() + movement;
+        if visible
+            && !self.flies()
+            && self.vz == 0.
+            && self.terrain(self.x, self.y) >= self.z - 0.04
+        {
+            // Do not let a lateral dodge push a waiting unit off the roof.
+            // It may still travel along the edge, or drop to pursue a target
+            // when the player leaves its sight.
+            let level = |x, y| (self.terrain(x, y) - self.z).abs() <= 0.23;
+            if !level(next.x, next.y) {
+                if level(next.x, self.y) {
+                    next.y = self.y;
+                } else if level(self.x, next.y) {
+                    next.x = self.x;
+                } else {
+                    next = self.xy();
+                }
+            }
+        }
+        self.travel(next, player, phase);
         0
     }
 
@@ -1269,6 +1348,38 @@ mod tests {
     }
 
     #[test]
+    fn larger_packs_are_lighter_and_stagger_their_commitments() {
+        for (wave, count, max_hp, limit) in [(1, 9, 250, 3), (21, 24, 1180, 5), (61, 24, 1580, 6)] {
+            for seed in [0, 1, 2, 42, 155, 0xe2f3_4aa1] {
+                let mut h = Horde::default();
+                h.spawn(wave, [0.; 3], seed);
+                assert_eq!(h.remaining(), count, "wave {wave} seed {seed}");
+                let hp = h.bots.iter().map(|b| b.hp).sum::<u32>();
+                assert!(hp <= max_hp, "wave {wave}, seed {seed}: {hp} HP");
+                let mut previous = None;
+                let mut hit = 0u32;
+                for t in 0..1200 {
+                    h.tick([0.; 3], t);
+                    assert!(
+                        h.bots.iter().filter(|b| b.charge > 0).count() <= limit,
+                        "pile-up at {wave}/{seed}/{t}"
+                    );
+                    for (i, b) in h.bots.iter().enumerate().filter(|(_, b)| b.strike == 9) {
+                        assert!(
+                            previous.is_none_or(|p| t - p >= 6),
+                            "stacked impacts {wave}/{seed}/{t}"
+                        );
+                        assert!(b.attack().windup >= 40, "short tell on {}", b.kind);
+                        previous = Some(t);
+                        hit |= 1 << i;
+                    }
+                }
+                assert_eq!(hit.count_ones(), count, "starved {wave}/{seed}: {hit:024b}");
+            }
+        }
+    }
+
+    #[test]
     fn a_stationary_target_gets_a_grace_period_then_comes_under_pressure() {
         let mut h = Horde::default();
         h.spawn(1, [0.; 3], 2);
@@ -1279,7 +1390,7 @@ mod tests {
                 assert_eq!(harm, 0);
             }
         }
-        assert!(harm >= 80, "only {harm} damage in six seconds");
+        assert!((34..=74).contains(&harm), "{harm} damage in six seconds");
     }
 
     #[test]
@@ -1307,7 +1418,7 @@ mod tests {
                 let mut repeat = Horde::default();
                 repeat.spawn(wave, player, u32::MAX);
                 assert_eq!(repeat, h);
-                assert!((5..=16).contains(&h.remaining()), "wave {wave}");
+                assert!((9..=24).contains(&h.remaining()), "wave {wave}");
                 let mut boss = None;
                 for b in h.bots.iter().filter(|b| b.hp > 0) {
                     types |= 1 << b.kind;
@@ -1333,7 +1444,7 @@ mod tests {
             for seed in 0..32 {
                 let mut h = Horde::default();
                 h.spawn(1, [x, y, world::floor(x, y)], seed);
-                for (i, b) in h.bots[..6].iter().enumerate() {
+                for (i, b) in h.bots[..9].iter().enumerate() {
                     let approach = |o: &Bot| (o.xy() - Vec2::new(x, y)).normalize_or_zero();
                     for other in &h.bots[..i] {
                         assert!(
@@ -1394,9 +1505,9 @@ mod tests {
                     assert_eq!(
                         h.remaining(),
                         match wave {
-                            1 => 6,
-                            20 => 14,
-                            _ => 16,
+                            1 => 9,
+                            20 => 21,
+                            _ => 24,
                         }
                     );
                     for (i, b) in h.bots.iter().enumerate().filter(|(_, b)| b.hp > 0) {
@@ -1767,7 +1878,7 @@ mod tests {
                 let player = [x, y, world::floor(x, y)];
                 let mut h = Horde::default();
                 h.spawn(wave, player, 0xdee_dee);
-                let mut attacked = [false; 16];
+                let mut attacked = [false; CAPACITY];
                 for t in 0..720 {
                     let before = h;
                     h.tick(player, t);
@@ -1897,7 +2008,7 @@ mod tests {
             let p = [x, y, world::floor(x, y)];
             let mut h = Horde::default();
             h.spawn(21, p, 0);
-            let mut attacked = [false; 16];
+            let mut attacked = [false; CAPACITY];
             for tick in 0..1200 {
                 let before = h;
                 h.tick(p, tick);
@@ -2082,8 +2193,8 @@ mod span_tests {
             surfaces[usize::from(span.arch())] = true;
             let mut h = Horde::default();
             h.spawn(21, player, 0);
-            assert_eq!(h.remaining(), 16);
-            let mut strikes = [0; 16];
+            assert_eq!(h.remaining(), 24);
+            let mut strikes = [0; CAPACITY];
             for t in 0..1500 {
                 let before = h;
                 h.tick(player, t);

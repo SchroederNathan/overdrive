@@ -60,16 +60,18 @@ pub fn drive() -> Scenario {
     .step(Step::press(P, "reload"))
     .step(Step::advance(8))
     .expect(Expect::world(Condition::new(
-        "the opening pack arrives on six separate approaches",
+        "nine lighter machines arrive on independent approaches",
         |read| {
             let s = *read.resource::<State>();
             let bots = &s.horde.bots;
             ConditionValue::new(
                 s.wave == 1
-                    && s.horde.remaining() == 6
-                    && bots[..6].iter().enumerate().all(|(i, b)| {
+                    && s.horde.remaining() == 9
+                    && bots.iter().map(|b| b.hp).sum::<u32>() <= 250
+                    && bots[..9].iter().enumerate().all(|(i, b)| {
                         let distance = s.distance([b.x, b.y]);
-                        (15.5..40.).contains(&distance)
+                        b.hp > 0
+                            && (15.5..40.).contains(&distance)
                             && bots[..i]
                                 .iter()
                                 .all(|other| (other.yaw - b.yaw).abs() > 0.01)
@@ -92,7 +94,9 @@ pub fn drive() -> Scenario {
                 .find(|b| b.kind == 0 && b.hp > 0 && b.charge > 0)
                 .map_or(0, |b| b.charge);
             ConditionValue::new(
-                left >= 34 && s.health == 100,
+                left >= 34
+                    && s.health == 100
+                    && s.horde.bots.iter().filter(|b| b.charge > 0).count() <= 3,
                 format!("tick {}, {left} ticks left", s.time),
             )
         },
@@ -611,7 +615,7 @@ fn the_arena_starts_even_if_the_player_stands_still() {
                 |r| {
                     let s = *r.resource::<State>();
                     ConditionValue::new(
-                        s.wave == 1 && s.horde.remaining() >= 6,
+                        s.wave == 1 && s.horde.remaining() == 9,
                         format!("wave {}", s.wave),
                     )
                 },

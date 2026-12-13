@@ -142,10 +142,10 @@ fn three_distinct_kills_pay_one_siphon_even_in_a_cascade() {
         b.hp = 0;
     }
     s.settle(&before);
-    assert_eq!((s.kills, s.credits, s.health), (3, 18, 78));
+    assert_eq!((s.kills, s.credits, s.health), (3, 12, 78));
     let after = s.horde;
     s.settle(&after);
-    assert_eq!((s.kills, s.credits, s.health), (3, 18, 78));
+    assert_eq!((s.kills, s.credits, s.health), (3, 12, 78));
 }
 
 #[test]

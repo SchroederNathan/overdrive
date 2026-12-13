@@ -598,7 +598,7 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
     p.record("last-hit");
     let lost = p.state();
     assert_eq!((lost.health, lost.wave, lost.shots), (0, 1, 0));
-    assert_eq!(lost.horde.remaining() + lost.kills, 6);
+    assert_eq!(lost.horde.remaining() + lost.kills, 9);
     p.hold(&["MouseLeft", "KeyW", "KeyE"], 12);
     assert_eq!(p.state().time, lost.time);
     assert_eq!(p.state().hurt, 12);
@@ -833,7 +833,7 @@ fn looking_back_during_a_retreat_keeps_the_same_pursuers_in_sight() {
         let before = p.state();
         p.frame(if t < 450 { &["KeyS"] } else { &[] });
         let after = p.state();
-        assert_eq!((after.wave, after.horde.remaining()), (1, 6));
+        assert_eq!((after.wave, after.horde.remaining()), (1, 9));
         for (i, b) in before
             .horde
             .bots
@@ -911,6 +911,14 @@ fn trailer_routes_chain_into_overslop_during_play() {
         assert!(events.next().is_none());
         assert_eq!(starts, 1, "entry {entry}, {frames} ticks");
         assert_eq!(blasts, expected_blasts, "entry {entry}, {frames} ticks");
+        if frames == 388 {
+            // The larger first wave follows us past the falls. Turn back
+            // on the way up and trigger the blast during the airborne dodge.
+            let s = run.sim().world().resource::<State>();
+            assert_eq!(hooks, 1);
+            assert!(s.body.y > 40. && s.body.z > 9. && !s.body.grounded);
+            assert!(s.direction()[1] < -0.96 && s.horde.remaining() > 0);
+        }
         if entry == 3 {
             // Stay airborne from the launch pad to the far side of the bridge.
             let s = run.sim().world().resource::<State>();
@@ -944,11 +952,11 @@ fn wounded(slot: Option<usize>) -> Pilot {
 #[test]
 fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() {
     for (name, slot, wounded_hp, three_seconds, recovered, shield) in [
-        ("retreat-none", None, 49, 49, 49, 0),
-        ("retreat-mend", Some(1), 49, 49, 64, 0),
-        ("retreat-pacemaker", Some(3), 49, 52, 58, 0),
+        ("retreat-none", None, 48, 48, 48, 0),
+        ("retreat-mend", Some(1), 48, 48, 63, 0),
+        ("retreat-pacemaker", Some(3), 48, 51, 57, 0),
         // Dynamo absorbs a hit on the way in.
-        ("retreat-dynamo", Some(2), 51, 51, 51, 18),
+        ("retreat-dynamo", Some(2), 48, 48, 48, 18),
     ] {
         let mut p = wounded(slot);
         assert_eq!(p.state().health, wounded_hp);
@@ -968,14 +976,14 @@ fn an_early_repair_is_available_once_even_after_a_reroll() {
     let mut p = wounded(None);
     p.tab(0);
     p.buy(REPAIR);
-    assert_eq!((p.state().health, p.state().credits), (74, 25));
+    assert_eq!((p.state().health, p.state().credits), (73, 25));
     p.tab(0);
     p.frame(&["KeyR"]);
     p.tab(0);
     assert_eq!(p.state().offer(REPAIR).status, "SOLD");
     p.frame(&["KeyF"]);
     let s = p.state();
-    assert_eq!((s.health, s.credits, s.defense.count()), (74, 5, 0));
+    assert_eq!((s.health, s.credits, s.defense.count()), (73, 5, 0));
     assert_eq!(s.shop.message(), "SOLD OUT");
     p.check_replay();
     p.record_replay("early-repair");

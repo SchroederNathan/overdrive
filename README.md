@@ -12,7 +12,7 @@ The same jump carries you from desktop to touch in **Aftershock**. The game rend
 
 Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. On Mods, press **3** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
 
-The first six machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
+The first nine machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
 Your grapple works from the first jump. Aim at a surface more than 2 m away and within **88 m**. When the center dot turns cyan, hold **E** to swing. Try a bridge deck, tree trunk or the top of a wall. Steer through the swing and release to keep your speed, or jump to launch. A miss reels the line back into your glove.
 
@@ -39,7 +39,7 @@ Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges a
 
 ## Build your run
 
-Open **Build** during a fight or between rounds. The action and the next wave's countdown stop until you resume. Regular enemies pay **6 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
+Open **Build** during a fight or between rounds. The action and the next wave's countdown stop until you resume. Regular enemies pay **4 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
 
 ![Round 16 in the Powers tab with four installed mods, Gravity Bomb and 61 credits](docs/build.jpg)
 
@@ -99,7 +99,9 @@ Once all eight mod slots are full, the three rotating offers become service card
 
 ## Survive the waves
 
-Ordinary packs grow to 16 enemies. Health keeps scaling after the pack fills, and later waves pursue faster and rest less between attacks. Every regular attack shows at least 34 ticks of windup, just over half a second. From round three, support machines can lead your movement. They commit to a target for the final 0.6 seconds. Change direction after their aim locks.
+Ordinary packs grow from 9 to 24 enemies. Three machines can wind up at once in the first ten rounds. That limit rises by one every ten rounds to a maximum of six, with one spot reserved for a living boss. The rest keep moving and flanking. Health keeps scaling after the pack fills, and later waves pursue faster and rest less between attacks.
+
+Regular enemies signal each attack for at least 40 ticks, or two thirds of a second. Watch the light gathering at a hand, furnace or lens. Each charge commits to a point and releases before impact. From round three, support machines can lead your movement. They commit to a target for the final 0.6 seconds. Change direction after their aim locks.
 
 A double chirp and a segmented arrow near the reticle warn you about the most urgent incoming strike, even behind you. Each notch lasts a tenth of a second. The arrow turns red for the last 14 ticks. The first wave also shows when to dodge or move while your dodge is recharging.
 

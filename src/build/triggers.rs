@@ -72,6 +72,31 @@ mod tests {
         s
     }
     #[test]
+    fn the_full_wave_pays_once_per_slot_and_keeps_all_death_effects() {
+        let mut s = State::run(1, 0);
+        for (wave, count, pay) in [(1, 9, 36), (21, 24, 96)] {
+            s.horde.spawn(wave, [0.; 3], 7);
+            let before = s.horde;
+            for b in &mut s.horde.bots {
+                b.hp = 0;
+            }
+            let previous = s.credits;
+            s.settle(&before);
+            assert_eq!(s.credits - previous, pay);
+            assert_eq!(
+                s.effects
+                    .iter()
+                    .filter(|e| e.age == 0 && e.kind == 2)
+                    .count(),
+                count
+            );
+            for e in &mut s.effects {
+                e.age = 35;
+            }
+        }
+    }
+
+    #[test]
     fn overlapping_frozen_deaths_chain_and_pay_once() {
         let mut s = ember_pack();
         s.perks = (1 << 11) | (1 << 12) | (1 << 13) | (1 << 17);
@@ -79,12 +104,12 @@ mod tests {
         s.step(&Input::default());
         assert_eq!((s.kills, s.horde.remaining(), s.deploy), (3, 0, 149));
         // Three close kills, clear, flawless and bounty.
-        assert_eq!((s.earned, s.round_pay, s.credits), (108, 108, 208));
+        assert_eq!((s.earned, s.round_pay, s.credits), (102, 102, 202));
         assert_eq!(s.health, 56);
         for _ in 0..120 {
             s.step(&Input::default());
         }
-        assert_eq!((s.credits, s.health), (208, 56));
+        assert_eq!((s.credits, s.health), (202, 56));
     }
 
     #[test]
@@ -99,7 +124,7 @@ mod tests {
         s.settle(&before);
         assert_eq!(s.horde.bots[1].burn, 60);
         assert_eq!(s.horde.bots[2].burn, 0);
-        assert_eq!(s.credits, 106);
+        assert_eq!(s.credits, 104);
         let mut behind_cover = ember_pack();
         for (bot, x) in behind_cover.horde.bots[..2].iter_mut().zip([4., 7.]) {
             bot.x = x;
@@ -164,7 +189,7 @@ mod tests {
         s.horde.bots[1].hp = 0;
         s.horde.bots[2].hp = 0;
         s.step(&Input::default());
-        assert_eq!(s.earned, 26);
+        assert_eq!(s.earned, 24);
     }
 }
 
@@ -204,7 +229,7 @@ impl State {
                 12 => 50,
                 13 => 85,
                 14 => 125,
-                _ => 6,
+                _ => 4,
             };
             let close =
                 self.has(12) && self.distance([b.x, b.y]) < 6. && (self.body.z - b.z).abs() < 6.;

@@ -11,7 +11,7 @@ Start each take at tick zero so purchases, cooldowns and momentum carry into the
 | 1.6–3.6 s | [Rust Ridge](rust-ridge.script) | 4 | 129 | 9–128 | Mantle the freight platform, jump the rail, dodge and slide on landing. |
 | 3.6–5.2 s | [Wall kick](wall-kick.script) | 0 | 129 | 20–115 | Slide out of a tactical sprint, run along a wall, kick off and use Air Step. |
 | 5.2–8.8 s | [Cloud Run](cloud-run.script) | 3 | 558 | 304–519 | Launch into two grapple swings under the bridge and climb above the far side. |
-| 8.8–11.2 s | [Oasis swing](oasis-swing.script) | 0 | 388 | 244–387 | Grapple past the falls, slide onto the launch pad and dodge in midair. |
+| 8.8–11.2 s | [Oasis swing](oasis-swing.script) | 0 | 388 | 244–387 | Grapple past the falls, slide onto the launch pad and turn back toward the pursuing swarm during the air dodge. |
 | 11.2–12.4 s | [Fire Bomb](fire-bomb.script) | 0 | 185 | 106–177 | Ignite the trail in front of the pack. |
 | 12.4–13.6 s | [Gravity Bomb](gravity-bomb.script) | 0 | 221 | 141–220 | Pull the pack into the vortex. |
 

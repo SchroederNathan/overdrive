@@ -10,7 +10,7 @@ const JOINT: usize = 120;
 const HEADER: usize = 16;
 const RIG: usize = HEADER + LINKS * JOINT;
 const ROWS: usize = 3 * 16;
-pub(super) const BUDGET: u64 = (32 * LINKS * ROWS) as u64;
+pub(super) const BUDGET: u64 = (crate::enemies::CAPACITY * LINKS * ROWS) as u64;
 const LIBRARY: &[u8; 15 * RIG] = include_bytes!("../../assets/joints.bin");
 
 fn joints(kind: u8) -> impl Iterator<Item = Joint> {
