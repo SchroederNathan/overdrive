@@ -110,6 +110,78 @@ fn depot_roof_equipment_has_footing_and_separate_bays() {
 }
 
 #[test]
+fn depot_doors_are_dry_clear_of_signs_and_bedded_in_the_street() {
+    let fixed: Vec<_> = scenery()
+        .iter()
+        .filter(|d| matches!(d.id, 36 | 85 | 86))
+        .map(|d| bounds(d.item))
+        .collect();
+    let mut counts = [0; 3];
+    let mut depots = std::collections::BTreeSet::new();
+    for d in scenery().iter().filter(|d| matches!(d.id, 132..=134)) {
+        let (id, [x, y, z], [w, depth, k], yaw) = d.item.placement();
+        counts[id - 132] += 1;
+        let [lo, hi] = bounds(d.item);
+        for [a, b] in &fixed {
+            assert!(
+                (0..3).any(|j| hi[j] + 0.029 < a[j] || b[j] + 0.029 < lo[j]),
+                "service panel {id} obscures a sign or vent at {x},{y}"
+            );
+        }
+        let (s, c) = sin_cos(yaw);
+        let host = nearby(x + s * 0.47, y + c * 0.47, 0.)
+            .find(|b| b.kind == 1)
+            .unwrap();
+        assert!(hi[2] < host.top);
+        assert!(
+            vertices(d.item).all(|p| { (p[0] - x) * s + (p[1] - y) * c > -0.39 }),
+            "protrudes into the wall run {x},{y}"
+        );
+        if id == 134 {
+            assert!(vertices(d.item).all(|[a, b, z]| z > ground(a, b)));
+            continue;
+        }
+        depots.insert(d.item.style() as u32);
+        if id == 132 {
+            // Room to back a cart up to the roller, even on the side of
+            // a depot that faces another block.
+            for i in -4..=4 {
+                let u = i as f32 * 0.48 * w;
+                for j in 1..=10 {
+                    let v = j as f32 * 0.4;
+                    let (a, b) = (x + c * u - s * v, y - s * u - c * v);
+                    assert!(
+                        nearby(a, b, 0.18).next().is_none()
+                            && water(a, b).is_none()
+                            && (ground(a, b) - z).abs() < 0.56 + 0.38 * v,
+                        "freight approach blocked at {a},{b} facing {x},{y}"
+                    );
+                }
+            }
+        }
+        let half = if id == 132 { 2.61 } else { 1.15 };
+        let sill = if id == 132 { 0.84 } else { 2. };
+        for i in -8..=8 {
+            let u = half * w * i as f32 / 8.;
+            let v = -0.32 * depth;
+            let (a, b) = (x + c * u + s * v, y - s * u + c * v);
+            let h = ground(a, b);
+            assert!(
+                water(a, b).is_none() && h >= z - sill * k && h <= z + 0.12 * k,
+                "unseated threshold {id} on ({a},{b}), height {h} vs {z}"
+            );
+            assert!(nearby(a - 0.63 * s, b - 0.63 * c, 0.31).next().is_none());
+        }
+    }
+    let sites = blocks().iter().filter(|b| b.kind == 1).count();
+    assert_eq!(depots.len(), sites, "door coverage {counts:?}");
+    assert!(
+        counts[0] >= 32 && counts[1] >= 32 && counts[2] >= sites,
+        "{counts:?}"
+    );
+}
+
+#[test]
 fn route_boards_are_readable_across_the_whole_face() {
     let panels: Vec<_> = scenery()
         .iter()

@@ -35,7 +35,7 @@ pub(crate) fn texture() -> Vec<u8> {
         }
     };
     for d in scenery() {
-        let (id, [x, y, z], _, yaw) = d.item.placement();
+        let (id, [x, y, z], [w, _, h], yaw) = d.item.placement();
         let (s, c) = sin_cos(yaw);
         let mut light =
             |u, v, h, key| emit(&mut cells, x + u * c + v * s, y + v * c - u * s, z + h, key);
@@ -71,6 +71,8 @@ pub(crate) fn texture() -> Vec<u8> {
                 }
             }
             15 => light(0., 0., 0.76, 5),
+            132 => light(0., -0.77, 3.816 * h, 2),
+            133 => light(-0.362 * w, -0.72, 3.112 * h, 2),
             _ => {}
         }
     }

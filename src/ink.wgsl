@@ -307,6 +307,18 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p.x+=t0*1.4*(fract(color.r*83.)-.5);
                 color=vec3f(.86,.992,1.);
             }
+            if model==134. && id== -4. {
+                let hub=vec2f(-.344,1.607);
+                let spin=tm*(2.21+fract(t.params.x*.73)*2.63)+t.at.y;
+                p=vec3f(rotate(p.xz-hub,spin)+hub,p.y).xzy;
+                n=vec3f(rotate(n.xz,spin),n.y).xzy;
+            }
+            if model==132. && id== -6. {
+                let axle=vec2f(-1.412,3.815);
+                let swing=.146*sin(tm*2.07+t.at.y)*(.72+.28*sin(tm*.57+t.at.x));
+                p=vec3f(rotate(p.xz-axle,swing)+axle,p.y).xzy;
+                n=vec3f(rotate(n.xz,swing),n.y).xzy;
+            }
             if model==37.&&id== -4. {
                 p=vec3f(rotate(p.xz-vec2f(0.,13.),tm*.74)+vec2f(0.,13.),p.y).xzy;
             }
@@ -800,6 +812,8 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=bridgePaint(o,n,band,dist);
     }else if model>=102. && model<=117. {
         rgb=facade(o,n,band,dist);
+    }else if model>=132. && model<=134. {
+        rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==101. && id== -2. {
         rgb=c;
     }else if model==59. && id== -2. {

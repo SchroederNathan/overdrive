@@ -9,6 +9,7 @@ use exact_game_render_core::{GeometryId, Registrar};
 mod districts;
 pub(crate) mod lamps;
 pub(crate) mod light;
+mod loading;
 mod roads;
 mod skyline;
 pub(crate) mod streets;
@@ -128,7 +129,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
 const RIDGES: usize = WARD + FRONTAGES + 4;
-pub(crate) const DISTANT_WALL: usize = CITRUS + 1;
+pub(crate) const DISTANT_WALL: usize = loading::COOLER + 1;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -182,6 +183,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/skyline.bin")))
         .chain(parts(include_bytes!("../assets/sanctum.bin")))
         .chain(parts(include_bytes!("../assets/exchange.bin")))
+        .chain(parts(include_bytes!("../assets/freight.bin")))
 }
 
 fn models<'a>(
@@ -580,6 +582,7 @@ impl Scenery {
     fn cliffs_and_roofs(&mut self, rand: &mut impl FnMut() -> f32) -> Vec<usize> {
         use std::f32::consts::{FRAC_PI_2, PI};
         let mut foundations = Vec::with_capacity(blocks().len());
+        let mut freight = [0; 4];
         for (i, b) in blocks().iter().enumerate() {
             let (x, y, z) = (b.x, b.y, b.top);
             if b.kind >= wards::FIRST {
@@ -618,7 +621,8 @@ impl Scenery {
                 .any(|s| s.arch() && s.ends.contains(&[x, y, z]));
             let side = if i % 2 == 0 { 1. } else { -1. };
             if b.kind == 1 {
-                self.depot(b, i, area, rand);
+                freight[area] += 1;
+                self.depot(b, i, area, freight[area], rand);
             }
             if id == 21 {
                 // Bronze collars and inset ribs wrap the tall pylons. The same

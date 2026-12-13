@@ -115,6 +115,49 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     return color*(.89+.11*plate(q.z,.32,.09)+.036*band);
 }
 
+// Print each depot's district initial and two-digit delivery number in
+// the same face as the HUD. Wear and slats continue through the stencil.
+fn freightPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
+    let q=o.local;
+    let id=o.info.x;
+    let dock=o.info.y==132.;
+    var rgb=metalwork(o,base,n,band,dist);
+    if id== -5. {return vec3f(1.26,1.13,.725);}
+    let wear=finishAt(q.xz*vec2f(.237,.187));
+    let near=1.-smoothstep(19.,64.,dist);
+    if id== -3. {
+        let stripe=fract((q.x+q.z*.81)*select(3.14,2.67,dock));
+        rgb=mix(rgb,vec3f(.104,.102,.148),plate(stripe+.11*wear.g,.489,.035));
+    }else if id== -2. {
+        let tag=u32(o.params.x);
+        let center=select(vec2f(-.044,2.12),vec2f(0.,1.873),dock);
+        let p=(q.xz-center)/select(vec2f(.337,.538),vec2f(.968,1.543),dock);
+        let region=tag/100u;
+        let hue=array<vec3f,4>(vec3f(.27,1.,.82),vec3f(.5,.849,1.),vec3f(1.,.671,.18),vec3f(1.,.497,.787))[region];
+        if abs(p.x)<1.5 && abs(p.y)<.5 {
+            let col=u32(p.x+1.5);
+            let letter=array<u32,4>(79u,67u,82u,84u)[region];
+            let value=array<u32,3>(letter,48u+(tag/10u)%10u,48u+tag%10u)[col]-32u;
+            let cell=vec2f(f32(value%16u),f32(value/16u));
+            let width=select(22.,14.,value==17u);
+            let at=vec2f(4.+width*.5+fract(p.x+.5)*27.-13.5,24.5-38.*p.y);
+            let mask=textureSampleLevel(letters,linear_sampler,(cell+at/vec2f(48.,56.))/vec2f(16.,6.),0.).a;
+            let rub=paperAt(q.xz*1.22);
+            let chips=plate(rub.g+wear.g*.31,.116,.036)*near;
+            let paint=select(vec3f(.988,.904,.708),hue,col==0u)*(.837+.276*band);
+            rgb=mix(rgb,paint,smoothstep(.38,.78,mask)*(.96-.78*chips));
+        }
+        let rule=abs(p-vec2f(-1.,-.537));
+        rgb=mix(rgb,hue,(1.-plate(max(rule.x*.103,rule.y),.036,.009))*(.891+.29*wear.g)*near);
+        if dock {
+            let lip=fract(q.z*4.71+.019*wear.g);
+            rgb*=1.+near*(.19*plate(lip,.904,.019)-.39*(1.-plate(lip,.119,.025)));
+            rgb*=.59+.41*smoothstep(.03,.47,2.24-abs(q.x));
+        }
+    }
+    return rgb*(1.+near*(.473*wear.g+.277*wear.b));
+}
+
 // Local coordinates keep masonry courses horizontal even where a house
 // sits across a steep hill. The large fields change colour house by house.
 fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {

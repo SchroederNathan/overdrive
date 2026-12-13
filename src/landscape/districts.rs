@@ -423,6 +423,7 @@ impl Scenery {
         b: &Block,
         index: usize,
         district: usize,
+        number: usize,
         rand: &mut impl FnMut() -> f32,
     ) {
         let (x, y, z) = (b.x, b.y, b.top);
@@ -479,11 +480,17 @@ impl Scenery {
         let (sign, shift, half, drop) = panel;
         let face = yaw + if sign < 0. { 0. } else { PI };
         // Preserve the proportions of the digital type on short walls.
-        // Fit inside the clear rectangle, even on the smallest bays.
-        let height = ((drop - 1.16) / 2.18).clamp(0.48, 1.08).min(half * 0.35);
+        // Leave a service entrance under the sign on a low facade. The
+        // clear height beside the wall can differ from the viewing apron.
+        let opening = exposed(sign, 0., 1.54, &[0.058, 0.26]);
+        let height = ((drop - 1.16) / 2.18)
+            .clamp(0.48, 1.08)
+            .min(half * 0.35)
+            .min(((opening - 3.48) / 2.18).clamp(0.69, 1.08));
         let half = half.min(height * 4.);
         let below = ((z - b.base) * 0.45)
             .min(4.1)
+            .min((opening - 2.87 - 1.09 * height).max(0.59 + 1.09 * height))
             .min(drop - 1.09 * height - 0.64);
         let board = at(shift, sign * (ribs + 0.035), -below);
         self.styled(
@@ -501,6 +508,7 @@ impl Scenery {
             face,
             136.,
         );
+        let mut windows = [z; 2];
         for side in [-1., 1.] {
             let industrial = district == 2 || (index % 3 == 0 && side > 0.);
             for u in [-along, along] {
@@ -514,6 +522,8 @@ impl Scenery {
                 };
                 let above = ((z - b.base) * 0.145).clamp(0.78, 1.85).min(drop * 0.21);
                 let k = ((drop - above - 0.31) / mount).clamp(0.23, 1.);
+                let sill = &mut windows[usize::from(side > 0.)];
+                *sill = sill.min(z - above - mount * k - 0.02);
                 self.put(
                     id,
                     at(u, side * (ribs - 0.014), -above - mount * k),
@@ -524,6 +534,13 @@ impl Scenery {
             }
         }
 
+        self.loading_bays(
+            b,
+            district * 100 + number,
+            sign,
+            z - below - height * 1.09,
+            windows,
+        );
         if landing(x, y) {
             return;
         }
