@@ -623,8 +623,15 @@ impl Ink {
                 id => id,
             };
             let mut item = i;
-            if !self.opening && reach < 1000. && dist > 0.7225 * reach * reach {
-                item = item.coverage(crate::arena::ease(1. - dist.sqrt() / reach, 0., 0.15));
+            if !self.opening
+                && reach < 1000.
+                && dist > landscape::FADE_START.powi(2) * reach * reach
+            {
+                item = item.coverage(crate::arena::ease(
+                    1. - dist.sqrt() / reach,
+                    0.,
+                    1. - landscape::FADE_START,
+                ));
             }
             item.0[7] = id as f32;
             // The simplified batch still carries the original material ID.

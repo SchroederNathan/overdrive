@@ -269,11 +269,12 @@ fn place_scenery() -> Vec<Decor> {
         (seed >> 8) as f32 / 16777216.
     };
     let mut scene = Scenery(Vec::new());
-    scene.cliffs_and_roofs(&mut rand);
+    let foundations = scene.cliffs_and_roofs(&mut rand);
     scene.spillways(&mut rand);
     scene.settlements(&mut rand);
     scene.landmarks();
     scene.districts();
+    scene.support_ranges(foundations);
     scene.skyline(&mut rand);
     scene.0.extend(furnishings());
     scene.0
@@ -309,6 +310,9 @@ pub(crate) fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
     (sizes[id] + extra) * w.max(d).max(h) + 0.25
 }
 
+// Fully opaque inside this fraction of the draw distance.
+pub(crate) const FADE_START: f32 = 0.85;
+
 struct Scenery(Vec<Decor>);
 
 impl Scenery {
@@ -339,8 +343,58 @@ impl Scenery {
         });
     }
 
-    fn cliffs_and_roofs(&mut self, rand: &mut impl FnMut() -> f32) {
+    // A child's cull circle, including its fade, must fit inside the
+    // foundation's circle. Bake this once instead of grouping draws or
+    // increasing the view distance of unrelated parts of the valley.
+    fn support_ranges(&mut self, foundations: Vec<usize>) {
+        let mut anchors = Vec::new();
+        for d in &self.0 {
+            let (id, [x, y, _], ..) = d.item.placement();
+            match id {
+                27..=29
+                | 37
+                | 54
+                | 57..=59
+                | 67..=70
+                | 72..=73
+                | 75..=79
+                | 81..=84
+                | 87
+                | 90..=93
+                | 98 => anchors.push((x, y, d.distance)),
+                35 | 56 => {
+                    if let Some(s) = spans().iter().find(|s| s.center[..2] == [x, y]) {
+                        for [u, v, _] in s.ends {
+                            anchors.push((u, v, d.distance + s.half / FADE_START));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        anchors.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        for (b, i) in blocks().iter().zip(foundations) {
+            let start = anchors.partition_point(|p| p.0 < b.x - b.hx);
+            let host = &mut self.0[i];
+            if b.kind == 4 {
+                host.distance = host.distance.max(288.);
+            }
+            for &(x, y, reach) in &anchors[start..] {
+                if x > b.x + b.hx {
+                    break;
+                }
+                if (y - b.y).abs() <= b.hy {
+                    host.distance = host
+                        .distance
+                        .max(reach + Vec3::new(x - b.x, y - b.y, 0.).length() / FADE_START);
+                }
+            }
+        }
+    }
+
+    fn cliffs_and_roofs(&mut self, rand: &mut impl FnMut() -> f32) -> Vec<usize> {
         use std::f32::consts::{FRAC_PI_2, PI};
+        let mut foundations = Vec::with_capacity(blocks().len());
         for (i, b) in blocks().iter().enumerate() {
             let (x, y, z) = (b.x, b.y, b.top);
             let rock = 48 + (i + i / 7) % 3;
@@ -356,6 +410,7 @@ impl Scenery {
             } else {
                 area as f32
             };
+            foundations.push(self.0.len());
             self.styled(id, [x, y, b.base], [w, d, high], 0., finish, range);
 
             let side = if i % 2 == 0 { 1. } else { -1. };
@@ -490,6 +545,7 @@ impl Scenery {
                 }
             }
         }
+        foundations
     }
 
     fn spillways(&mut self, rand: &mut impl FnMut() -> f32) {
@@ -753,7 +809,7 @@ impl Scenery {
                             if industrial {
                                 self.put(54, [u, v, z - 0.24], [span / 3.36, 1.32, 1.23], a, 194.);
                             } else {
-                                self.put(52, [u, v, z + 6.42], [span / 8.5, 1., 1.], a, 119.);
+                                self.put(52, [u, v, z + 6.42], [span / 8.5, 1., 1.], a, 158.);
                                 if (area < 2 && j == 0) || choice % 4 == 2 {
                                     self.put(
                                         FLAGS,
@@ -813,7 +869,7 @@ impl Scenery {
                                 [x, y, top - 0.1],
                                 [1.14, 1.14, s.center[2] - top + 0.1],
                                 yaw,
-                                242.,
+                                242. + s.half / FADE_START,
                             );
                         }
                     }

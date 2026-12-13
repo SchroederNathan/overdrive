@@ -147,3 +147,39 @@ fn ore_carts_clear_the_machinery_along_both_lines() {
     }
     assert_eq!(lines, 4);
 }
+
+#[test]
+fn no_landmark_or_bridge_outlives_its_support_at_distance() {
+    let mut anchors = 0;
+    let check = |x: f32, y: f32, reach: f32, id: usize| {
+        let b = nearby(x, y, 0.).next().expect("missing foundation");
+        let host = scenery()
+            .iter()
+            .find(|d| matches!(d.id,19..=21|48..=50) && d.item.placement().1 == [b.x, b.y, b.base])
+            .expect("missing base mesh");
+        let need = reach + (x - b.x).hypot(y - b.y);
+        assert!(
+            host.distance + 0.01 >= need,
+            "mesh {id} at {x},{y} needs its ledge to {need}m but it stops at {}m",
+            host.distance
+        );
+    };
+    for d in scenery() {
+        let (id, [x, y, _], ..) = d.item.placement();
+        if matches!(id, 27..=29 | 37 | 58 | 75 | 77 | 79 | 81 | 82 | 87 | 98) {
+            check(x, y, d.distance, id);
+            anchors += 1;
+        }
+    }
+    assert!(anchors > 200);
+    for s in spans() {
+        let id = if s.arch() { 56 } else { 35 };
+        let deck = scenery()
+            .iter()
+            .find(|d| d.id == id && d.item.placement().1 == s.center)
+            .unwrap();
+        for [x, y, _] in s.ends {
+            check(x, y, deck.distance + s.half, id);
+        }
+    }
+}

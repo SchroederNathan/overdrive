@@ -95,12 +95,12 @@ impl Scenery {
 
     // The cable primitive accepts two world-space endpoints instead of a
     // scale. Its visibility sphere therefore includes the opposite end.
-    fn line(&mut self, a: [f32; 3], b: [f32; 3], r: f32) {
+    fn line(&mut self, a: [f32; 3], b: [f32; 3], r: f32, distance: f32) {
         let radius = Vec3::new(a[0] - b[0], a[1] - b[1], a[2] - b[2]).length() + 1.;
         self.0.push(Decor {
             id: 31,
             item: Item::place(31, a, b, 0., r).slope(0x302338 as f32, 0.),
-            distance: 340.,
+            distance,
             radius,
         });
     }
@@ -224,7 +224,7 @@ impl Scenery {
                 y - sn * size * 5.,
                 b.top + 9. + size * 12.9,
             ];
-            self.put(MAST, [x, y, b.top], [1.24; 3], yaw, 357.);
+            self.put(MAST, [x, y, b.top], [1.24; 3], yaw, 526.);
             self.put(COURIER, balloon, [size; 3], yaw, 505.);
             for side in [-1., 1.] {
                 self.line(
@@ -235,6 +235,7 @@ impl Scenery {
                         balloon[2] - 6.85 * size,
                     ],
                     0.068,
+                    526.,
                 );
             }
         }
@@ -271,12 +272,18 @@ impl Scenery {
             for (mark, height) in line.into_iter().zip(heights) {
                 let b = shelf(mark);
                 let top = b.top + height;
+                // The cable is culled from the previous tower. Keep the
+                // receiving tower through its entire fade at every setting.
+                let reach = 355.
+                    + previous.map_or(0., |[x, y, _]| {
+                        Vec3::new(b.x - x, b.y - y, 0.).length() / FADE_START
+                    });
                 self.put(
                     TRESTLE,
                     [b.x, b.y, b.top],
                     [1., 1., height / 10.58],
                     0.,
-                    287.,
+                    reach,
                 );
                 let end = [b.x, b.y, top];
                 if let Some([x, y, z]) = previous {
@@ -284,7 +291,7 @@ impl Scenery {
                     let dy = b.y - y;
                     let length = exact_game_core::math::sqrt(dx * dx + dy * dy);
                     let yaw = atan2(-dy, dx);
-                    self.line([x, y, z], end, 0.093);
+                    self.line([x, y, z], end, 0.093, 355.);
                     // At the turnaround the rollers remain short of the pier.
                     let travel = (length * 0.444).min(length * 0.5 - 4.4);
                     let item = Item::place(
