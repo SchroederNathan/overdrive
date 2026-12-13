@@ -22,12 +22,17 @@ fn main() -> Result<(), String> {
     let bottom = if edge > 0. { 38. } else { 0. };
     play.resize(size, [width, 900.], [edge, 0., edge, bottom])?;
     let right = width - edge;
+    let mut previous = Vec::new();
     let mut shot = |play: &mut Play, name: &str| -> Result<(), String> {
         let rgba = surface.read(play.frame()?)?;
-        assert_eq!(rgba.len(), (size[0] * size[1] * 4) as usize);
-        assert!(rgba.chunks_exact(4).any(|p| p[0].abs_diff(p[2]) > 52));
+        let (pixels, trailing) = rgba.as_chunks::<4>();
+        assert!(trailing.is_empty());
+        assert_eq!(pixels.len(), size[0] as usize * size[1] as usize);
+        assert!(pixels.iter().any(|[r, _, b, _]| r.abs_diff(*b) > 52));
+        assert!(rgba != previous, "{name} retained the previous screen");
         let path = Path::new(dir).join(format!("{name}.rgba"));
-        std::fs::write(path, rgba).map_err(|e| e.to_string())?;
+        std::fs::write(path, &rgba).map_err(|e| e.to_string())?;
+        previous = rgba;
         eprintln!("{name} @ {} HP {}", play.state().time, play.state().health);
         Ok(())
     };
