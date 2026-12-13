@@ -39,11 +39,12 @@ def begin(name):
 def solid(pts, polys, color):
     off = len(points)
     points.extend(pts)
-    if color not in palette:
-        palette.append(color)
-    for face in polys:
+    colors = color if isinstance(color, list) else [color] * len(polys)
+    for face, paint in zip(polys, colors, strict=True):
+        if paint not in palette:
+            palette.append(paint)
         faces.append(tuple(off + i for i in face))
-        surfaces.append(palette.index(color))
+        surfaces.append(palette.index(paint))
         joints.append(joint)
 
 

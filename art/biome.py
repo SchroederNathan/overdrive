@@ -226,8 +226,70 @@ def biome(begin, solid, loft, tube, box, finish):
                 pick(["587831", "82A02B", "729836", "A2B735"]),
             )
     finish()
-    # Scalloped erosion bands, recessed fissures and protruding ledges.
-    # The square footprint of the traversable tops is preserved.
+
+    # Travertine that broke first along its bedding, then across it.
+    # The strata share a core so the angled faults have dark, closed backs.
+    # Give each bed its own weathering stream independent of later props.
+    def bed(rows, variant, index, summit, face_color):
+        chip = Random(9454 + variant * 29 + index)
+        cuts = {
+            chip.choice(pieces)
+            for pieces in ((0, 1, 2), (5, 6, 7), (9, 10, 11), (13, 14))
+        }
+        if index % 2 == 0:
+            cuts.add((1, 6, 10)[variant])
+        base = [[], [], [], []]
+        paints = [[], [], []]
+        for j in range(len(rows[0])):
+            slab = chip.choice([face_color, face_color, "D6B994", "F5DAAE", "CFAC8A"])
+            depth = chip.uniform(0.040, 0.078)
+            split = chip.uniform(0.26, 0.74)
+            slant = chip.uniform(-0.26, 0.26)
+            for row, ring in enumerate(rows):
+                a, b = V(ring[j]), V(ring[(j + 1) % len(ring)])
+                # The lip undercuts its neighbour. The uppermost turf keeps
+                # a broad flat centre for feet, lookout posts and vine roots.
+                shelf = [0.96, 1.00, 1.014, 0.963][row]
+                if summit and row == 3:
+                    shelf = 1.0
+
+                def at(p, d=0.0, shelf=shelf, top=summit and row == 3):
+                    r = max(abs(p.x), abs(p.y))
+                    size = (0.478 if top else min(0.547, r * shelf)) - d
+                    return (p.x * size / r, p.y * size / r, p.z)
+
+                base[row].append(at(a))
+                if j in cuts:
+                    t = min(0.86, max(0.14, split + slant * (row / 3 - 0.5)))
+                    gap = [0.088, 0.013, 0.035, 0.094][row]
+                    shift = depth * (0.24 if row == 3 and summit else 1)
+                    for u, recess in (
+                        (t - gap, 0.0),
+                        (t - 0.45 * gap, 0.79 * shift),
+                        (t + 0.63 * gap, shift),
+                        (t + gap, 0.0),
+                    ):
+                        base[row].append(at(a.lerp(b, u), recess))
+            for row, edge in enumerate(("866756", slab, "F6D8AD")):
+                if j in cuts:
+                    paints[row].extend([edge, "967A67", "493B47", "856655"])
+                paints[row].append(edge)
+        stride = len(base[0])
+        sides = []
+        for level in range(3):
+            for i in range(stride):
+                a = level * stride + i
+                b = level * stride + (i + 1) % stride
+                sides.append((a, b, b + stride, a + stride))
+        sides.extend(
+            (tuple(reversed(range(stride))), tuple(range(3 * stride, 4 * stride)))
+        )
+        solid(
+            [p for row in base for p in row],
+            sides,
+            [c for row in paints for c in row] + ["624757", "E4C09B"],
+        )
+
     for k in range(3):
         begin(["Limestone crown", "Split sandstone", "Wind-cut ledge"][k])
         footprint = [
@@ -274,7 +336,13 @@ def biome(begin, solid, loft, tube, box, finish):
                         )
                     )
                 rings.append(layer)
-            loft(rings, pick(["E9BF87", "CCA273", "E1B17B", "DCAC77", "ECCA96"]))
+            bed(
+                rings,
+                k,
+                i,
+                high == 1,
+                pick(["E9BF87", "CCA273", "E1B17B", "DCAC77", "ECCA96"]),
+            )
         finish()
 
     begin("Shale")

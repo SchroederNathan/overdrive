@@ -762,3 +762,34 @@ fn every_edge_of_the_basin_continues_down_to_the_distant_valley() {
     assert_eq!(seams, 4 * 250);
     assert!(reach > 1100.);
 }
+
+#[test]
+fn rock_faces_have_recessed_cuts_and_a_landable_crown() {
+    for id in 48..=50 {
+        let (source, faces) = field_parts().nth(id).unwrap();
+        let points: Vec<_> = source
+            .chunks_exact(16)
+            .map(|p| [0, 4, 8].map(|i| f32::from_le_bytes(p[i..i + 4].try_into().unwrap())))
+            .collect();
+        let mut grooves = 0;
+        let mut crown = 0.;
+        for f in faces.chunks_exact(10) {
+            let [a, b, c] = corners(f).map(|i| points[i]);
+            if f[6] < 110 && [a, b, c].iter().all(|v| v[0].abs().max(v[1].abs()) < 0.502) {
+                grooves += 1;
+            }
+            if [a, b, c].iter().all(|v| v[2] == 1.) {
+                crown +=
+                    ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])).abs() * 0.5;
+            }
+        }
+        assert!(grooves > 24, "missing rock fracture recesses on {id}");
+        assert!(
+            crown > 0.83 && crown <= 1.,
+            "lost flat landing on {id} ({crown})"
+        );
+        assert!(points
+            .iter()
+            .all(|p| p[0].abs().max(p[1].abs()) <= 0.56 && p[2] <= 1.));
+    }
+}

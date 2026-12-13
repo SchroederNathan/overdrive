@@ -513,7 +513,7 @@ fn sunlight(uv:vec2f)->vec3f {
             rgb=mix(flare,rgb,smoothstep(.08,.23,sweep));
         }
     }else if model==18. || model==25. || model==26. || model==56. || (model>=48. && model<=51.) || model==24. {
-        let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
+        let uv=select(vec2f(select(pos.x,pos.y,abs(n.x)>abs(n.y)),pos.z),pos.xy,abs(n.z)>.72);
         let rock=inkWash(uv*vec2f(.36,.71));
         let trace=paperAt(uv*vec2f(.112,.17)+rock*.029);
         let stroke=paperAt(uv*.278);
@@ -536,9 +536,23 @@ fn sunlight(uv:vec2f)->vec3f {
             let grainLines=finishAt(uv*vec2f(.071,.181)).r;
             rgb=base*mix(vec3f(.354,.312,.453),vec3f(1.123,1.06,.958),band)*(1.+grainLines*.23*near);
             rgb*=.897+.096*plate(rock,.338,.024)+.079*plate(rock,.721,.03);
+            if model>=48. && model<=50. {
+                // The cut stone has three distinct finishes. Narrow seams
+                // retreat into the hillside, bright oxidised lips face up,
+                // and streaks descend from the exposed rim of each bed.
+                let dark=1.-smoothstep(.32,.74,c.r);
+                let wash=inkWash(uv*vec2f(1.06,.108)+vec2f(.06*rock,0.));
+                let stain=plate(wash+.095*trace.r,.695,.06)*(1.-abs(n.z));
+                let bounce=vec3f(.061,.053,.067)*(1.-band);
+                let staining=mix(vec3f(.791,.762,.677),vec3f(.624,.47,.544),belt.x);
+                let value=mix(.834,1.14,smoothstep(.61,.99,c.r));
+                rgb=rgb*value*mix(vec3f(1.),staining,stain*.64)+bounce;
+                rgb=mix(rgb,vec3f(.095,.079,.135)+base*(.054+.12*band),dark*.923);
+            }
         }
         let grit=inkWash(uv*vec2f(2.87,5.13));
-        rgb*=1.+(.155*lip-.52*cut)*(1.-abs(n.z));
+        let broken=plate(fault+.16*grit,.515,.06);
+        rgb*=1.+(.145*lip-.45*cut)*(.25+.75*broken)*(1.-abs(n.z))*(1.-smoothstep(72.,193.,dist));
         rgb*=1.+.087*(plate(grit,.56,.035)-.5);
         let vein=paperAt(uv*vec2f(.043,.081)+.026*vec2f(rock,grit)).r;
         rgb*=1.+vein*1.23*(1.-smoothstep(39.,108.,dist));
@@ -546,8 +560,12 @@ fn sunlight(uv:vec2f)->vec3f {
         if !slab {rgb*=mix(vec3f(1.),vec3f(.54,.69,.99),district(pos.xy).y);}
         if slab && model!=24. && model!=56. && pos.y<371. {
             let tendril=plate(inkWash(vec2f(uv.x*1.23,pos.z*.18)),.626,.069);
-            let moss=plate(o.local.z+.064*(rock-.48)+stroke.a*.153+.116*tendril,.958,.009);
-            rgb=mix(rgb,vec3f(.47,.583,.166)*(.47+.51*band+.19*plate(rock,.5,.024)+trace.a),moss*.95);
+            let bank=o.local.z+.069*(rock-.48)+stroke.a*.153+.14*tendril;
+            let moss=plate(bank,.923,.009);
+            let tips=plate(bank,.974,.024);
+            let color=mix(vec3f(.153,.272,.126),vec3f(.531,.683,.241),tips);
+            let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
+            rgb=mix(rgb,color*leaf,moss*.95);
         }
         if model==24. || model==51. {rgb*=sunlight(pos.xy);}
     }else if model==101. && id== -2. {
