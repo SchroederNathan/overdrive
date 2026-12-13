@@ -1,6 +1,7 @@
 //! OVERSLOP's wave director and bot simulation. All coordinates are metres, Z up.
 #[path = "enemies/boss.rs"]
 mod boss;
+mod gait;
 pub(crate) use boss::{draw_attacks, draw_strike, warning};
 
 use crate::world;
@@ -34,8 +35,9 @@ pub struct Bot {
     vz: f32,
     pressure: u32,
     chamber: bool,
-    stride: f32,
-    pace: f32,
+    steps: gait::Steps,
+    pub(crate) stride: f32,
+    pub(crate) pace: f32,
     sequence: u32,
 }
 
@@ -558,20 +560,7 @@ impl Horde {
             if b.kind < 12 && b.charge != 0 && pack[i].charge == 0 {
                 self.next = ((i + 1) % CAPACITY) as u8;
             }
-            // Wall travel advances the gait too. A real free fall folds
-            // the stride back toward rest instead of running in mid-air.
-            let distance = if b.flies() {
-                (b.xy() - pack[i].xy()).length()
-            } else if b.vz < 0. {
-                0.
-            } else {
-                let rise = b.z - pack[i].z;
-                sqrt((b.xy() - pack[i].xy()).length_squared() + rise * rise)
-            };
-            let gait = (distance * 60. / (b.height() * 1.7)).min(1.);
-            b.pace += (gait - b.pace) * 0.28;
-            let cycle = if b.kind == 4 { 2. } else { 4.3 };
-            b.stride = (b.stride + cycle * distance / b.height()) % std::f32::consts::TAU;
+            b.advance_gait(&pack[i]);
         }
         damage += self.advance_hazard(pack[0].sequence, player);
         self.regroup = self.regroup.saturating_sub(1);
@@ -1582,6 +1571,58 @@ mod tests {
             strikes += u32::from(h.bots[0].strike == 9);
         }
         assert!(strikes >= 5, "{strikes}");
+    }
+
+    #[test]
+    fn tyres_and_tread_pads_roll_the_distance_travelled() {
+        use std::f32::consts::TAU;
+        for (kind, radius) in [(4, 0.398), (9, 0.34)] {
+            let mut b = unit(kind, 0., -5.);
+            let r = radius * b.height();
+            // Traverse several full rotations in each direction and repeat
+            // in reverse. A pause must leave the wheel exactly in place.
+            for direction in [1., 0., -1.] {
+                for _ in 0..120 {
+                    let old = b;
+                    b.y += 0.075 * direction;
+                    b.z += 0.012 * direction;
+                    b.advance_gait(&old);
+                    let path = sqrt((b.xy() - old.xy()).length_squared() + (b.z - old.z).powi(2));
+                    let rotation = (b.stride - old.stride + TAU * 1.5) % TAU - TAU * 0.5;
+                    assert!(
+                        (rotation * r - direction * path).abs() < 0.00001,
+                        "kind {kind}, wheel {} m across {path} m",
+                        rotation * r
+                    );
+                    if direction == 0. {
+                        assert_eq!(old.stride, b.stride);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn rolling_chassis_steers_into_crossing_and_turns_to_telegraph() {
+        for kind in [4, 9] {
+            let mut b = unit(kind, 0., 0.);
+            for tick in 0..40 {
+                let old = b;
+                b.yaw = 0.;
+                if tick < 20 {
+                    b.x += 0.092;
+                } else {
+                    b.charge = 42;
+                    b.aim = [b.x, 12., 1.];
+                }
+                b.advance_gait(&old);
+                assert!((old.yaw - b.yaw).abs() < 0.21, "abrupt turn");
+                if tick == 19 {
+                    assert!(b.yaw.abs() > 1.53, "sideways skid {kind}");
+                }
+            }
+            assert!(b.yaw.abs() < 0.001, "missed the tell");
+        }
     }
 
     #[test]

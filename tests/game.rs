@@ -48,6 +48,30 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the courier wheel advances by the arc it covers on the approach",
+        |_| {
+            use rogue_shooter_exact::{enemies::Horde, world::floor};
+            let mut h = Horde::default();
+            let b = &mut h.bots[0];
+            b.kind = 4;
+            b.hp = 100;
+            b.y = -5.;
+            b.z = floor(0., b.y);
+            let from = b.z;
+            for tick in 1..=8 {
+                h.tick([0., 2., 0.], tick);
+            }
+            let b = h.bots[0];
+            let step = ((b.animation()[0] as u32 >> 8) & 255) as f32;
+            let arc = step * (TAU / 256.) * (b.height() * 0.398);
+            let ground = exact_game_core::math::sqrt((b.y + 5.).powi(2) + (b.z - from).powi(2));
+            ConditionValue::new(
+                arc > 1. && (arc - ground).abs() < 0.016,
+                format!("{arc} m over {ground} m"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the brass riser above the west exchange carries a grapple",
         |_| {
             use rogue_shooter_exact::world::{anchor, floor};

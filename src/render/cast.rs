@@ -102,6 +102,7 @@ fn place(at: Vec3, target: Vec3, q: Quat) -> Pose {
 
 struct Walk<'a> {
     b: &'a Bot,
+    footprints: [Vec3; 2],
     stride: f32,
     pace: f32,
     slope: Quat,
@@ -116,19 +117,19 @@ impl Walk<'_> {
         let climb = f32::from(b.climbing());
         let phase = self.stride + upper.phase;
         let lift = phase.cos().max(0.);
-        let swing = phase.sin() * self.pace;
-        let distance = match b.kind {
-            5 | 10 => 0.191,
-            6 => 0.165,
-            11 => 0.136,
-            _ => 0.169,
-        };
+        let plant = self.footprints[usize::from(lift > 0.)];
         let ankle = foot.at;
-        let mut sole = self.slope.rotate(Vec3::new(
-            ankle.x,
-            ankle.y + distance * swing + 0.12 * climb,
-            0.,
-        ));
+        let shift = if b.climbing() {
+            Vec3::new(0., 0.12 + phase.sin() * 0.156 * self.pace, 0.)
+        } else {
+            plant
+        };
+        let facing = Quat::from_axis_angle(Vec3::Z, shift.z);
+        let mut sole = facing.rotate(Vec3::new(ankle.x, ankle.y, 0.));
+        sole.x += shift.x;
+        sole.y += shift.y;
+        // XY stays fixed under a planted shoe as the grade changes.
+        sole.z = self.slope.rotate(sole).z;
         let mut q = self.slope;
         if self.supported {
             // Query each toe independently. Bound the search to this storey
@@ -157,7 +158,7 @@ impl Walk<'_> {
             }
         }
         sole.z += lift * lift * (0.124 + 0.077 * climb) * self.pace;
-        q = q * Quat::from_axis_angle(Vec3::X, -0.273 * lift * self.pace);
+        q = q * facing * Quat::from_axis_angle(Vec3::X, -0.273 * lift * self.pace);
         let target = sole + q.rotate(Vec3::Z * ankle.z);
         let thigh = lower.at - upper.at;
         let shin = ankle - lower.at;
@@ -200,9 +201,7 @@ fn tread(phase: f32) -> (Vec3, f32) {
 
 fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     let mut rows = [Pose::IDENTITY; LINKS];
-    let packed = item.0[8] as u32;
-    let stride = ((packed >> 8) & 255) as f32 * (std::f32::consts::TAU / 256.);
-    let speed = ((packed >> 16) & 31) as f32 / 31.;
+    let (stride, speed) = (b.stride, b.pace);
     use crate::arena::ease;
     // Uncoil just before contact, then let the saved recovery clock
     // return the limb to rest. Both sides of the impact join at 1.0.
@@ -237,6 +236,11 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     let walks = !b.flies() && !matches!(b.kind, 4 | 9);
     let walk = Walk {
         b,
+        footprints: if walks {
+            b.footprints()
+        } else {
+            [Vec3::ZERO; 2]
+        },
         stride,
         pace: speed,
         slope: root.rotation,
@@ -256,7 +260,7 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
             - 0.016 * (tm * 3.6).sin()
             - 0.072 * draw
             - 0.023 * release
-            - speed * (0.029 + 0.034 * stride.sin().abs())
+            - speed * (0.043 + 0.024 * stride.sin().abs())
             - 0.079 * land;
         if b.climbing() {
             root.rotation = Quat::from_axis_angle(Vec3::X, 0.861 * speed);
@@ -433,7 +437,7 @@ impl Frame {
         if b.kind >= 12 && s.gate == 0 {
             let (sn, cs) = b.yaw.sin_cos();
             let heat = item.0[9].max(b.strike as f32 / 9.);
-            let pace = ((item.0[8] as u32 >> 16) & 31) as f32 / 31.;
+            let pace = b.pace;
             let king = b.kind == 14;
             let mut emit = |side| {
                 let p = emitter(b, &rows, side);
@@ -488,9 +492,10 @@ impl Frame {
             let mut launch = *b;
             launch.charge = flight;
             launch.flash = 0;
+            launch.stride = 0.;
+            launch.pace = 0.;
             let dt = (flight - b.charge) as f32;
-            let mut pose = contact::creature(&launch, id);
-            pose.0[8] = 0.;
+            let pose = contact::creature(&launch, id);
             let bind = solve(&launch, pose, tm - dt / 60., age as f32 - dt);
             emitter(&launch, &bind, 1.)
         } else {
@@ -596,7 +601,8 @@ mod tests {
         let mut out = vec![];
         for kind in [2, 5, 6, 10, 11, 12, 13] {
             b.kind = kind;
-            let mut item = contact::creature(&b, kind as usize);
+            b.pace = 0.;
+            let item = contact::creature(&b, kind as usize);
             let poses = solve(&b, item, 1., 120.);
             out.clear();
             shade(&b, &poses, 1., &mut out);
@@ -610,7 +616,8 @@ mod tests {
                 assert_eq!([p.x, p.y], [stamp.0[0], stamp.0[1]]);
                 assert!((stamp.0[2] - p.z - 0.026).abs() < 0.009 * b.height());
             }
-            item.0[8] = (31 << 16) as f32;
+            b.pace = 1.;
+            let item = contact::creature(&b, kind as usize);
             let poses = solve(&b, item, 1., 120.);
             out.clear();
             shade(&b, &poses, 1., &mut out);
@@ -662,6 +669,104 @@ mod tests {
     }
 
     #[test]
+    fn loaded_feet_stay_over_the_same_spot_during_a_run() {
+        for kind in [2, 3, 5, 6, 8, 10, 11, 12, 13] {
+            let mut h = crate::enemies::Horde::default();
+            let b = &mut h.bots[0];
+            b.kind = kind;
+            b.hp = 100;
+            b.max_hp = 100;
+            b.y = -55.;
+            b.z = crate::world::floor(0., b.y);
+            let feet: Vec<_> = joints(kind)
+                .enumerate()
+                .filter(|(_, j)| j.kind == 3)
+                .collect();
+            let mut last = [None; LINKS];
+            let mut contacts = 0;
+            for tick in 0..100 {
+                h.tick([0., 10., 0.], tick);
+                let b = &h.bots[0];
+                let item = contact::creature(b, kind as usize);
+                let poses = solve(b, item, tick as f32 / 60., 140.);
+                let phase = b.stride;
+                for &(i, ref j) in &feet {
+                    let upper = joints(kind).nth(i - 2).unwrap();
+                    let sole = poses[i].transform(Vec3::new(j.at.x, j.at.y, 0.));
+                    let p = world_point(b, sole);
+                    let loaded = (phase + upper.phase).cos() < -0.2 && !b.climbing();
+                    if let (true, Some(old)) = (loaded, last[i]) {
+                        let slip: Vec3 = p - old;
+                        assert!(
+                            slip.length() < 0.003 * b.height(),
+                            "kind {kind}, tick {tick}, foot {i} skated by {slip:?}"
+                        );
+                        contacts += 1;
+                    }
+                    last[i] = loaded.then_some(p);
+                }
+            }
+            assert!(contacts > 35, "no stance on {kind}");
+        }
+    }
+
+    #[test]
+    fn contact_through_side_steps_turns_and_slow_motion() {
+        // Within the flat part of the Court. Isolate foot slip from a
+        // different choice of support at the edge of an arch or cliff.
+        let mut worst = Vec::new();
+        for kind in [2, 3, 5, 6, 8, 10, 11, 12, 13] {
+            let links: Vec<_> = joints(kind).collect();
+            for (direction, twist, speed) in [
+                (1., 0., 0.046),
+                (-1., 0., 0.015),
+                (0., 0.013, 0.041),
+                (0., 0., 0.005),
+            ] {
+                let mut b = Bot::default();
+                (b.x, b.y, b.z, b.kind, b.yaw) = (0., 752., 18., kind, 0.);
+                let mut last = [None; LINKS];
+                let mut contacts = 0;
+                let mut max_slip = 0f32;
+                let mut max_gap = 0f32;
+                for tick in 0..51 {
+                    let prev = b;
+                    b.x += b.height() * direction * speed;
+                    if direction == 0. {
+                        b.y += b.height() * speed;
+                    }
+                    b.yaw += twist;
+                    b.advance_gait(&prev);
+                    let poses = solve(
+                        &b,
+                        contact::creature(&b, kind as usize),
+                        tick as f32 / 60.,
+                        95.,
+                    );
+                    for (i, j) in links.iter().enumerate().filter(|(_, j)| j.kind == 3) {
+                        let down = (b.stride + links[i - 2].phase).cos() < -0.16;
+                        let p = world_point(&b, poses[i].transform(Vec3::new(j.at.x, j.at.y, 0.)));
+                        if down {
+                            max_gap = max_gap.max((p.z - b.z).abs() / b.height());
+                        }
+                        if let (true, Some(q)) = (down, last[i]) {
+                            let slip: Vec3 = p - q;
+                            max_slip = max_slip.max(slip.length() / b.height());
+                            contacts += 1;
+                        }
+                        last[i] = down.then_some(p);
+                    }
+                }
+                assert!(contacts > 14);
+                if max_slip > 0.001 || max_gap > 0.001 {
+                    worst.push((kind, direction, speed, max_gap, max_slip));
+                }
+            }
+        }
+        assert!(worst.is_empty(), "loose contact {worst:?}");
+    }
+
+    #[test]
     fn articulated_feet_plant_on_banks_and_arched_decks_through_charge_and_stride() {
         use crate::world;
         let span = world::spans().iter().find(|s| s.arch()).unwrap();
@@ -689,7 +794,9 @@ mod tests {
                     if frame < 16 {
                         item.0[9] = frame as f32 / 15.;
                     } else {
-                        item.0[8] = ((31 << 16) + ((frame - 16) << 12)) as f32;
+                        b.stride = (frame - 16) as f32 * std::f32::consts::TAU / 16.;
+                        b.pace = 1.;
+                        item = contact::creature(&b, kind as usize);
                     }
                     let m = solve(&b, item, frame as f32 / 17., 80.);
                     let mut planted = 0;
@@ -733,8 +840,8 @@ mod tests {
         assert_eq!(shoes.len(), 20);
         let mut prev = Vec::new();
         for frame in 0..=256 {
-            let mut item = contact::creature(&b, 9);
-            item.0[8] = ((frame & 255) << 8) as f32;
+            b.stride = (frame & 255) as f32 * (std::f32::consts::TAU / 256.);
+            let item = contact::creature(&b, 9);
             let poses = solve(&b, item, 0., 100.);
             let live: Vec<_> = shoes
                 .iter()
