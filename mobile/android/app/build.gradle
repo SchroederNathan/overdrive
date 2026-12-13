@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'dev.nathanschroeder.overslop'
+    compileSdk = 37
+    ndkVersion = '27.1.12297006'
+    defaultConfig {
+        applicationId = 'dev.nathanschroeder.overslop'
+        minSdk = 28
+        targetSdk = 37
+        versionCode = 1
+        versionName = '1.0.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    buildTypes {
+        debug {
+            // Use the performance of the release game with a local debug certificate.
+            jniDebuggable = false
+        }
+    }
+    buildFeatures { buildConfig = true }
+    sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir('game').get().asFile)
+}
+
+// Cargo tracks the actual Rust, shader and baked asset dependencies.
+def ndkDirectory = androidComponents.sdkComponents.ndkDirectory
+def game = tasks.register('compileGame', Exec) {
+    workingDir rootDir
+    doFirst {
+        commandLine 'sh', 'link.sh', ndkDirectory.get().asFile, layout.buildDirectory.dir('game').get().asFile
+    }
+}
+tasks.named('preBuild').configure { dependsOn game }
