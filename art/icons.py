@@ -18,6 +18,7 @@ raster(svg, 192).save(ROOT / "favicon.ico", sizes=[(i, i) for i in (16, 32, 48, 
 # Android's adaptive launcher reserves the outside 18 dp for mask animation.
 # Size the O to sit inside its circular safe area, including the cyan keyline.
 foreground = svg[:svg.index('<g id="field"')] + svg[svg.index('<g id="badge"'):]
+raster(foreground, 336).save(ios / "Badge.imageset/badge.png", optimize=True)
 foreground = foreground.replace("rotate(-5", "translate(22.4 22.4) scale(.65) rotate(-5")
 background = svg[:svg.index('<g id="badge"')] + "</svg>"
 raster(foreground, 432).save(android / "mark.png", optimize=True)
