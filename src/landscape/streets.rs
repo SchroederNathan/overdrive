@@ -12,6 +12,34 @@ pub(crate) struct Paving {
     finish: f32,
 }
 
+// Keep the entire approach available for a cart or a runner. The rail
+// survey runs while the scenery is still being placed, so take the doors
+// from the caller instead of initializing the scene again.
+fn aprons(items: &[Decor]) -> impl Iterator<Item = Paving> + '_ {
+    items.iter().filter_map(|d| {
+        let (width, depth, finish) = match d.id {
+            132 => (2.39, 2.13, 0.96),
+            133 => (1.09, 1.12, 0.77),
+            _ => return None,
+        };
+        let (_, [x, y, _], [scale, ..], yaw) = d.item.placement();
+        let (s, c) = sin_cos(yaw);
+        Some(Paving {
+            center: [x - s * depth, y - c * depth],
+            half: [width * scale, depth],
+            yaw,
+            finish,
+        })
+    })
+}
+
+pub(super) fn lanes(items: &[Decor]) -> impl Iterator<Item = Strip> + '_ {
+    aprons(items).map(|p| {
+        let [x, y] = p.center;
+        Strip::new(x, y, p.yaw, p.half[0], p.half[1])
+    })
+}
+
 fn lay() -> Vec<Paving> {
     let mut paving = Vec::new();
     for b in blocks() {
@@ -81,6 +109,7 @@ fn lay() -> Vec<Paving> {
         }
         paving.extend(run);
     }
+    paving.extend(aprons(scenery()));
     paving
 }
 

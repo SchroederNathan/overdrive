@@ -72,6 +72,16 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "a low line through the Rust Ridge cart lane reaches the depot wall",
+        |_| {
+            let hit = rogue_shooter_exact::world::anchor(186.4, 486., -3.33, [0., -1., 0.]);
+            ConditionValue::new(
+                hit.is_some_and(|p| (478.7..479.2).contains(&p[1])),
+                format!("{hit:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the brass riser above the west exchange carries a grapple",
         |_| {
             use rogue_shooter_exact::world::{anchor, floor};

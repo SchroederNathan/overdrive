@@ -450,6 +450,7 @@ fn place_scenery() -> Vec<Decor> {
     let mut scene = Scenery(Vec::new());
     let foundations = scene.cliffs_and_roofs(&mut rand);
     let mut occupied = roads::plots();
+    occupied.extend(streets::lanes(&scene.0));
     scene.spillways(&mut rand, &mut occupied);
     scene.settlements(&mut rand, &mut occupied);
     scene.landmarks();

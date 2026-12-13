@@ -555,6 +555,29 @@ mod tests {
     }
 
     #[test]
+    fn cart_lanes_and_hatch_steps_are_clear_of_ground_cover() {
+        for d in crate::landscape::scenery()
+            .iter()
+            .filter(|d| matches!(d.id, 132 | 133))
+        {
+            let (id, [x, y, _], [w, ..], yaw) = d.item.placement();
+            let (s, c) = exact_game_core::math::sin_cos(yaw);
+            let (width, reach) = if id == 132 { (1.94, 4.) } else { (0.89, 2.) };
+            for i in -2..=2 {
+                let u = i as f32 * 0.5 * width * w;
+                for j in 1..=4 {
+                    let v = reach * 0.25 * j as f32;
+                    let [a, b] = [x + u * c - v * s, y - u * s - v * c];
+                    assert!(
+                        planted_over_fixture([a, b, world::ground(a, b)], false, 1., 0.1),
+                        "grass at {a},{b} in entrance to {x},{y}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn trees_clear_lamps_rails_and_gantries() {
         use exact_game_core::math::sin_cos;
         let fixtures: Vec<_> = crate::landscape::scenery()
