@@ -433,7 +433,7 @@ struct Overlay {
 // Three columns per row, arsenal first and then powers.
 @group(1) @binding(7) var storeArt: texture_2d<f32>;
 @group(1) @binding(8) var arsenalArt: texture_2d<f32>;
-@fragment fn label(o:Overlay)->@location(0) vec4f{
+fn printLabel(o:Overlay)->vec4f{
     let pixel=max(fwidth(o.uv),vec2f(.0001));
     let k=u32(o.paint.z);var c=unpack(o.paint.x);var a=o.paint.y;
     let p=o.uv*2.-1.;

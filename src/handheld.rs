@@ -129,7 +129,10 @@ struct Finger {
     at: [f32; 2],
 }
 
+pub(crate) type DisplayPad = std::sync::Arc<std::sync::Mutex<Overlay>>;
+
 pub struct Controls {
+    display: DisplayPad,
     fingers: Vec<Finger>,
     points: f32,
     started: bool,
@@ -157,17 +160,19 @@ impl Controls {
             top: 0.,
             bottom: 0.,
         };
+        let overlay = Overlay {
+            layout,
+            held: 0,
+            stick: layout.stick(),
+            travel: [0.; 2],
+        };
         Self {
+            display: std::sync::Arc::new(std::sync::Mutex::new(overlay)),
             fingers: Vec::with_capacity(5),
             points: 1.,
             started: false,
             panel: Panel::Title,
-            overlay: Overlay {
-                layout,
-                held: 0,
-                stick: layout.stick(),
-                travel: [0.; 2],
-            },
+            overlay,
             previous: 0,
             down: 0,
             look: [0.; 2],
@@ -175,6 +180,18 @@ impl Controls {
             tap: None,
             settings: None,
         }
+    }
+
+    /// Install the single-sample producer with a snapshot of the local controls.
+    pub fn producers(
+        &self,
+    ) -> impl Fn(&mut exact_game_render_core::Renderer) + Send + Sync + 'static {
+        let display = self.display.clone();
+        move |renderer| crate::render::phone(renderer, display.clone())
+    }
+
+    fn publish(&self) {
+        *self.display.lock().expect("display pad") = self.overlay;
     }
 
     pub fn started(&self) -> bool {
@@ -209,6 +226,7 @@ impl Controls {
         self.overlay.held = 0;
         self.overlay.stick = self.overlay.layout.stick();
         self.overlay.travel = [0.; 2];
+        self.publish();
     }
 
     fn screen(&mut self, s: &State) {
@@ -445,6 +463,7 @@ impl Controls {
         self.overlay.held = held;
         self.overlay.travel = travel;
         self.overlay.stick = stick;
+        self.publish();
         let look = std::mem::take(&mut self.look);
         for (i, (name, axis)) in [("move", travel), ("look", look)].into_iter().enumerate() {
             if self.axes[i] != axis {

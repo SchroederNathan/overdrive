@@ -17,6 +17,9 @@ mod map;
 mod market;
 mod preferences;
 mod threat;
+#[cfg(feature = "handheld")]
+pub(crate) mod touch;
+const TOUCH: bool = cfg!(feature = "handheld");
 pub(crate) use market::shop_hit;
 
 const INK: u32 = 0x080F1C;
@@ -336,18 +339,25 @@ impl Hud<'_> {
 
         let prompt = s.time < 480 && s.wave < 2;
         let credit = if prompt { GOLD } else { NAVY };
-        let wallet = Slab::within([31., 126., 269., 34.]);
-        self.paint(wallet, INK, 1.);
-        self.paint(wallet.part(wallet.w - 130., 0., 130., wallet.h), credit, 1.);
-        self.fit(100., 133., 18., 116., GOLD, &format!("{} CR", s.credits));
-        self.fit(
-            230.,
-            133.,
-            18.,
-            120.,
-            if prompt { INK } else { WHITE },
-            "B    BUILD",
-        );
+        if TOUCH {
+            let face = self.panel([31., 125., 292., 60.], Some((8., GOLD)));
+            self.paint(face.part(124., 0., face.w - 124., 60.), GOLD, 1.);
+            self.fit(103., 144., 24., 102., GOLD, &format!("{} CR", s.credits));
+            self.fit(239., 140., 29., 126., INK, "BUILD");
+        } else {
+            let wallet = Slab::within([31., 126., 269., 34.]);
+            self.paint(wallet, INK, 1.);
+            self.paint(wallet.part(wallet.w - 130., 0., 130., wallet.h), credit, 1.);
+            self.fit(100., 133., 18., 116., GOLD, &format!("{} CR", s.credits));
+            self.fit(
+                230.,
+                133.,
+                18.,
+                120.,
+                if prompt { INK } else { WHITE },
+                "B    BUILD",
+            );
+        }
         if let Some(bot) = boss {
             let x = self.w * 0.5;
             let (w, y, top) = boss_rows(self.w, panel_w);
@@ -525,7 +535,7 @@ impl Hud<'_> {
             y + 37.,
             15.,
             if p.dodge_cooldown == 0 { CYAN } else { COOL },
-            "Q  DODGE",
+            if TOUCH { "DODGE" } else { "Q  DODGE" },
         );
     }
 
@@ -789,11 +799,16 @@ impl Hud<'_> {
         }
         if t >= 49. {
             let top = y + 166. + (1. - ease(t, 49., 63.)) * 18. * motion;
-            let width = width(26., "ENTER   /   NEW RUN") + 84.;
+            let prompt = if TOUCH {
+                "TAP   /   NEW RUN"
+            } else {
+                "ENTER   /   NEW RUN"
+            };
+            let width = width(26., prompt) + 84.;
             let rect = Slab::within([x - width * 0.5, top, width, 62.]);
             self.paint(rect.part(-4., 7., rect.w, rect.h), 0xA62630, 1.);
             self.paint(rect, GOLD, 1.);
-            self.centered(x, top + 17., 26., INK, "ENTER   /   NEW RUN");
+            self.centered(x, top + 17., 26., INK, prompt);
         }
     }
 

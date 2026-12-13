@@ -203,8 +203,8 @@ impl Hud<'_> {
         let (w, h) = if narrow { (790., 1340.) } else { (1280., 900.) };
         let k = (self.w / w).min(self.h / h);
         self.origin = [
-            (self.w - w * k) * self.scale * 0.5,
-            (self.h - h * k) * self.scale * 0.5,
+            self.origin[0] + (self.w - w * k) * self.scale * 0.5,
+            self.origin[1] + (self.h - h * k) * self.scale * 0.5,
         ];
         self.scale *= k;
         let hover = if s.shop.pointer {
@@ -247,7 +247,12 @@ impl Hud<'_> {
             );
         }
         let [bx, by, bw, bh] = close(narrow);
-        self.action([bx, by, bw, bh], "B    RESUME", hover == Some(Close), COOL);
+        self.action(
+            [bx, by, bw, bh],
+            if TOUCH { "RESUME" } else { "B    RESUME" },
+            hover == Some(Close),
+            COOL,
+        );
         let wallet = format!("{} CR", s.credits);
         self.fit(bx - 139., 57., 44., 222., GOLD, &wallet);
 
@@ -278,7 +283,7 @@ impl Hud<'_> {
                 color,
                 title,
             );
-            if !narrow && i != index {
+            if !TOUCH && !narrow && i != index {
                 let left = (i + 1) % 3 == index;
                 let x = if left { x + 34. } else { x + width - 40. };
                 self.slab(x - 14., y + 16., 32., 32., INK);
@@ -309,9 +314,9 @@ impl Hud<'_> {
                 let item = s.offer(slot);
                 let [x, y, w, h] = rect;
                 let (key, benefit, tint) = if i == 0 {
-                    ("F", "+25 HP", GREEN)
+                    (if TOUCH { "+" } else { "F" }, "+25 HP", GREEN)
                 } else {
-                    ("G", "FILL TO 30", CYAN)
+                    (if TOUCH { "+" } else { "G" }, "FILL TO 30", CYAN)
                 };
                 let available = item.status == "BUY" && item.price <= s.credits;
                 let active = hover == Some(Pick(slot));
@@ -340,7 +345,11 @@ impl Hud<'_> {
             if !supply {
                 self.action(
                     reroll(narrow),
-                    &format!("R    REROLL   {} CR", s.reroll_price()),
+                    &format!(
+                        "{}REROLL   {} CR",
+                        if TOUCH { "" } else { "R    " },
+                        s.reroll_price()
+                    ),
                     hover == Some(Reroll),
                     if s.reroll_price() > s.credits {
                         COOL
@@ -424,7 +433,9 @@ impl Hud<'_> {
                 17.,
                 930.,
                 COOL,
-                if mods {
+                if TOUCH {
+                    "TAP A CARD TO BUY, EQUIP OR UPGRADE"
+                } else if mods {
                     "Q / E   BROWSE       1 - 9   INSTALL OR UPGRADE       B   RESUME"
                 } else if index == 1 {
                     "Q / E   BROWSE       1 - 8   BUY OR EQUIP       B   RESUME"

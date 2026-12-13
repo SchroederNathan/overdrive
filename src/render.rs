@@ -49,6 +49,8 @@ pub(crate) fn hud_slots(s: &State) -> usize {
         1472
     } else if s.choosing {
         1320
+    } else if cfg!(feature = "handheld") {
+        840
     } else {
         640
     }
@@ -298,6 +300,8 @@ struct Art {
 }
 #[derive(Default)]
 struct Ink {
+    #[cfg(feature = "handheld")]
+    phone: Option<crate::handheld::DisplayPad>,
     state: State,
     opening: bool,
     art: Option<Art>,
@@ -307,6 +311,14 @@ struct Ink {
     sorted: Vec<Vec<Item>>,
     items: Vec<Item>,
     bytes: Vec<u8>,
+}
+
+#[cfg(feature = "handheld")]
+pub(crate) fn phone(renderer: &mut Renderer, display: crate::handheld::DisplayPad) {
+    renderer.add(Ink {
+        phone: Some(display),
+        ..Default::default()
+    });
 }
 
 pub fn register(renderer: &mut Renderer) {
@@ -366,7 +378,7 @@ impl Producer for Ink {
             exact_gpu_device::AddressMode::Repeat,
             Filter::Nearest,
         );
-        r.shader(concat!(
+        let shader = concat!(
             include_str!("basin.wgsl"),
             include_str!("abilities.wgsl"),
             include_str!("titan.wgsl"),
@@ -375,7 +387,24 @@ impl Producer for Ink {
             include_str!("court.wgsl"),
             include_str!("ink.wgsl"),
             include_str!("effects.wgsl")
-        ));
+        );
+        #[cfg(feature = "handheld")]
+        {
+            r.texture(
+                11,
+                [1024, 352],
+                include_bytes!("../assets/handheld.rgba").to_vec(),
+            );
+            r.shader([shader, include_str!("handheld.wgsl")].concat());
+        }
+        #[cfg(not(feature = "handheld"))]
+        r.shader(
+            [
+                shader,
+                "@fragment fn label(o:Overlay)->@location(0) vec4f{return printLabel(o);}",
+            ]
+            .concat(),
+        );
         let field = landscape::terrain(r);
         let [starter, arms] = rig_meshes(r);
         let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
@@ -570,7 +599,16 @@ impl Producer for Ink {
         out.write(1, HEADER as u64, &crate::grapple::palette(&s, POSES, pose));
         let items = &mut self.items;
         let start = items.len();
-        if !self.opening {
+        #[cfg(feature = "handheld")]
+        let phone = self.phone.is_some();
+        #[cfg(not(feature = "handheld"))]
+        let phone = false;
+        #[cfg(feature = "handheld")]
+        if let Some(display) = &self.phone {
+            let pad = *display.lock().expect("display pad");
+            crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, items);
+        }
+        if !phone && !self.opening {
             crate::hud::compose(&s, aspect, reachable, items);
         }
         assert!(items.len() - start <= hud_slots(&s));
@@ -815,6 +853,15 @@ impl Ink {
         }
         append(batches, &art.particles, start, items.len());
         if self.opening {
+            #[cfg(feature = "handheld")]
+            if self.phone.is_some() {
+                append(
+                    batches,
+                    &art.overlay,
+                    items.len(),
+                    items.len() + hud_slots(&s),
+                );
+            }
             return;
         }
         if s.health > 0 || s.hurt < 36 {

@@ -67,7 +67,16 @@ impl Hud<'_> {
             WHITE,
             "BASIN MAP",
         );
-        self.tag(left + span - 93., top - 61., GOLD, "M   CLOSE MAP");
+        self.tag(
+            left + span - 93.,
+            top - 61.,
+            GOLD,
+            if TOUCH {
+                "TAP TO CLOSE"
+            } else {
+                "M   CLOSE MAP"
+            },
+        );
         if !stacked {
             self.label(left + 288., top - 45., 17., COOL, "RUN PAUSED");
         }
