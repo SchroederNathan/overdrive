@@ -236,7 +236,7 @@ fn transform(v:Vertex,line:bool)->Painted{
                     p.x+=.108*arc*gust;
                     p.y+=.035*arc*sin(.83*breeze-.58*p.z);
                     if id== -3. || id== -6. {p.z+=.029*sin(3.8*breeze+5.7*p.x+3.*p.y);}
-                    if id== -4. {p.x+=.071*sin(.98*breeze+p.x+.74*p.z);}
+                    if id== -4. && model!=93. {p.x+=.071*sin(.98*breeze+p.x+.74*p.z);}
                 } else if id== -2. {
                     p.x+=.093*gust*max(p.z,0.);
                     p.z+=.035*gust*abs(p.y);
@@ -380,9 +380,15 @@ fn arrival(o:Painted)->f32{
 // Interleaved gradient noise gives the solid and its ink the same coverage.
 // Screen coordinates stay fixed between frames and never animate the mesh.
 fn faded(o:Painted)->bool {
-    if o.params.w>=0. || o.info.y<14. || o.info.y==30. || o.info.y==31. || o.info.y==60. {return false;}
+    var fade=-o.params.w;
+    // Keep the solid trunk as a landmark. Ease away leaves and hanging
+    // fruit as they pass the lens during a slide, mantle or swing.
+    if o.info.y>=90. && o.info.y<=93. && o.info.x< -1. && o.info.x!= -5. {
+        fade=max(fade,1.-smoothstep(.38,.73,distance(o.world,eye())));
+    }
+    if fade<=0. || o.info.y<14. || o.info.y==30. || o.info.y==31. || o.info.y==60. {return false;}
     let dither=fract(52.9829189*fract(dot(floor(o.clip.xy),vec2f(.06711056,.00583715))));
-    return dither < -o.params.w;
+    return dither < fade;
 }
 @fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
     if face||o.info.z<=0.||faded(o) {discard;}
@@ -622,8 +628,16 @@ fn paperAt(uv:vec2f)->vec4f {
                 let sprays=textureSampleLevel(leaves,wrap_sampler,uv,0.).g;
                 rgb*=1.+(sprays-.542)*(.837-.741*smoothstep(11.,54.,dist));
             }
-            if model==93. && id== -4. {
-                rgb=c*(.86+.34*band)+vec3f(.121,.043,.013);
+            if model==93. && id== -4. && c.r>c.g {
+                // Ink the waxy shoulder using the fig's rounded hull.
+                let view=normalize(eye()-pos);
+                let skin=normalize(o.border+.23*n);
+                let glint=dot(skin,normalize(view+vec3f(-.54,-.31,.734)));
+                let close=1.-smoothstep(4.,15.,dist);
+                let rim=1.-plate(abs(dot(view,skin)),.19,.064);
+                rgb=c*(.913+.42*band+brush.g*.347)+vec3f(.144,.067,.038);
+                rgb+=close*vec3f(.667,.672,.476)*(plate(glint,.957,.009)+.28*plate(glint,.874,.011));
+                rgb*=1.-.56*rim*close;
             }
             if model==95. && c.g>.61 && c.b>.67 {
                 rgb=c*(1.13+.092*sin(3.14*tm+pos.x))+vec3f(.037,.144,.263);

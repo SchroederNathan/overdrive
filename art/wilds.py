@@ -291,20 +291,55 @@ def crown(rng, p, radius, depth, hues, phase, uvs, fringe=True):
 
 
 def lanterns(rng, root):
+    # The player can pass right under the lowest fork. Hang each fig on
+    # a separate spur so the red skin, sepal and leaf read in silhouette.
     kit.joint = 3
-    tail = root - UP * 0.57
-    wood([root, tail], [0.025, 0.012], ("3C4930", "617437", "819348", "75862A"))
-    for j in range(8):
-        c = tail + UP * (0.264 - 0.065 * j) + direction(2.4 * j) * (0.135 - 0.012 * j)
-        r = rng.uniform(0.096, 0.132)
-        ring = [c + direction(tau * i / 5) * r for i in range(5)]
-        pts = ring + [c + UP * r * 1.18, c - UP * r * 1.25]
+    twig = ("3C4930", "617437", "819348", "75862A")
+    axis = direction(root.y * 2.7)
+    elbow = root - UP * 0.095 + axis * 0.046
+    tail = root - UP * 0.29 - axis * 0.033
+    wood([root, elbow, tail], [0.029, 0.022, 0.012], twig)
+    for j in range(4):
+        angle = j * 2.4 + root.x
+        d = direction(angle)
+        r = rng.uniform(0.088, 0.107)
+        h = rng.uniform(1.03, 1.34) * r
+        a = elbow.lerp(tail, j / 3)
+        b = a + d * 0.119 + UP * 0.005
+        bud = b + d * 0.068 - UP * (0.052 + 0.017 * j)
+        wood([a, b, bud - UP * 0.017], [0.015, 0.012, 0.009], twig)
+        across = direction(angle + (0.92 if j % 2 else -0.92))
+        blade(
+            b,
+            b + across * 0.12 + UP * 0.033,
+            b + across * 0.222 - UP * 0.046,
+            0.067,
+            ["396632", "C2DC4E", "91B832", "5F942F"],
+        )
+        # A heavy, ribbed body narrows at the stalk. Colour bands turn
+        # from saffron into carmine and pick up a darker blossom scar.
+        c = bud - UP * h
+        dirs = [direction(angle + tau * i / 8) for i in range(8)]
+        rows = [
+            [
+                c + UP * (z * h) + v * (r * width * (1.07 if i % 2 else 1.0))
+                for i, v in enumerate(dirs)
+            ]
+            for z, width in [(-0.91, 0.43), (-0.52, 0.91), (0.09, 1), (0.79, 0.53)]
+        ]
+        rings(
+            rows,
+            [
+                ["B32E39", "DB3930", "BF322B", "DA4023"],
+                ["EF6329", "FF882C", "F37729", "FC8D30"],
+                ["FFAD42", "FFD464", "FFB442", "FFCB52"],
+            ],
+        )
         panels(
-            pts,
-            [(i, (i + 1) % 5, 5) for i in range(5)]
-            + [(i, 6, (i + 1) % 5) for i in range(5)],
-            ["F58426", "FFBE54", "FFC04E", "E25A2A", "DA4921"]
-            + ["A53627", "CD4A22", "DB4C24", "B42D20", "892523"],
+            rows[0] + [c - UP * h] + rows[-1] + [bud],
+            [(i, 8, (i + 1) % 8) for i in range(8)]
+            + [(i + 9, (i + 1) % 8 + 9, 17) for i in range(8)],
+            ["76283A", "9D2731"] * 4 + ["B2C23A", "839727"] * 4,
         )
 
 
@@ -394,7 +429,7 @@ def canopy(rng, species):
                 False,
             )
         if species == FIG and j % 2 == 0:
-            lanterns(rng, elbow + side * 0.036)
+            lanterns(rng, elbow.lerp(tip, 0.29) + side * 0.018)
         if species in (DUSK, BLOOM):
             for h in range(4 if species == DUSK else 2):
                 l = (
