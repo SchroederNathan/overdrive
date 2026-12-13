@@ -165,7 +165,10 @@ def deliver():
             "-map",
             "1:a",
             "-vf",
-            "scale=out_color_matrix=bt709:flags=lanczos+accurate_rnd,format=yuv420p",
+            (
+                "scale=out_color_matrix=bt709:flags=lanczos+accurate_rnd,format=yuv420p,"
+                "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+            ),
             "-colorspace",
             "bt709",
             "-color_trc",
@@ -205,6 +208,8 @@ def deliver():
         check=True,
     )
     tracks = streams(target)
+    if any(tracks["video"].get(k) != "bt709" for k in ("color_space", "color_transfer", "color_primaries")):
+        raise SystemExit("Incomplete BT.709 metadata. fix: check the output filter and libx264 settings")
     if int(tracks["video"]["nb_frames"]) != END or any(
         abs(float(s["duration"]) - END / FPS) > 1 / RATE for s in tracks.values()
     ):
