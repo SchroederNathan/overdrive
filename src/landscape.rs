@@ -581,7 +581,9 @@ impl Scenery {
                             // Small shelves get a single shelter. A wider
                             // shelf also has room to anchor the guy wires.
                             let k = (b.hx * 0.30).min(b.hy * 0.32).min(1.);
-                            let mut shift = (b.hx * 0.86 - 2.61 * k).clamp(0., b.hx * 0.36);
+                            // A runtime upper bound on f32::clamp pulls the
+                            // float-formatting panic into the web build.
+                            let mut shift = (b.hx * 0.86 - 2.61 * k).max(0.).min(b.hx * 0.36);
                             let mut row = y;
                             if b.kind == 4 && area == 2 {
                                 // Workshops stand behind the intake stacks.
