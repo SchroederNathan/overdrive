@@ -12,6 +12,10 @@ From the repository root, run `python3 video/aftershock/stream.py` with Python 3
 
 Copy `target/relay/site/trailer/` to `trailer/` beside the game’s `index.html` in the staging directory. Keep the [player](index.html), both MP4s, poster and [captions](sound.vtt) together. Serve the movies as `video/mp4` with range requests and the captions as `text/vtt`. The browser selects 1080p AV1 or 720p H.264. Both versions preserve the original stereo AAC track and fit under the 25 MiB Pages file limit.
 
+Cloudflare Pages [returns the entire static asset for a byte range](https://developers.cloudflare.com/pages/configuration/serving-pages/). The [seek handler](pages/ranges.mjs) streams just the requested portion. The [routes](pages/_routes.json) restrict function usage to the two movies. All game requests stay static.
+
+Run `node --test video/aftershock/pages/seek.test.mjs` before publishing. With `cf pages deployments create`, include the five files under `trailer/` in the asset manifest and pass `--worker-js target/relay/site/_worker.js --routes-json target/relay/site/_routes.json` separately. Always pair these generated files with the same encode because the handler includes both byte counts. To verify playback, request the first two bytes of each movie from the new deployment. Expect HTTP 206 and a `Content-Range` beginning with `bytes 0-1/` followed by that movie’s file size.
+
 ## Where to edit
 
 | Start | Shot | Source |
