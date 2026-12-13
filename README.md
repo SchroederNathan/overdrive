@@ -206,9 +206,12 @@ OVERSLOP_RECORD=1 cargo test --locked --test pilot -- --nocapture
 bun web/check-inputs.mjs
 bun web/check-shell.mjs
 bun web/replay.mjs
+bun web/replay.mjs --defense
 ```
 
-The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The last one replays `target/pilot/victory.script` in the built WebAssembly module and compares the final state to `target/pilot/victory.hash`. The recording ends as round 31 begins. The pilot also writes shorter recordings for individual movement sequences and encounters.
+The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The default replay plays `target/pilot/victory.script` through the start of round 31 and compares the final state to `target/pilot/victory.hash`.
+
+`--defense` replays nine more runs with their original seeds. Four compare the same escape at low health, two cover repair stock and a Failsafe retry, and three take all six modules through the Court in different pairs. Every run must match its native state hash. Pass a downloaded release directory after the flag to check the published game.
 
 To check enemy movement, run `./game test looking_back_during_a_retreat`. The pilot sprints, slides through a half turn, and backs up while watching the pack. It checks every tick for sudden jumps by nearby or visible enemies. After recording the pilot, use `target/pilot/pursuit.script` and 780 frames in the capture command below to watch the same chase.
 

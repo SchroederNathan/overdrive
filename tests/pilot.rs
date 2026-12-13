@@ -286,20 +286,30 @@ impl Pilot {
     }
 
     fn record(&self, name: &str) {
-        if self.seed != SEED || std::env::var_os("OVERSLOP_RECORD").is_none() {
-            return;
+        if self.seed == SEED && std::env::var_os("OVERSLOP_RECORD").is_some() {
+            self.write_script(name);
         }
+    }
+
+    fn write_script(&self, name: &str) {
         std::fs::create_dir_all("target/pilot").unwrap();
         let path = format!("target/pilot/{name}.script");
         std::fs::write(&path, &self.script).unwrap();
-        if name == "victory" {
-            std::fs::write(
-                "target/pilot/victory.hash",
-                format!("{} {:016x}\n", self.tick, self.host.sim().hash()),
-            )
-            .unwrap();
-        }
         eprintln!("{name}: {} frames, {path}", self.tick);
+    }
+
+    // The web replay must start from the same seed as the native pilot.
+    // Keep the two-field hash file for the default capture.
+    fn record_replay(&self, name: &str) {
+        if std::env::var_os("OVERSLOP_RECORD").is_none() {
+            return;
+        }
+        self.write_script(name);
+        let mut pin = format!("{} {:016x}", self.tick, self.host.sim().hash());
+        if self.seed != SEED {
+            pin.push_str(&format!(" {}", self.seed));
+        }
+        std::fs::write(format!("target/pilot/{name}.hash"), pin + "\n").unwrap();
     }
 }
 
@@ -481,7 +491,11 @@ fn complete(seed: u64, build: Build, last: u32) -> State {
         "seed {seed} through {last}: {hits_taken} hits taken, {low_hp} minimum HP, {casts} casts, {jumps} jumps, {dodges} dodges, {} earned, {} spent",
         s.earned, s.earned + 100 - s.credits
     );
-    p.record("victory");
+    if seed == SEED {
+        p.record_replay("victory");
+    } else if build.defense.is_some() {
+        p.record_replay(&format!("survival-{seed}"));
+    }
     s
 }
 
@@ -902,11 +916,12 @@ fn wounded(slot: Option<usize>) -> Pilot {
 
 #[test]
 fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() {
-    for (slot, wounded_hp, three_seconds, recovered, shield) in [
-        (None, 42, 42, 42, 0),
-        (Some(0), 42, 42, 57, 0),  // Mend
-        (Some(1), 42, 45, 51, 0),  // Pacemaker
-        (Some(4), 44, 44, 44, 18), // Dynamo absorbs a hit on the way in
+    for (name, slot, wounded_hp, three_seconds, recovered, shield) in [
+        ("retreat-none", None, 42, 42, 42, 0),
+        ("retreat-mend", Some(0), 42, 42, 57, 0),
+        ("retreat-pacemaker", Some(1), 42, 45, 51, 0),
+        // Dynamo absorbs a hit on the way in.
+        ("retreat-dynamo", Some(4), 44, 44, 44, 18),
     ] {
         let mut p = wounded(slot);
         assert_eq!(p.state().health, wounded_hp);
@@ -917,6 +932,7 @@ fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() 
         assert_eq!((s.wave, s.kills), (1, 0));
         assert_eq!((s.health, s.barrier), (recovered, shield));
         p.check_replay();
+        p.record_replay(name);
     }
 }
 
@@ -935,6 +951,7 @@ fn an_early_repair_is_available_once_even_after_a_reroll() {
     assert_eq!((s.health, s.credits, s.defense.count()), (67, 5, 0));
     assert_eq!(s.shop.message(), "SOLD OUT");
     p.check_replay();
+    p.record_replay("early-repair");
 }
 
 #[test]
@@ -965,4 +982,5 @@ fn failsafe_absorbs_followup_damage_but_a_retry_starts_clean() {
     assert_eq!((fresh.health, fresh.barrier, fresh.credits), (100, 0, 100));
     assert_eq!(fresh.defense, Default::default());
     p.check_replay();
+    p.record_replay("failsafe-retry");
 }
