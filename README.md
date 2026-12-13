@@ -1,6 +1,6 @@
 # OVERSLOP
 
-**[Play OVERSLOP](https://range-07.pages.dev)** · [Fly over the basin · 18 seconds](video/OVERSLOP-Basin.mp4) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
+**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [Fly over the basin · 18 seconds](video/OVERSLOP-Basin.mp4) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
 
 The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
@@ -8,7 +8,7 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 ## Your first run
 
-Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. For a first taste of the powers, press **Q** to switch from Mods to Powers, **1** to buy Gravity Bomb, then **B** to resume. Press **T** to cast it when the pack closes in.
+Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. From Mods, press **Q** for Defense and **5** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
 
 The first six machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
@@ -20,7 +20,7 @@ Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wal
 
 [![Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate, captured in the game](docs/basin.jpg)](video/OVERSLOP-Basin.mp4)
 
-Follow the old pressure network from the southern waterworks to the Hollow Court, or cut across it anywhere. Nine elevated routes connect 33 ledges. Open the map with **M** to see all 38 bridges, including the 24 sloping spans. The ground routes stay open underneath.
+Follow the old pressure network from the southern waterworks to the Hollow Court, or cut across it anywhere. Nine elevated routes connect 33 ledges. Open the map with **M** to see all 38 bridges, including the 24 sloping spans. The ground routes stay open underneath. The arrows on depot signs point toward launch pads. Each number gives the straight-line distance in meters. Green markers on the map show the pad locations.
 
 | District | What to look for | Where to go |
 | --- | --- | --- |
@@ -39,11 +39,30 @@ Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges a
 
 Open **Build** during a fight or between rounds. The action and the next wave's countdown stop until you resume. Regular enemies pay **6 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
 
-![Round 16 in the Powers tab with six installed mods, a Mk 2 Gravity Bomb and 171 credits](docs/build.jpg)
+![Round 16 in the Powers tab with four installed mods, Gravity Bomb and 61 credits](docs/build.jpg)
+
+### Defense
+
+Open **B → Defense** for two dedicated slots alongside your eight mods. From Mods, **Q** takes you straight there. All six modules are always on the menu. Your choices last until the end of the run. Select an installed module again to buy its second rank for the original price plus 100 CR.
+
+![The Defense shop with health modules in the top row, shield modules below and one service per row](docs/defense.jpg)
+
+| Card | Cost | Trigger | Rank I | Rank II |
+| --- | ---: | --- | --- | --- |
+| 1 · Mend | 85 CR | Avoid hits for 4 seconds | Heal 3 HP/s up to 70 HP | Heal 5 HP/s up to 85 HP |
+| 2 · Pacemaker | 90 CR | Travel 30 m above 9 m/s | Heal 3 HP | Heal 5 HP |
+| 3 · Siphon | 95 CR | Every third kill | Heal 6 HP | Heal 9 HP |
+| 5 · Dynamo | 100 CR | Start with 18 shield, then avoid hits for 3 seconds | Recharge 4/s up to 18 | Recharge 6/s up to 26 |
+| 6 · Backfeed | 85 CR | Cast an equipped power | Add 12 shield | Add 20 shield |
+| 7 · Failsafe | 95 CR | Survive a hit that leaves you at 1–35 HP | Add 22 shield, 30 s cooldown | Add 30 shield, 20 s cooldown |
+
+For an immediate recovery, **4 · Pit Stop** repairs up to 25 HP for 75 CR. **8 · Reserve** fills the shield to 30 for 110 CR. Both are on the menu from the first round. Each uses no slot and restocks after a clear.
+
+Pair **Pacemaker and Dynamo** to recover while you pull away from the pack. For a build that spends more time in the fight, combine **Siphon and Backfeed** with a power and Recycle. The bars above your movement meter track your recovery. Even a fully shielded hit resets the Mend and Dynamo timers. Stored shield caps at 30. Kinetic Guard adds a separate eight-point shield that takes damage first and expires after one second.
 
 ### Arsenal and Powers
 
-Press **B**, then **E** from Mods to open Arsenal. Choose **1–8** or click a card. Each purchase equips the item. Select the equipped card again to buy **Mk 2 for 180 CR** and **Mk 3 for 310 CR**. Each rank adds 20% of base damage along with the card's listed upgrade. **X** cycles through owned items. Each keeps its own ammo count. The reload reminder appears at 25% or less.
+Press **B**, then **E** from Mods to open Arsenal. Choose **1–8** or click a card. Each purchase equips the item. Select the equipped card again to buy **Mk 2 for 180 CR** and **Mk 3 for 310 CR**. Each rank adds 20% of base damage along with the card's listed upgrade. During play, **X** cycles through owned items. Each keeps its own ammo count. The reload reminder appears at 25% or less.
 
 ![The eight Arsenal cards, including the equipped Yellowjacket and its first upgrade](docs/arsenal.jpg)
 
@@ -68,13 +87,13 @@ The **Powers** tab equips an independent ability on **T**. Select it again for t
 
 ### Mods and services
 
-Choose up to **eight mods** from a pool of 18. Three cards appear at a time. Each installed mod adds 15 CR to the price of the next one. Rerolling costs 20 CR, then 10 CR more each time up to 100 CR. Each clear deals fresh cards and resets the reroll price. Your level counts installed mods and every rank of the weapons and powers you own.
+Choose up to **eight mods** from a pool of 18. Three cards appear at a time. Each installed mod adds 15 CR to the price of the next one. Rerolling costs 20 CR, then 10 CR more each time up to 100 CR. Each clear deals fresh cards and resets the reroll price. Your level counts installed mods and every rank of the weapons, powers and defense modules you own.
 
 - **Slide into a crowd** with Frost Trail. Shatter makes frozen enemies explode on defeat, and Overdraft pays 5 extra CR for each close kill.
 - **Chain wall runs and dodges** with Slipstream. Each wall run refreshes your dodge. Static Dash shocks enemies and Kinetic Guard grants a brief shield when you dodge.
 - **Keep casting** with Capacitor and Recycle. Capacitor cuts the base cooldown by 25% and every kill takes another half-second off the remaining time. Add Supernova for 35% more radius or Aftershock for a second, weaker pulse.
 
-Once all eight slots are full, **Services** replaces Mods. Pit Stop heals up to 25 HP for 75 CR, Reserve sets your shield to 30 HP for 110 CR, and Overclock halves the cooldown of your next three casts for 130 CR. Each service restocks after a clear.
+Once all eight mod slots are full, **Services** replaces Mods. It shares Pit Stop and Reserve stock with Defense and adds Overclock for 130 CR. Overclock halves the cooldown of your next three casts.
 
 ## Survive the waves
 
@@ -112,7 +131,8 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 | F / G | Inspect the weapon / check the gloves |
 | B | Open Build or resume play |
 | Q / E in Build | Browse tabs |
-| 1–8 in Arsenal, 1–3 on other tabs | Buy, equip or upgrade a card |
+| X in Build | Jump between Mods and Powers or between Arsenal and Defense |
+| 1–8 in Arsenal and Defense, 1–3 in Mods and Powers | Buy, equip or upgrade a card |
 | R in Mods | Pay to reroll the three offers |
 | M | Open or close the map |
 | P | Pause or resume |
@@ -169,9 +189,9 @@ Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context s
 
 The native window, web game and offline capture share the same 60 Hz [simulation](src/sim.rs). [Movement](src/motion.rs) and [enemy navigation](src/enemies.rs) use the same [terrain](src/world.rs). The [renderer](src/render.rs) combines the [landscape](src/landscape.rs), [ink shader](src/ink.wgsl), [effects](src/effects.wgsl) and [HUD](src/hud.rs).
 
-The [pilot](tests/pilot.rs) plays through the native keyboard and mouse input path. It buys gear, spends credits on mods, casts powers and reacts to incoming attacks. The Arc Comet and Gravity Bomb run clears the Court and enters round 31. Two other runs clear 16 rounds with Solar Flare and Fire Bomb, then Void Prism and Storm Grenade. A longer run verifies the second Court and the return to the basin in round 61. Each of these runs replays the same input and compares final state hashes.
+The [pilot](tests/pilot.rs) plays through the native keyboard and mouse input path. It buys gear, spends credits on mods, casts powers and reacts to incoming attacks. The Arc Comet and Gravity Bomb recording pairs Dynamo with Pacemaker and enters round 31. Three defense runs upgrade all six modules across three pairs and clear the Court. Two other runs clear 16 rounds with Solar Flare and Fire Bomb, then Void Prism and Storm Grenade. A longer run verifies the second Court and the return to the basin in round 61. Each of these runs replays the same input and compares final state hashes.
 
-Separate scenarios cover the eight entries, traversal, shop pauses, rejected purchases, death and retry. The [build tests](src/build.rs) cover stock, upgrades and service eligibility. [Mod tests](src/build/triggers.rs) check chain reactions and payouts. The [power tests](src/powers/tests.rs) cover charge, flight, impact and cooldowns, and the [boss tests](src/enemies/boss.rs) check all six attack patterns and their counters.
+Separate scenarios cover the eight entries, traversal, shop pauses, rejected purchases, death and retry. In the wounded-run test the pilot takes real hits, then sprints for nine seconds without a kill. It compares health and shield recovery against the same escape with no module. The [build tests](src/build.rs) cover stock, upgrades and service eligibility. The [defense tests](src/build/defense/tests.rs) exercise all 30 purchase orders, cooldowns and shield priority. [Mod tests](src/build/triggers.rs) check chain reactions and payouts. The [power tests](src/powers/tests.rs) cover charge, flight, impact and cooldowns, and the [boss tests](src/enemies/boss.rs) check all six attack patterns and their counters.
 
 | Command | What it checks |
 | --- | --- |
@@ -224,13 +244,15 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 
 OVERSLOP uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then adds painted cracks and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed mesh edges so the ink follows the animation. The [sky shader](src/effects.wgsl) combines four moving cloud layers into sunlit crowns and blue undersides.
 
+The [placement tests](src/landscape/placement.rs) check baked feet, cliff crowns, sign visibility, street clearances and reservoir fittings across the basin. When changing a mesh, rerun `./game test landscape::` and inspect the affected sites.
+
 The [power effects](src/powers/visual.rs) and [ability shader](src/abilities.wgsl) follow the [saved cast](src/powers.rs) from the glove to the impact point. They draw the gravity vortex, ground fire and linked lightning. [Enemy strikes](src/enemies/strikes.rs) and [boss warnings](src/enemies/telegraphs.rs) use the attack clocks and target positions from the simulation.
 
 Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) and use its FPS camera. The 60 fps timeline contains Ready (frame 1), Fire (2–9), Reload (10–113), Inspect (114–257) and Gloves (258–413).
 
 [Frontier.blend](assets/Frontier.blend) contains 71 editable meshes in seven collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
 
-[Basin.blend](assets/Basin.blend) adds 30 editable models. [The district bake](art/basin.py) loads [the vegetation and geology kit](art/wilds.py) and exports `assets/basin.bin`. Each model keeps its mounting point as the origin. The animated parts carry joint IDs for the [vertex shader](src/ink.wgsl). [District placements](src/landscape/districts.rs) use the same shelves and water levels as the game. [High routes](src/world/routes.rs) join pairs of shelves and their slopes also drive the grapple and bridge rendering.
+[Basin.blend](assets/Basin.blend) adds 31 editable models, including the hulls beneath the floating markets. [The district bake](art/basin.py) loads [the vegetation and geology kit](art/wilds.py) and exports `assets/basin.bin`. Each model keeps its mounting point as the origin. The animated parts carry joint IDs for the [vertex shader](src/ink.wgsl). [District placements](src/landscape/districts.rs) use the same shelves and water levels as the game. [High routes](src/world/routes.rs) join pairs of shelves and their slopes also drive the grapple and bridge rendering.
 
 [Arsenal.blend](assets/Arsenal.blend) contains seven additional articulated models. The [Arsenal bake](art/arsenal.py) exports their meshes and the eight shop portraits. The [animation bake](art/arsenal_motion.py) creates the hand and item tracks used by [the runtime](src/grapple/arsenal.rs). The [Store library](assets/Store.blend) and [store bake](art/store.py) provide the original miniatures and Powers illustrations.
 
