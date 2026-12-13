@@ -723,6 +723,8 @@ impl Ink {
             // The simplified batch still carries the original material ID.
             let bucket = if matches!(id, 19 | 20) && dist > 148. * 148. {
                 landscape::DISTANT_WALL + (id - 19)
+            } else if id == 59 && dist > 66. * 66. {
+                landscape::DISTANT_MAST
             } else if (landscape::WARD..landscape::WARD + landscape::FRONTAGES).contains(&id)
                 && dist > 110. * 110.
             {
@@ -802,11 +804,40 @@ impl Ink {
         items.extend_from_slice(&self.cast.shadows);
         for id in [
             14, 22, 24, 45, 47, 51, 71, 72, 73, 75, 76, 77, 78, 79, 81, 82, 83, 84, 87, 90, 91, 92,
-            93, 98,
+            93, 98, 59, 130, 131,
         ] {
             for t in &sorted[id] {
                 let [x, y] = [t.0[0], t.0[1]];
                 if s.prefs.shadows == 0 || s.distance([x, y]) > 65. {
+                    continue;
+                }
+                if matches!(id, 59 | 130 | 131) {
+                    // One print per assembly. The fragment coordinates carry
+                    // all feet, including the separate stays on a weather mast.
+                    let (w, d, shape) = match id {
+                        59 => (2.56, 1.96, 10.),
+                        131 => (4.56, 2.64, 11.),
+                        _ => (3.38, 3.38, 4.),
+                    };
+                    let mut z = t.0[2];
+                    let mut slope = [0.; 2];
+                    if id == 59 && z < world::ground(x, y) {
+                        z = world::ground(x, y);
+                        slope = [
+                            world::ground(x + 0.5, y) - world::ground(x - 0.5, y),
+                            world::ground(x, y + 0.5) - world::ground(x, y - 0.5),
+                        ];
+                    }
+                    items.push(
+                        Item::place(
+                            30,
+                            [x, y, z + 0.025],
+                            [w * t.0[4], d * t.0[5], 1.],
+                            t.0[3],
+                            shape,
+                        )
+                        .slope(slope[0], slope[1]),
+                    );
                     continue;
                 }
                 let k = match id {

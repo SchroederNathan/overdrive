@@ -888,6 +888,7 @@ if __name__ == "__main__":
             bpy.data.objects.remove(obj, do_unlink=True)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import actors
+    import courier
 
     cast = actors.bake()
     for k in range(14):
@@ -901,6 +902,7 @@ if __name__ == "__main__":
     runpy.run_path(str(Path(__file__).with_name("biome.py")))["biome"](
         begin, solid, loft, tube, box, finish
     )
+    courier.mast(sys.modules[__name__])
     body, source = cast[14]
     models.append(body)
     objects.append(source)

@@ -43,7 +43,7 @@ fn surfaces() -> Vec<Option<Surface>> {
                     // sub-pixel fittings, leaves still cast the shadow of the crown.
                     19 | 20 => f[6..9] != [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][id - 19],
                     37 => f[9] != 3,
-                    71..=88 | 130 => f[9] == 0,
+                    59 | 71..=88 | 130 => f[9] == 0,
                     90..=93 => f[9] < 2,
                     102..=117 => !matches!(f[9], 1 | 3 | 5),
                     _ => true,

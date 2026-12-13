@@ -607,21 +607,3 @@ def biome(begin, solid, loft, tube, box, finish):
             n=8,
         )
     finish()
-
-    begin("Weather mast")
-    tube((0, 0, -0.68), (0, 0, 7.51), 0.106, "373134", 0.052, 6)
-    for i in range(4):
-        tube((0, 0, 5.0 + i * 0.62), (0, 0, 5.23 + i * 0.62), 0.111, "FED751", n=6)
-    for x, y in [(1.0, 0.0), (-1.0, 0.0), (0.0, 0.75)]:
-        tube((x, y, -0.17), (0, 0, 4.46), 0.032, "533A34", n=4)
-    for i in range(6):
-        a = i * 0.45
-        b = a + 0.45
-        start = V((a, 0.13 * sin(i * 1.33), 7.38 - 0.15 * a))
-        end = V((b, 0.13 * sin((i + 1) * 1.33), 7.38 - 0.15 * b))
-        solid(
-            [start, end, end - up * (1.11 - 0.29 * b), start - up * (1.11 - 0.29 * a)],
-            [(0, 1, 2, 3)],
-            "FFD23A" if i in (1, 2) else "E14A2A",
-        )
-    finish()

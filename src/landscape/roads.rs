@@ -262,7 +262,7 @@ pub(super) fn furnishings() -> Vec<Decor> {
                 at,
                 size,
                 yaw,
-                if id == 19 {
+                if matches!(id, 19 | 59) {
                     sector(at[0], at[1]) as f32
                 } else {
                     0.

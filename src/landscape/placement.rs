@@ -32,6 +32,47 @@ fn bounds(item: Item) -> [[f32; 3]; 2] {
 }
 
 #[test]
+fn weather_masts_fly_the_local_colours_with_room_to_turn() {
+    let mut seen = [0; 4];
+    let (points, faces) = field_parts().nth(59).unwrap();
+    for d in scenery().iter().filter(|d| d.id == 59) {
+        let (_, [x, y, z], [w, h, k], yaw) = d.item.placement();
+        let area = sector(x, y);
+        seen[area] += 1;
+        assert_eq!(d.item.style(), area as f32);
+        let (s, c) = sin_cos(yaw);
+        for i in 1..=10 {
+            let u = 0.263 * w * i as f32;
+            // The cloth bows across the wind, never along the pole-to-tip
+            // axis. Adding its full flutter to the length overestimates reach.
+            for j in -2..=2 {
+                let v = 0.53 * h * (i as f32 * 0.1) * (j as f32 * 0.5);
+                for b in nearby(x + u * c + v * s, y - u * s + v * c, 0.14) {
+                    assert!(
+                        b.top < z + 5.43 * k || b.base > z + 7.04 * k,
+                        "streamer on {x},{y} blows through {b:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert!(seen.iter().all(|&n| n >= 25));
+    let heights = |link| {
+        faces
+            .chunks_exact(10)
+            .filter(move |f| f[9] == link)
+            .flat_map(corners)
+            .map(|i| f32::from_le_bytes(points[i * 16 + 8..i * 16 + 12].try_into().unwrap()))
+    };
+    let cloth = heights(1).reduce(f32::max).unwrap();
+    let rotor = heights(2).reduce(f32::min).unwrap();
+    // Even at full vertical flutter neither tail can catch a cup.
+    assert!(cloth + 0.15 < rotor);
+    let collar = heights(3).reduce(f32::max).unwrap();
+    assert!(collar + 0.15 < heights(1).reduce(f32::min).unwrap());
+}
+
+#[test]
 fn depot_roof_equipment_has_footing_and_separate_bays() {
     let mut cabins = 0;
     let mut tanks = 0;

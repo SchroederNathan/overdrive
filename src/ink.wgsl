@@ -279,9 +279,25 @@ fn transform(v:Vertex,line:bool)->Painted{
             if model==70. && abs(o.local.x)<.72 && o.local.z>1.6 {
                 p.z+=.19*sin(tm*1.8+t.at.y);
             }
-            if model==59. && p.z>5. && p.x>.02 {
-                p.y+=p.x*.077*sin(4.8*tm-p.x*3.+t.at.x);
-                p.z+=p.x*.041*cos(tm*3.4-p.x*2.);
+            if model==59. {
+                let gust=t.at.y*.138+t.at.x*.076+tm*1.3;
+                if id== -2. {
+                    let area=u32(t.params.x);
+                    let dye=array<vec3f,4>(vec3f(.969,.223,.133),vec3f(.054,.699,.755),vec3f(1.,.415,.087),vec3f(.671,.217,.721))[area];
+                    let stripe=array<vec3f,4>(vec3f(1.,.944,.748),vec3f(1.,.756,.17),vec3f(.181,.337,.472),vec3f(1.,.828,.247))[area];
+                    color=select(select(dye,dye*.624,color.r<.79),stripe,color.g>.85);
+                    let flap=tm*4.3-p.x*3.18+sin(gust)*.57;
+                    let flex=max(0.,p.x-.066);
+                    p.y+=flex*.117*sin(flap);
+                    p.z+=flex*.047*cos(flap+.92);
+                    n=normalize(n+vec3f(.312*flex*cos(flap)*n.y,0.,0.));
+                }else if id== -3. {
+                    let spin=tm*2.94-.734*cos(gust)+t.at.y;
+                    p=vec3f(rotate(p.xy,spin),p.z);
+                    n=vec3f(rotate(n.xy,spin),n.z);
+                }else if id== -4. {
+                    o.params.w=min(t.params.w,-smoothstep(42.,66.,distance(t.at.xy,eye().xy)));
+                }
             }
             if model==55. {
                 let t0=fract(color.r+tm*(.92+.41*fract(color.r*51.)));
@@ -349,7 +365,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9.)) {
+            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }
@@ -414,6 +430,20 @@ fn cel(light:f32,width:f32)->f32{
 }
 @fragment fn shadow(o:Painted)->@location(0) vec4f{
     let p=o.local.xz-vec2f(0.,.5);
+    if o.params.x==10. {
+        let q=p*vec2f(2.56,1.96);
+        let shoe=min(length(vec2f(abs(q.x)-.864,q.y)),length(q-vec2f(0.,.612)));
+        let d=min(shoe-.149,length(q)-.312);
+        return vec4f(.054,.036,.087,.29*(1.-smoothstep(.013,.19,d))+.281*(1.-smoothstep(.01,.063,d)));
+    }
+    if o.params.x==11. {
+        let q=p*vec2f(4.56,2.64);
+        let canopy=length(abs(q-vec2f(0.,.018))-vec2f(1.848,.879));
+        let bench=length(abs(q+vec2f(0.,.1665))-vec2f(1.149,.5425));
+        let body=length(max(abs(q+vec2f(0.,.1665))-vec2f(1.09,.52),vec2f(0.)));
+        let a=.46*(1.-smoothstep(.072,.243,min(canopy,bench)));
+        return vec4f(.059,.039,.103,a+.21*(1.-smoothstep(.0,.48,body)));
+    }
     if o.params.x==9. {
         let leaf=noise(o.world.xy*2.6)+.38*noise(o.world.xy*7.);
         let shape=length(p)+.081*sin(p.x*23.+p.y*17.)+.08*leaf;
@@ -772,7 +802,11 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=facade(o,n,band,dist);
     }else if model==101. && id== -2. {
         rgb=c;
-    }else if (model>=71. && model<=89.) || model==98. || model==101. || model==130. || model==131. {
+    }else if model==59. && id== -2. {
+        let weave=paperAt(o.local.xz*vec2f(.53,.782));
+        let fold=.728+.274*plate(abs(l),.427,.046)+.104*plate(abs(l),.77,.027);
+        rgb=c*(fold+.632*weave.b)+vec3f(.081,.042,.02);
+    }else if model==59. || (model>=71. && model<=89.) || model==98. || model==101. || model==130. || model==131. {
         rgb=metalwork(o,rgb,n,band,dist);
     }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);

@@ -111,6 +111,17 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         let (vertices, indices) = model_data(source, &crown, 90 + i, false);
         kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
     }
+    // The flag and cups move at all ranges. The windlass, gauge and
+    // fasteners sit on the opaque body and can drop away independently.
+    let (source, faces) = field_parts().nth(59).unwrap();
+    let signal: Vec<_> = faces
+        .chunks_exact(10)
+        .filter(|f| f[9] < 3)
+        .flatten()
+        .copied()
+        .collect();
+    let (vertices, indices) = model_data(source, &signal, 59, false);
+    kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
     kit
 }
 
@@ -120,6 +131,7 @@ const RIDGES: usize = WARD + FRONTAGES + 4;
 pub(crate) const DISTANT_WALL: usize = CITRUS + 1;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
+pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
 
 fn shell(faces: &[u8], offset: usize) -> Vec<u8> {
     let paint = [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][offset];
@@ -485,7 +497,12 @@ struct Scenery(Vec<Decor>);
 
 impl Scenery {
     fn put(&mut self, id: usize, at: [f32; 3], size: [f32; 3], angle: f32, limit: f32) {
-        self.styled(id, at, size, angle, 0., limit)
+        let style = if id == 59 {
+            sector(at[0], at[1]) as f32
+        } else {
+            0.
+        };
+        self.styled(id, at, size, angle, style, limit)
     }
     fn styled(
         &mut self,
@@ -773,13 +790,15 @@ impl Scenery {
                             );
                             if b.hx >= 4.65 {
                                 let turn = if side < 0. { 0. } else { PI };
-                                self.put(
-                                    59,
-                                    [x - side * b.hx * 0.61, row, z],
-                                    [0.94, 0.91, 1.35],
-                                    turn + angle * 0.35,
-                                    178.,
-                                );
+                                let mast = x - side * b.hx * 0.61;
+                                // The adjacent intake can stand taller than
+                                // the pennant. Fly down the ledge in that bay.
+                                let heading = if floor(mast - side * 2.57, row) > z + 7.3 {
+                                    FRAC_PI_2
+                                } else {
+                                    turn + angle * 0.35
+                                };
+                                self.put(59, [mast, row, z], [0.94, 0.91, 1.35], heading, 178.);
                             }
                         }
                     } else {
