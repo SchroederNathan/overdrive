@@ -436,7 +436,7 @@ struct Overlay {
     }else if t.size.w!=0. {
         xy=t.at.xy+t.at.zw*.5+rotate((uv-.5)*t.at.zw,t.size.w);
     }
-    if t.size.z>=32. {xy.x+=(.5-uv.y)*t.at.w*.119;}
+    if t.size.z>=32. && t.size.z<128. {xy.x+=(.5-uv.y)*t.at.w*.119;}
     o.clip=vec4f(xy*vec2f(2./(900.*aspect()),-2./900.)+vec2f(-1.,1.),1.,1.);
     o.uv=uv;o.paint=t.size;
     return o;
@@ -450,6 +450,7 @@ fn printLabel(o:Overlay)->vec4f{
     let p=o.uv*2.-1.;
     let dist=length(p);
     let taxi=abs(p.x)+abs(p.y);
+    if k==128u {return vec4f(chartTerrain(o.uv,pixel),1.);}
     if k>=10u && k<=15u {
         let i=k-10u;
         let cell=vec2f(f32(i%3u),f32(i/3u));

@@ -37,6 +37,7 @@ pub(crate) fn hud_slots(s: &State) -> usize {
 const FONT: &[u8] = include_bytes!("../assets/letters.bin");
 
 #[derive(Clone, Copy, Default)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct Item([f32; 12]);
 impl Item {
     pub(crate) fn placement(self) -> (usize, [f32; 3], [f32; 3], f32) {
@@ -388,6 +389,7 @@ impl Producer for Ink {
             include_str!("court.wgsl"),
             include_str!("ink.wgsl"),
             include_str!("air.wgsl"),
+            include_str!("chart.wgsl"),
             include_str!("effects.wgsl")
         );
         #[cfg(feature = "handheld")]

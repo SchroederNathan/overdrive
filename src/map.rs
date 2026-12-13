@@ -2,7 +2,9 @@
 //! launch pads and player marker all use the gameplay coordinate system.
 use super::*;
 
-const LAND: [u32; 4] = [0x28534E, 0x274A67, 0x663F37, 0x41395E];
+// A full chart is one overlay quad. Glyphs occupy 32..128.
+const RELIEF: u32 = 128;
+const LABEL_SCALE: f32 = 0.022;
 const ACCENT: [u32; 4] = [0x88F2BE, 0x8BCDF7, 0xFFAA75, 0xCEA9FC];
 const WATER: u32 = 0x2AC2E5;
 const BRIDGE: u32 = 0xFFDB8B;
@@ -24,8 +26,8 @@ impl Chart {
 
     // Fit names into open ground between bridges, pads and the Court.
     fn district(self, index: usize) -> [f32; 4] {
-        let [x, y] = self.pin([[-230., 65.], [-158., 351.], [226., 444.], [-287., 840.]][index]);
-        let size = self.side * 0.024;
+        let [x, y] = self.pin([[-192., 89.], [-128., 342.], [260., 446.], [-270., 840.]][index]);
+        let size = self.side * LABEL_SCALE;
         [
             x,
             y,
@@ -118,75 +120,7 @@ impl Hud<'_> {
         );
         self.shape([left - 2., top - 2., side + 4., side + 4.], COOL, 1., 0, 0.);
 
-        // Find each border from the same sector function used by the world.
-        // A few columns of fill and a connected line follow the winding passes.
-        self.shape([left, top, side, side], LAND[0], 1., 0, 0.);
-        const COLUMNS: usize = 18;
-        for (sector, &color) in LAND.iter().enumerate().skip(1) {
-            let mut prev: Option<[f32; 2]> = None;
-            for i in 0..=COLUMNS {
-                let x = -500. + 1000. * i as f32 / COLUMNS as f32;
-                let (mut lo, mut hi) = (-140., 860.);
-                for _ in 0..9 {
-                    let y = (lo + hi) * 0.5;
-                    if world::sector(x, y) < sector {
-                        lo = y;
-                    } else {
-                        hi = y;
-                    }
-                }
-                let [u, v] = c.pin([x, hi]);
-                if let Some([a, b]) = prev {
-                    self.shape([a, top, u - a + 0.3, (v + b) * 0.5 - top], color, 1., 0, 0.);
-                    self.line([a - 0.6, b], [u + 0.6, v], 8., INK);
-                }
-                prev = Some([u, v]);
-            }
-        }
-        // Sample the outcrops across the entire basin. A capped stride
-        // keeps the marker budget independent of the number of rock meshes.
-        let peaks = world::blocks().iter().filter(|b| b.top - b.base > 15.);
-        let stride = peaks.clone().count().div_ceil(68).max(1);
-        for b in peaks.step_by(stride) {
-            let [x, y] = c.pin([b.x, b.y]);
-            let w = (b.hx * 2. * unit).max(6.);
-            let h = (b.hy * 2. * unit).max(6.);
-            let k = if b.kind == 0 { 2 } else { 0 };
-            self.shape([x - w * 0.5 + 1., y - h * 0.5 + 3., w, h], INK, 0.51, k, 0.);
-            self.shape([x - w * 0.5, y - h * 0.5, w, h], COOL, 0.21, k, 0.);
-        }
-        // Draw the track network by sampling the exact terrain material.
-        // Each segment links neighbouring samples of the same warped contour.
-        const STEPS: usize = 15;
-        for along_x in [false, true] {
-            for lane in -5..=9 {
-                let mut prev = None;
-                for i in 0..=STEPS {
-                    let axis =
-                        (if along_x { -500. } else { -140. }) + 1000. * i as f32 / STEPS as f32;
-                    let base = 96. * lane as f32;
-                    let mut side = base;
-                    for _ in 0..4 {
-                        let [u, v] = if along_x {
-                            world::survey(axis, side)
-                        } else {
-                            world::survey(side, axis)
-                        };
-                        side += base - if along_x { v } else { u };
-                    }
-                    let [x, y] = if along_x { [axis, side] } else { [side, axis] };
-                    if !(-500. ..=500.).contains(&x) || !(-140. ..=860.).contains(&y) {
-                        prev = None;
-                        continue;
-                    }
-                    let pt = c.pin([x, y]);
-                    if let Some(prev) = prev {
-                        self.line(prev, pt, 1.65, 0x799391);
-                    }
-                    prev = Some(pt);
-                }
-            }
-        }
+        self.shape([left, top, side, side], WHITE, 1., RELIEF, 0.);
         for [x, y] in world::FALLS {
             let depth = (1..80)
                 .find(|n| world::water(x, y - *n as f32).is_none())
@@ -197,23 +131,17 @@ impl Hud<'_> {
             self.shape([u - w * 0.5, v, w, h], WATER, 1., 1, 0.);
             self.line([u - w * 0.5, v + 2.], [u + w * 0.5, v + 2.], 3., CYAN);
         }
-        for i in 1..10 {
-            let offset = side * i as f32 / 10.;
-            self.shape([left + offset, top, 1., side], WHITE, 0.14, 0, 0.);
-            self.shape([left, top + offset, side, 1.], WHITE, 0.14, 0, 0.);
-        }
-
-        for span in world::spans().iter().filter(|s| !s.arch()) {
+        for span in world::spans() {
             let [a, b] = c.bridge(span);
-            self.line(a, b, 6., INK);
-            self.line(a, b, 3., BRIDGE);
+            self.line(a, b, 5.8, INK);
+            self.line(a, b, if span.arch() { 3.5 } else { 2.6 }, BRIDGE);
             for [x, y] in [a, b] {
                 self.mark(x, y, 7., BRIDGE, 0);
             }
         }
         for (i, &label) in DISTRICTS.iter().enumerate() {
             let [x, y, w, h] = c.district(i);
-            let size = side * 0.024;
+            let size = side * LABEL_SCALE;
             self.slab(x, y, w, h, INK);
             self.centered(x + w * 0.5, y + (h - size) * 0.5, size, ACCENT[i], label);
         }
@@ -361,7 +289,11 @@ impl Hud<'_> {
                 if TOUCH {
                     "HOLD GRAPPLE TO SWING."
                 } else {
-                    "HOLD E TO GRAPPLE A SURFACE."
+                    [
+                        "HOLD E TO GRAPPLE A SURFACE.",
+                        "HOLD Z TO GRAPPLE A SURFACE.",
+                        "HOLD H TO GRAPPLE A SURFACE.",
+                    ][s.prefs.hook as usize]
                 },
             );
         }
@@ -461,6 +393,34 @@ fn launch_points_and_royal_arena_stay_on_the_chart() {
 }
 
 #[test]
+fn every_walkable_span_marks_both_landings_on_the_printed_chart() {
+    let mut items = Vec::new();
+    let chart = Chart {
+        left: 36.,
+        top: 54.,
+        side: 555.,
+    };
+    Hud {
+        items: &mut items,
+        scale: 1.,
+        origin: [0.; 2],
+        w: 1200.,
+        h: 900.,
+    }
+    .terrain(chart);
+    for span in world::spans() {
+        for [x, y] in chart.bridge(span) {
+            let marker = Item::ui(x - 3.5, y - 3.5, 7., 7., BRIDGE, 1., 0, 0.);
+            assert!(
+                items.contains(&marker),
+                "missing landing on span {}",
+                span.crossing
+            );
+        }
+    }
+}
+
+#[test]
 fn district_names_keep_bridges_and_launches_visible() {
     let map = Chart {
         left: 36.,
@@ -475,7 +435,7 @@ fn district_names_keep_bridges_and_launches_visible() {
                 "{label} obscures {u},{v}"
             );
         };
-        for s in world::spans().iter().filter(|s| !s.arch()) {
+        for s in world::spans() {
             let [[a, b], [c, d]] = map.bridge(s);
             for n in 0..=24 {
                 let t = n as f32 / 24.;
