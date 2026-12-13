@@ -275,3 +275,38 @@ fn court_waterfall_gates_have_no_camps_or_trees_inside() {
         }
     }
 }
+
+#[test]
+fn each_shale_cluster_is_bedded_into_its_bank_and_off_the_road() {
+    let mut rocks = 0;
+    for d in scenery().iter().filter(|d| d.id == 51) {
+        let (_, [x, y, z], [_, _, h], ..) = d.item.placement();
+        let [gx, gy] = d.item.grade();
+        for [a, b, c] in vertices(d.item) {
+            let local = (c - z - (a - x) * gx - (b - y) * gy) / h;
+            if local >= -0.015 {
+                continue;
+            }
+            assert!(
+                c <= ground(a, b) + 0.015,
+                "unsupported shale at {a},{b},{c} near {x},{y}"
+            );
+            assert!(path(a, b) > 0., "shale blocks trail at {a},{b}");
+        }
+        rocks += 1;
+    }
+    assert!(rocks > 2600);
+}
+
+#[test]
+fn every_launch_pad_is_seated_on_the_terrain() {
+    for d in scenery().iter().filter(|d| d.id == 15) {
+        let (_, [x, y, z], ..) = d.item.placement();
+        let [gx, gy] = d.item.grade();
+        for [u, v, h] in vertices(d.item) {
+            if h - z - gx * (u - x) - gy * (v - y) < -0.075 {
+                assert!(h < ground(u, v) + 0.015, "pad at {x},{y} floats at {u},{v}");
+            }
+        }
+    }
+}

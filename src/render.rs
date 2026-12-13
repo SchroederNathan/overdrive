@@ -768,6 +768,8 @@ impl Ink {
                 }
                 let (floor, [sx, sy]) = if id < 14 {
                     contact::surface(x, y, t.0[2], t.0[4])
+                } else if matches!(id, 24 | 51) {
+                    (world::ground(x, y), t.grade())
                 } else {
                     (world::floor(x, y), [0.; 2])
                 };

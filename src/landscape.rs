@@ -273,6 +273,7 @@ fn place_scenery() -> Vec<Decor> {
     scene.spillways(&mut rand);
     scene.settlements(&mut rand);
     scene.landmarks();
+    scene.launch_plates();
     scene.districts();
     scene.support_ranges(foundations);
     scene.skyline(&mut rand);
@@ -329,7 +330,7 @@ impl Scenery {
         limit: f32,
     ) {
         let mut item = Item::place(id, [x, y, z], [w, d, h], angle, style);
-        if matches!(id, 15 | 44 | 53) && (z - ground(x, y)).abs() < 0.1 {
+        if matches!(id, 44 | 53) && (z - ground(x, y)).abs() < 0.1 {
             item = item.slope(
                 (ground(x + 1., y) - ground(x - 1., y)) * 0.5,
                 (ground(x, y + 1.) - ground(x, y - 1.)) * 0.5,
@@ -634,13 +635,7 @@ impl Scenery {
                         continue;
                     }
                     let k = 0.87 + rand() * 1.73;
-                    self.put(
-                        51,
-                        [u, v, ground(u, v) - 0.06],
-                        [k, k, k * 1.3],
-                        rand() * 6.,
-                        62.,
-                    );
+                    self.shale(u, v, k, rand() * 6., 62.);
                 }
             }
         }
@@ -854,7 +849,7 @@ impl Scenery {
                     match (j + index) % 5 {
                         0 => self.put(53, [u, v, bank], [0.91, 1., 1.], 1.56 + rand() * 0.19, 105.),
                         1 => self.styled(93, [u, v, bank], [k; 3], rand() * 6., 0.82, 126.),
-                        2 => self.put(51, [u, v, bank - 0.09], [k, k, 1.34 * k], rand() * 6., 79.),
+                        2 => self.shale(u, v, k, rand() * 6., 79.),
                         _ => self.styled(
                             44,
                             [u, v, bank],
@@ -991,9 +986,6 @@ impl Scenery {
                 distance: 314.,
             });
         }
-        for &[x, y, z] in pads() {
-            self.put(15, [x, y, z], [1.; 3], 0., 140.);
-        }
     }
 
     fn skyline(&mut self, rand: &mut impl FnMut() -> f32) {
@@ -1021,6 +1013,80 @@ impl Scenery {
                 area as f32,
                 1590.,
             );
+        }
+    }
+}
+
+// Bottom vertices of the baked mesh, shared by every instance. The shale
+// mesh contains six separate stones. A single centre sample leaves the
+// downhill stones suspended, particularly at the edge of a triangle.
+fn contact_points(id: usize) -> Vec<[f32; 3]> {
+    field_parts()
+        .nth(id)
+        .unwrap()
+        .0
+        .chunks_exact(16)
+        .filter_map(|v| {
+            let point = [0, 4, 8].map(|i| f32::from_le_bytes(v[i..i + 4].try_into().unwrap()));
+            (point[2] < -0.015).then_some(point)
+        })
+        .collect()
+}
+
+fn gradient(x: f32, y: f32, r: f32) -> [f32; 2] {
+    [
+        (ground(x + r, y) - ground(x - r, y)) / (2. * r),
+        (ground(x, y + r) - ground(x, y - r)) / (2. * r),
+    ]
+}
+
+impl Scenery {
+    fn shale(&mut self, x: f32, y: f32, mut k: f32, yaw: f32, limit: f32) {
+        static FEET: std::sync::OnceLock<Vec<[f32; 3]>> = std::sync::OnceLock::new();
+        let feet = FEET.get_or_init(|| contact_points(51));
+        let (s, c) = sin_cos(yaw);
+        let z = ground(x, y);
+        for _ in 0..3 {
+            let [gx, gy] = gradient(x, y, k * 0.79);
+            let height = 1.3 * k;
+            let mut base = z - 0.06;
+            let fits = feet.iter().all(|&[u, v, w]| {
+                let dx = k * (u * c + v * s);
+                let dy = k * (v * c - u * s);
+                base = base.min(ground(x + dx, y + dy) - gx * dx - gy * dy - w * height - 0.012);
+                z - base < 0.19 * k && path(x + dx, y + dy) > 0.08
+            });
+            if fits {
+                let size = [k, k, height];
+                self.0.push(Decor {
+                    item: Item::place(51, [x, y, base], size, yaw, 0.).slope(gx, gy),
+                    id: 51,
+                    distance: limit,
+                    radius: radius(51, size) + k * (gx.abs() + gy.abs()),
+                });
+                break;
+            }
+            k *= 0.66;
+        }
+    }
+
+    fn launch_plates(&mut self) {
+        let feet = contact_points(15);
+        for &[x, y, z] in pads() {
+            let [gx, gy] = gradient(x, y, 1.75);
+            // Preserve the luminous ring at z+0.12. Extend the 20 cm base
+            // only where the supporting plane falls away underneath it.
+            let h = feet
+                .iter()
+                .map(|&[u, v, _]| (z + 0.12 + gx * u + gy * v - ground(x + u, y + v) + 0.01) / 0.20)
+                .fold(1., f32::max);
+            let size = [1., 1., h];
+            self.0.push(Decor {
+                id: 15,
+                item: Item::place(15, [x, y, z + 0.12 * (1. - h)], size, 0., 0.).slope(gx, gy),
+                distance: 140.,
+                radius: radius(15, size),
+            });
         }
     }
 }
