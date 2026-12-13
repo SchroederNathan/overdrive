@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 
 const options = process.argv.slice(2);
 const dir = options.find(arg => !arg.startsWith('--')) ?? 'web/dist';
-const recordings = options.includes('--defense') ? [
+const smoke = options.includes('--gpu-smoke');
+assert(!smoke || !(options.includes('--defense') || options.includes('--gpu')),
+  'GPU startup and pilot replays are separate checks. fix: run --gpu-smoke by itself');
+const useGpu = smoke || options.includes('--gpu');
+const recordings = smoke ? ['startup'] : options.includes('--defense') ? [
   'retreat-none', 'retreat-mend', 'retreat-pacemaker', 'retreat-dynamo',
   'early-repair', 'failsafe-retry', 'survival-11', 'survival-23', 'survival-37',
 ] : ['victory'];
@@ -14,8 +18,8 @@ const { argumentsShape, seed, encode } = worker;
 const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
 for (const name of recordings) {
   const base = join('target/pilot', name);
-  const [ticks, hash, runSeed = seed] = readFileSync(base + '.hash', 'utf8').trim().split(' ');
-  const gpu = options.includes('--gpu') ? await (await import('./gpu.mjs')).offscreen(worker, module) : null;
+  const [ticks, hash, runSeed = seed] = smoke ? [] : readFileSync(base + '.hash', 'utf8').trim().split(' ');
+  const gpu = useGpu ? await (await import('./gpu.mjs')).offscreen(worker, module) : null;
   const game = gpu?.game ?? new WebAssembly.Instance(module, {}).exports;
   const session = gpu?.session ?? game.session_new(1, 1n);
   const put = bytes => {
@@ -35,6 +39,17 @@ for (const name of recordings) {
   call('attach', 0, gpu?.width ?? 1280, gpu?.height ?? 720, 1);
   if (gpu) await gpu.attach();
   call('devices_focus', 1);
+  if (smoke) {
+    // Validate the actual shipped pipelines and read back a second, turned view.
+    call('devices_lock', 1);
+    call('devices_motion', 120, 0);
+    call('advance', 1n);
+    await gpu.frame();
+    assert.equal(game.panicked(session), 0);
+    await gpu.close();
+    console.log('WebGPU startup passed. The scene rendered and changed after mouse input.');
+    continue;
+  }
   const events = readFileSync(base + '.script', 'utf8').trim().split('\n').map(line => line.split(' '));
   let i = 0;
   for (let t = 0; t < Number(ticks); t++) {

@@ -52,7 +52,8 @@ builds, three defense pairs, low-health escapes and two visits to the Court. Run
 under `target/pilot/`. The default victory recording reaches round 31. With a fresh unbundled
 development page, `bun web/check-inputs.mjs` checks WebAssembly input, `bun web/check-shell.mjs`
 checks the page lifecycle and touch controls, and `bun web/replay.mjs` compares the recorded
-native hash with WebAssembly. See README.md for the build and capture commands.
+native hash with WebAssembly. After `./game ship`, run `node web/replay.mjs --gpu-smoke` to check
+the optimized page's first two frames with Dawn. See README.md for setup and capture commands.
 
 For iOS and Android see `mobile/README.md`. The native bridge in `mobile/src/native.rs` runs
 the Exact3 game and stereo mixer on its own thread. `src/handheld.rs` owns finger IDs and touch

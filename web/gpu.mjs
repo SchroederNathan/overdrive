@@ -73,9 +73,9 @@ export async function offscreen(worker, module) {
   }
   async function close() {
     const last = await sample();
-    assert(last.colors > 24 && last.fingerprint !== first.fingerprint, 'blank or frozen round 31 frame. fix: check GPU submissions');
+    assert(last.colors > 24 && last.fingerprint !== first.fingerprint, 'blank or frozen last frame. fix: check GPU submissions');
     times.sort((a, b) => a - b);
-    console.log('WebGPU offscreen, synchronized each frame', {
+    if (times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
       width, height, frames: times.length,
       fps: (times.length * 1000 / times.reduce((a, b) => a + b, 0)).toFixed(1),
       p95ms: times[Math.floor(times.length * .95)].toFixed(2),
