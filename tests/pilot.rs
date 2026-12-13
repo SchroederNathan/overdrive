@@ -159,9 +159,10 @@ impl Pilot {
             self.frame(&["KeyB"]);
             assert!(self.state().choosing);
         }
-        match (3 + tab - self.state().shop.tab) % 3 {
+        match (4 + tab - self.state().shop.tab) % 4 {
             1 => self.frame(&["KeyE"]),
-            2 => self.frame(&["KeyQ"]),
+            2 => self.frame(&["KeyX"]),
+            3 => self.frame(&["KeyQ"]),
             _ => (),
         }
         assert_eq!(self.state().shop.tab, tab);
@@ -172,7 +173,9 @@ impl Pilot {
         let before = self.state();
         let offer = before.offer(slot);
         assert!(before.choosing && offer.price > 0 && before.credits >= offer.price);
-        self.frame(&[["Digit1", "Digit2", "Digit3"][slot]]);
+        self.frame(&[[
+            "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8",
+        ][slot]]);
         let after = self.state();
         assert_eq!(
             before.credits - after.credits,
@@ -182,7 +185,7 @@ impl Pilot {
         );
         assert_eq!(after.time, before.time);
         assert_eq!(after.earned, before.earned);
-        if before.shop.tab != 0 || offer.id < 18 {
+        if offer.tag != "SERVICE" {
             assert_eq!(after.level(), before.level() + 1);
         }
         self.frame(&[]);

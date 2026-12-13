@@ -53,8 +53,8 @@ pub const MODULES: [Module; 6] = [
     },
     Module {
         name: "FAILSAFE",
-        trigger: "Hit to 35 HP or less",
-        effect: ["+22 shield every 30s.", "+30 shield every 20s."],
+        trigger: "Hit leaves 1-35 HP",
+        effect: ["+22 shield. 30s cooldown.", "+30 shield. 20s cooldown."],
         cost: 95,
     },
 ];

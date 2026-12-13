@@ -181,7 +181,7 @@ impl Hud<'_> {
         }
     }
 
-    fn bolt(&mut self, x: f32, y: f32, color: u32, k: f32) {
+    pub(super) fn bolt(&mut self, x: f32, y: f32, color: u32, k: f32) {
         for (u, v, a, b) in [
             (15., -32., -15., 2.),
             (-19., 1., 18., -1.),

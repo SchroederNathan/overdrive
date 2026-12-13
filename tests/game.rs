@@ -16,7 +16,7 @@ fn start() -> Start {
 /// The portable drive used by `./game prove` includes a save point mid-animation.
 pub fn drive() -> Scenario {
     Scenario::new(
-        "enter the arena, reload, jump and reverse direction",
+        "enter the arena, reload, jump, retry and install a shield",
         start(),
     )
     .step(Step::press(P, "build"))
@@ -113,6 +113,34 @@ pub fn drive() -> Scenario {
             ConditionValue::new(s.events & (1 << 24) != 0, format!("events {:#x}", s.events))
         },
     )))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::axis(P, "move", [0.; 2]))
+    .step(Step::advance(1500))
+    .step(Step::press(P, "retry"))
+    .step(Step::press(P, "build"))
+    .step(Step::press(P, "dodge"))
+    .step(Step::press(P, "five"))
+    .expect(Expect::world(Condition::new(
+        "a fresh run can spend its opening credits on Dynamo before the wave",
+        |read| {
+            let s = read.resource::<State>();
+            ConditionValue::new(
+                s.choosing
+                    && s.shop.tab == 3
+                    && s.credits == 0
+                    && s.barrier == 18
+                    && s.perks == 0
+                    && s.wait == 60,
+                format!(
+                    "shop {:?}, health {}, wave {}, shield {}",
+                    s.shop, s.health, s.wave, s.barrier
+                ),
+            )
+        },
+    )))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::press(P, "build"))
+    .step(Step::advance(345))
     .expect(Expect::pin(Pin::default()))
 }
 
@@ -491,9 +519,9 @@ fn opening_a_build_freezes_the_run_including_the_next_wave() {
 fn a_held_mouse_click_on_resume_cannot_spend_a_shot_or_turn_the_camera() {
     let mut sim = game();
     let first = tap(&mut sim, "build");
-    input(&mut sim, InputKind::Axis("look".into(), [0., 0.6]));
+    input(&mut sim, InputKind::Axis("look".into(), [-0.34, 0.6]));
     assert_eq!(tap(&mut sim, "fire").shop.tab, 1);
-    input(&mut sim, InputKind::Axis("look".into(), [-0.9, -0.6]));
+    input(&mut sim, InputKind::Axis("look".into(), [-0.56, -0.6]));
     let bought = tap(&mut sim, "fire");
     assert_eq!((bought.weapon, bought.credits), (1, 10));
     input(&mut sim, InputKind::Axis("look".into(), [2., 0.83]));
@@ -628,4 +656,57 @@ fn fang_gauge_follows_the_shared_recovery_when_swapping() {
     assert_eq!(tap(&mut sim, "fire").shots, 1);
     assert_eq!(step(&mut sim, 15).slash_ready(), 1.);
     assert_eq!(tap(&mut sim, "fire").shots, 2);
+}
+
+#[test]
+fn defense_is_one_step_left_of_mods_and_purchases_do_not_unpause() {
+    for (key, price, name) in [
+        ("one", 85, "MEND"),
+        ("two", 90, "PACEMAKER"),
+        ("three", 95, "SIPHON"),
+        ("five", 100, "DYNAMO"),
+        ("seven", 95, "FAILSAFE"),
+    ] {
+        let mut sim = game();
+        tap(&mut sim, "build");
+        let page = tap(&mut sim, "dodge");
+        assert_eq!(page.shop.tab, 3);
+        let bought = tap(&mut sim, key);
+        assert_eq!(
+            (bought.defense.count(), bought.credits, bought.perks),
+            (1, 100 - price, 0),
+            "{name}"
+        );
+        assert_eq!(bought.shop.message(), "DEFENSE INSTALLED");
+        let denied = tap(&mut sim, key);
+        assert_eq!(denied.shop.message(), "NOT ENOUGH CR");
+        assert_eq!(denied.credits, bought.credits);
+        assert_eq!(denied.defense, bought.defense);
+        assert_eq!(step(&mut sim, 100).wait, 60);
+        assert_eq!(tap(&mut sim, "next").shop.tab, 0);
+        assert_eq!(tap(&mut sim, "cycle").shop.tab, 2);
+        assert_eq!(tap(&mut sim, "next").shop.tab, 3);
+        assert_eq!(tap(&mut sim, "cycle").shop.tab, 1);
+        assert_eq!(tap(&mut sim, "dodge").shop.tab, 0);
+        let resumed = tap(&mut sim, "build");
+        assert_eq!(
+            (resumed.time, resumed.shots, resumed.body.tether),
+            (0, 0, None)
+        );
+    }
+}
+
+#[test]
+fn captured_mouse_can_install_dynamo_and_leave_without_a_shot() {
+    let mut sim = game();
+    tap(&mut sim, "build");
+    input(&mut sim, InputKind::Axis("look".into(), [1., 0.6]));
+    assert_eq!(tap(&mut sim, "fire").shop.tab, 3);
+    input(&mut sim, InputKind::Axis("look".into(), [-2., -0.9]));
+    let bought = tap(&mut sim, "fire");
+    assert_eq!((bought.credits, bought.barrier), (0, 18));
+    input(&mut sim, InputKind::Axis("look".into(), [2.1, 1.12]));
+    let resumed = tap(&mut sim, "fire");
+    assert!(!resumed.choosing);
+    assert_eq!((resumed.shots, resumed.time), (0, 0));
 }

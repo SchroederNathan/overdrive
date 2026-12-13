@@ -27,6 +27,22 @@ pub const PERKS: [(&str, &str); 18] = [
     ("BOUNTY", "Flawless rounds pay 40 extra CR."),
 ];
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ShopAction {
+    Tab(u8),
+    Pick(usize),
+    Reroll,
+    Close,
+}
+
+pub(crate) fn card_count(tab: u8) -> usize {
+    if matches!(tab, 1 | 3) {
+        8
+    } else {
+        3
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 pub struct Shop {
     pub tab: u8,
@@ -341,41 +357,38 @@ impl State {
             self.shop.cursor[0] = (self.shop.cursor[0] + dx * 440.).clamp(0., 1280.);
             self.shop.cursor[1] = (self.shop.cursor[1] - dy * 440.).clamp(0., 900.);
         }
+        use ShopAction::*;
         let action = if c.pressed("next") {
-            Some((self.shop.tab + 1) % 3)
+            Some(Tab((self.shop.tab + 1) % 4))
         } else if c.pressed("dodge") {
-            Some((self.shop.tab + 2) % 3)
+            Some(Tab((self.shop.tab + 3) % 4))
+        } else if c.pressed("cycle") {
+            // A single touch on the opposite tab must also be one edge.
+            Some(Tab((self.shop.tab + 2) % 4))
         } else if c.pressed("reload") {
-            Some(6)
+            Some(Reroll)
         } else if c.pressed("fire") && self.shop.pointer {
             crate::hud::shop_hit(self.shop.cursor, self.shop.tab)
         } else {
-            KEYS[..if self.shop.tab == 1 { 8 } else { 3 }]
+            KEYS[..card_count(self.shop.tab)]
                 .iter()
                 .position(|key| c.pressed(key))
-                .map(|i| {
-                    if self.shop.tab == 1 {
-                        i as u8 + 8
-                    } else {
-                        i as u8 + 3
-                    }
-                })
+                .map(Pick)
         };
         match action {
-            Some(tab @ 0..=2) => {
+            Some(Tab(tab)) => {
                 self.shop.tab = tab;
                 self.shop.timer = 0;
             }
-            Some(n @ 8..=15) if self.shop.tab == 1 => self.buy((n - 8) as usize),
-            Some(n @ 3..=5) if self.shop.tab != 1 => self.buy((n - 3) as usize),
-            Some(6) if self.shop.tab == 0 && self.perks.count_ones() < 8 => {
+            Some(Pick(i)) => self.buy(i),
+            Some(Reroll) if self.shop.tab == 0 && self.perks.count_ones() < 8 => {
                 if self.pay(self.reroll_price()) {
                     self.shop.rolls = self.shop.rolls.saturating_add(1);
                     self.deal();
                     self.shop.notify(6);
                 }
             }
-            Some(7) => self.choosing = false,
+            Some(Close) => self.choosing = false,
             _ => {}
         }
         true
