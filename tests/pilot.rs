@@ -442,12 +442,16 @@ fn complete(seed: u64, build: Build, last: u32) -> State {
         if s.horde.remaining() > 0 {
             p.fight(if s.in_court() { [0., 710.] } else { [0., -6.] });
             let after = p.state();
-            if after.horde.bots[0].kind >= 12 && after.horde.bots[0].strike == 9 {
+            let leader = s.horde.bots[0];
+            if leader.hp > 0 && leader.kind >= 12 && after.horde.bots[0].strike == 9 {
+                // The player may kill an escort on the same frame it fires.
+                // A dead bot's last strike pose is frozen on subsequent ticks.
                 let regular = after
                     .horde
                     .bots
                     .iter()
-                    .any(|b| b.kind < 12 && b.hp > 0 && b.strike == 9);
+                    .zip(s.horde.bots)
+                    .any(|(b, before)| b.kind < 12 && before.hp > 0 && b.strike == 9);
                 assert_eq!(
                     after.events & 8192 != 0,
                     regular,
