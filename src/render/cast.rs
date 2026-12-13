@@ -415,12 +415,59 @@ pub(super) struct Frame {
 }
 
 impl Frame {
-    pub fn clear(&mut self) {
+    pub(super) fn gather(
+        &mut self,
+        s: &State,
+        sorted: &mut [Vec<Item>],
+        visible: &impl Fn(Item, f32) -> bool,
+    ) {
+        let p = s.body;
+        self.clear();
+        for (slot, b) in s.horde.bots.iter().enumerate() {
+            if b.hp == 0 {
+                continue;
+            }
+            let id = if b.kind == 14 { 60 } else { b.kind as usize };
+            // Bound the entire gait, its expanded ink and the ground
+            // contacts. Bosses also drive a plume well beyond their rig.
+            let h = b.height();
+            let bound = Item::place(id, b.center(), [h; 3], b.yaw, 0.);
+            let paint = b.kind >= 12 || s.gate != 0 || visible(bound, 2.2 * h + 0.18);
+            // An airborne machine's shadow can enter below it, up to six
+            // body heights down. The attack can cross the entire viewport.
+            let shadow = || {
+                let mut patch = bound;
+                patch.0[2] = b.z - 3. * h;
+                b.flies() && s.prefs.shadows != 0 && visible(patch, 3.7 * h)
+            };
+            if paint || b.charge != 0 || b.strike != 0 || shadow() {
+                let (body, socket) = self.record(s, slot, b, id, paint);
+                if paint {
+                    sorted[id].push(body);
+                }
+                crate::enemies::draw_strike(s, b, socket, sorted);
+            }
+            if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
+                sorted[31].push(line);
+            }
+            if b.charge > 0 && (9..12).contains(&b.kind) {
+                let [x, y, z] = b.aim;
+                let r = b.blast_radius() * 2.17;
+                let (floor, [sx, sy]) = contact::surface(x, y, z - 1., 2.);
+                let mut mark =
+                    Item::place(30, [x, y, floor + 0.075], [r, r, 1.], 0., 5.).slope(sx, sy);
+                mark.0[11] = b.charge as f32;
+                sorted[30].push(mark);
+            }
+        }
+    }
+
+    fn clear(&mut self) {
         self.matrices.clear();
         self.shadows.clear();
         self.plumes.clear();
     }
-    pub fn record(&mut self, s: &State, slot: usize, b: &Bot, id: usize) -> (Item, Vec3) {
+    fn record(&mut self, s: &State, slot: usize, b: &Bot, id: usize, paint: bool) -> (Item, Vec3) {
         let mut item = contact::creature(b, id);
         let n = LIBRARY[usize::from(b.kind) * RIG] as usize;
         debug_assert!((2..=LINKS).contains(&n));
@@ -479,13 +526,15 @@ impl Frame {
                 entrance * (1. - crate::arena::ease(s.distance([b.x, b.y]), reach * 0.8, reach));
             shade(b, &rows, alpha, &mut self.shadows);
         }
-        let buf = &mut self.matrices;
-        item.0[5] = (buf.len() / 16) as f32;
-        for pose in &rows[..n] {
-            let t = pose.translation;
-            let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
-            for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
-                buf.extend_from_slice(&word.to_le_bytes());
+        if paint {
+            let buf = &mut self.matrices;
+            item.0[5] = (buf.len() / 16) as f32;
+            for pose in &rows[..n] {
+                let t = pose.translation;
+                let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
+                for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
+                    buf.extend_from_slice(&word.to_le_bytes());
+                }
             }
         }
         // A launched arc keeps its departure point while the hand retracts.
@@ -513,6 +562,36 @@ mod tests {
     use super::*;
     use crate::landscape;
     #[test]
+    fn a_hidden_source_keeps_the_incoming_attack_but_needs_no_palette() {
+        let mut s = State::run(5, 0);
+        s.body.x = 0.;
+        s.body.y = 0.;
+        s.yaw = 0.;
+        s.pitch = 0.;
+        s.body.z = crate::world::floor(0., 0.);
+        let b = &mut s.horde.bots[0];
+        b.kind = 10;
+        b.hp = 100;
+        b.y = -16.;
+        b.z = crate::world::floor(0., b.y);
+        b.aim = [0., 2., s.body.z + 1.];
+        b.charge = 4;
+        let mut cast = Frame::default();
+        let mut buckets = vec![vec![]; 61];
+        cast.gather(&s, &mut buckets, &super::super::view_test(&s, 16. / 9.));
+        assert!(buckets[30].iter().any(|p| p.0[8] == 5.), "lost the warning");
+        assert!(!buckets[31].is_empty(), "lost the incoming arc");
+        assert!(
+            buckets[10].is_empty() && cast.matrices.is_empty(),
+            "still submitted an invisible rig"
+        );
+        s.yaw = std::f32::consts::PI;
+        cast.gather(&s, &mut buckets, &super::super::view_test(&s, 16. / 9.));
+        assert_eq!(buckets[10].len(), 1);
+        assert_eq!(cast.matrices.len(), joints(10).count() * ROWS);
+    }
+
+    #[test]
     fn the_titans_exhaust_from_both_stacks_and_the_king_keeps_a_clear_centre() {
         let mut s = State::default();
         s.round_age = 90;
@@ -527,7 +606,7 @@ mod tests {
             for gate in [260, 0] {
                 frame.clear();
                 s.gate = gate;
-                let (_, socket) = frame.record(&s, 0, &b, id);
+                let (_, socket) = frame.record(&s, 0, &b, id, true);
                 if gate != 0 {
                     assert!(frame.plumes.is_empty(), "particle precedes its owner");
                     continue;
@@ -567,7 +646,7 @@ mod tests {
                 s.round_age = 146 + dt;
                 b.charge = flight - dt;
                 frame.clear();
-                let (_, socket) = frame.record(&s, 5, &b, kind as usize);
+                let (_, socket) = frame.record(&s, 5, &b, kind as usize, true);
                 if dt == 0 {
                     let base = usize::from(kind) * RIG;
                     let offset = LIBRARY[base + 1] as usize * ROWS;

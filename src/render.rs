@@ -781,28 +781,7 @@ impl Ink {
                 visible(*t, r)
             });
         }
-        self.cast.clear();
-        for (slot, b) in s.horde.bots.iter().enumerate() {
-            if b.hp == 0 {
-                continue;
-            }
-            let id = if b.kind == 14 { 60 } else { b.kind as usize };
-            let (body, socket) = self.cast.record(&s, slot, b, id);
-            sorted[id].push(body);
-            crate::enemies::draw_strike(&s, b, socket, sorted);
-            if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
-                sorted[31].push(line);
-            }
-            if b.charge > 0 && (9..12).contains(&b.kind) {
-                let [x, y, z] = b.aim;
-                let r = b.blast_radius() * 2.17;
-                let (floor, [sx, sy]) = contact::surface(x, y, z - 1., 2.);
-                let mut mark =
-                    Item::place(30, [x, y, floor + 0.075], [r, r, 1.], 0., 5.).slope(sx, sy);
-                mark.0[11] = b.charge as f32;
-                sorted[30].push(mark);
-            }
-        }
+        self.cast.gather(&s, sorted, &visible);
         crate::grapple::cable(&s, &mut sorted[31]);
         crate::enemies::draw_attacks(&s, sorted);
         crate::powers::draw(&s, sorted);
