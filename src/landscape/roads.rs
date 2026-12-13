@@ -32,7 +32,7 @@ impl Strip {
         (self.x + t * self.c, self.y - t * self.s)
     }
 
-    fn overlaps(self, other: Self) -> bool {
+    pub(super) fn overlaps(self, other: Self) -> bool {
         let (dx, dy) = (other.x - self.x, other.y - self.y);
         let reach = self.half + self.depth + other.half + other.depth;
         if dx.abs() > reach || dy.abs() > reach {

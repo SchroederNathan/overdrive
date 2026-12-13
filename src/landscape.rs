@@ -588,10 +588,10 @@ impl Scenery {
                         let k = 0.73 + rand() * 1.03;
                         let (yaw, style) = (rand() * 6., area as f32 + rand());
                         if !occupied {
-                            let row = if b.kind == 4 && area == 2 {
-                                y + 2.65
-                            } else {
-                                y
+                            let (u, row) = match (b.kind, area) {
+                                (4, 0) => (x, y + 1.75),
+                                (4, 2) => (u, y + 2.65),
+                                _ => (u, y),
                             };
                             self.styled(
                                 crate::meadow::canopy(area),
@@ -733,10 +733,10 @@ impl Scenery {
                 let side = usize::from(sign > 0.);
                 match district {
                     0 if index % 2 != 0 => {
-                        let k = 0.83 + 0.18 * ((index + side) % 3) as f32;
+                        let k = 0.86 + 0.10 * ((index + side) % 3) as f32;
                         self.styled(
                             crate::meadow::canopy(sector(x, y)),
-                            [u, y + 0.93, lip],
+                            [x + sign * 4.48, y + 3.74, lip],
                             [k; 3],
                             sign,
                             0.85,
@@ -762,21 +762,25 @@ impl Scenery {
                         );
                     }
                     1 => {
-                        let height = drop + 4.13 + ((index + side) % 3) as f32 * 1.32;
-                        self.put(57, [u, face, level - 0.47], [0.72, 0.77, height], 0., 228.);
-                        let k = 0.83 + 0.33 * side as f32;
+                        // The last beam ends at 1.0085 in the baked trestle.
+                        // Keep the windmill's splayed feet on that cap, above
+                        // the lintel, and plant the mast stays on the rear bank.
+                        let height = drop + 4.67 + ((index + side) % 3) as f32 * 1.32;
+                        let base = level - 0.47;
+                        self.put(57, [u, face, base], [1., 1.04, height], 0., 228.);
+                        let k = 0.78 + 0.15 * side as f32;
                         self.put(
                             68,
-                            [u, face, level + height - 0.52],
-                            [k; 3],
-                            sign * 0.17,
+                            [u, face, base + 1.0085 * height],
+                            [k, k, 0.83 + 0.33 * side as f32],
+                            sign * 0.13,
                             240.,
                         );
                         self.put(
                             59,
-                            [u, face - 0.66, level + drop * 0.39],
+                            [x + sign * 3.56, y + 3.52, lip],
                             [0.84, 0.84, 0.77],
-                            1.57 * (sign - 1.),
+                            std::f32::consts::FRAC_PI_2 * (sign - 1.),
                             145.,
                         );
                     }
@@ -863,7 +867,29 @@ impl Scenery {
                                 }
                             }
                         }
-                        1 => self.styled(93, [u, v, bank], [k; 3], rand() * 6., 0.82, 126.),
+                        1 => {
+                            let yaw = rand() * 6.;
+                            let r = 0.83 * k;
+                            for shift in [0., 0.87, 1.74, 2.61] {
+                                let a = u + sign * shift;
+                                let roots = Strip::new(a, v, 0., r, r);
+                                if verge(a, v, r)
+                                    && !occupied.iter().any(|&p| roots.overlaps(p))
+                                    && water(a - sign * 0.5 * k, v).is_none()
+                                {
+                                    self.styled(
+                                        93,
+                                        [a, v, ground(a, v) - 0.09],
+                                        [k; 3],
+                                        yaw,
+                                        0.82,
+                                        126.,
+                                    );
+                                    occupied.push(roots);
+                                    break;
+                                }
+                            }
+                        }
                         2 => self.shale(u, v, k, rand() * 6., 79.),
                         _ => self.styled(
                             44,

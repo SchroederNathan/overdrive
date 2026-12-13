@@ -421,3 +421,76 @@ fn roadside_gates_frame_separate_approaches_with_feet_off_track() {
     }
     assert!(freight >= 20 && gates.len() > 130);
 }
+
+#[test]
+fn windmill_feet_land_on_the_trestle_caps_at_each_dam() {
+    let mut towers = 0;
+    for d in scenery().iter().filter(|d| d.id == 68) {
+        let (_, [x, y, z], ..) = d.item.placement();
+        let Some(trestle) = scenery()
+            .iter()
+            .find(|p| p.id == 57 && p.item.placement().1[..2] == [x, y])
+        else {
+            continue;
+        };
+        let (_, [_, _, base], [w, depth, h], ..) = trestle.item.placement();
+        for [u, v, t] in vertices(d.item).filter(|p| p[2] < z - 0.04) {
+            assert!(
+                (u - x).abs() < 1.31 * w
+                    && (v - y).abs() < 1.20 * depth
+                    && t < base + 1.009 * h
+                    && t > base + 1.009 * h - 0.24,
+                "windmill leg misses trestle at {x},{y}"
+            );
+        }
+        towers += 1;
+    }
+    assert_eq!(towers, 10);
+}
+
+#[test]
+fn every_spillway_arch_is_clear_of_the_palms_behind_it() {
+    for i in [1, 3, 5] {
+        let [x, y] = FALLS[i];
+        let lip = floor(x, y + 1.);
+        let arch = scenery()
+            .iter()
+            .find(|d| d.id == 56 && d.item.placement().1[0] == x)
+            .unwrap();
+        let [_, hi] = bounds(arch.item);
+        let mut palms = 0;
+        for d in scenery().iter().filter(|d| d.id == 93) {
+            let (_, [u, v, z], ..) = d.item.placement();
+            if (u - x).abs() < 6. && (v - y).abs() < 5. && (z - lip).abs() < 0.25 {
+                assert!(
+                    vertices(d.item)
+                        .filter(|p| p[2] < lip + 2.25)
+                        .all(|p| p[1] > hi[1] + 0.15),
+                    "palm grows through arch at {x},{y}"
+                );
+                palms += 1;
+            }
+        }
+        assert_eq!(palms, 2);
+    }
+}
+
+#[test]
+fn bank_trees_have_room_for_their_roots_beside_fences() {
+    for d in scenery().iter().filter(|d| d.id == 93) {
+        let (_, [x, y, z], [k, _, _], ..) = d.item.placement();
+        if (z - ground(x, y)).abs() > 0.3 {
+            continue;
+        }
+        for f in scenery().iter().filter(|p| p.id == 53) {
+            let (_, [u, v, _], _, a) = f.item.placement();
+            let (s, c) = sin_cos(a);
+            let (dx, dy) = (x - u, y - v);
+            assert!(
+                (dx * c - dy * s).abs() > 2.16 + 0.55 * k
+                    || (dx * s + dy * c).abs() > 0.12 + 0.55 * k,
+                "fence through trunk at {x},{y}"
+            );
+        }
+    }
+}
