@@ -265,32 +265,50 @@ for (const [width, height, narrow] of [[812,375,false], [393,852,true], [1024,76
   screenChanged('tab', 0);
   hit(narrow ? 165 : 245, 185); // Already selected.
   assert.equal(devices().length, 0, 'dead space and current tab must be inert');
-  hit(w/2, 185);
+  const tab = i => hit(narrow ? 132 + i*175 : 193 + i*298, 185);
+  const cards = (name, times) => {
+    for (const [i, action] of ['one','two','three','four','five','six','seven','eight'].entries()) {
+      if (narrow) hit(214 + (i%2)*351, 380 + Math.floor(i/2)*194);
+      else hit(183 + (i%4)*298, 410 + Math.floor(i/4)*238);
+      assert.deepEqual(actionEdges(action), Array(times).fill([true,false]).flat(), name + ' ' + action);
+    }
+    hit(narrow ? 595 : 1080, narrow ? 1050 : 755);
+    assert.equal(edges('KeyR').length, 0, name + ' has no reroll');
+  };
+  tab(1);
   screenChanged('tab', 1);
-  for (const [i, action] of ['one','two','three','four','five','six','seven','eight'].entries()) {
-    if (narrow) hit(214 + (i%2)*351, 380 + Math.floor(i/2)*194);
-    else hit(183 + (i%4)*298, 410 + Math.floor(i/4)*238);
-    assert.deepEqual(actionEdges(action), [true,false], 'Arsenal ' + action);
-  }
-  hit(narrow ? 595 : 1080, narrow ? 1050 : 755); // No reroll on Arsenal.
-  hit(narrow ? 626 : 1030, 185);
+  cards('Arsenal',1);
+  tab(2);
   screenChanged('tab', 2);
-  hit(w/2, 185);
+  tab(1);
   screenChanged('tab', 1);
-  hit(narrow ? 165 : 245, 185);
+  tab(0);
   screenChanged('tab', 0);
   assert.deepEqual(edges('KeyE'), [true, false, true, false]);
   assert.deepEqual(edges('KeyQ'), [true, false, true, false]);
+  tab(3);
+  screenChanged('tab', 3);
+  tab(3); // Staying on Defense must not consume a purchase.
+  assert.deepEqual(edges('KeyQ'), [true, false, true, false, true, false]);
+  cards('Defense',2);
+  tab(1);
+  screenChanged('tab', 1);
+  tab(3);
+  screenChanged('tab', 3);
+  assert.deepEqual(edges('KeyX'), [true,false,true,false], 'one tap reaches the opposite tab');
+  tab(0);
+  screenChanged('tab', 0);
+  assert.deepEqual(edges('KeyE'), [true, false, true, false, true, false]);
   hit(narrow ? 595 : 1080, narrow ? 1050 : 755);
   assert.deepEqual(edges('KeyR'), [true, false]);
   for (const [i, action] of ['one', 'two', 'three'].entries()) {
     if (narrow) hit(395, 361 + i*255);
     else hit(241 + i*399, 467);
-    assert.deepEqual(actionEdges(action), [true, false, true, false], action);
+    assert.deepEqual(actionEdges(action), [true, false, true, false, true, false], action);
   }
   hit(narrow ? 650 : 1140, 80);
   assert.deepEqual(edges('KeyB'), [true, false]);
-  assert.equal(devices().length, 34, 'shop taps must not move, aim or fire');
+  assert.equal(devices().length, 58, 'shop taps must not move, aim or fire');
 }
 // Closing before finger-up cannot leave a held key or a moving contact.
 point('pointerdown', 8, 912, 64);
