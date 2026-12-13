@@ -81,6 +81,21 @@ const CUES: [(&str, &[u8]); 32] = [
     cue!("incoming"),
 ];
 
+const TITANS: [(&str, &[u8]); 12] = [
+    cue!("pistons"),
+    cue!("seismic"),
+    cue!("grind"),
+    cue!("rift"),
+    cue!("reentry"),
+    cue!("starfall"),
+    cue!("vacuum"),
+    cue!("crush"),
+    cue!("choir"),
+    cue!("sweep"),
+    cue!("verdict"),
+    cue!("decree"),
+];
+
 pub fn sounds() -> Audio {
     let mut bank = Audio::new()
         .sound(SHOT, sample(include_bytes!("../sound/shot.wav")))
@@ -88,7 +103,7 @@ pub fn sounds() -> Audio {
         .sound("fall", sample(include_bytes!("../sound/fall.wav")))
         .sound("blackout", sample(include_bytes!("../sound/blackout.wav")))
         .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
-    for (name, bytes) in CUES {
+    for (name, bytes) in CUES.into_iter().chain(TITANS) {
         bank = bank.sound(name, sample(bytes));
     }
     score::register(arsenal::register(bank))
@@ -116,6 +131,9 @@ pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::Stat
         play(w, SoundId::named(HIT));
     }
     arsenal::contacts(w, previous, s);
+    if let Some((name, speed)) = s.horde.titan_cue() {
+        play(w, SoundId::named(name)).pitch(Pitch::new(speed));
+    }
 }
 
 pub fn present(p: &mut Present, s: &crate::State) {

@@ -230,6 +230,27 @@ impl Horde {
         self.hazard.filter(|_| self.bots[0].hp > 0)
     }
 
+    /// A cue is one second long at normal pitch. Fit it to the committed
+    /// windup even when the titan crosses half health during the charge.
+    pub(crate) fn titan_cue(&self) -> Option<(&'static str, f32)> {
+        let h = self.active_hazard()?;
+        let (rising, impact) = match h.pattern {
+            Pattern::Quake => ("pistons", "seismic"),
+            Pattern::Fault => ("grind", "rift"),
+            Pattern::Meteors => ("reentry", "starfall"),
+            Pattern::Collapse => ("vacuum", "crush"),
+            Pattern::Crown => ("choir", "sweep"),
+            Pattern::Cross => ("verdict", "decree"),
+        };
+        if h.age == 0 {
+            Some((rising, 60. / h.windup as f32))
+        } else if h.age == h.windup {
+            Some((impact, 1.))
+        } else {
+            None
+        }
+    }
+
     /// Ticks until this position is struck and whether a jump will clear it.
     /// Replays and HUD clocks can predict without mutating or advancing state.
     pub fn danger(&self, player: [f32; 3]) -> Option<(u32, bool)> {
@@ -331,6 +352,34 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_titan_has_two_distinct_beats_per_attack_even_across_rage() {
+        let mut names = std::collections::BTreeSet::new();
+        for kind in 12..=14 {
+            for second in [false, true] {
+                for rage in [false, true] {
+                    let (mut h, p) = locked(kind, second, rage);
+                    let t = h.bots[0].charge;
+                    let (name, rate) = h.titan_cue().unwrap();
+                    assert!((t as f32 * rate - 60.).abs() < 0.001);
+                    assert_eq!(names.insert(name), !rage);
+                    h.bots[0].hp = 1;
+                    for tick in 1..=t + 10 {
+                        h.tick(p, tick);
+                        if tick == t {
+                            let (name, rate) = h.titan_cue().unwrap();
+                            assert_eq!(rate, 1.);
+                            assert_eq!(names.insert(name), !rage);
+                        } else {
+                            assert!(h.titan_cue().is_none());
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(names.len(), 12);
     }
 
     #[test]

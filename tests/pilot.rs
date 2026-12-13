@@ -442,6 +442,18 @@ fn complete(seed: u64, build: Build, last: u32) -> State {
         if s.horde.remaining() > 0 {
             p.fight(if s.in_court() { [0., 710.] } else { [0., -6.] });
             let after = p.state();
+            if after.horde.bots[0].kind >= 12 && after.horde.bots[0].strike == 9 {
+                let regular = after
+                    .horde
+                    .bots
+                    .iter()
+                    .any(|b| b.kind < 12 && b.hp > 0 && b.strike == 9);
+                assert_eq!(
+                    after.events & 8192 != 0,
+                    regular,
+                    "a titan has its own sound"
+                );
+            }
             hits_taken += u32::from(after.events & 512 != 0);
             low_hp = low_hp.min(after.health);
             casts += u32::from(after.cast.age == 1);

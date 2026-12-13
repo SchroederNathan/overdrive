@@ -478,7 +478,12 @@ impl State {
             self.direction(),
             [p.vx, p.vy],
         );
-        if self.horde.bots.iter().any(|b| b.hp > 0 && b.strike == 9) {
+        if self
+            .horde
+            .bots
+            .iter()
+            .any(|b| b.hp > 0 && b.kind < 12 && b.strike == 9)
+        {
             self.events |= 8192;
         }
         self.take_damage(damage);

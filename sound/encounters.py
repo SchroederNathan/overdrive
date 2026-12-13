@@ -84,7 +84,91 @@ def warning():
     write("incoming", x, 0.34)
 
 
+def titans():
+    """Every windup lasts one second. The game conforms it to each tell."""
+    t = clock(1)
+    whoosh = band(t, 240, 1850)
+    hiss = band(t, 1920, 4400)
+    dirt = band(t, 68, 430)
+    rise = t * t * (1 - np.exp((t - 1) / 0.028))
+
+    def taps(times, root=232):
+        x = np.zeros_like(t)
+        for i, when in enumerate(times):
+            u = np.maximum(t - when, 0)
+            p = sweep(u, root * 0.89**i, 1450, 0.0046)
+            x += (np.sin(p) + 0.28 * np.sin(3.47 * p) + 0.64 * hiss) * decay(u, 0.001, 0.035)
+        return x
+
+    # Two enormous presses hoist the ram. A separate chatter runs down
+    # each rail before the parallel fissures open.
+    servo = TAU * (58 * t + 31 * t**3)
+    load = 0.39 * signal.sawtooth(servo, width=0.8) + 0.17 * whoosh
+    write("pistons", taps([0.03, 0.19, 0.58, 0.73]) + (0.25 + rise) * load * 2, 0.39)
+    teeth = 0.46 + 0.42 * np.sin(TAU * (7 * t + 8 * t**3))
+    saw = np.sin(servo * 1.7 + np.sin(servo * 7.1)) + 0.46 * dirt + 0.14 * hiss
+    write("grind", teeth * saw * (0.33 + rise) + 0.68 * taps([0, 0.39, 0.63, 0.78]), 0.36)
+
+    # A cluster of falling whistles against the rumble and a reversed
+    # cymbal that rises to a brief intake of silence on the inward ring.
+    stars = sum(np.sin(TAU * (f * t - 137 * t**3)) for f in (592, 617, 805)) / 3
+    write("reentry", (stars + 0.57 * whoosh + 0.58 * dirt) * (0.09 + rise), 0.39)
+    throat = np.sin(servo * 2.5) + 0.38 * np.sin(servo * 5.12)
+    write("vacuum", (throat + 0.27 * dirt + 0.15 * hiss) * (0.23 + rise) + 0.38 * taps([0, 0.55]), 0.37)
+
+    # Court bells and detuned voices trace a minor ninth. The second
+    # attack breaks the chord into four notes that converge on the hit.
+    for i, title in enumerate(("choir", "verdict")):
+        y = np.zeros_like(t)
+        for j, pitch in enumerate((38, 45, 50, 63)):
+            u = np.maximum(0, t - (0.173 * i + 0.022) * j)
+            p = TAU * hz(pitch) * u + 0.13 * np.sin(TAU * 4.7 * u + j)
+            chime = np.sin(3 * p) + 0.4 * np.sin(4.17 * p)
+            voice = np.sin(p) + 0.35 * np.sin(2.012 * p) + 0.29 * np.sin(p * 0.986)
+            y += 0.48 * voice * (1 - np.exp(-u / 0.09)) + 0.67 * chime * decay(u, 0.002, 0.146)
+        write(title, y * (0.7 + rise) + rise * 0.36 * whoosh, 0.36)
+
+    # A different fundamental, attack and tail for each release. Upper
+    # partials carry the hit on phone speakers below their bass cutoff.
+    for k, (title, low) in enumerate(zip(
+        ("seismic", "rift", "starfall", "crush", "sweep", "decree"),
+        (41, 52, 49, 37, 55, 46),
+    )):
+        t = clock(1.12 if k >= 4 else 0.92)
+        p = sweep(t, low, low * 5.3, 0.034 + 0.007 * k)
+        sub = np.sin(p) + 0.45 * np.sin(2 * p) + 0.31 * np.sin(3 * p)
+        grit = band(t, 160, 1350)
+        wind = band(t, 60, 366)
+        shards = band(t, 1500, 4900)
+        x = 0.96 * sub * decay(t, 0.001, 0.185)
+        x += (0.41 * grit + 0.66 * wind) * decay(t, 0.0003, 0.133 + 0.009 * k)
+        x += 0.58 * shards * decay(t, 0.0002, 0.026)
+        if k < 3:
+            for j in range((9, 15, 7)[k]):
+                at = (0.017 + j * (0.036, 0.012, 0.043)[k]) * (1 + 0.08 * np.sin(7 * j))
+                u = np.maximum(0, t - at)
+                pitch = 235 + 87 * np.sin(1.34 * j)
+                chip = np.sin(sweep(u, pitch, pitch * 2.7, 0.011)) + 0.5 * shards
+                if k == 2:
+                    chip = 1.34 * wind + np.sin(sweep(u, 59, 194, 0.028)) + 0.35 * grit
+                x += 0.54 * chip * decay(u, 0.001, 0.046) * (1 - at)
+        elif k == 3:
+            # Collapse gets a second impact at the centre of the ring.
+            u = np.maximum(0, t - 0.5)
+            x += (0.63 * grit + np.sin(sweep(u, 56, 315, 0.015))) * decay(u, 0.001, 0.095)
+            x += 0.33 * np.sin(TAU * (287 * t - 208 * t**2)) * np.maximum(1 - t * 2, 0)
+        elif k == 4:
+            ring = np.sin(p * 3 + 2.1 * np.sin(5 * p)) + 0.42 * grit
+            x += ring * (0.53 + 0.27 * np.cos(t * TAU * 5.04)) * decay(t, 0.012, 0.48)
+        else:
+            crack = (np.sin(p * 5.15) + 0.68 * shards) * decay(t, 0.0006, 0.064)
+            x += echo(crack, [(0.058, 0.6), (0.136, 0.38), (0.245, 0.24)])
+            x += 0.44 * sum(np.sin(TAU * hz(n) * t) for n in (38, 45, 50)) * decay(t, 0.015, 0.27)
+        write(title, echo(x, [(0.069, 0.23), (0.141, 0.16), (0.252, 0.095)]), 0.51)
+
+
 if __name__ == "__main__":
     last_hit()
     blackout()
     warning()
+    titans()
