@@ -13,11 +13,15 @@
       {
         "bytes": 15108,
         "for": "OVERSLOP logo, settings migration and the change in WebAssembly compression from the renamed HUD and sound cue."
+      },
+      {
+        "bytes": 221457,
+        "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
       }
     ],
     "tierAllowance": {
-      "bytes": 4536320,
-      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface and glyph atlases, cel effects, audio cues and adaptive music."
+      "bytes": 4757504,
+      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -54,11 +58,15 @@
       {
         "bytes": 607904,
         "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
+      },
+      {
+        "bytes": 222205,
+        "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
       }
     ],
     "tierAllowance": {
-      "bytes": 4493312,
-      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface and glyph atlases, cel effects, audio cues and adaptive music."
+      "bytes": 4715520,
+      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
     }
   }
 }
