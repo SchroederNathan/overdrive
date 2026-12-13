@@ -623,6 +623,28 @@ fn paperAt(uv:vec2f)->vec4f {
             rgb=select(vec3f(1.,.387,.088),vec3f(1.,.876,.533),charging);
             rgb+=vec3f(.118,.166,.112)*(1.-lens);
         }
+        if model==60. {
+            let phase=o.params.y;
+            let rage=f32((u32(o.params.x)>>21u)&1u);
+            let violet=mix(vec3f(.72,.29,1.),vec3f(1.,.21,.068),rage);
+            if c.r<.05 && c.g<.04 {
+                // Event horizon. The accretion band flows with the
+                // chest plate, even when the King turns or bows.
+                let radial=o.local.xz-vec2f(0.,.579);
+                let r=length(radial);
+                let a=atan2(radial.y,radial.x);
+                let pulse=sin(4.*a+tm*3.27+123.*r);
+                let iris=.072-.018*phase+.0024*pulse;
+                let slit=1.-plate(abs(r-iris),.0021,.0016);
+                let path=plate(r,iris,.0015);
+                let light=plate(pulse,.73,.081);
+                rgb=vec3f(.019,.007,.059)+violet*(.45+.41*light)*path+slit*vec3f(.92,.82,1.);
+            }else if c.b>.96 && c.g>.54 {
+                rgb=violet*1.29+vec3f(.22,.151,.16)+.217*phase;
+            }else if c.b>.39 && c.b>c.g*1.47 {
+                rgb+=violet*(.106+.29*edge+.188*phase);
+            }
+        }
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
         rgb=mix(rgb,vec3f(1.,.862,.526),min(f32(u32(o.params.x)&15u)*.066,.44));

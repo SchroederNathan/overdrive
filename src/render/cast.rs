@@ -301,9 +301,7 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
 pub(super) fn record(s: &State, slot: usize, b: &Bot, id: usize, buf: &mut Vec<u8>) -> Item {
     let mut item = contact::creature(b, id);
     let n = LIBRARY[usize::from(b.kind) * RIG] as usize;
-    if n == 0 {
-        return item;
-    }
+    debug_assert!((2..=LINKS).contains(&n));
     let tm = (s.time as f32 + fall::elapsed(s)) / 60. + slot as f32 * 0.529;
     // The Court already rose during the rail shot. Do not replay the
     // entrance when round_age starts after the camera hands back.
@@ -334,7 +332,7 @@ mod tests {
     use crate::landscape;
     #[test]
     fn every_moving_part_has_a_driver_and_hinges_stay_connected() {
-        for kind in 0..14 {
+        for kind in 0..=14 {
             let mut b = Bot::default();
             b.kind = kind;
             b.hp = 100;
@@ -468,7 +466,7 @@ mod tests {
     }
     #[test]
     fn each_titan_signals_two_distinct_attacks_then_returns_to_idle() {
-        for kind in 12..14 {
+        for kind in 12..=14 {
             let mut h = crate::enemies::Horde::default();
             let b = &mut h.bots[0];
             b.kind = kind;
@@ -509,7 +507,7 @@ mod tests {
                 "unreadable pair {kind}, only {arms} distinct limb pivots"
             );
             let b = &h.bots[0];
-            let mut item = contact::creature(b, kind as usize);
+            let mut item = contact::creature(b, if kind == 14 { 60 } else { kind as usize });
             item.0[9] = 0.;
             let land = solve(b, item, 0., 0.);
             let idle = solve(b, item, 0., 90.);

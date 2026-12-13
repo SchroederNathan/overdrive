@@ -25,7 +25,7 @@ scene = bpy.data.scenes.new("Cast integrity")
 for ob in destination.objects:
     scene.collection.objects.link(ob)
 actors = [ob for ob in destination.objects if ob.type == "ARMATURE"]
-assert len(actors) == sum(data[i * record] > 0 for i in range(len(HEIGHTS)))
+assert sorted(a["overslop_actor"] for a in actors) == list(range(len(HEIGHTS)))
 for actor in actors:
     i = actor["overslop_actor"]
     assert len(actor.children) == 1
@@ -87,7 +87,7 @@ for actor in actors:
                 "crossed attachment",
             )
 before = {}
-for frame in (1, 48, 115, 160, 174, 207):
+for frame in (1, 48, 115, 160, 174, 207, 265, 285, 335, 392):
     scene.frame_set(frame)
     dg = scene.view_layers[0].depsgraph
     for actor in actors:

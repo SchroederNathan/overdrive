@@ -1,71 +1,27 @@
-@group(1) @binding(15) var<storage,read> skeletons:array<vec4f>;
-fn linkedPose(pos:vec3f,n:vec3f,color:vec3f,t:Item,j:u32)->Creature {
-    let start=u32(t.size.y)+j*3u;
-    let u=skeletons[start];let v=skeletons[start+1u];let w=skeletons[start+2u];
-    let p=vec4f(pos,1.);
-    return Creature(vec3f(dot(p,u),dot(p,v),dot(p,w)),vec3f(dot(n,u.xyz),dot(n,v.xyz),dot(n,w.xyz)),color);
-}
-// All poses use the local coordinates of the Blender kit, before placement.
-// A face belongs to one rigid link. Solve children before rotating the root,
-// and apply the identical transform to the shaded mesh and the ink hull.
+// One solved palette per visible actor. Apply the same rigid transform
+// to its enamel and its ink hull. The local position stays in bind space.
 struct Creature {
     p: vec3f,
     n: vec3f,
     color: vec3f,
 }
-fn nod(b:Creature,at:vec2f,angle:f32)->Creature{
-    return Creature(vec3f(b.p.x,at+rotate(b.p.yz-at,angle)),vec3f(b.n.x,rotate(b.n.yz,angle)),b.color);
-}
-fn bank(b:Creature,at:vec2f,angle:f32)->Creature{
-    return Creature(vec3f(at+rotate(b.p.xz-at,angle),b.p.y).xzy,vec3f(rotate(b.n.xz,angle),b.n.y).xzy,b.color);
-}
-fn pan(b:Creature,at:vec2f,angle:f32)->Creature{
-    return Creature(vec3f(at+rotate(b.p.xy-at,angle),b.p.z),vec3f(rotate(b.n.xy,angle),b.n.z),b.color);
-}
-
+@group(1) @binding(15) var<storage,read> skeletons:array<vec4f>;
 fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:f32)->Creature{
-    let j=u32(-id-1.);
+    let start=u32(t.size.y)+u32(-id-1.)*3u;
+    let u=skeletons[start];let v=skeletons[start+1u];let w=skeletons[start+2u];
+    let p=vec4f(pos,1.);
+    var body=Creature(vec3f(dot(p,u),dot(p,v),dot(p,w)),
+        vec3f(dot(normal,u.xyz),dot(normal,v.xyz),dot(normal,w.xyz)),pigment);
     let packed=u32(t.params.x);
-    let hit=f32(packed&15u)/6.;
     let recoil=f32((packed>>4u)&15u)/9.;
     let rage=f32((packed>>21u)&1u);
-    let brace=smoothstep(0.,.6,t.params.y)+recoil*recoil;
-    let drive=smoothstep(.47,1.,t.params.y)+recoil;
-    let side=select(-1.,1.,(j&1u)!=0u);
-    let idle=sin(tm*2.57+model);
-    var body=Creature(pos,normal,pigment);
+    let drive=max(smoothstep(.47,1.,t.params.y),recoil);
     if model==60. {
-        // The two fractured dials revolve in opposite directions. In the
-        // enraged phase the old blue runes kindle and the jaw pitches down.
-        body.p*=4.;
-        if j==1u || j==2u {
-            let spin=select(.218,-.309,j==2u);
-            body=bank(body,vec2f(0.,2.27),tm*spin+side*.34*drive);
-        }else if j==3u {
-            body=bank(body,vec2f(0.,1.968),tm*1.62+1.24*drive);
-            body.p.y+=.15*brace-.09*recoil;
-        }else if j==4u {
-            body=pan(body,vec2f(0.,.12),.137*sin(tm*1.77)*(1.-brace));
-            body=nod(body,vec2f(.12,2.589),-.125+.062*idle-.219*drive);
-        }else if j>=11u {
-            let angle=tm*.886+drive*.302;
-            body=pan(body,vec2f(0.),angle);
-            body.p.z+=.186*sin(2.8*tm+f32(j)*1.6)+brace*.27;
-        }else if j>=5u {
-            if j>=9u {body=nod(body,vec2f(.824,1.244),.198+.26*idle+.64*drive);}
-            if j>=7u {body=nod(body,vec2f(.031,1.624),-.01+.121*idle+.349*brace+.24*recoil);}
-            body=bank(body,vec2f(1.08*side,2.365),side*(.127+.085*idle+.346*brace));
-            body=nod(body,vec2f(.048,2.365),.083*side*idle+.348*drive+.241*recoil);
-        }
+        // The mask cracks and the runes turn molten at half health.
         if pigment.b>.8 && pigment.g>.8 && pigment.r<.6 {
             body.color=mix(pigment,vec3f(1.,.221,.051),rage);
         }
-        body.p.z+=.124*idle+.386*brace-.216*recoil;
-        body.p*=.25;
-    }else{
-        body=linkedPose(pos,normal,pigment,t,j);
-    }
-    if pigment.r>.85 && pigment.b<.53 {
+    }else if pigment.r>.85 && pigment.b<.53 {
         let pulse=drive*(.57+.24*sin(tm*24.));
         let heat=select(0.,rage*(.36+.09*sin(tm*5.)),model==12. || model==13.);
         body.color=mix(body.color,vec3f(1.,.182,.044),max(heat,pulse));
@@ -74,11 +30,10 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         // Current climbs the dark armour seams as the limbs draw back.
         let weld=select(vec3f(1.,.28,.032),vec3f(.864,.31,1.),model==60.);
         let surge=fract(2.6*pos.z-t.params.y*2.);
-        if pigment.r<.45 && surge<.19 {
+        if pigment.r>.058 && pigment.r<.45 && surge<.19 {
             body.color+=weld*(.36+.56*drive);
         }
     }
-    if model==60. {body.p.y-=.039*hit;}
     return body;
 }
 
