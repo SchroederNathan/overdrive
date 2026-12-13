@@ -50,5 +50,39 @@ fn daylight(o:Painted,n:vec3f,band:f32,base:vec3f)->vec3f {
         rgb*=mix(vec3f(1.034,1.006,.979),vec3f(.74,.83,.972),dapple*(.31+.69*exposure));
         rgb*=mix(vec3f(1.),mix(vec3f(.763,.787,1.13),vec3f(1.115,.882,.846),band),dusk);
     }
+    let range=1.-smoothstep(84.,151.,length(pos-eye()));
+    if range>0. {rgb+=bounceLight(pos,n,rgb)*range;}
     return rgb;
+}
+
+// A tile is four metres on a side. The light list is static and only
+// nearby cells are visited, regardless of the number of houses in town.
+@group(1) @binding(13) var lamplight: texture_2d<f32>;
+fn bounceLight(pos:vec3f,n:vec3f,base:vec3f)->vec3f {
+    let tile=floor((pos.xy+vec2f(512.,152.))*.25);
+    let count=i32(textureDimensions(lamplight).x/256u);
+    let key=vec2i(tile)*vec2i(count,1);
+    let center=tile*4.-vec2f(510.,150.);
+    var energy=vec3f(0.);
+    for(var i=0;i<count;i++){
+        let lamp=round(textureLoad(lamplight,key+vec2i(i,0),0)*255.);
+        if lamp.w<.5 {break;}
+        let v=vec3f(center+(lamp.xy-128.)*(1./12.),lamp.z*.5-40.)-pos;
+        let r=array<f32,5>(8.,5.,6.,6.,4.)[u32(lamp.w)-1u];
+        let d2=dot(v,v);
+        if d2>=r*r {continue;}
+        var pigment=array<vec3f,5>(
+            vec3f(1.28,.285,.027),vec3f(.54,.278,.085),vec3f(.058,.62,.75),
+            vec3f(.451,.174,.7),vec3f(.046,.286,.397)
+        )[u32(lamp.w)-1u];
+        let direct=dot(n,v)*inverseSqrt(d2+.001);
+        if lamp.w==1. {
+            let t=game.clock.x*6.5+lamp.z;
+            pigment*=.96+.061*sin(t)+.045*sin(2.76*t);
+        }
+        let falloff=1.-d2/(r*r);
+        let celMask=.17+.49*plate(direct,.09,.054)+.34*plate(direct,.562,.041);
+        energy+=pigment*(falloff*falloff)*celMask;
+    }
+    return energy*(.402+base*.61);
 }

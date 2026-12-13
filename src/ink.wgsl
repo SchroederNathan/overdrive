@@ -201,10 +201,10 @@ fn transform(v:Vertex,line:bool)->Painted{
                     let spin=tm*.424+t.at.y;
                     p=vec3f(hub+rotate(p.xz-hub,spin),p.y).xzy;
                     n=vec3f(rotate(n.xz,spin),n.y).xzy;
-                }else if id== -6. {
+                }else if id== -6. || id== -8. {
                     let pump=model==104.;
                     let hub=vec2f(0.,select(8.04,9.36,pump));
-                    let swing=select(-tm*.19+t.at.x,.42*sin(tm*1.83+t.at.y)+.051*sin(tm*13.),pump)*sign(-p.y);
+                    let swing=select(-tm*select(.19,.01583,id== -8.)+t.at.x,.42*sin(tm*1.83+t.at.y)+.051*sin(tm*13.),pump)*sign(-p.y);
                     p=vec3f(hub+rotate(p.xz-hub,swing),p.y).xzy;
                     n=vec3f(rotate(n.xz,swing),n.y).xzy;
                 }

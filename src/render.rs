@@ -357,6 +357,12 @@ impl Producer for Ink {
                 .collect(),
         );
         r.sampler(5, Filter::Linear);
+        let lamp_side = landscape::lamps::SIDE as u32;
+        r.texture(
+            13,
+            [lamp_side * landscape::lamps::PER as u32, lamp_side],
+            landscape::lamps::texture(),
+        );
         r.texture(4, [1536, 1536], landscape::shade());
         r.texture(
             12,

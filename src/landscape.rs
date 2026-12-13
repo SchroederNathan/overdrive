@@ -7,6 +7,7 @@ use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
 mod districts;
+pub(crate) mod lamps;
 pub(crate) mod light;
 mod roads;
 pub(crate) mod streets;

@@ -114,6 +114,20 @@ fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
     if plaster {
         albedo*=mix(vec3f(.85,.61,.51),vec3f(1.11,1.14,1.17),seed);
     }
+    // Repaint the cloth, plaster and enamel independently so neighbours
+    // read as a row of different trades even when the floor plan matches.
+    let cool=o.color.g>o.color.r*1.41 && o.color.b>.28;
+    let red=o.color.r>.59 && o.color.g<.39 && o.color.b<.27;
+    if city==0. && cool && seed<.35 {albedo=albedo.gbr*vec3f(1.27,.782,.871);}
+    if city==1. && (red || cool) && seed<.48 {
+        albedo=select(vec3f(.787,.275,.16),vec3f(.054,.416,.446),red);
+    }
+    if city==2. && !oxide && o.color.b>.28 && o.color.r<.6 {
+        albedo=mix(albedo,albedo.bgr*vec3f(1.48,.92,.53),plate(seed,.49,.012)*.77);
+    }
+    if city==3. && o.color.b>.28 && o.color.r<.55 {
+        albedo=mix(albedo,albedo.brg*vec3f(1.28,.867,1.63),plate(seed,.61,.044)*.84);
+    }
     let scraps=(.61*print.b+.32*print.r+select(.61*grime.g,.71*grime.r,wood))*fine;
     let dry=smoothstep(-.29,1.34,q.z+grime.g*.91);
     var shadow=vec3f(.472,.407,.526);
@@ -139,6 +153,15 @@ fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
     if surface== -5. {
         let flicker=sin(game.clock.x*2.11+q.z*1.73+seed*13.);
         rgb=albedo*(1.27+.1*flicker);
+        if (kind==110. || kind==111.) && q.z<1.86 && abs(q.x)<2.1 {
+            let x=fract(q.x/1.41+.5)-.5;
+            let fire=inkWash(vec2f(7.25*q.x,2.79*q.z-game.clock.x*3.71));
+            let jet=inkWash(vec2f(11.4*q.x+fire,4.3*q.z-game.clock.x*5.6));
+            let heat=.65*fire+.36*jet-.387*q.z-.73*abs(x);
+            rgb=mix(vec3f(.372,.047,.031),vec3f(1.,.253,.024),plate(heat,-.212,.072));
+            rgb=mix(rgb,vec3f(1.,.683,.075),plate(heat,.035,.053));
+            rgb=mix(rgb,vec3f(1.,.975,.677),plate(heat,.29,.033));
+        }
     }
     if surface== -7. {
         rgb=albedo*(1.2+.27*plate(sin(q.z*4.+game.clock.x*12.+q.x),.27,.07));

@@ -691,8 +691,8 @@ def shift_clock(x, y, z, r):
             p = lambda d: (x + r * cos(a) * d, y - 0.51 * r, z + r * sin(a) * d)
             rail(p(0.77), p(0.625), 0.043 * r, COAL)
         wheel(x, y - 0.57 * r, z, 0.15 * r, 0.135 * r, RED, 10)
-    with link(5):
-        for v, w in [(0, 0.73), (-0.451, 0.36)]:
+    for joint, v, w in [(5, 0, 0.73), (7, -0.451, 0.36)]:
+        with link(joint):
             rail(
                 (x, y - r * 0.5, z),
                 (x + v * r, y - r * 0.5, z + w * r),
@@ -756,9 +756,57 @@ def factory(tall):
                 # Broken concertina shutters with a ribbon of warm working light.
                 box(0, y - 0.36, 1.99, 5.46, 0.34, 4.43, BOLE, 0.05)
                 box(0, y - 0.58, 1.847, 5, 0.18, 4.24, SOOT)
-                with link(4):
-                    box(0, y - 0.686, 1.665, 4.65, 0.085, 3.61, FIRE)
-                    box(0.85, y - 0.728, 1.365, 1.21, 0.067, 2.61, LEMON)
+                # A bank of firebrick arches behind a blackened safety
+                # grille. The moving light and bed of coals use link four.
+                for i in [-1, 0, 1]:
+                    x = i * 1.41
+                    arch(x, y - 0.69, -0.31, 1.45, 2.41, 0.13, COAL)
+                    arch(x, y - 0.751, -0.19, 1.29, 2.13, 0.12, COPPER)
+                    with link(4):
+                        arch(x, y - 0.82, 0.057, 1.095, 1.67, 0.085, FIRE)
+                    for j in [-1, 1]:
+                        box(x + 0.226 * j, y - 0.924, 0.822, 0.073, 0.131, 1.59, COAL)
+                    box(x, y - 0.927, 0.71, 1.32, 0.098, 0.078, IRON)
+                    with link(1):
+                        for k in range(4):
+                            box(
+                                x - 0.461 + k * 0.29,
+                                y - 0.878,
+                                0.202 + 0.051 * (k % 2),
+                                0.286,
+                                0.13,
+                                0.218 + 0.124 * (k % 2),
+                                BOLE,
+                                0.058,
+                                tilt=0.047,
+                            )
+                box(0, y - 0.94, 0.009, 5.31, 1.34, 0.316, COAL, 0.128)
+                box(0, y - 1.34, 0.227, 5.13, 0.268, 0.22, IRON, 0.032)
+                for k in [-1, 1]:
+                    box(k * 2.3, y - 0.83, 0.81, 0.31, 0.55, 1.67, IRON, 0.044)
+                    for j in range(3):
+                        wheel(
+                            k * 2.31, y - 1.13, 0.36 + j * 0.51, 0.078, 0.079, GOLD, 6
+                        )
+                if not tall:
+                    # A cantilevered rust-red loading canopy.
+                    fin(
+                        [(-3.57, 4.12), (3.57, 4.12), (3.39, 4.35), (-3.39, 4.35)],
+                        y - 1.13,
+                        1.96,
+                        COPPER,
+                    )
+                    for k in [-1, 1]:
+                        rail(
+                            (k * 3.38, y - 0.14, 3.17),
+                            (k * 3.38, y - 1.91, 4.16),
+                            0.13,
+                            IRON,
+                        )
+                    with link(1):
+                        for j in range(-6, 7):
+                            box(j * 0.508, y - 1.17, 4.359, 0.069, 1.98, 0.077, BOLE)
+                    box(0, y - 2.09, 4.164, 7.26, 0.169, 0.294, SOOT, 0.044)
                 for j in range(5):
                     box(
                         0,
@@ -927,6 +975,16 @@ def kiln():
 
 def haul():
     begin("Foundry • Coal tender")
+    # A siding ends in rubber stops. Rails meet the wheel treads even
+    # where the ballast sinks into the ground on the back of the hill.
+    box(0, 0, -1.34, 9.81, 6.57, 2.42, IRON, 0.39)
+    for j in range(11):
+        box((j - 5) * 0.888, 0, -0.104, 0.431, 6.23, 0.26, CEDAR, 0.036)
+    for k in [-1, 1]:
+        box(0, k * 2.64, 0.059, 9.62, 0.269, 0.214, PEWTER, 0.031)
+        for j in [-1, 1]:
+            box(j * 4.27, k * 2.64, 0.387, 0.44, 0.491, 0.66, OCHRE, 0.04)
+            box(j * 4.01, k * 2.64, 0.521, 0.131, 0.55, 0.419, SOOT, 0.052)
     box(0, 0, -2, 7, 5, 6.6, COAL, 0.13)
     box(0, 0, 2.71, 6.86, 4.73, 3.13, OCHRE, 0.29)
     box(0, 0, 4.26, 7.15, 5.08, 0.49, IRON, 0.083)
@@ -941,8 +999,8 @@ def haul():
                 for k, (r, c) in enumerate(
                     [(1.08, COAL), (0.868, PEWTER), (0.69, IRON), (0.35, OCHRE)]
                 ):
-                    wheel(x, -2.53 - k * 0.097, 0.741, r, 0.21, c, 14)
-            rail((-2.23, -2.946, 0.541), (2.23, -2.946, 0.541), 0.121, BRASS)
+                    wheel(x, -2.53 - k * 0.097, 1.24, r, 0.21, c, 14)
+            rail((-2.23, -2.946, 1.011), (2.23, -2.946, 1.011), 0.121, BRASS)
             with link(1):
                 for i in range(9):
                     box(i * 0.75 - 3, -2.746, 1.66, 0.363, 0.09, 0.46, COAL, tilt=0.14)
