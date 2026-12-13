@@ -11,10 +11,10 @@ The native and web entry points are `src/main.rs` and `web/index.html`. The 60 H
   attacks onto a predicted position. `src/enemies/boss.rs` defines the six boss attacks and
   predicts when a position is in danger. `src/enemies/telegraphs.rs` draws their footprints.
   The Hollow Court transitions in `src/arena.rs` take priority every 30 rounds.
-- `src/build.rs` owns the four shop tabs, credits spent, mod offers, rerolls, upgrades and
+- `src/build.rs` owns the three shop tabs, credits spent, mod offers, rerolls, upgrades and
   services. `src/build/triggers.rs` settles kills and round rewards and applies reactive mods.
   `src/build/defense.rs` owns the two defense slots and their recovery clocks. Pit Stop and
-  Reserve share one stock per service between Defense and Services. `src/hud/defense.rs`
+  Reserve share stock between the Mods shortcuts and late-game service cards. `src/hud/defense.rs`
   draws the shop cards and the in-play recovery indicators.
   The Build menu pauses gameplay while its own cursor and animation clocks advance.
 - `src/powers.rs` saves the cast from the glove charge through impact. The power slot is independent
@@ -23,9 +23,8 @@ The native and web entry points are `src/main.rs` and `web/index.html`. The 60 H
 - In play, B opens Build, T casts and X swaps weapons. E grapples by default with Z and H
   as options, and K is the alternate key. The reticle and rope use the surface query in
   `src/world.rs` and `src/world/grips.rs`. The settings payload lives in `src/preferences.rs`.
-- In Build, Q and E browse, X skips a tab, 1–8 select Arsenal or Defense cards,
-  1–3 select Mods or Powers cards, R rerolls
-  mods and B resumes. The captured mouse uses the drawing and hit rectangles
+- In Build, Q and E browse. 1–9 select Mods, 1–8 select Arsenal and 1–3 select Powers.
+  F and G buy supplies in Mods, R rerolls cards 1, 5 and 9, and B resumes. The captured mouse uses the drawing and hit rectangles
   in `src/hud/market.rs`. The touch handler `shopKey` in `web/index.html` maps both wide and
   stacked layouts to the same actions using the panel and tab publications in `src/lib.rs`.
 

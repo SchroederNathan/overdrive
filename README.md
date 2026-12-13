@@ -8,7 +8,7 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 ## Your first run
 
-Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. From Mods, press **Q** for Defense and **5** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
+Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. On Mods, press **3** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
 
 The first six machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
@@ -41,22 +41,22 @@ Open **Build** during a fight or between rounds. The action and the next wave's 
 
 ![Round 16 in the Powers tab with four installed mods, Gravity Bomb and 61 credits](docs/build.jpg)
 
-### Defense
+### Healing and shields
 
-Open **B → Defense** for two dedicated slots alongside your eight mods. From Mods, **Q** takes you straight there. All six modules are always on the menu. Your choices last until the end of the run. Select an installed module again to buy its second rank for the original price plus 100 CR.
+Open **B → Mods** to mix healing and shield upgrades into your build. You have two dedicated slots alongside your eight regular mods. All six defensive choices stay in place when you reroll. Your choices last until the end of the run. Select an installed module again to buy its second rank for the original price plus 100 CR.
 
-![The Defense shop with health modules in the top row, shield modules below and one service per row](docs/defense.jpg)
+![The Mods grid with three rolling offers, six defensive modules and the two supply buttons](docs/defense.jpg)
 
 | Card | Cost | Trigger | Rank I | Rank II |
 | --- | ---: | --- | --- | --- |
-| 1 · Mend | 85 CR | Avoid hits for 4 seconds | Heal 3 HP/s up to 70 HP | Heal 5 HP/s up to 85 HP |
-| 2 · Pacemaker | 90 CR | Travel 30 m above 9 m/s | Heal 3 HP | Heal 5 HP |
-| 3 · Siphon | 95 CR | Every third kill | Heal 6 HP | Heal 9 HP |
-| 5 · Dynamo | 100 CR | Start with 18 shield, then avoid hits for 3 seconds | Recharge 4/s up to 18 | Recharge 6/s up to 26 |
+| 2 · Mend | 85 CR | Avoid hits for 4 seconds | Heal 3 HP/s up to 70 HP | Heal 5 HP/s up to 85 HP |
+| 4 · Pacemaker | 90 CR | Travel 30 m above 9 m/s | Heal 3 HP | Heal 5 HP |
+| 8 · Siphon | 95 CR | Every third kill | Heal 6 HP | Heal 9 HP |
+| 3 · Dynamo | 100 CR | Start with 18 shield, then avoid hits for 3 seconds | Recharge 4/s up to 18 | Recharge 6/s up to 26 |
 | 6 · Backfeed | 85 CR | Cast an equipped power | Add 12 shield | Add 20 shield |
 | 7 · Failsafe | 95 CR | Survive a hit that leaves you at 1–35 HP | Add 22 shield, 30 s cooldown | Add 30 shield, 20 s cooldown |
 
-For an immediate recovery, **4 · Pit Stop** repairs up to 25 HP for 75 CR. **8 · Reserve** fills the shield to 30 for 110 CR. Both are on the menu from the first round. Each uses no slot and restocks after a clear.
+For an immediate recovery, **F · Pit Stop** repairs up to 25 HP for 75 CR. **G · Reserve** fills the shield to 30 for 110 CR. Both are on the menu from the first round. Each uses no slot and restocks after a clear.
 
 Pair **Pacemaker and Dynamo** to recover while you pull away from the pack. For a build that spends more time in the fight, combine **Siphon and Backfeed** with a power and Recycle. The bars above your movement meter track your recovery. Even a fully shielded hit resets the Mend and Dynamo timers. Stored shield caps at 30. Kinetic Guard adds a separate eight-point shield that takes damage first and expires after one second.
 
@@ -64,7 +64,7 @@ Pair **Pacemaker and Dynamo** to recover while you pull away from the pack. For 
 
 Press **B**, then **E** from Mods to open Arsenal. Choose **1–8** or click a card. Each purchase equips the item. Select the equipped card again to buy **Mk 2 for 180 CR** and **Mk 3 for 310 CR**. Each rank adds 20% of base damage along with the card's listed upgrade. During play, **X** cycles through owned items. Each keeps its own ammo count. The reload reminder appears at 25% or less.
 
-![The eight Arsenal cards, including the equipped Yellowjacket and its first upgrade](docs/arsenal.jpg)
+![The eight Arsenal cards, with Arc Comet equipped at Mk 3](docs/arsenal.jpg)
 
 | Card | Item | Price | Effect and upgrades |
 | --- | --- | ---: | --- |
@@ -87,13 +87,13 @@ The **Powers** tab equips an independent ability on **T**. Select it again for t
 
 ### Mods and services
 
-Choose up to **eight mods** from a pool of 18. Three cards appear at a time. Each installed mod adds 15 CR to the price of the next one. Rerolling costs 20 CR, then 10 CR more each time up to 100 CR. Each clear deals fresh cards and resets the reroll price. Your level counts installed mods and every rank of the weapons, powers and defense modules you own.
+Choose up to **eight mods** from a pool of 18. Cards **1**, **5** and **9** rotate. Each installed mod adds 15 CR to the price of the next one. Rerolling costs 20 CR, then 10 CR more each time up to 100 CR. Each clear deals fresh cards and resets the reroll price. Your level counts installed mods and every rank of the weapons, powers and defense modules you own.
 
 - **Slide into a crowd** with Frost Trail. Shatter makes frozen enemies explode on defeat, and Overdraft pays 5 extra CR for each close kill.
 - **Chain wall runs and dodges** with Slipstream. Each wall run refreshes your dodge. Static Dash shocks enemies and Kinetic Guard grants a brief shield when you dodge.
 - **Keep casting** with Capacitor and Recycle. Capacitor cuts the base cooldown by 25% and every kill takes another half-second off the remaining time. Add Supernova for 35% more radius or Aftershock for a second, weaker pulse.
 
-Once all eight mod slots are full, **Services** replaces Mods. It shares Pit Stop and Reserve stock with Defense and adds Overclock for 130 CR. Overclock halves the cooldown of your next three casts.
+Once all eight mod slots are full, the three rotating offers become service cards. Pit Stop and Reserve keep their stock. Overclock costs 130 CR. Overclock halves the cooldown of your next three casts.
 
 ## Survive the waves
 
@@ -109,7 +109,7 @@ Bosses alternate between two attacks and speed up at half health. The warning na
 | Every 20 | World-Breaker · 85 CR | Leave the **Starfall** circles. Jump over **Crush Ring** as it closes around you. |
 | Every 30 | Hollow King · 125 CR | Jump or grapple over the rotating **Crown Sweep**. Dodge diagonally between the crossing lanes of **Royal Decree**. |
 
-The World-Breaker replaces Goliath every 20 rounds. The Court takes priority over both, including on round 60. When the seal opens, it carries you into the Hollow Court. Defeat the King and his guard to return to your previous location with your build intact. The run continues until you fall.
+The World-Breaker replaces Goliath every 20 rounds. The Court takes priority over both, including on round 60. When the seal opens, it carries you into the Hollow Court. Defeat the King and his guard to return to your previous location with your build intact. The run continues until you fall. On defeat, the camera drops in slow motion and the final results appear. Turn down Camera Motion to reduce the fall, or press **Enter** at any point to retry.
 
 ![The Hollow King rising as the gate opens in round 30](docs/hollow-king.jpg)
 
@@ -131,8 +131,9 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 | F / G | Inspect the weapon / check the gloves |
 | B | Open Build or resume play |
 | Q / E in Build | Browse tabs |
-| X in Build | Jump between Mods and Powers or between Arsenal and Defense |
-| 1–8 in Arsenal and Defense, 1–3 in Mods and Powers | Buy, equip or upgrade a card |
+| X in Build | Open Powers from Mods or return to Mods |
+| 1–9 in Mods, 1–8 in Arsenal, 1–3 in Powers | Buy, equip or upgrade a card |
+| F / G in Mods | Repair health / fill shield |
 | R in Mods | Pay to reroll the three offers |
 | M | Open or close the map |
 | P | Pause or resume |
@@ -279,6 +280,7 @@ uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.tt
 uv run sound/synthesize.py
 uv run sound/arsenal.py
 uv run sound/score.py
+uv run sound/encounters.py
 ```
 
 The [interactive score](src/audio/score.rs) arranges the [launch trailer](video/OVERSLOP-Launch.mp4) theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during OVERSLOP and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the OVERSLOP activation cue.
