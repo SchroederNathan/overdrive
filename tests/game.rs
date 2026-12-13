@@ -61,7 +61,25 @@ pub fn drive() -> Scenario {
     )))
     .step(Step::advance(52))
     .expect(Expect::pin(Pin::default()))
-    .step(Step::advance(54))
+    .step(Step::advance(8))
+    .expect(Expect::world(Condition::new(
+        "the opening scout commits with enough time for a reaction and dodge",
+        |r| {
+            let s = r.resource::<State>();
+            let left = s
+                .horde
+                .bots
+                .iter()
+                .find(|b| b.kind == 0 && b.hp > 0 && b.charge > 0)
+                .map_or(0, |b| b.charge);
+            ConditionValue::new(
+                left >= 34 && s.health == 100,
+                format!("tick {}, {left} ticks left", s.time),
+            )
+        },
+    )))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::advance(46))
     .step(Step::axis(P, "look", [-0.47, 0.045]))
     .step(Step::axis(P, "look", [0.0, 0.0]))
     .step(Step::press(P, "fire"))

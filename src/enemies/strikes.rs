@@ -77,7 +77,7 @@ pub(super) fn draw(s: &State, sorted: &mut [Vec<Item>]) {
                 );
             }
             // A rail sight appears only once it can no longer track.
-            if b.kind == 11 && b.charge <= 22 {
+            if b.kind == 11 && b.charge <= SUPPORT_LOCK {
                 line(source, mark, 0.019, 0xff1a48);
             }
             continue;

@@ -260,7 +260,8 @@ impl Pilot {
                 {
                     self.buy(slot);
                 }
-            } else {
+            } else if s.power_tier[build.power] == 3 {
+                // Save for the final rank before spending on consumables.
                 for (slot, needed) in
                     ROLLING
                         .into_iter()
@@ -927,11 +928,11 @@ fn wounded(slot: Option<usize>) -> Pilot {
 #[test]
 fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() {
     for (name, slot, wounded_hp, three_seconds, recovered, shield) in [
-        ("retreat-none", None, 42, 42, 42, 0),
-        ("retreat-mend", Some(1), 42, 42, 57, 0),
-        ("retreat-pacemaker", Some(3), 42, 45, 51, 0),
+        ("retreat-none", None, 49, 49, 49, 0),
+        ("retreat-mend", Some(1), 49, 49, 64, 0),
+        ("retreat-pacemaker", Some(3), 49, 52, 58, 0),
         // Dynamo absorbs a hit on the way in.
-        ("retreat-dynamo", Some(2), 44, 44, 44, 18),
+        ("retreat-dynamo", Some(2), 51, 51, 51, 18),
     ] {
         let mut p = wounded(slot);
         assert_eq!(p.state().health, wounded_hp);
@@ -951,14 +952,14 @@ fn an_early_repair_is_available_once_even_after_a_reroll() {
     let mut p = wounded(None);
     p.tab(0);
     p.buy(REPAIR);
-    assert_eq!((p.state().health, p.state().credits), (67, 25));
+    assert_eq!((p.state().health, p.state().credits), (74, 25));
     p.tab(0);
     p.frame(&["KeyR"]);
     p.tab(0);
     assert_eq!(p.state().offer(REPAIR).status, "SOLD");
     p.frame(&["KeyF"]);
     let s = p.state();
-    assert_eq!((s.health, s.credits, s.defense.count()), (67, 5, 0));
+    assert_eq!((s.health, s.credits, s.defense.count()), (74, 5, 0));
     assert_eq!(s.shop.message(), "SOLD OUT");
     p.check_replay();
     p.record_replay("early-repair");

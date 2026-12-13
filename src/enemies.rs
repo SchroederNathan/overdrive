@@ -20,6 +20,7 @@ pub struct Bot {
     pub max_hp: u32,
     pub flash: u32,
     pub charge: u32,
+    windup: u32,
     pub strike: u32,
     pub aim: [f32; 3],
     pub burn: u32,
@@ -162,7 +163,7 @@ impl Bot {
         let windup = if self.charge == 0 {
             0.
         } else {
-            let duration = self.attack().windup.max(self.charge);
+            let duration = self.windup.max(self.charge);
             (duration + 1 - self.charge) as f32 / duration as f32
         };
         [bits as f32, windup, self.freeze as f32, self.burn as f32]
@@ -654,7 +655,9 @@ impl Bot {
 }
 
 // Metres per second, acquisition range, windup ticks, recovery ticks,
-// blast radius and damage. Aim stays fixed from windup through the strike.
+// blast radius and damage. Trade part of the old recovery for visible
+// anticipation, so the pack keeps pressing even at maximum difficulty.
+const SUPPORT_LOCK: u32 = 36;
 #[derive(Clone, Copy)]
 struct Attack {
     speed: f32,
@@ -670,24 +673,24 @@ impl Bot {
     }
     fn attack(&self) -> Attack {
         let (speed, reach, windup, recovery, radius, damage) = match self.kind {
-            0 => (6.6, 15., 32, 126, 1.3, 3),   // Scout
-            1 => (8.3, 5., 26, 96, 2.0, 5),     // Seeker
-            2 => (4.7, 18., 34, 135, 1.4, 4),   // Trooper
-            3 => (4.3, 12., 45, 156, 2.0, 7),   // Enforcer
-            4 => (8.5, 2.4, 20, 86, 1.5, 5),    // Roller
-            5 => (6.4, 2.7, 24, 90, 1.7, 5),    // Crawler
-            6 => (9., 3.0, 19, 108, 1.65, 6),   // Hunter-stalker
-            7 => (4.1, 8., 40, 144, 2.0, 6),    // Guardian
-            8 => (7.2, 3.5, 26, 96, 2.1, 7),    // Striker
-            9 => (3.6, 21., 54, 156, 2.7, 10),  // Tank
-            10 => (5.8, 17., 42, 146, 2.6, 5),  // Disruptor
-            11 => (5.3, 23., 38, 122, 1.45, 7), // Sentinel
-            12 if self.hp <= self.max_hp / 2 => (8., 20., 36, 53, 2.5, 20),
-            12 => (6.6, 18., 52, 70, 3.0, 18), // Goliath
-            14 if self.hp <= self.max_hp / 2 => (10.1, 63., 40, 52, 3.35, 23),
-            14 => (8.1, 60., 60, 75, 3.6, 21),
-            _ if self.hp <= self.max_hp / 2 => (9., 38., 44, 51, 3.25, 22),
-            _ => (6.3, 34., 64, 76, 4.5, 20), // World-Breaker
+            0 => (6.6, 15., 40, 116, 1.3, 3),   // Scout
+            1 => (8.3, 5., 37, 82, 2.0, 5),     // Seeker
+            2 => (4.7, 18., 42, 125, 1.4, 4),   // Trooper
+            3 => (4.3, 12., 51, 148, 2.0, 7),   // Enforcer
+            4 => (8.5, 2.4, 34, 69, 1.5, 5),    // Roller
+            5 => (6.4, 2.7, 36, 75, 1.7, 5),    // Crawler
+            6 => (9., 3.0, 34, 89, 1.65, 6),    // Hunter-stalker
+            7 => (4.1, 8., 47, 135, 2.0, 6),    // Guardian
+            8 => (7.2, 3.5, 38, 81, 2.1, 7),    // Striker
+            9 => (3.6, 21., 61, 147, 2.7, 10),  // Tank
+            10 => (5.8, 17., 55, 130, 2.6, 5),  // Disruptor
+            11 => (5.3, 23., 49, 108, 1.45, 7), // Sentinel
+            12 if self.hp <= self.max_hp / 2 => (8., 20., 55, 49, 2.5, 20),
+            12 => (6.6, 18., 68, 57, 3.0, 18), // Goliath
+            14 if self.hp <= self.max_hp / 2 => (10.1, 63., 59, 47, 3.35, 23),
+            14 => (8.1, 60., 73, 62, 3.6, 21),
+            _ if self.hp <= self.max_hp / 2 => (9., 38., 63, 46, 3.25, 22),
+            _ => (6.3, 34., 78, 62, 4.5, 20), // World-Breaker
         };
         // Faster pursuit and shorter rests create pressure without reducing
         // the telegraphed dodge window to an unreadable flash.
@@ -704,9 +707,9 @@ impl Bot {
     }
 
     // Support attacks display a moving lead marker, then fix it in place
-    // for the last 22 ticks. A change of direction after lock beats the shot.
+    // for the last 36 ticks. A change of direction after lock beats the shot.
     fn lead(&mut self, chest: [f32; 3], [vx, vy]: [f32; 2]) {
-        if !(9..=11).contains(&self.kind) || self.charge < 22 {
+        if !(9..=11).contains(&self.kind) || self.charge < SUPPORT_LOCK {
             return;
         }
         let velocity = Vec2::new(vx, vy);
@@ -752,7 +755,7 @@ impl Bot {
                 if self.kind >= 12 {
                     // The arena hazard resolves separately and must finish
                     // before another tell can replace it.
-                    self.cooldown = self.cooldown.max(45);
+                    self.cooldown = self.cooldown.max(48);
                 } else if (xyz(chest) - xyz(self.aim)).length() <= attack.radius
                     && world::clear(self.center(), chest)
                 {
@@ -773,7 +776,8 @@ impl Bot {
             if self.kind >= 12 {
                 self.sequence = self.sequence.wrapping_add(1);
             }
-            self.charge = self.attack().windup;
+            self.windup = attack.windup;
+            self.charge = self.windup;
             self.aim = chest;
             self.lead(chest, velocity);
             self.stalled = 0;
@@ -1515,6 +1519,67 @@ mod tests {
     }
 
     #[test]
+    fn a_late_reaction_can_still_escape_every_locked_attack() {
+        use crate::motion::{Control, Motion};
+        for kind in 0..12 {
+            for pressure in [0, 50] {
+                let mut h = Horde::default();
+                h.bots[0] = unit(
+                    kind,
+                    0.,
+                    if matches!(kind, 4 | 5 | 6 | 8) {
+                        1.65
+                    } else if kind == 1 {
+                        3.
+                    } else {
+                        6.
+                    },
+                );
+                h.bots[0].pressure = pressure;
+                let mut runner = Motion::default();
+                let start = [runner.x, runner.y, runner.z];
+                let mut t = 0;
+                while h.bots[0].charge == 0 || (kind >= 9 && h.bots[0].charge > 36) {
+                    assert_eq!(h.tick(start, t), 0);
+                    t += 1;
+                    assert!(t < 100, "kind {kind} never armed");
+                }
+                let commit = h.bots[0].charge;
+                let aim = h.bots[0].aim;
+                assert!(commit >= 34, "only {commit} ticks to escape kind {kind}");
+                let mut standing = h;
+                for dt in 1..=commit {
+                    assert_eq!(
+                        standing.tick(start, t + dt) > 0,
+                        dt == commit,
+                        "wrong impact tick on {kind}"
+                    );
+                    // 300 ms of reaction time before moving a single pixel.
+                    runner.step(Control {
+                        side: if dt > 18 { 1. } else { 0. },
+                        dodge: dt == 19,
+                        ..Control::default()
+                    });
+                    let player = [runner.x, runner.y, runner.z];
+                    assert_eq!(
+                        h.tick_in_view(
+                            player,
+                            t + dt,
+                            [runner.x, runner.y, runner.eye()],
+                            [0., 1., 0.],
+                            [runner.vx, runner.vy]
+                        ),
+                        0,
+                        "could not evade {kind} at {pressure}"
+                    );
+                    assert_eq!(h.bots[0].aim, aim, "kind {kind} steered after committing");
+                }
+                assert_eq!(h.bots[0].strike, 9);
+            }
+        }
+    }
+
+    #[test]
     fn specialists_catch_a_predictable_sprint_but_commit_before_impact() {
         use crate::motion::{Control, Motion};
         for kind in 9..=11 {
@@ -1537,9 +1602,9 @@ mod tests {
                     );
                     let b = h.bots[0];
                     if let Some(mark) = locked {
-                        assert_eq!(b.aim, mark, "retargeted during the final 22 ticks");
+                        assert_eq!(b.aim, mark, "retargeted during the final 36 ticks");
                     }
-                    if b.charge == 22 {
+                    if b.charge == 36 {
                         locked = Some(b.aim);
                     }
                     assert_eq!(

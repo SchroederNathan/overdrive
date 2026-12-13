@@ -297,7 +297,7 @@ mod tests {
                     let (time, jump) = h
                         .danger(p)
                         .expect("a stationary player must see the incoming attack");
-                    assert!(time >= 36 && time <= 112);
+                    assert!((55..=117).contains(&time), "only {time} ticks for {kind}");
                     let mut escaped = h;
                     let hazard = h.hazard.unwrap();
                     let mut runner = crate::motion::Motion::default();
@@ -411,10 +411,16 @@ mod tests {
             let (mut h, p) = locked(kind, false, false);
             let (time, jump) = h.danger(p).expect("missing tell");
             let original = h.bots[0].aim;
+            let windup = h.bots[0].charge;
             h.bots[0].hp = 1;
             h.tick([p[0] - 4., p[1], p[2]], 1);
             assert_eq!(h.danger(p), Some((time - 1, jump)));
             assert_eq!(h.bots[0].aim, original);
+            assert_eq!(
+                h.bots[0].animation()[1],
+                2. / windup as f32,
+                "rage must not reset the attack pose"
+            );
             h.bots[0].hp = 0;
             assert!(h.danger(p).is_none());
             for t in 2..time + 20 {
