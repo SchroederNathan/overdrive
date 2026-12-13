@@ -4,6 +4,57 @@ use crate::{enemies::Horde, world, State};
 mod tests {
     use super::*;
     use exact_game_core::Input;
+
+    #[test]
+    fn guard_takes_the_hit_first_and_only_its_unspent_part_expires() {
+        let mut s = State::run(5, 0);
+        s.barrier = 20;
+        s.perks = 1 << 4;
+        s.events = 2;
+        s.apply_mods(false);
+        assert_eq!(s.barrier, 28);
+        s.take_damage(5);
+        assert_eq!((s.barrier, s.health, s.wounded), (23, 100, false));
+        s.events = 0;
+        for _ in 0..59 {
+            s.apply_mods(false);
+        }
+        assert_eq!(s.barrier, 23);
+        s.apply_mods(false);
+        assert_eq!(s.barrier, 20);
+        s.events = 2;
+        s.apply_mods(false);
+        s.apply_mods(false);
+        assert_eq!(s.barrier, 28);
+        s.hurt = 12;
+        s.take_damage(17);
+        assert_eq!(s.barrier, 11);
+        s.events = 0;
+        for _ in 0..60 {
+            s.apply_mods(false);
+        }
+        assert_eq!((s.barrier, s.health, s.wounded), (11, 100, false));
+    }
+
+    #[test]
+    fn reserve_tops_up_the_stored_layer_while_guard_is_active() {
+        let mut s = State::run(5, 0);
+        s.credits = 500;
+        s.perks = 0xff;
+        s.barrier = 24;
+        s.events = 2;
+        s.apply_mods(false);
+        assert_eq!(s.barrier, 32);
+        assert_eq!(s.offer(1).status, "BUY");
+        s.buy(1);
+        assert_eq!((s.barrier, s.credits), (38, 390));
+        s.events = 0;
+        for _ in 0..60 {
+            s.apply_mods(false);
+        }
+        assert_eq!(s.barrier, 30);
+    }
+
     fn ember_pack() -> State {
         let mut s = State::run(1, 0);
         s.wave = 3;
@@ -204,8 +255,7 @@ impl State {
             return;
         }
         let hit = damage.min(40);
-        let loss = hit.saturating_sub(self.barrier);
-        self.barrier = self.barrier.saturating_sub(hit);
+        let loss = self.absorb(hit);
         self.health = self.health.saturating_sub(loss);
         self.wounded |= loss > 0;
         self.hurt = 0;
@@ -260,12 +310,7 @@ impl State {
         ] {
             *clock = clock.saturating_sub(1);
         }
-        if self.guard != 0 {
-            self.guard -= 1;
-            if self.guard == 0 {
-                self.barrier = 0;
-            }
-        }
+        self.tick_guard();
         if self.overclock > 0 && self.events & (1 << 19) != 0 {
             self.deploy /= 2;
             self.overclock -= 1;
@@ -276,10 +321,6 @@ impl State {
             if self.has(3) && self.arc_lock == 0 {
                 self.arc_lock = 75;
                 self.discharge(at, 8., 34, 1);
-            }
-            if self.has(4) && (self.barrier == 0 || self.guard > 0) {
-                self.barrier = 8;
-                self.guard = 60;
             }
         }
         if self.has(5) && self.events & 4 != 0 && self.slam_lock == 0 {

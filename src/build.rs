@@ -129,7 +129,7 @@ impl State {
             } else {
                 match id {
                     18 if self.health == self.max_health() => "FULL HEALTH",
-                    19 if self.barrier >= 30 => "FULL SHIELD",
+                    19 if self.stored_shield() >= defense::SHIELD_CAP => "FULL SHIELD",
                     20 if self.power == 0 => "EQUIP A POWER",
                     20 if self.overclock > 0 => "ALREADY ACTIVE",
                     _ => "BUY",
@@ -252,10 +252,7 @@ impl State {
             self.shop.sold |= 1 << i;
             match id {
                 18 => self.health = (self.health + 25).min(self.max_health()),
-                19 => {
-                    self.guard = 0;
-                    self.barrier = 30;
-                }
+                19 => self.shield(defense::SHIELD_CAP),
                 20 => self.overclock = 3,
                 _ => {
                     self.perks |= 1 << id;
@@ -457,6 +454,7 @@ mod tests {
     }
 }
 
+pub mod defense;
 mod triggers;
 
 #[cfg(test)]
