@@ -189,6 +189,53 @@ fn view_test(s: &State, aspect: f32) -> impl Fn(Item, f32) -> bool + '_ {
 }
 
 #[test]
+fn scenery_culling_follows_a_resize_without_a_tick() {
+    use exact_game_core::{Settings, Sim, Size, View, ViewId};
+    use exact_gpu_device::{Capabilities, Command, Handle, PresentTarget};
+
+    let mut sim =
+        Sim::new::<crate::TheGame>(crate::Args::default(), crate::SEED, crate::IDENTITY).unwrap();
+    let size = |width| Size {
+        width,
+        height: 720.,
+    };
+    let mut view = View::new(ViewId(1), size(1280.), 1.);
+    let mut renderer = Renderer::single(Capabilities::default(), 1, 1);
+    register(&mut renderer);
+    renderer.advance(&mut sim, &mut [&mut view], 1, &Settings::default());
+    let hash = sim.hash();
+    let workload = |renderer: &mut Renderer, view: &mut View, width| {
+        view.resize(size(width), 1.);
+        sim.view(view, &Settings::default());
+        renderer.sync(&sim, &[view]);
+        let target = PresentTarget::SharedTexture(Handle::new(1, 1));
+        let frame = renderer.frame(&sim, view, 1., target);
+        frame
+            .commands
+            .iter()
+            .map(|c| match c {
+                Command::Draw(v, i) | Command::DrawIndexed(v, _, i) => {
+                    (v.end - v.start) * (i.end - i.start)
+                }
+                _ => 0,
+            })
+            .sum::<u32>()
+    };
+    let portrait = workload(&mut renderer, &mut view, 360.);
+    let desktop = workload(&mut renderer, &mut view, 1280.);
+    let panorama = workload(&mut renderer, &mut view, 3200.);
+    assert!(
+        portrait > 0 && portrait < desktop && desktop < panorama,
+        "submitted vertex counts {portrait}, {desktop}, {panorama}"
+    );
+    assert_eq!(workload(&mut renderer, &mut view, 360.), portrait);
+    renderer.forget(view.id());
+    let mut replacement = View::new(view.id(), size(1280.), 1.);
+    assert_eq!(workload(&mut renderer, &mut replacement, 1280.), desktop);
+    assert_eq!(sim.hash(), hash);
+}
+
+#[test]
 fn wide_airborne_view_keeps_the_lower_edge_while_pitching_down() {
     let mut s = State::run(5, 0);
     s.body.x = -28.;
@@ -202,7 +249,7 @@ fn wide_airborne_view_keeps_the_lower_edge_while_pitching_down() {
         s.pitch = pitch;
         assert!(project(&s, 16. / 9., at).is_some());
         assert!(
-            view_test(&s, 3.65)(tree, 5.6),
+            view_test(&s, 16. / 9.)(tree, 5.6),
             "lost visible tree at {pitch}"
         );
     }
@@ -403,7 +450,7 @@ impl Producer for Ink {
                     self.state.body.fov = self.state.body.fov * (motion + cinema * (1. - motion))
                         + (1.166 - f32::from(self.state.prefs.fov).to_radians()) * cinema;
                 }
-                self.plan();
+                self.plan(scene.pixels);
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
                         out.set(owner, i, Draw::new(i.into()).words([i, 0]));
@@ -512,13 +559,13 @@ impl Producer for Ink {
     fn report(&self, _: &ViewMath, _: &mut Reported<'_>) {}
 }
 
-// Exact plans draws before it requests per-view uploads. Only the viewport
-// dependent HUD quads are filled later, in the tail reserved by this plan.
+// The game has a single local view. Exact plans its draws before it requests
+// per-view uploads. The HUD quads fill the reserved tail at upload time.
 impl Ink {
-    fn plan(&mut self) {
+    fn plan(&mut self, [width, height]: [u32; 2]) {
         let s = self.state;
         let p = s.body;
-        let aspect = 3.65;
+        let aspect = width as f32 / height.max(1) as f32;
         let art = self.art.as_ref().unwrap();
         let batches = &mut self.batches;
         batches.clear();

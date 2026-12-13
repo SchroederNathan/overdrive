@@ -37,6 +37,7 @@ pub struct Args {
 struct Scene {
     run: State,
     opening: bool,
+    pixels: [u32; 2],
 }
 components! { resources: [State], looks: [Scene] }
 pub struct TheGame;
@@ -93,14 +94,18 @@ impl Game for TheGame {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));
             out.look(Publish::new(TAB, &s.shop.tab));
-            out.instance("overslop").look(Scene {
-                run: s,
-                opening: w.before(Tick(1)),
-            });
         });
     }
-    fn view(_: &Read, v: &mut ViewTick) {
+    fn view(w: &Read, v: &mut ViewTick) {
         v.camera(Camera::new(Pose::IDENTITY, Lens::orthographic(2.0)));
+        // The scene is planned before frame uploads. A resize must invalidate
+        // the visible batches even when a paused game advances no ticks.
+        let pixels = v.size_pixels();
+        v.instance("overslop").look(Scene {
+            run: *w.resource::<State>(),
+            opening: w.before(Tick(1)),
+            pixels,
+        });
     }
 }
 
