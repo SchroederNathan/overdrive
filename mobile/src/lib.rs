@@ -1,5 +1,7 @@
 //! Native, offline phone host for OVERSLOP.
 
+pub mod display;
+pub mod play;
 #[cfg(test)]
 mod tests {
     #[test]
