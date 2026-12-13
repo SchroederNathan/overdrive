@@ -1,5 +1,6 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
 mod air;
+mod cast;
 mod contact;
 mod fall;
 mod reactions;
@@ -320,6 +321,7 @@ struct Ink {
     sorted: Vec<Vec<Item>>,
     items: Vec<Item>,
     bytes: Vec<u8>,
+    skeletons: Vec<u8>,
 }
 
 #[cfg(feature = "handheld")]
@@ -351,6 +353,7 @@ impl Producer for Ink {
         r.deadline();
         r.frame_buffer(1, (HEADER + PALETTE) as u64, Stages::VertexFragment);
         r.frame_buffer(2, (SLOTS * 48) as u64, Stages::Vertex);
+        r.frame_buffer(15, cast::BUDGET, Stages::Vertex);
         r.texture(
             3,
             [768, 336],
@@ -669,6 +672,9 @@ impl Producer for Ink {
             }
         }
         out.write(2, 0, &self.bytes);
+        if !self.skeletons.is_empty() {
+            out.write(15, 0, &self.skeletons);
+        }
         items.truncate(start);
     }
     fn draw(&self, _: Role, pass: &mut Pass<'_>) {
@@ -771,12 +777,13 @@ impl Ink {
                 visible(*t, r)
             });
         }
-        for b in &s.horde.bots {
+        self.skeletons.clear();
+        for (slot, b) in s.horde.bots.iter().enumerate() {
             if b.hp == 0 {
                 continue;
             }
             let id = if b.kind == 14 { 60 } else { b.kind as usize };
-            sorted[id].push(contact::creature(b, id));
+            sorted[id].push(cast::record(&s, slot, b, id, &mut self.skeletons));
             if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
                 sorted[31].push(line);
             }

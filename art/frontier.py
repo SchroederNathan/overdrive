@@ -7,6 +7,7 @@ drives linked hips, knees, elbows, rotors and attack poses on the GPU. +Y is for
 import random
 import runpy
 import struct
+import sys
 from math import cos, sin, tau
 from pathlib import Path
 
@@ -1821,8 +1822,17 @@ if __name__ == "__main__":
     for obj in list(bpy.context.scene.objects):
         if obj.get("overslop_kit") or obj.get("overdrive_kit"):
             bpy.data.objects.remove(obj, do_unlink=True)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import actors
+
+    cast = actors.bake()
     for k in range(14):
-        robot(k)
+        if k in cast:
+            body, source = cast[k]
+            models.append(body)
+            objects.append(source)
+        else:
+            robot(k)
     props()
     wild()
     equipment()

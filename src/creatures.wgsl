@@ -1,3 +1,10 @@
+@group(1) @binding(15) var<storage,read> skeletons:array<vec4f>;
+fn linkedPose(pos:vec3f,n:vec3f,color:vec3f,t:Item,j:u32)->Creature {
+    let start=u32(t.size.y)+j*3u;
+    let u=skeletons[start];let v=skeletons[start+1u];let w=skeletons[start+2u];
+    let p=vec4f(pos,1.);
+    return Creature(vec3f(dot(p,u),dot(p,v),dot(p,w)),vec3f(dot(n,u.xyz),dot(n,v.xyz),dot(n,w.xyz)),color);
+}
 // All poses use the local coordinates of the Blender kit, before placement.
 // A face belongs to one rigid link. Solve children before rotating the root,
 // and apply the identical transform to the shaded mesh and the ink hull.
@@ -135,27 +142,8 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         }
         body.p.z+=.124*idle+.386*brace-.216*recoil;
         body.p*=.25;
-    }else if model==4. {
-        if j==1u {body=nod(body,vec2f(0.,.5),-stride);}
-        body=bank(body,vec2f(0.,.14),.044*sin(stride)*pace);
-        body.p.z-=.014;
-    }else if model==0. || model==1. || model==7. {
-        let span=select(select(1.12,1.22,model==7.),.88,model==0.);
-        let base=select(select(.54,.61,model==7.),.39,model==0.);
-        body.p=pos*span-vec3f(0.,0.,base);
-        if j==9u {
-            body=pan(body,vec2f(0.,.273),.18*idle*(1.-brace));
-        }else if j>0u && model==0. {
-            let hub=vec2f(-side*.67,select(-.56,.56,j>=3u));
-            body=pan(body,hub,side*tm*41.);
-        }else if j>0u {
-            let fold=select(.065*idle+.137*drive,.22-.71*brace,j>=3u);
-            body=bank(body,vec2f(.402*side,0.),side*fold);
-            if j>=3u {body.p.x+=side*brace*.204;}
-        }
-        body=nod(body,vec2f(0.),-.171*pace+.298*recoil-.105*drive);
-        body=bank(body,vec2f(0.),.093*idle);
-        body.p=(body.p+vec3f(0.,0.,base))/span;
+    }else if model==0. || model==1. || model==4. || model==7. {
+        body=linkedPose(pos,normal,pigment,t,j);
     }else if model==9. {
         if j==9u {
             body=pan(body,vec2f(0.),(1.-brace)*idle*.23);
@@ -215,7 +203,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         body.p.z-=squat;
         body.p/=span;
     }
-    if model==4. || model==5. || model==6. || model==9. || model==10. || model==11. {
+    if model==5. || model==6. || model==9. || model==10. || model==11. {
         body=followGrade(body,grade);
         if climb>0. {body=nod(body,vec2f(0.,.45),1.02*climb);}
     }

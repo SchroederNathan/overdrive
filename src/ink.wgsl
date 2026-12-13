@@ -600,9 +600,29 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=c*1.13;
     }else if model<14. || model==60. {
         let charging=o.params.y>0.;
-        let edge=1.-plate(abs(dot(normalize(eye()-pos),n)),.205,.034);
-        rgb+=vec3f(.29,.243,.17)*edge*plate(l,.19,.03);
-        if c.r>.94 && c.g<.44 {rgb=select(vec3f(1.,.29,.063),vec3f(1.,.86,.49),charging);}
+        let view=normalize(eye()-pos);
+        let edge=1.-plate(abs(dot(view,n)),.237,.035);
+        let gloss=dot(n,normalize(view+vec3f(-.56,-.39,.717)));
+        // Map pen marks in rest space so the varnish moves with each limb.
+        let tool=select(1.63,3.86,model>=12.);
+        let uv=vec2f(o.local.x+.476*o.local.y,o.local.z-.654*o.local.y)*tool;
+        let wear=finishAt(uv);
+        let rub=paperAt(uv*.58);
+        let close=1.-smoothstep(7.,29.,dist/tool);
+        let enamel=smoothstep(.172,.53,max(c.r,max(c.g,c.b)));
+        let glint=plate(gloss+.042*wear.g,.965,.007);
+        let stripe=plate(gloss,.792,.016);
+        let chip=plate(wear.g+.417*rub.b,.119,.026);
+        rgb*=1.+close*(.957*wear.g+.364*rub.r+.226*wear.r);
+        rgb+=enamel*vec3f(.191,.125,.063)*close*chip;
+        rgb+=vec3f(.418,.383,.29)*glint+vec3f(.122,.102,.067)*stripe;
+        rgb+=vec3f(.26,.213,.161)*edge*plate(l,.19,.03);
+        rgb+=vec3f(.014,.053,.107)*(1.-band)*edge;
+        if c.r>.94 && c.g<.44 {
+            let lens=plate(1.-abs(dot(n,view)),.51,.065);
+            rgb=select(vec3f(1.,.387,.088),vec3f(1.,.876,.533),charging);
+            rgb+=vec3f(.118,.166,.112)*(1.-lens);
+        }
         if o.params.z>0. {rgb=mix(rgb,vec3f(.25,.85,1.),.46);}
         if o.params.w>0. {rgb+=vec3f(.3,.075,0.);}
         rgb=mix(rgb,vec3f(1.,.862,.526),min(f32(u32(o.params.x)&15u)*.066,.44));

@@ -16,7 +16,7 @@
 *.key
 *.p12
 
-/art/__pycache__
+/art/**/__pycache__
 /sound/__pycache__
 *.blend[0-9]*
 .DS_Store
