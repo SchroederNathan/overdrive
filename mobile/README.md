@@ -63,6 +63,25 @@ cargo run --manifest-path mobile/Cargo.toml --locked --example inspect -- target
 
 The tests drive actual game inputs, including two simultaneous fingers, taps between refreshes, grip acquisition, cancellation, settings changes, inactive panels and restart. The inspection writes raw RGBA frames and verifies that the device mixer produces stereo samples. Repeat it at 1600 × 720 and 1024 × 768 to check a different phone and a tablet.
 
+### Watch a first run end
+
+This [two-finger recording](examples/knockout.touch) buys Dynamo on Mods, dodges the first attack and takes down two machines. Let it play through the fatal hit at frame 1042. The camera drops, the results appear and the second thumb starts a fresh run at frame 1202. The following commands use FFmpeg to save the native game view and its stereo mix with music off.
+
+```sh
+set -o pipefail
+cargo build --locked --manifest-path mobile/Cargo.toml --example take
+out=mobile/target/pilot
+mkdir -p "$out"
+mobile/target/debug/examples/take 1440 720 90 34 0 0 1264 1 \
+  mobile/examples/knockout.touch "$out/knockout.f32" 2>"$out/knockout.log" |
+  ffmpeg -v error -y -f rawvideo -video_size 1440x720 -pixel_format rgba -framerate 60 -i - \
+    -c:v libx264 -crf 18 -threads 3 -preset veryfast -pix_fmt yuv420p "$out/picture.mp4"
+ffmpeg -v error -y -i "$out/picture.mp4" -f f32le -ar 48000 -ac 2 -i "$out/knockout.f32" \
+  -c:v copy -c:a aac -b:a 192k -movflags +faststart "$out/knockout.mp4"
+```
+
+The movie is `mobile/target/pilot/knockout.mp4`. The frame numbers above start at zero. The log shows the player's position, health and simulation tick on each frame.
+
 ### Replay a full run
 
 The [touch pilot](tests/court.rs) steers with one thumb and lifts the other from Fire to jump, dodge or cast. It buys and upgrades Dynamo and Pacemaker from Mods, fights through the Hollow Court and returns to the basin in round 31. The test runs the app session and audio mixer on the host without a GPU.
