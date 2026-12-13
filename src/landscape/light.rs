@@ -19,10 +19,15 @@ fn paint(rgb: &[u8]) -> u8 {
     rgb[0] & 224 | (rgb[1] >> 3) & 28 | rgb[2] >> 6
 }
 
-fn surfaces() -> Vec<Surface> {
+fn surfaces() -> Vec<Option<Surface>> {
     field_parts()
         .enumerate()
         .map(|(id, (points, faces))| {
+            // Preserve model indices, but never expand animated characters,
+            // effect cards or other non-casters into a second CPU mesh.
+            if !matches!(id, 19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121) {
+                return None;
+            }
             let points = points
                 .chunks_exact(16)
                 .map(|v| {
@@ -45,7 +50,7 @@ fn surfaces() -> Vec<Surface> {
                 })
                 .map(|f| (corners(f), paint(&f[6..9])))
                 .collect();
-            Surface { points, tris }
+            Some(Surface { points, tris })
         })
         .collect()
 }
@@ -56,19 +61,15 @@ struct Atlas {
 }
 
 impl Atlas {
-    fn draw(&mut self, item: Item, parts: &[Surface]) {
+    fn draw(&mut self, item: Item, parts: &[Option<Surface>]) {
         let (id, [x, y, z], [w, d, h], a) = item.placement();
-        if !matches!(id,19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121)
-        {
-            return;
-        }
+        let Some(mesh) = &parts[id] else { return };
         let [gx, gy] = if matches!(id, 35 | 52 | 53 | 118..=121) {
             item.grade()
         } else {
             [0.; 2]
         };
         let (s, c) = sin_cos(a);
-        let mesh = &parts[id];
         self.vertices.clear();
         self.vertices.extend(mesh.points.iter().map(|p| {
             let u = p.x * w * c + p.y * d * s;
@@ -212,6 +213,17 @@ pub(crate) fn texture() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_static_atlas_only_decodes_scenery() {
+        let parts = surfaces();
+        for id in (0..14).chain([30, 31, 60, 89]) {
+            assert!(parts[id].is_none());
+        }
+        for id in [19, 52, 92, 102, 121] {
+            assert!(!parts[id].as_ref().unwrap().tris.is_empty());
+        }
+    }
+
     #[test]
     fn visibility_tracks_the_actual_roofs_and_the_open_air_above_them() {
         let data = bake();
