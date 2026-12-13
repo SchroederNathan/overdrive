@@ -527,18 +527,19 @@ impl Producer for Ink {
                 self.state = scene.run;
                 self.opening = scene.opening;
                 if self.opening {
-                    // The web host holds this view behind Play. Frame the
-                    // courier to the left of the masthead, with the next
-                    // waterfall and two decks visible under the envelope.
+                    // Keep clear sky under the masthead. Leave the two
+                    // couriers apart in landscape and centre the nearer
+                    // one between the logo and Play on narrow screens.
                     let body = &mut self.state.body;
-                    body.x = -93.;
-                    body.y = 195.;
-                    body.z = 96. - (body.eye() - body.z);
+                    body.x = -85.;
+                    body.y = 213.;
+                    body.z = 98. - (body.eye() - body.z);
                     body.roll = -0.024;
-                    body.fov = 0.988 - f32::from(self.state.prefs.fov).to_radians();
                     let [width, height] = scene.pixels;
-                    self.state.yaw = if width < height { -0.862 } else { -0.583 };
-                    self.state.pitch = -0.097;
+                    let wide = ((width as f32 / height.max(1) as f32 - 0.85) / 0.85).clamp(0., 1.);
+                    body.fov = 1.21 - 0.158 * wide - f32::from(self.state.prefs.fov).to_radians();
+                    self.state.yaw = -1.238 + 0.543 * wide;
+                    self.state.pitch = -0.079;
                 }
                 crate::court::camera(&mut self.state);
                 let [charge, surge, impact, _] = momentum(&self.state);
