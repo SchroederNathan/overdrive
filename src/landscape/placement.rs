@@ -183,3 +183,95 @@ fn no_landmark_or_bridge_outlives_its_support_at_distance() {
         }
     }
 }
+
+#[test]
+fn shelters_and_landmarks_stand_on_the_flat_part_of_the_ledge() {
+    let mut checked = 0;
+    for d in scenery() {
+        let (id, [x, y, z], ..) = d.item.placement();
+        if !matches!(id,27|28|37|58|59|69|72|73|75..=79|81..=84|87|98) {
+            continue;
+        }
+        let Some(b) = nearby(x, y, 0.).find(|b| b.top == z) else {
+            continue;
+        };
+        if b.kind == 1 {
+            continue;
+        }
+        let rock = matches!(b.kind, 0 | 4);
+        for [u, v, _] in vertices(d.item).filter(|p| p[2] <= z + 0.16) {
+            let a = (u - b.x).abs() / b.hx;
+            let c = (v - b.y).abs() / b.hy;
+            // Stay inside the inset, chamfered top ring of all three
+            // baked cliff variants. Steel decks have square corners.
+            let supported = if rock {
+                a.max(c) < 0.89 && a + c < 1.59
+            } else {
+                a.max(c) < 0.99
+            };
+            assert!(
+                supported,
+                "mesh {id} at {x},{y} has an unsupported foot at {u},{v} on {b:?}"
+            );
+        }
+        checked += 1;
+    }
+    assert!(checked > 330);
+}
+
+#[test]
+fn outposts_keep_the_stairs_and_the_middle_of_the_deck_open() {
+    for [x, y] in OUTPOSTS.into_iter().skip(2) {
+        let mut bays: Vec<(usize, [f32; 2], [f32; 2])> = Vec::new();
+        for d in scenery()
+            .iter()
+            .filter(|d| matches!(d.id, 59 | 69 | 72 | 73 | 75 | 76 | 78 | 83 | 84))
+        {
+            let (id, [u, v, z], ..) = d.item.placement();
+            if z != floor(x, y) || (x - u).abs() > 3.65 || (y - v).abs() > 3.48 {
+                continue;
+            }
+            let (mut lo, mut hi) = ([f32::INFINITY; 2], [f32::NEG_INFINITY; 2]);
+            for p in vertices(d.item).filter(|p| p[2] < z + 2.) {
+                for j in 0..2 {
+                    lo[j] = lo[j].min(p[j]);
+                    hi[j] = hi[j].max(p[j]);
+                }
+            }
+            assert!(
+                x - 0.5 > hi[0] || x + 0.5 < lo[0] || y - 0.25 > hi[1] || y + 0.25 < lo[1],
+                "blocked deck at {x},{y}, mesh {id}"
+            );
+            for (other, a, b) in &bays {
+                assert!(
+                    (0..2).any(|j| hi[j] + 0.08 < a[j] || b[j] + 0.08 < lo[j]),
+                    "overlap between {other} and {id} at {x},{y}"
+                );
+            }
+            bays.push((id, lo, hi));
+        }
+        assert_eq!(bays.len(), 3);
+    }
+}
+
+#[test]
+fn court_waterfall_gates_have_no_camps_or_trees_inside() {
+    for (i, [x, y]) in FALLS.into_iter().enumerate().skip(14) {
+        let side = if i % 2 == 0 { 11. } else { -11. };
+        for (u, expect) in [(x, 81), (x + side, 98)] {
+            let b = nearby(u, y + 6., 0.).next().unwrap();
+            let props = scenery()
+                .iter()
+                .filter_map(|d| {
+                    let (id, [px, py, z], ..) = d.item.placement();
+                    ((px - b.x).abs() <= b.hx
+                        && (py - b.y).abs() <= b.hy
+                        && z == b.top
+                        && matches!(id, 58 | 59 | 81 | 90..=93 | 98))
+                    .then_some(id)
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(props, [expect], "overlapping decorations at {u},{y}");
+        }
+    }
+}

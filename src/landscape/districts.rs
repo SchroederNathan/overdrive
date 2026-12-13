@@ -58,6 +58,22 @@ pub(super) fn site(b: &Block) -> bool {
         .any(|&[x, y]| (f32::from(x) - b.x).abs() <= b.hx && (f32::from(y) - b.y).abs() <= b.hy)
 }
 
+fn basalt_mark(i: usize) -> Mark {
+    let [x, y] = FALLS[i];
+    [
+        (x + if i % 2 == 0 { 11. } else { -11. }) as i16,
+        (y + 6.) as i16,
+    ]
+}
+pub(super) fn sanctuary(b: &Block) -> bool {
+    (14..FALLS.len()).any(|i| {
+        let [x, y] = FALLS[i];
+        let [u, v] = basalt_mark(i);
+        (b.x == x && b.y == y + 6.)
+            || ((b.x - f32::from(u)).abs() <= b.hx && (b.y - f32::from(v)).abs() <= b.hy)
+    })
+}
+
 impl Scenery {
     pub(super) fn districts(&mut self) {
         self.intakes();
@@ -66,29 +82,39 @@ impl Scenery {
         self.sanctuaries();
         self.lookouts();
         for (i, &[x, y]) in OUTPOSTS.iter().enumerate().skip(2) {
+            // Back row for trade, front corners for service and signals.
+            // Keep both the approach from the freight steps and the centre
+            // open. The beacon and its weather vane face away from the tent.
             let z = floor(x, y);
-            let yaw = if x < 0. { 0.16 } else { -0.16 };
-            // The front edge of the raised deck faces the field. Leave its
-            // middle open to pass through, put the trade at the back.
-            let id = match sector(x, y) {
-                0 => MARKET,
-                1 => TENT,
-                2 => BOILER,
-                _ => SHRINE,
+            let side = if x < 0. { 1. } else { -1. };
+            let angle = if side > 0. { 0. } else { PI };
+            let (trade, scale, service, size) = match sector(x, y) {
+                0 => (MARKET, 1., PUMP, 0.86),
+                1 => (TENT, 0.82, MAST, 0.68),
+                2 => (BOILER, 1., 69, 0.51),
+                _ => (SHRINE, 1., GLASS, 0.83),
             };
-            let side = if i % 2 == 0 { 1. } else { -1. };
-            self.put(id, [x, y + 1.76, z], [1.; 3], yaw, 147.);
             self.put(
-                match sector(x, y) {
-                    0 => PUMP,
-                    1 => MAST,
-                    2 => 69,
-                    _ => GLASS,
-                },
-                [x + side * 2.41, y - 0.86, z],
-                [if id == BOILER { 0.52 } else { 0.78 }; 3],
-                yaw,
+                trade,
+                [x - 0.31 * side, y + 1.84, z],
+                [scale; 3],
+                0.072 * side,
+                147.,
+            );
+            let face = if service == MAST { angle } else { 0.12 * side };
+            self.put(
+                service,
+                [x + side * 2.34, y - 1.58, z],
+                [size; 3],
+                face,
                 141.,
+            );
+            self.put(
+                59,
+                [x - side * 2.34, y - 2.29, z],
+                [0.83, 0.88, 1. + (i % 3) as f32 * 0.12],
+                angle + PI + 0.14,
+                178.,
             );
         }
     }
@@ -112,8 +138,13 @@ impl Scenery {
             .iter()
             .filter(|b| b.hx.min(b.hy) >= 4.5 && landing(b.x, b.y))
         {
-            let mut corners = [(1., 1.), (1., -1.), (-1., 1.), (-1., -1.)]
-                .map(|(u, v)| (u * (b.hx - 2.1), v * (b.hy - 2.1), f32::INFINITY));
+            let mut corners = [(1., 1.), (1., -1.), (-1., 1.), (-1., -1.)].map(|(u, v)| {
+                (
+                    u * (b.hx * 0.80 - 1.35),
+                    v * (b.hy * 0.80 - 1.35),
+                    f32::INFINITY,
+                )
+            });
             for span in spans().iter().filter(|s| s.crossing >= crossings().len()) {
                 for [x, y, z] in span.ends {
                     if (x - b.x).abs() > b.hx || (y - b.y).abs() > b.hy || (z - b.top).abs() > 0.01
@@ -317,15 +348,12 @@ impl Scenery {
     fn sanctuaries(&mut self) {
         for (i, mark) in TEMPLES.into_iter().enumerate() {
             let b = shelf(mark);
-            let k = b.hx.min(b.hy) * 0.238;
+            let k = b.hx.min(b.hy) * 0.218;
             self.put(ORRERY, [b.x, b.y, b.top], [k; 3], i as f32 * 0.7, 395.);
         }
         for (i, &[x, y]) in FALLS.iter().enumerate().skip(14) {
             self.put(THRESHOLD, [x, y + 5., floor(x, y + 5.)], [1.1; 3], 0., 338.);
-            let b = shelf([
-                (x + if i % 2 == 0 { 11. } else { -11. }) as i16,
-                (y + 6.) as i16,
-            ]);
+            let b = shelf(basalt_mark(i));
             if !site(b) && !landing(b.x, b.y) {
                 self.put(BASALT, [b.x, b.y, b.top], [1.34; 3], 0.34, 243.);
             }

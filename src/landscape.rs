@@ -453,13 +453,30 @@ impl Scenery {
                             }
                         }
                     }
-                    if i % 3 == 0 {
-                        self.put(59, [x - b.hx * 0.63, y, z], [1.1, 1., 1.23], 0.38, 235.);
-                        self.put(59, [x + b.hx * 0.63, y, z], [1.1, 1., 1.58], 0.31, 235.);
+                    if i % 3 == 0
+                        && !landing(x, y)
+                        && !spans()
+                            .iter()
+                            .any(|s| s.top_at(x, y).is_some_and(|top| top - z < 14.))
+                    {
+                        let turn = if w > d { 0. } else { FRAC_PI_2 };
+                        let r = b.hx.max(b.hy);
+                        let (s, c) = sin_cos(turn);
+                        for side in [-1., 1.] {
+                            let shift = side * r * 0.49;
+                            self.put(
+                                59,
+                                [x + c * shift, y - s * shift, z],
+                                [0.87, 0.87, 1.4 + side * 0.16],
+                                turn + if side < 0. { PI } else { 0. },
+                                235.,
+                            );
+                        }
                     }
                 }
             }
             if matches!(id, 48..=50) {
+                let details = self.0.len();
                 if h > 4. {
                     if area < 2 || b.kind == 4 || i % 4 == 1 {
                         for j in 0..5 {
@@ -487,39 +504,96 @@ impl Scenery {
                     if landing(x, y) || site(b) {
                         continue;
                     }
-                    let u = x + side * b.hx * 0.4;
+                    // Spillway gates and their paired basalt fans already
+                    // own their shelves. Draw the usual random sizes before
+                    // filtering so an edit here cannot reshuffle the valley.
+                    let temple = sanctuary(b);
+                    let u = x + side * b.hx * 0.31;
                     if area == 1 && i % 3 == 1 {
                         let k = 0.78 + rand() * 0.65;
-                        self.put(37, [u, y, z], [k; 3], rand() * 1.2 - 0.55, 324.);
+                        let angle = rand() * 1.2 - 0.55;
+                        if b.kind == 4 {
+                            // Rear of the intake, behind the two smaller fans.
+                            self.put(37, [x, y + 2.96, z], [k.min(1.03); 3], angle * 0.35, 324.);
+                        } else {
+                            self.put(37, [u, y, z], [k; 3], angle, 324.);
+                        }
                     } else if area == 2 && i % 3 == 0 {
                         let k = 0.81 + rand() * 0.45;
                         self.put(27, [x, y, z], [k; 3], rand() * 6., 314.);
                     } else if i % 5 == 2 {
-                        self.put(58, [u, y, z], [1.07, 1.1, 1.23], 0.2 * side, 136.);
-                        self.put(
-                            59,
-                            [x - side * b.hx * 0.69, y, z],
-                            [1., 1., 1.35],
-                            rand(),
-                            178.,
-                        );
+                        let angle = rand();
+                        if !temple {
+                            // Small shelves get a single shelter. A wider
+                            // shelf also has room to anchor the guy wires.
+                            let k = (b.hx * 0.30).min(b.hy * 0.32).min(1.);
+                            let mut shift = (b.hx * 0.86 - 2.61 * k).clamp(0., b.hx * 0.36);
+                            let mut row = y;
+                            if b.kind == 4 && area == 2 {
+                                // Workshops stand behind the intake stacks.
+                                shift = 0.75;
+                                row += 2.76;
+                            }
+                            self.put(
+                                58,
+                                [x + side * shift, row, z],
+                                [1.07 * k, 1.1 * k, 1.23 * k],
+                                0.2 * side,
+                                136.,
+                            );
+                            if b.hx >= 4.65 {
+                                let turn = if side < 0. { 0. } else { PI };
+                                self.put(
+                                    59,
+                                    [x - side * b.hx * 0.61, row, z],
+                                    [0.94, 0.91, 1.35],
+                                    turn + angle * 0.35,
+                                    178.,
+                                );
+                            }
+                        }
                     } else {
                         let k = 0.73 + rand() * 1.03;
-                        self.styled(
-                            crate::meadow::canopy(area),
-                            [u, y, z],
-                            [k; 3],
-                            rand() * 6.,
-                            area as f32 + rand(),
-                            173.,
-                        );
+                        let (yaw, style) = (rand() * 6., area as f32 + rand());
+                        if !temple {
+                            let row = if b.kind == 4 && area == 2 {
+                                y + 2.65
+                            } else {
+                                y
+                            };
+                            self.styled(
+                                crate::meadow::canopy(area),
+                                [u, row, z],
+                                [k; 3],
+                                yaw,
+                                style,
+                                173.,
+                            );
+                        }
                     }
                 }
                 for _ in 0..if h > 4. { 5 } else { 2 } {
                     let u = x + (rand() - 0.5) * w * 0.75;
                     let v = y + (rand() - 0.5) * d * 0.75;
                     let k = 1.19 + rand() * 1.72;
-                    self.put(23, [u, v, z], [k, k, k * 0.86], rand() * 6., 89.);
+                    let angle = rand() * 6.;
+                    if !sanctuary(b)
+                        && self.0[details..].iter().all(|d| {
+                            let (id, [a, b, _], scale, _) = d.item.placement();
+                            let r = match id {
+                                58 => 2.65,
+                                27 => 1.53,
+                                37 | 59 => 0.83,
+                                23 => 0.31,
+                                90..=93 => 0.46,
+                                _ => return true,
+                            };
+                            let gap = r * scale[0] + k * 0.32;
+                            (u - a) * (u - a) + (v - b) * (v - b) > gap * gap
+                        })
+                    {
+                        self.put(23, [u, v, z], [k, k, k * 0.86], angle, 89.);
+                    }
                 }
             }
             // Fallen plates sit beyond the cliff boundary. Exactly on the
@@ -654,7 +728,7 @@ impl Scenery {
                         );
                         self.put(
                             59,
-                            [u, y + 0.41, lip],
+                            [x + sign * 4.15, y + 2.25, lip],
                             [0.78, 0.83, 0.87 + sign * 0.2],
                             sign * 0.32,
                             175.,
@@ -879,19 +953,6 @@ impl Scenery {
     }
 
     fn landmarks(&mut self) {
-        // Pennants are a constant landmark for outposts. The backdrop changes
-        // from merchant stalls to hoists, mining headframes and shrine gates.
-        for (i, [x, y]) in OUTPOSTS.into_iter().enumerate().skip(2) {
-            let z = floor(x, y);
-            let side = if x > 0. { -1. } else { 1. };
-            self.put(
-                59,
-                [x + side * 2.99, y - 2.74, z],
-                [1., 1., 1. + (i % 3) as f32 * 0.12],
-                0.29 * side,
-                178.,
-            );
-        }
         for span in spans().iter().filter(|s| s.crossing >= crossings().len()) {
             let [u, v] = span.axis;
             let yaw = atan2(-v, u);
