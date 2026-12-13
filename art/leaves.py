@@ -5,7 +5,7 @@ same brush, layered seamlessly over solid crown volumes. B holds short
 woodgrain marks and scars. All four masks are linear data.
 """
 
-from math import cos, sin, tau, pi
+from math import cos, pi, sin, tau
 from pathlib import Path
 from random import Random
 

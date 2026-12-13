@@ -526,7 +526,7 @@ fn paperAt(uv:vec2f)->vec4f {
         let rim=plate(o.local.z+.17*abs(l),-.33,.039);
         let light=.63+.22*plate(abs(l),.51,.037)+.24*rim;
         rgb=c*light*mix(vec3f(.83,.95,1.19),vec3f(1.06,1.02,.88),rim);
-    }else if model>=42. && model<=47. {
+    }else if model==23. || (model>=42. && model<=47.) {
         let variation=fract(o.params.x);
         let tree=model==45.;
         let leaf=c.g>c.r*.95;
@@ -539,7 +539,15 @@ fn paperAt(uv:vec2f)->vec4f {
             let light=.643+.19*plate(abs(l),.29,.023)+.167*plate(abs(l),.725,.02);
             rgb=c*light*(.77+.255*variation)*mix(vec3f(.39,.487,.482),vec3f(1.38,1.32,1.08),root);
             rgb+=vec3f(.095,.075,.016)*tip;
-            if o.params.x>=2. {rgb=mix(rgb,rgb*vec3f(1.32,.813,.6),.85);}
+            if o.params.x>=2. {
+                let tint=select(vec3f(1.32,.813,.6),vec3f(.879,.719,1.317),o.params.x>=3.);
+                rgb=mix(rgb,rgb*tint,.85);
+            }
+            if model==42. || model==46. {
+                let gold=inkWash(pos.xy*.174+.38);
+                let dry=plate(gold,.646,.044);
+                rgb*=mix(vec3f(.941,.974,1.034),vec3f(1.216,.89,.873),dry);
+            }
             if model==43. && c.r>.8 {rgb=c*1.07;}
             if tree {rgb*=1.+.92*paperAt(o.local.xy*.36).a;}
         } else {
@@ -572,7 +580,9 @@ fn paperAt(uv:vec2f)->vec4f {
             if model==93. && id== -4. {
                 rgb=c*(.86+.34*band)+vec3f(.121,.043,.013);
             }
-            if (model==95. && c.g>.61) || (model==91. && c.b>.95) {rgb=c*1.14;}
+            if model==95. && c.g>.61 && c.b>.67 {
+                rgb=c*(1.13+.092*sin(3.14*tm+pos.x))+vec3f(.037,.144,.263);
+            } else if model==91. && c.b>.95 {rgb=c*1.14;}
         }else{
             let rings=vec2f((o.local.x+.926*o.local.y)*2.12,o.local.z*.468);
             let bark=textureSampleLevel(leaves,wrap_sampler,rings*vec2f(.353,.56)+brush.rr*.14,0.).b;

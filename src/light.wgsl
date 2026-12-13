@@ -30,9 +30,9 @@ fn daylight(o:Painted,n:vec3f,band:f32,base:vec3f)->vec3f {
     let model=o.info.y;
     let water=model==30. && o.params.x==3.;
     let creature=(model>=0. && model<14.) || model==60.;
-    let leaf=(model>=42. && model<=47.) || (model>=90. && model<=97.);
+    let leaf=model==23. || (model>=42. && model<=47.) || (model>=90. && model<=97.);
     let glow=(model>=102. && (id== -5. || id== -7.)) || (o.color.g>.87 && o.color.b>.87 && o.color.r<.68);
-    if glow || model==31. || model==55. || (model==30. && !water) || model==99. || model==100. ||
+    if glow || (model==95. && o.color.g>.61 && o.color.b>.67) || model==31. || model==55. || (model==30. && !water) || model==99. || model==100. ||
         max(abs(pos.x),abs(pos.y-360.))>499.9 { return base; }
     let l=lightAt(pos,select(n,vec3f(0.,0.,1.),leaf));
     let exposure=.18+.82*smoothstep(.055,.964,l);

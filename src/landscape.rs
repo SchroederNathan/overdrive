@@ -810,6 +810,7 @@ impl Scenery {
                                 27 => 1.53,
                                 37 | 59 => 0.83,
                                 23 => 0.31,
+                                44 | 47 | 94 | 95 => 0.53,
                                 90..=93 => 0.46,
                                 _ => return true,
                             };
@@ -817,7 +818,30 @@ impl Scenery {
                             (u - a) * (u - a) + (v - b) * (v - b) > gap * gap
                         })
                     {
-                        self.put(23, [u, v, z], [k, k, k * 0.86], angle, 89.);
+                        // Sheltered cuts catch ferns, blooms, pears or gills.
+                        // Leave the sun-facing gaps to the shorter aloe.
+                        let region = sector(u, v);
+                        if angle < 3.72 {
+                            let size = k * [0.78, 0.62, 0.51, 0.69][region];
+                            let height = size * [1.57, 1., 0.95, 1.12][region];
+                            self.styled(
+                                [44, 47, 94, 95][region],
+                                [u, v, z],
+                                [size, size, height.min(2.)],
+                                angle,
+                                region as f32 + angle * 0.26,
+                                89.,
+                            );
+                        } else {
+                            self.styled(
+                                23,
+                                [u, v, z],
+                                [k, k, k * 0.86],
+                                angle,
+                                region as f32 + (angle - 3.72) * 0.41,
+                                89.,
+                            );
+                        }
                     }
                 }
             }

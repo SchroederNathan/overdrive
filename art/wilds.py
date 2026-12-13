@@ -443,55 +443,152 @@ def petals(origin, angle, size, color):
 
 
 def agave():
-    kit.begin("Rust Ridge • torch agave")
-    kit.joint = 1
-    for j in range(26):
-        a = direction(j * 2.4)
-        r = 0.78 - j * 0.023
-        tip = a * r + UP * (0.23 + 0.019 * j)
-        blade(
-            -UP * 0.1,
-            a * r * 0.53 + UP * (0.067 + 0.009 * j),
-            tip,
-            0.12,
-            ["284353", "327489", "7CC3B6", "355D68"],
+    kit.begin("Rust Ridge • torch pear")
+
+    # Scarlet prickly pear grafts. Each pad grows out of the previous one
+    # along its own axis. A flattened section carries groups of ivory spines.
+    def pear(root, end, radius, tilt):
+        axis = (end - root).normalized()
+        tangent = axis.cross(direction(tilt)).normalized()
+        side = tangent.cross(axis).normalized()
+
+        def section(t, scale):
+            p = root.lerp(end, t)
+            return [
+                p
+                + (side * cos(i * tau / 8) + tangent * 0.57 * sin(i * tau / 8))
+                * radius
+                * scale
+                for i in range(8)
+            ]
+
+        kit.joint = 0
+        rows = [
+            section(t, r)
+            for t, r in [
+                (0, 0.234),
+                (0.49, 0.94),
+                (0.738, 1.0),
+                (0.927, 0.67),
+                (1, 0.253),
+            ]
+        ]
+        rings(
+            rows,
+            [
+                ["752C43", "A0323D", "B93447"],
+                ["AB3339", "DA4543", "BE3742"],
+                ["D2443E", "F77D58", "F06149"],
+                ["EF7753", "FF9961"],
+            ],
+            True,
         )
-    for j, h in enumerate([1.3, 0.91, 1.04]):
-        bottom = direction(j * 2.4) * (0.054 if j == 0 else 0.23)
-        top = bottom * 1.23 + UP * h
-        kit.tube(bottom - UP * 0.1, top, 0.022, "AC5D36", 0.011, 3)
-        for i in range(4):
-            r = 0.111 - i * 0.016
-            p = top - UP * (0.294 - i * 0.066)
-            kit.tube(
-                p,
-                p + UP * 0.095,
-                r,
-                ("CA341F", "EE4E18", "FF861C", "FFBF3F")[i],
-                0.008,
-                5,
-            )
+        for j in range(2):
+            for i in range(j, 8, 2):
+                p = rows[j + 1][i]
+                k = (p - root.lerp(end, 0.62)).normalized()
+                n = axis.cross(k).normalized() * 0.016
+                panels(
+                    [p - n, p + n, p + k * 0.035 + axis * 0.046, p + axis * 0.026],
+                    [(0, 1, 2), (1, 2, 3)],
+                    ["FFC56D", "FCE79D"],
+                )
+
+    a = V((-0.04, 0.09, -0.065))
+    b = V((-0.08, 0.13, 0.491))
+    c = V((0.078, 0.241, 1.04))
+    d = V((-0.42, 0.018, 0.824))
+    e = V((0.427, 0.047, 0.735))
+    for p, q, r, t in [
+        (a, b, 0.184, 0),
+        (b - UP * 0.077, c, 0.174, 0.28),
+        (b - UP * 0.125, d, 0.137, 1.361),
+        (b - UP * 0.165, e, 0.142, 1.96),
+        (c - UP * 0.181, c + V((0.218, 0.017, 0.301)), 0.103, 1.17),
+    ]:
+        pear(p, q, r, t)
+    kit.joint = 1
+    for i, p in enumerate([c, d, e]):
+        petals(p, i, 0.142, ["E39839", "FFCE68", "FFF7B7", "FFD986"])
+        petals(p + UP * 0.05, i + 0.61, 0.083, ["FFB023", "FFD561", "FFF7B4", "F79823"])
+    for j in range(19):
+        u = direction(j * 2.4)
+        origin = V((0.057, -0.23, -0.067))
+        blade(
+            origin,
+            origin + u * 0.163 + UP * 0.165,
+            origin + u * (0.48 - 0.012 * j) + UP * (0.16 + 0.021 * j),
+            0.069,
+            ["27454D", "48727A", "C4CB88", "607E70"],
+        )
     kit.finish()
 
 
 def lily():
-    kit.begin("Titan Gate • moon lily")
-    kit.joint = 1
-    for j in range(18):
+    kit.begin("Titan Gate • singing gills")
+    # The violet hoods shade a pleated inner collar. An emissive band
+    # under the cap is visible from the ground and between the stems.
+    for j, (x, y, h, r) in enumerate(
+        [
+            (-0.079, 0.09, 0.693, 0.277),
+            (0.257, -0.016, 0.392, 0.161),
+            (-0.284, -0.207, 0.23, 0.106),
+        ]
+    ):
+        base = V((x, y, 0))
         d = direction(j * 2.4)
-        mid = d * (0.29 - j * 0.009) + UP * (0.15 + j * 0.013)
-        tip = d * (0.58 - j * 0.012) + UP * (0.07 + j * 0.023)
-        blade(-UP * 0.1, mid, tip, 0.12, ["2C2964", "443880", "6684D5", "35478C"])
-    for j, h in enumerate([0.85, 0.64, 0.72, 0.52]):
-        d = direction(0.43 + j * 2.4)
-        p = d * (0.085 if j == 0 else 0.244) + UP * (h - 0.246)
-        kit.tube(-UP * 0.045, p, 0.021, "5483A0", 0.027, 4)
-        kit.tube(p, p + UP * 0.237, 0.017, "FFD66D", 0.011, 4)
+        kit.joint = 0
+        rows = []
+        for t, w, s in [
+            (-0.26, 0.423, 0),
+            (0.14, 0.335, 0.24),
+            (0.45, 0.211, 0.056),
+            (0.619, 0.236, -0.219),
+            (0.68, 0.608, -0.084),
+            (0.713, 0.938, 0.096),
+            (0.764, 1.0, 0.112),
+            (0.897, 0.727, 0.172),
+            (1.0, 0.31, 0.184),
+        ]:
+            rows.append(
+                [
+                    base
+                    + UP * (h * t + 0.028 * r * sin(i * 3.0))
+                    + r * (d * s + direction(tau * i / 12) * w)
+                    for i in range(12)
+                ]
+            )
+        bands = [
+            ["393468", "6B4282"],
+            ["7865A1", "805EA6"],
+            ["CAA9BB", "A080BF"],
+            ["4C88A7", "75D9E6"],
+            ["B9FFFF", "3DA6D1", "68EEF3"],
+            ["4D68BB", "4BBED1"],
+            ["753D87", "905B99", "803887"],
+            ["B56E9E", "C6889C", "AB557C"],
+        ]
+        rings(rows, bands, True)
         for i in range(6):
-            a = direction(tau * i / 6)
-            b = p + a * 0.082 + UP * 0.176
-            tip = p + a * 0.149 + UP * (0.212 - 0.058 * d.dot(a))
-            blade(p, b, tip, 0.06, ["7474CB", "A6F9FF", "F3F8FF", "81D9FF"])
+            u = direction(i * tau / 6)
+            center = base + UP * h * 0.95 + u * r * 0.463 + d * r * 0.183
+            tip = center + u * 0.058 * r + UP * 0.079 * r
+            kit.tube(center, tip, r * 0.125, "F4C795", r * 0.087, n=4)
+    kit.joint = 1
+    for j in range(13):
+        d = direction(j * 2.4)
+        blade(
+            -UP * 0.072,
+            d * (0.26 - 0.012 * j) + UP * (0.195 + j * 0.011),
+            d * (0.482 - j * 0.012) + UP * (0.061 + j * 0.019),
+            0.079,
+            ["212956", "553677", "834ABC", "574193"],
+        )
+    for j in range(3):
+        root = direction(2.4 * j) * 0.234
+        p = root * 1.38 + UP * (0.683 - 0.069 * j)
+        kit.tube(root - UP * 0.068, p, 0.018, "538597", 0.011, 4)
+        petals(p, 0.21 * j, 0.079, ["7474CB", "A6F9FF", "F3F8FF", "81D9FF"])
     kit.finish()
 
 

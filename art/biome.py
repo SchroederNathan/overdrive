@@ -29,10 +29,10 @@ def biome(begin, solid, loft, tube, box, finish):
                 * sample(0.026, 0.069)
                 * (1.68 if lod else 1)
             )
-            mid = base + lean * 0.23 + up * h * 0.57
+            mid = base + lean * 0.23 + up * h * 0.63
             tip = base + lean + up * h
             c = pick(
-                ["A8BE48", "7E9E38", "B6C957", "8DA637", "6D902E", "A1B84F", "D1D46A"]
+                ["9FBB53", "729548", "AFC46A", "8FA843", "588551", "95B265", "CCD273"]
             )
             if lod:
                 solid([base - across, base + across, tip], [(0, 1, 2)], c)
@@ -48,6 +48,23 @@ def biome(begin, solid, loft, tube, box, finish):
                     [(0, 1, 2), (0, 2, 3), (3, 2, 4)],
                     c,
                 )
+                if j % 11 == 0:
+                    # Awned seed heads grow over the edge of a hummock.
+                    top = base + up * (h + 0.19) + lean * 0.563
+                    tube(base, top, 0.008, "A7AC53", 0.003, n=3)
+                    for n in range(5):
+                        anchor = top - up * (0.119 - n * 0.026)
+                        side = direction(n * 2.4) * 0.033
+                        solid(
+                            [
+                                anchor,
+                                anchor + side + up * 0.048,
+                                anchor + side * 0.78 + up * 0.095,
+                                anchor + up * 0.029,
+                            ],
+                            [(0, 1, 3), (1, 2, 3)],
+                            ["F1D583", "DBC774"],
+                        )
         finish()
 
     grass()
@@ -58,6 +75,8 @@ def biome(begin, solid, loft, tube, box, finish):
         base = v * sample(0.032, 0.246) - up * 0.042
         end = base + v * sample(0.015, 0.125) + up * sample(0.25, 0.6)
         tube(base, end, 0.011, "62732E", 0.006, n=3)
+        tube(end - up * 0.014, end + up * 0.045, 0.035, "9E5C28", 0.022, n=5)
+        tube(end + up * 0.04, end + up * 0.054, 0.025, "FFCE3A", 0.016, n=5)
         c = pick(["FFD24D", "F1442B", "EF5B28", "FFF3BA", "DD343F"])
         for i in range(5):
             d = direction(i * tau / 5 + a)
@@ -225,6 +244,18 @@ def biome(begin, solid, loft, tube, box, finish):
                 [(0, 1, 2), (2, 3, 0)],
                 pick(["587831", "82A02B", "729836", "A2B735"]),
             )
+            if i % 2 == 0:
+                p = tip + up * 0.054
+                solid(
+                    [
+                        p,
+                        p + e * 0.073 + up * 0.089 + cross * 0.055,
+                        p + e * 0.153 + up * 0.157,
+                        p + e * 0.082 + up * 0.128 - cross * 0.053,
+                    ],
+                    [(0, 1, 2), (0, 2, 3)],
+                    ["DD5981", "FF9A8B"],
+                )
     finish()
 
     # Travertine that broke first along its bedding, then across it.

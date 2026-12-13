@@ -902,3 +902,23 @@ fn orchard_keeps_branch_and_crown_silhouettes_after_shedding_close_leaves() {
         previous.push(outline);
     }
 }
+
+#[test]
+fn ridge_gardens_match_the_trees_overhead() {
+    let mut gardens = [0_usize; 4];
+    for d in scenery() {
+        let (id, [x, y, z], scale, _) = d.item.placement();
+        if !matches!(id, 44 | 47 | 94 | 95) || ground(x, y) + 1. >= z {
+            continue;
+        }
+        let region = sector(x, y);
+        if id == [44, 47, 94, 95][region] {
+            gardens[region] += 1;
+            assert!(scale[2] < 2.1, "plant over the running line {x},{y}");
+        }
+    }
+    assert!(
+        gardens.iter().all(|&n| n > 18),
+        "lost rock gardens {gardens:?}"
+    );
+}
