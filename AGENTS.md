@@ -2,7 +2,7 @@
 
 OVERSLOP is an open-world first-person roguelike built as an external game for Expo Exact3.
 See README.md for the endless arena, controls, asset generation and replay capture.
-The native and web entry points are `src/main.rs` and `web/index.html`. The 60 Hz simulation in
+The desktop and web entry points are `src/main.rs` and `web/index.html`. The 60 Hz simulation in
 `src/sim.rs` uses `src/motion.rs` for traversal and `src/world.rs` for the basin.
 
 ## Gameplay and input
@@ -53,6 +53,11 @@ under `target/pilot/`. The default victory recording reaches round 31. With a fr
 development page, `bun web/check-inputs.mjs` checks WebAssembly input, `bun web/check-shell.mjs`
 checks the page lifecycle and touch controls, and `bun web/replay.mjs` compares the recorded
 native hash with WebAssembly. See README.md for the build and capture commands.
+
+For iOS and Android see `mobile/README.md`. The native bridge in `mobile/src/native.rs` runs
+the Exact3 game and stereo mixer on its own thread. `src/handheld.rs` owns finger IDs and touch
+input. `src/hud/touch.rs` draws the same controls. Run `cargo test --locked --manifest-path
+mobile/Cargo.toml` and render the mobile inspection example after changes to this path.
 
 ## The engine
 

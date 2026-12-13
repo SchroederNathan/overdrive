@@ -1,0 +1,64 @@
+# OVERSLOP on iPhone, iPad and Android
+
+Both apps run the Rust game locally. They share the same 60 Hz simulation, meshes, shaders, sound bank and purchases as desktop. No account, web server or internet connection is needed to play. Preferences persist on this device. Starting a fresh process starts a fresh run.
+
+## Two-thumb controls
+
+Play in landscape. Drag anywhere on the left to place the movement stick. Push farther to sprint, then past its edge to tactical sprint. Drag on the right to turn. You can also drag from an action button to keep aiming while holding it.
+
+| Touch | Action |
+| --- | --- |
+| Fire | Hold to keep firing. Tap the ammo counter to reload. |
+| Up chevrons | Jump, climb or kick off a wall. |
+| Right chevrons | Dodge, including midair. |
+| Slide | Hold before landing to slide on contact. |
+| Hook | Hold to swing. Release to coast or jump to launch. |
+| Lightning | Open Powers, then cast the equipped power. |
+| Opposing arrows | Open Arsenal, then cycle your equipment. |
+| Build | Pause the run and tap a card to buy, upgrade or equip it. |
+| Radar | Open the map. Tap anywhere to return. |
+| Pause | Adjust graphics, movement, aim and music. |
+| New Run | Retry when the results appear. |
+
+Leaving a run pauses it and releases every held control. Returning to a menu preserves that menu. Android Back closes the active panel or toggles pause during a run.
+
+## Build
+
+[Connect the pinned Exact3 checkout](../README.md#run-locally) first. Run the following commands from the repository root. Each platform builds the Rust static library with its own locked workspace and rechecks the engine revision. Assets are already baked.
+
+### iOS
+
+Use a Mac with Apple silicon, Xcode with the iOS SDK, rustup and Python 3. The project targets iOS 16 and later on arm64 devices.
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+xcodebuild -project mobile/ios/OVERSLOP.xcodeproj -scheme OVERSLOP \
+  -configuration Release -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath "$PWD/target/ios" CODE_SIGNING_ALLOWED=NO build
+```
+
+The simulator app is at `target/ios/Build/Products/Release-iphonesimulator/OVERSLOP.app`. For a physical iPhone or iPad, open [OVERSLOP.xcodeproj](ios/OVERSLOP.xcodeproj), select your development team in Signing & Capabilities and run on the selected device. A simulator binary cannot run on a physical phone.
+
+[simulator.py](ios/simulator.py) gives **only** the simulator build a local copy of wgpu-hal 31.0.1 under `mobile/target`. Apple's simulated Metal driver aborts on the indirect command buffer probe. The copy skips that optional optimization. The engine, Cargo registry and device builds stay unchanged.
+
+### Android
+
+Use macOS or Linux, JDK 17, Android SDK 37, NDK 27.1.12297006 and rustup. Set `ANDROID_HOME` to the installed SDK or set `sdk.dir` in an untracked `mobile/android/local.properties`. The app targets ARM64 phones and tablets with Android 9 or newer, Vulkan 1.1 and multitouch.
+
+```sh
+rustup target add aarch64-linux-android
+(cd mobile/android && ./gradlew :app:assembleDebug :app:lintDebug :app:assembleRelease)
+```
+
+The locally signed test app is at `mobile/android/app/build/outputs/apk/debug/app-debug.apk`. The Gradle release build is unsigned. Both use optimized Rust code. No signing key is included.
+
+## Verify a change
+
+```sh
+cargo test --manifest-path mobile/Cargo.toml --locked
+cargo run --manifest-path mobile/Cargo.toml --locked --example inspect -- target/phone 1560 720
+```
+
+The tests drive actual game inputs, including two simultaneous fingers, taps between refreshes, grip acquisition, cancellation, settings changes, inactive panels and restart. The inspection writes raw RGBA frames and verifies that the device mixer produces stereo samples. Repeat it at 1600 × 720 and 1024 × 768 to check a different phone and a tablet.
+
+Before distributing a build, play on each target. Buy a shield, jump while firing, switch tabs, tap the radar, adjust FOV, return from the home screen, let a wave end the run and retry. Verify that the new run has 100 HP, 100 credits and your saved FOV.

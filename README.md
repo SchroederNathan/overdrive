@@ -1,6 +1,6 @@
 # OVERSLOP
 
-**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [Fly over the basin · 18 seconds](video/OVERSLOP-Basin.mp4) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
+**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [iOS and Android](mobile/README.md) · [Fly over the basin · 18 seconds](video/OVERSLOP-Basin.mp4) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
 
 The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
@@ -97,11 +97,13 @@ Once all eight mod slots are full, the three rotating offers become service card
 
 ## Survive the waves
 
-Ordinary packs grow to 16 enemies. Health keeps scaling after the pack fills, and later waves pursue faster and rest less between attacks. From round three, support machines can lead your movement. Change direction after their aim locks. Watch the charge, the incoming streak and the impact ring.
+Ordinary packs grow to 16 enemies. Health keeps scaling after the pack fills, and later waves pursue faster and rest less between attacks. Every regular attack shows at least 34 ticks of windup, just over half a second. From round three, support machines can lead your movement. They commit to a target for the final 0.6 seconds. Change direction after their aim locks.
+
+A double chirp and a segmented arrow near the reticle warn you about the most urgent incoming strike, even behind you. Each notch lasts a tenth of a second. The arrow turns red for the last 14 ticks. The first wave also shows when to dodge or move while your dodge is recharging.
 
 Goliath lands in a ring of debris. World-Breaker arrives through a spinning breach. Each has a distinct sound and a title that settles into the health bar. Track the boss on radar even while more than ten machines remain.
 
-Bosses alternate between two attacks and speed up at half health. The warning names the attack and suggests a move. A **red countdown** shows when the attack would hit your current position. Moving clear removes the clock.
+Bosses alternate between two attacks and speed up at half health. The warning names the attack and suggests a move. A **red countdown** shows when the attack would hit your current position. Moving clear removes the clock. Each pattern has its own sound for the windup and the impact. Even in the second phase you get at least 55 ticks to react. A phase change cannot shorten a warning already in progress.
 
 | Round | Boss and defeat reward | How to evade the attacks |
 | --- | --- | --- |
@@ -168,6 +170,10 @@ git -C ../exact3 checkout --detach e0ab6290b55d9ac5a8e320a0e186b8e9d5104dc2
 ```
 
 The last command creates the local `engine` link. Keep that checkout clean. The repository includes the baked assets and audio.
+
+### iPhone, iPad and Android
+
+See the [mobile build and control guide](mobile/README.md) for the Xcode project, Android Gradle wrapper, signing and touch tests. The native apps work offline. Tap the radar for the map, the ammo counter to reload, or the pause button for settings. Drag the Fire or Grapple button to keep aiming while holding it.
 
 ### Desktop
 
@@ -281,6 +287,8 @@ uv run sound/synthesize.py
 uv run sound/arsenal.py
 uv run sound/score.py
 uv run sound/encounters.py
+uv run art/handheld.py
+uv run art/icons.py
 ```
 
 The [interactive score](src/audio/score.rs) arranges the [launch trailer](video/OVERSLOP-Launch.mp4) theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during OVERSLOP and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the OVERSLOP activation cue.
