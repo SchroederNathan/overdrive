@@ -683,15 +683,13 @@ impl Ink {
                 sorted[31].push(line);
             }
             if b.charge > 0 && (9..12).contains(&b.kind) {
-                let [x, y, _] = b.aim;
+                let [x, y, z] = b.aim;
                 let r = b.blast_radius() * 2.17;
-                sorted[30].push(Item::place(
-                    30,
-                    [x, y, world::floor(x, y) + 0.075],
-                    [r, r, 1.],
-                    0.,
-                    5.,
-                ));
+                let (floor, [sx, sy]) = contact::surface(x, y, z - 1., 2.);
+                let mut mark =
+                    Item::place(30, [x, y, floor + 0.075], [r, r, 1.], 0., 5.).slope(sx, sy);
+                mark.0[11] = b.charge as f32;
+                sorted[30].push(mark);
             }
         }
         crate::grapple::cable(&s, &mut sorted[31]);

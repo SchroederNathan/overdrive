@@ -536,6 +536,9 @@ fn a_fatal_hit_plays_once_then_only_the_fall_clock_advances() {
 #[test]
 fn offscreen_warnings_have_a_reaction_window_and_share_one_sound_budget() {
     let mut sim = game();
+    input(&mut sim, InputKind::Axis("look".into(), [FRAC_PI_2, 0.]));
+    step(&mut sim, 2);
+    input(&mut sim, InputKind::Axis("look".into(), [0.; 2]));
     let mut last = None;
     let mut hits = 0;
     let mut warnings = 0;
@@ -551,6 +554,14 @@ fn offscreen_warnings_have_a_reaction_window_and_share_one_sound_budget() {
             last = Some(s.time);
             warnings += 1;
             if warnings == 1 {
+                let b = s
+                    .horde
+                    .bots
+                    .iter()
+                    .find(|b| b.hp > 0 && (24..=32).contains(&b.charge))
+                    .expect("a committed attack");
+                let [x, y, _] = s.direction();
+                assert!((b.x - s.body.x) * x + (b.y - s.body.y) * y < 0.);
                 let held = tap(&mut sim, "build");
                 let rest = step(&mut sim, 60);
                 assert_eq!((held.time, rest.time, rest.events), (s.time, s.time, 0));

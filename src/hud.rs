@@ -16,6 +16,7 @@ mod illustration;
 mod map;
 mod market;
 mod preferences;
+mod threat;
 pub(crate) use market::shop_hit;
 
 const INK: u32 = 0x080F1C;
@@ -120,6 +121,7 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
     hud.vitals(s);
     hud.loadout(s, reachable);
     hud.prompts(s);
+    hud.threat(s);
     if crate::arena::royal(s.wave) && s.wait > 0 {
         let fade = 1. - crate::arena::ease((s.wait as f32 - 65.).abs(), 2., 24.);
         if fade > 0. {

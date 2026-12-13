@@ -250,7 +250,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
+            if model==15. || model==24. || model==35. || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }
@@ -570,9 +570,18 @@ fn sunlight(uv:vec2f)->vec3f {
         let water=o.params.x;
         let uv=pos.xy;
         if water==5. {
-            let d=length(o.local.xz-vec2f(0.,.5));
-            if abs(d-.46)>.016&&abs(d-fract(tm*2.)*.44)>.012 {discard;}
-            rgb=vec3f(1.,.22,.056);
+            // A broken yellow outline can still track the runner. Once
+            // committed, the inner stroke reaches the centre on contact.
+            let rel=o.local.xz-vec2f(0.,.5);
+            let d=length(rel);
+            let tick=o.params.w;
+            let tracking=tick>36.;
+            let lane=fract(atan2(rel.y,rel.x+.0001)*2.54648+tm*.48);
+            let perimeter=abs(d-.46)<.018 && (!tracking || lane>.42);
+            let sweep=!tracking && abs(d-.414*tick/36.)<.014;
+            if !perimeter && !sweep {discard;}
+            rgb=select(vec3f(1.,.122,.061),vec3f(1.,.749,.081),tracking);
+            if sweep || (!tracking && lane>.76) {rgb=vec3f(1.,.985,.736);}
         }else if water==3. {
             let u=noise(uv*vec2f(1.39,3.4)+vec2f(.33,-.72)*tm);
             let v=noise(uv*.52-tm*.33);
