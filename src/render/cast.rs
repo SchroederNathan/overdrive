@@ -355,7 +355,29 @@ fn shade(b: &Bot, rows: &[Pose; LINKS], fade: f32, out: &mut Vec<Item>) {
     .slope(sx, sy);
     body.0[11] = fade * alpha;
     out.push(body);
-    if b.flies() || matches!(b.kind, 4 | 9) || hover > 0.03 {
+    if b.flies() || hover > 0.03 {
+        return;
+    }
+    if matches!(b.kind, 4 | 9) {
+        // A track has a long contact patch on either side of the cab.
+        // The courier runs on one central tyre.
+        let tracks = b.kind == 9;
+        let patches: &[f32] = if tracks { &[-0.303, 0.303] } else { &[0.] };
+        let size = if tracks {
+            [0.47 * h, 1.18 * h, 1.]
+        } else {
+            [0.81 * h, 0.45 * h, 1.]
+        };
+        for &x in patches {
+            let p = world_point(b, Vec3::new(x, 0., 0.));
+            let (tz, [u, v]) = contact::surface(p.x, p.y, z + 0.14 * h, h);
+            if (tz - z - sx * (p.x - b.x) - sy * (p.y - b.y)).abs() < 0.04 * h {
+                let mut patch =
+                    Item::place(30, [p.x, p.y, tz + 0.031], size, b.yaw, 4.).slope(u, v);
+                patch.0[11] = fade;
+                out.push(patch);
+            }
+        }
         return;
     }
     let width = if matches!(b.kind, 5 | 6 | 10 | 11) {
@@ -382,12 +404,14 @@ fn shade(b: &Bot, rows: &[Pose; LINKS], fade: f32, out: &mut Vec<Item>) {
 pub(super) struct Frame {
     pub matrices: Vec<u8>,
     pub shadows: Vec<Item>,
+    pub plumes: Vec<Item>,
 }
 
 impl Frame {
     pub fn clear(&mut self) {
         self.matrices.clear();
         self.shadows.clear();
+        self.plumes.clear();
     }
     pub fn record(&mut self, s: &State, slot: usize, b: &Bot, id: usize) -> (Item, Vec3) {
         let mut item = contact::creature(b, id);
@@ -406,6 +430,36 @@ impl Frame {
             s.round_age
         };
         let rows = solve(b, item, tm, age as f32);
+        if b.kind >= 12 && s.gate == 0 {
+            let (sn, cs) = b.yaw.sin_cos();
+            let heat = item.0[9].max(b.strike as f32 / 9.);
+            let pace = ((item.0[8] as u32 >> 16) & 31) as f32 / 31.;
+            let king = b.kind == 14;
+            let mut emit = |side| {
+                let p = emitter(b, &rows, side);
+                let count = if king { 28 } else { 11 };
+                for i in 0..count {
+                    let mut particle = Item::place(
+                        if king { 6 } else { 5 },
+                        [p.x, p.y, p.z],
+                        [b.height(), crate::arena::ease(age as f32, 13., 36.), heat],
+                        i as f32 / count as f32,
+                        side,
+                    )
+                    .slope(sn, cs);
+                    particle.0[11] = if king {
+                        f32::from(b.hp <= b.max_hp / 2)
+                    } else {
+                        pace
+                    };
+                    self.plumes.push(particle);
+                }
+            };
+            emit(1.);
+            if !king {
+                emit(-1.);
+            }
+        }
         if s.prefs.shadows != 0 {
             let reach = if b.kind >= 12 { 123. } else { 65. };
             let entrance = if s.gate == 0 {
@@ -450,6 +504,42 @@ impl Frame {
 mod tests {
     use super::*;
     use crate::landscape;
+    #[test]
+    fn the_titans_exhaust_from_both_stacks_and_the_king_keeps_a_clear_centre() {
+        let mut s = State::default();
+        s.round_age = 90;
+        let mut frame = Frame::default();
+        let mut b = Bot::default();
+        b.hp = 100;
+        b.max_hp = 100;
+        b.yaw = 1.3;
+        for kind in [12, 13, 14] {
+            let id = if kind == 14 { 60 } else { kind as usize };
+            b.kind = kind;
+            for gate in [260, 0] {
+                frame.clear();
+                s.gate = gate;
+                let (_, socket) = frame.record(&s, 0, &b, id);
+                if gate != 0 {
+                    assert!(frame.plumes.is_empty(), "particle precedes its owner");
+                    continue;
+                }
+                let streams = &frame.plumes;
+                assert_eq!(streams[0].placement().1, [socket.x, socket.y, socket.z]);
+                if kind == 14 {
+                    assert_eq!(streams.len(), 28);
+                    assert!(streams.iter().all(|p| p.placement().0 == 6));
+                } else {
+                    assert_eq!(streams.len(), 22);
+                    let [x, y, z] = streams[11].placement().1;
+                    let d = (socket - Vec3::new(x, y, z)).length() / b.height();
+                    assert!((0.2..0.26).contains(&d), "overlapping stacks on {kind}");
+                    assert!(streams.iter().all(|p| p.placement().0 == 5));
+                }
+            }
+        }
+    }
+
     #[test]
     fn flying_effects_leave_the_correct_link_and_keep_their_launch_position() {
         let mut frame = Frame::default();

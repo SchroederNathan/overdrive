@@ -906,11 +906,12 @@ impl Ink {
             }
         }
         append(batches, &art.shade, start, items.len());
+        let start = items.len();
+        items.extend_from_slice(&self.cast.plumes);
         if !court {
-            let start = items.len();
             air::fill(&self.sources, [p.x, p.y, p.eye()], visible, items);
-            append(batches, &art.air, start, items.len());
         }
+        append(batches, &art.air, start, items.len());
         let start = items.len();
         for e in &s.effects {
             if e.age < 34 {
