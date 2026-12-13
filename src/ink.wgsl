@@ -215,7 +215,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || model==51. || model==53. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
+            if model==15. || model==24. || model==35. || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }

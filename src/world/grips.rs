@@ -133,7 +133,11 @@ impl Survey {
         let hy = r.x * s.abs() + r.y * c.abs();
         // The shader applies grade in world space after rotation. Enclose both
         // ends, then undo the shear before taking the ray into mesh space.
-        let [gx, gy] = if id == 35 { item.grade() } else { [0.; 2] };
+        let [gx, gy] = if matches!(id, 35 | 52 | 53) {
+            item.grade()
+        } else {
+            [0.; 2]
+        };
         let hz = r.z + hx * gx.abs() + hy * gy.abs();
         for j in row(y - hy)..=row(y + hy) {
             for i in column(x - hx)..=column(x + hx) {
@@ -212,5 +216,26 @@ fn grapple_tracks_the_grade_at_both_ends_of_a_bridge() {
         assert!((deck.bounds.base..=deck.bounds.top).contains(&z));
         let expected = at.z + 1.12 * (0.056 + 1.65 * ((i / 12.) * (i / 12.) - 1.));
         assert!((z - expected).abs() < 0.01);
+    }
+}
+
+#[test]
+fn grapple_hits_both_post_caps_along_a_sloping_road() {
+    let mut survey = Survey {
+        mesh: meshes(),
+        items: Vec::new(),
+        cells: vec![Vec::new(); CELLS * CELLS],
+    };
+    let yaw = 0.32;
+    let (s, c) = sin_cos(yaw);
+    // The outer fence uprights lean slightly in the baked mesh.
+    for (id, caps, height) in [(52, [-8.5, 8.5], 0.5), (53, [-1.9, 2.01], 1.05)] {
+        survey.add(Item::place(id, [0., 0., 7.], [1.; 3], yaw, 0.).slope(c * 0.14, -s * 0.14));
+        let line = survey.items.last().unwrap();
+        for t in caps {
+            let eye = Vec3::new(t * c, -t * s, 9. + height + 0.14 * t);
+            let hit = line.trace(&survey.mesh[id], eye, Vec3::Z * -4., 1.);
+            assert!((hit - 0.5).abs() < 0.005, "missed {id} cap at {t} ({hit})");
+        }
     }
 }

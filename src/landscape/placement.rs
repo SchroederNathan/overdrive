@@ -343,3 +343,81 @@ fn roadside_stalls_are_dry_with_feet_inside_the_plinth() {
         }
     }
 }
+
+#[test]
+fn lamps_and_pennants_have_headroom_from_post_to_post() {
+    let mut flags = 0;
+    for d in scenery().iter().filter(|d| matches!(d.id, 52 | 88)) {
+        let (id, [x, y, z], ..) = d.item.placement();
+        let [gx, gy] = d.item.grade();
+        for [u, v, h] in vertices(d.item) {
+            if id == 52 && h - z - gx * (u - x) - gy * (v - y) < -4. {
+                assert!(
+                    h < ground(u, v) && path(u, v) > 0.,
+                    "unsupported post at {u},{v}"
+                );
+            } else {
+                assert!(
+                    h >= floor(u, v) + 3.,
+                    "low hanging mesh {id} at {u},{v},{h}"
+                );
+            }
+            assert!(!beside_stall(u, v), "line crosses stall at {u},{v}");
+        }
+        flags += usize::from(id == 88);
+    }
+    assert!(flags >= 44);
+}
+
+#[test]
+fn each_fence_stays_on_the_bank_along_its_entire_length() {
+    let mut rails = 0;
+    for d in scenery().iter().filter(|d| d.id == 53) {
+        let (_, [x, y, z], ..) = d.item.placement();
+        let [gx, gy] = d.item.grade();
+        for [u, v, h] in vertices(d.item) {
+            assert!(
+                path(u, v) > 0.
+                    && water(u, v).is_none()
+                    && !beside_stall(u, v)
+                    && nearby(u, v, 0.).next().is_none(),
+                "fence crosses a road, water or stall at {u},{v}"
+            );
+            if h - z - gx * (u - x) - gy * (v - y) < -0.20 {
+                assert!(h <= ground(u, v), "floating fence post at {u},{v}");
+            }
+        }
+        rails += 1;
+    }
+    assert!(rails > 240);
+}
+
+#[test]
+fn roadside_gates_frame_separate_approaches_with_feet_off_track() {
+    let mut gates = Vec::new();
+    let mut freight = 0;
+    for d in scenery() {
+        let (id, [x, y, z], [w, _, _], ..) = d.item.placement();
+        if id != 52 && !(id == 54 && w > 1.6) {
+            continue;
+        }
+        assert!(path(x, y) <= 0., "off-road gate at {x},{y}");
+        for &(u, v) in &gates {
+            assert!(
+                (x - u) * (x - u) + (y - v) * (y - v) > 81.,
+                "crowded gates at {x},{y}"
+            );
+        }
+        gates.push((x, y));
+        if id == 54 {
+            freight += 1;
+            for [u, v, h] in vertices(d.item).filter(|p| p[2] < z + 0.2) {
+                assert!(
+                    h <= ground(u, v) && path(u, v) > 0. && water(u, v).is_none(),
+                    "misplaced gantry foot at {u},{v}"
+                );
+            }
+        }
+    }
+    assert!(freight >= 20 && gates.len() > 130);
+}

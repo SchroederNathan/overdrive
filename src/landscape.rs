@@ -7,6 +7,8 @@ use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
 mod districts;
+mod roads;
+use roads::Strip;
 #[cfg(test)]
 mod placement;
 use districts::*;
@@ -262,22 +264,27 @@ pub fn scenery() -> &'static [Decor] {
     SCENE.get_or_init(place_scenery)
 }
 
-fn place_scenery() -> Vec<Decor> {
-    let mut seed = 761u32;
-    let mut rand = || {
+fn random(mut seed: u32) -> impl FnMut() -> f32 {
+    move || {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (seed >> 8) as f32 / 16777216.
-    };
+    }
+}
+
+fn place_scenery() -> Vec<Decor> {
+    let mut rand = random(761);
     let mut scene = Scenery(Vec::new());
     let foundations = scene.cliffs_and_roofs(&mut rand);
-    scene.spillways(&mut rand);
-    scene.settlements(&mut rand);
+    let mut occupied = roads::plots();
+    scene.spillways(&mut rand, &mut occupied);
+    scene.settlements(&mut rand, &mut occupied);
     scene.landmarks();
     scene.launch_plates();
     scene.districts();
     scene.support_ranges(foundations);
-    scene.skyline(&mut rand);
-    scene.0.extend(furnishings());
+    // Keep the distant silhouette independent of how many sites fit.
+    scene.skyline(&mut random(0xd172_c95e));
+    scene.0.extend(roads::furnishings());
     scene.0
 }
 
@@ -330,7 +337,7 @@ impl Scenery {
         limit: f32,
     ) {
         let mut item = Item::place(id, [x, y, z], [w, d, h], angle, style);
-        if matches!(id, 44 | 53) && (z - ground(x, y)).abs() < 0.1 {
+        if id == 44 && (z - ground(x, y)).abs() < 0.1 {
             item = item.slope(
                 (ground(x + 1., y) - ground(x - 1., y)) * 0.5,
                 (ground(x, y + 1.) - ground(x, y - 1.)) * 0.5,
@@ -642,7 +649,7 @@ impl Scenery {
         foundations
     }
 
-    fn spillways(&mut self, rand: &mut impl FnMut() -> f32) {
+    fn spillways(&mut self, rand: &mut impl FnMut() -> f32, occupied: &mut Vec<Strip>) {
         for (index, [x, y]) in FALLS.into_iter().enumerate() {
             let Pool {
                 half_width,
@@ -847,7 +854,15 @@ impl Scenery {
                     let bank = ground(u, v);
                     let k = 0.84 + rand() * 0.92;
                     match (j + index) % 5 {
-                        0 => self.put(53, [u, v, bank], [0.91, 1., 1.], 1.56 + rand() * 0.19, 105.),
+                        0 => {
+                            let yaw = 1.56 + rand() * 0.19;
+                            for shift in [0., 0.8, 1.6] {
+                                let rail = Strip::new(u + sign * shift, v, yaw, 2.16, 0.13);
+                                if self.fence(rail, occupied, 105.) {
+                                    break;
+                                }
+                            }
+                        }
                         1 => self.styled(93, [u, v, bank], [k; 3], rand() * 6., 0.82, 126.),
                         2 => self.shale(u, v, k, rand() * 6., 79.),
                         _ => self.styled(
@@ -864,118 +879,33 @@ impl Scenery {
         }
     }
 
-    fn settlements(&mut self, rand: &mut impl FnMut() -> f32) {
-        use std::f32::consts::{FRAC_PI_2, PI};
-        // A crossing is the shared address of a small roadside settlement.
-        // Hang the light strands across an open approach, with both uprights
-        // grounded. In the mine, freight portals straddle the rails instead.
-        for (i, &[x, y]) in crossings().iter().enumerate() {
-            let area = sector(x, y);
-            let choice = (17 * i + i / 5) % 11;
-            for j in 0..if choice % 3 == 0 { 3 } else { 2 } {
-                let industrial = (area == 2 || (area == 3 && choice % 2 == 0)) && j == 0;
-                let span = if industrial {
-                    5.72
-                } else {
-                    7.67 + rand() * 4.48
-                };
-                let mut a = if (i + j) % 2 == 0 { 0. } else { FRAC_PI_2 };
-                if j == 2 {
-                    a += PI;
-                }
-                let mut offset = 5. + rand() * 9.;
-                for _ in 0..12 {
-                    let (sn, cs) = sin_cos(a);
-                    let (u, v) = (x + offset * sn, y + offset * cs);
-                    let at = |t: f32| (u + t * cs, v - t * sn);
-                    let (l, m) = at(-span);
-                    let (r, n) = at(span);
-                    if !reserved(u, v, span + 1.)
-                        && verge(l, m, 0.63)
-                        && verge(r, n, 0.63)
-                        && !beside_stall(l, m)
-                        && !beside_stall(r, n)
-                        && nearby(u, v, 2.).next().is_none()
-                        && water(u, v).is_none()
-                    {
-                        let z = ground(l, m).min(ground(r, n));
-                        if z + 2.7 > ground(u, v) && (ground(l, m) - ground(r, n)).abs() < 2.4 {
-                            if industrial {
-                                self.put(54, [u, v, z - 0.24], [span / 3.36, 1.32, 1.23], a, 194.);
-                            } else {
-                                self.put(52, [u, v, z + 6.42], [span / 8.5, 1., 1.], a, 158.);
-                                if (area < 2 && j == 0) || choice % 4 == 2 {
-                                    self.put(
-                                        FLAGS,
-                                        [u, v, z + 5.88],
-                                        [span / 5.5, 1., 1.],
-                                        a,
-                                        149.,
-                                    );
-                                }
-                            }
-                            for sign in [-1., 1.] {
-                                let (px, py) = at(sign * span);
-                                // Rails continue away from the poles, framing the
-                                // shoulder without drawing a wall across the road.
-                                let rail = a + FRAC_PI_2 + rand() * 0.31 - 0.15;
-                                let (sin, cos) = sin_cos(rail);
-                                for k in 0..=choice % 3 {
-                                    let t = 2.34 + k as f32 * 4.17;
-                                    let (ox, oy) = (px + t * cos, py - t * sin);
-                                    if !verge(ox, oy, 0.83)
-                                        || beside_stall(ox, oy)
-                                        || beside_stall(ox + 2. * cos, oy - 2. * sin)
-                                    {
-                                        break;
-                                    }
-                                    self.put(53, [ox, oy, ground(ox, oy)], [1.; 3], rail, 84.);
-                                }
-                                if sign > 0. && industrial {
-                                    self.put(59, [px, py, z + 9.2], [1., 1., 1.21], a, 178.);
-                                }
-                            }
-                            break;
-                        }
-                    }
-                    offset += 1.34;
-                    a += if i % 2 == 0 { 0.14 } else { -0.14 };
-                }
-            }
-
-            // Preserve the seeded lanterns and rails at subsequent junctions.
-            // The original survey used one draw for direction, one for height
-            // and a third only on stone arches for the course thickness.
-            if choice < 5 && !reserved(x, y, 54.) {
-                rand();
-                if let Some(s) = spans().iter().find(|s| s.crossing == i) {
-                    rand();
-                    let [u, v] = s.axis;
-                    let yaw = atan2(-v, u);
-                    if s.arch() {
-                        rand();
-                        self.put(56, s.center, [s.half, s.depth, s.height], yaw, 377.);
-                    } else {
-                        self.put(35, s.center, [s.half / 11.94, 0.85, 1.12], yaw, 242.);
-                        for [x, y, top] in s.ends {
-                            self.put(
-                                57,
-                                [x, y, top - 0.1],
-                                [1.14, 1.14, s.center[2] - top + 0.1],
-                                yaw,
-                                242. + s.half / FADE_START,
-                            );
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     fn landmarks(&mut self) {
-        for span in spans().iter().filter(|s| s.crossing >= crossings().len()) {
+        for span in spans() {
             let [u, v] = span.axis;
             let yaw = atan2(-v, u);
+            if span.arch() {
+                self.put(
+                    56,
+                    span.center,
+                    [span.half, span.depth, span.height],
+                    yaw,
+                    377.,
+                );
+                continue;
+            }
+            if span.crossing < crossings().len() {
+                self.put(35, span.center, [span.half / 11.94, 0.85, 1.12], yaw, 242.);
+                for [x, y, top] in span.ends {
+                    self.put(
+                        57,
+                        [x, y, top - 0.1],
+                        [1.14, 1.14, span.center[2] - top + 0.1],
+                        yaw,
+                        242. + span.half / FADE_START,
+                    );
+                }
+                continue;
+            }
             let [dx, dy] = span.grade();
             let item = Item::place(35, span.center, [span.half / 11.94, 0.85, 1.12], yaw, 0.)
                 .slope(dx, dy);
@@ -1095,102 +1025,6 @@ pub(crate) fn beside_stall(x: f32, y: f32) -> bool {
     lots()
         .iter()
         .any(|p| (p.x - x).abs() < 3.4 && (p.y - y).abs() < 3.4)
-}
-
-fn furnishings() -> Vec<Decor> {
-    let mut items = Vec::new();
-    let mut put = |id, at, size, yaw, distance| {
-        items.push(Decor {
-            id,
-            item: Item::place(
-                id,
-                at,
-                size,
-                yaw,
-                if id == 19 {
-                    sector(at[0], at[1]) as f32
-                } else {
-                    0.
-                },
-            ),
-            distance,
-            radius: radius(id, size),
-        })
-    };
-    for (
-        i,
-        &Lot {
-            x,
-            y,
-            yaw,
-            base,
-            top,
-            width,
-            depth,
-            ..
-        },
-    ) in lots().iter().enumerate()
-    {
-        let area = sector(x, y);
-        // Keep rigid wheels, rails and windmill legs on a level footing
-        // even beside a sloped road. The plinth reaches the lowest corner.
-        let bed = [20, 19, 19, 21][area];
-        let draw = [102., 173., 116., 148.][area];
-        let rise = (top - base) / if bed == 21 { 1.02 } else { 1. };
-        put(bed, [x, y, base], [width, depth, rise], yaw, draw);
-        let id = match (area, i % 5) {
-            (0, 0 | 2 | 4) => MARKET,
-            (1, 0 | 3) => TENT,
-            (2, 1 | 2) => BOILER,
-            (3, 0 | 3 | 4) => SHRINE,
-            _ => 67 + area,
-        };
-        let size = match id {
-            TENT => 0.65,
-            MARKET => 0.85,
-            _ => 1.,
-        };
-        put(id, [x, y, top], [size; 3], yaw, draw);
-        let (s, c) = sin_cos(yaw);
-        for sign in [-1., 1.] {
-            let shift = sign * (width * 0.5 + 0.83);
-            let u = x + shift * c + 0.64 * s;
-            let v = y - shift * s + 0.64 * c;
-            if !verge(u, v, 0.72)
-                || [-0.62, 0.62].iter().any(|du| {
-                    [-0.53, 0.53]
-                        .iter()
-                        .any(|dv| water(u + du, v + dv).is_some())
-                })
-            {
-                continue;
-            }
-            let z = ground(u, v);
-            match area {
-                0 if sign > 0. => {
-                    // Set the flat pump shoe into the downhill corner.
-                    let mut foot = z;
-                    for a in [-0.54, 0.54] {
-                        for b in [-0.3, 0.3] {
-                            foot = foot.min(ground(u + c * a + s * b, v - s * a + c * b));
-                        }
-                    }
-                    put(PUMP, [u, v, foot], [0.78, 0.78, 0.71], yaw, 112.)
-                }
-                1 if sign < 0. && i % 2 == 0 => put(
-                    59,
-                    [u, v, z - 0.08],
-                    [0.67; 3],
-                    yaw + std::f32::consts::PI,
-                    112.,
-                ),
-                2 => put(AGAVE, [u, v, z - 0.05], [1.12, 1.17, 1.91], yaw, 65.),
-                3 => put(GLASS, [u, v, z - 0.07], [0.42; 3], yaw, 83.),
-                _ => put(23, [u, v, z - 0.09], [2.31, 2.42, 1.63], yaw, 73.),
-            }
-        }
-    }
-    items
 }
 
 // Sun visibility projected on the basin floor, independent of camera distance.
