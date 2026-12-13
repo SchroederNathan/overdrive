@@ -783,7 +783,9 @@ impl Ink {
                 continue;
             }
             let id = if b.kind == 14 { 60 } else { b.kind as usize };
-            sorted[id].push(self.cast.record(&s, slot, b, id));
+            let (body, socket) = self.cast.record(&s, slot, b, id);
+            sorted[id].push(body);
+            crate::enemies::draw_strike(&s, b, socket, sorted);
             if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
                 sorted[31].push(line);
             }

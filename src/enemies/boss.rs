@@ -287,6 +287,7 @@ pub(crate) fn warning(s: &State) -> Option<(&'static str, &'static str)> {
 
 #[path = "strikes.rs"]
 mod strikes;
+pub(crate) use strikes::draw_strike;
 #[path = "telegraphs.rs"]
 mod telegraphs;
 pub(crate) use telegraphs::draw_attacks;
@@ -434,7 +435,11 @@ mod tests {
                 s.horde.bots[0] = bot;
                 out[30].clear();
                 out[31].clear();
-                draw_attacks(&s, &mut out);
+                let socket = Vec3::new(-0.35, -3.82, 0.83);
+                draw_strike(&s, &bot, socket, &mut out);
+                if tick == 0 {
+                    assert_eq!(out[30][0].placement().1, point(socket));
+                }
                 let count = out[30].len() + out[31].len();
                 if tick == windup + 9 {
                     assert_eq!(count, 0);
@@ -448,7 +453,7 @@ mod tests {
             }
             s.horde.bots[0].strike = 8;
             s.horde.bots[0].hp = 0;
-            draw_attacks(&s, &mut out);
+            draw_strike(&s, &s.horde.bots[0], Vec3::ZERO, &mut out);
             assert!(out[30].is_empty() && out[31].is_empty());
         }
     }

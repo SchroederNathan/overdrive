@@ -7,14 +7,15 @@ use exact_game_core::math::{Pose, Quat, Vec2, Vec3};
 
 const LINKS: usize = 32;
 const JOINT: usize = 120;
-const RIG: usize = 4 + LINKS * JOINT;
+const HEADER: usize = 16;
+const RIG: usize = HEADER + LINKS * JOINT;
 const ROWS: usize = 3 * 16;
 pub(super) const BUDGET: u64 = (32 * LINKS * ROWS) as u64;
 const LIBRARY: &[u8; 15 * RIG] = include_bytes!("../../assets/joints.bin");
 
 fn joints(kind: u8) -> impl Iterator<Item = Joint> {
     let base = kind as usize * RIG;
-    LIBRARY[base + 4..base + RIG]
+    LIBRARY[base + HEADER..base + RIG]
         .chunks_exact(JOINT)
         .take(LIBRARY[base] as usize)
         .map(Joint::read)
@@ -205,10 +206,23 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     use crate::arena::ease;
     // Uncoil just before contact, then let the saved recovery clock
     // return the limb to rest. Both sides of the impact join at 1.0.
-    let windup = item.0[9];
+    let flight = b.flight_ticks();
+    let windup = if b.charge > 0 && flight > 0 {
+        let time = b.windup_ticks();
+        (time.saturating_sub(b.charge) + 1) as f32 / (time + 1 - flight) as f32
+    } else {
+        item.0[9]
+    };
     let uncoil = ease(windup, 0.82, 1.);
     let draw = ease(windup, 0.025, 0.676) * (1. - uncoil);
-    let release = uncoil.max(ease(b.strike as f32, 0., 9.));
+    let release = if flight == 0 {
+        uncoil.max(ease(b.strike as f32, 0., 9.))
+    } else if b.charge > flight {
+        uncoil
+    } else {
+        let left = if b.charge > 0 { b.charge + 9 } else { b.strike };
+        ease(left as f32, 0., (flight + 9) as f32)
+    };
     let entry = if b.kind == 14 {
         1. - ease(arrival, 29., 102.)
     } else {
@@ -303,6 +317,15 @@ fn world_point(b: &Bot, p: Vec3) -> Vec3 {
     Vec3::new(b.x + d.x, b.y + d.y, b.z + p.z * b.height())
 }
 
+// The header stores the link index and its effect socket in bind space.
+// Both stacks of a titan are mounted on the same moving firebox.
+fn emitter(b: &Bot, rows: &[Pose; LINKS], side: f32) -> Vec3 {
+    let base = usize::from(b.kind) * RIG;
+    let coordinate = |i| f32::from_le_bytes(LIBRARY[base + i..base + i + 4].try_into().unwrap());
+    let point = Vec3::new(side * coordinate(4), coordinate(8), coordinate(12));
+    world_point(b, rows[LIBRARY[base + 1] as usize].transform(point))
+}
+
 // A soft pool under the chassis plus a small, denser contact at each
 // loaded shoe. Each shoe lies on its own tangent plane, even on an arch.
 fn shade(b: &Bot, rows: &[Pose; LINKS], fade: f32, out: &mut Vec<Item>) {
@@ -366,7 +389,7 @@ impl Frame {
         self.matrices.clear();
         self.shadows.clear();
     }
-    pub fn record(&mut self, s: &State, slot: usize, b: &Bot, id: usize) -> Item {
+    pub fn record(&mut self, s: &State, slot: usize, b: &Bot, id: usize) -> (Item, Vec3) {
         let mut item = contact::creature(b, id);
         let n = LIBRARY[usize::from(b.kind) * RIG] as usize;
         debug_assert!((2..=LINKS).contains(&n));
@@ -404,7 +427,22 @@ impl Frame {
                 buf.extend_from_slice(&word.to_le_bytes());
             }
         }
-        item
+        // A launched arc keeps its departure point while the hand retracts.
+        // Charging bots hold their position and yaw from lock until impact.
+        let flight = b.flight_ticks();
+        let source = if b.charge > 0 && b.charge < flight {
+            let mut launch = *b;
+            launch.charge = flight;
+            launch.flash = 0;
+            let dt = (flight - b.charge) as f32;
+            let mut pose = contact::creature(&launch, id);
+            pose.0[8] = 0.;
+            let bind = solve(&launch, pose, tm - dt / 60., age as f32 - dt);
+            emitter(&launch, &bind, 1.)
+        } else {
+            emitter(b, &rows, 1.)
+        };
+        (item, source)
     }
 }
 
@@ -412,6 +450,54 @@ impl Frame {
 mod tests {
     use super::*;
     use crate::landscape;
+    #[test]
+    fn flying_effects_leave_the_correct_link_and_keep_their_launch_position() {
+        let mut frame = Frame::default();
+        let mut s = State::default();
+        let mut b = Bot::default();
+        (b.x, b.y, b.yaw) = (-16.80288, 8.869231, 0.81);
+        b.z = crate::world::ground(b.x, b.y);
+        b.hp = 40;
+        b.max_hp = 40;
+        for kind in 0..12 {
+            b.kind = kind;
+            let flight = b.flight_ticks();
+            assert!(flight < b.windup_ticks());
+            let mut origin = Vec3::ZERO;
+            for dt in 0..flight {
+                s.time = 384 + dt;
+                s.round_age = 146 + dt;
+                b.charge = flight - dt;
+                frame.clear();
+                let (_, socket) = frame.record(&s, 5, &b, kind as usize);
+                if dt == 0 {
+                    let base = usize::from(kind) * RIG;
+                    let offset = LIBRARY[base + 1] as usize * ROWS;
+                    let word =
+                        |bytes: &[u8], i| f32::from_le_bytes(bytes[i..i + 4].try_into().unwrap());
+                    let local = |k| {
+                        let mut dot = word(&frame.matrices, offset + k + 12);
+                        for j in [0, 4, 8] {
+                            dot +=
+                                word(&frame.matrices, offset + k + j) * word(LIBRARY, base + 4 + j);
+                        }
+                        dot
+                    };
+                    let expected = world_point(&b, Vec3::new(local(0), local(16), local(32)));
+                    assert!(
+                        (socket - expected).length() < 0.00001,
+                        "loose socket {kind}"
+                    );
+                    origin = socket;
+                }
+                assert!(
+                    (socket - origin).length() < 0.00002,
+                    "homing trail {kind}:{dt}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn shoe_shadows_follow_the_solved_foot_and_lift_off_the_bank() {
         let mut b = Bot::default();

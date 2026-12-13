@@ -433,6 +433,7 @@ def eclipse():
         second=(0, 1.349, 0),
     )
     ball(p, (0.094, 0.071, 0.094), VOID, 18, 10)
+    r.emitter(p + Y * 0.072)
     for radius, w, mat in [
         (0.093, 0.018, BRASS),
         (0.086, 0.014, AMETHYST),

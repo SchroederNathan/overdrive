@@ -1,7 +1,7 @@
 //! OVERSLOP's wave director and bot simulation. All coordinates are metres, Z up.
 #[path = "enemies/boss.rs"]
 mod boss;
-pub(crate) use boss::{draw_attacks, warning};
+pub(crate) use boss::{draw_attacks, draw_strike, warning};
 
 use crate::world;
 use exact_game_core::{
@@ -709,6 +709,20 @@ struct Attack {
     damage: u32,
 }
 impl Bot {
+    // Regular attacks reach the locked mark at the end of the windup.
+    // Animate the swing into the launch first, then the flight and recoil.
+    pub(crate) fn flight_ticks(&self) -> u32 {
+        [10, 13, 11, 16, 9, 10, 8, 16, 10, 22, 18, 7, 0, 0, 0][self.kind as usize]
+    }
+
+    pub(crate) fn windup_ticks(&self) -> u32 {
+        if self.windup == 0 {
+            self.attack().windup
+        } else {
+            self.windup
+        }
+    }
+
     pub(crate) fn blast_radius(&self) -> f32 {
         self.attack().radius
     }

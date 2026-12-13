@@ -10,12 +10,12 @@ from mathutils import Vector
 root = Path(__file__).resolve().parent
 
 sys.path.insert(0, str(root))
-from actors.rig import COUNT, HEIGHTS, STRIDE
+from actors.rig import COUNT, HEADER, HEIGHTS, STRIDE
 
 assets = root.parent / "assets"
 source = assets / "Cast.blend"
 data = (assets / "joints.bin").read_bytes()
-record = COUNT * STRIDE + 4
+record = COUNT * STRIDE + HEADER
 assert len(data) == record * len(HEIGHTS)
 with bpy.data.libraries.load(str(source)) as (library, destination):
     destination.objects = [
@@ -35,7 +35,7 @@ for actor in actors:
     assert abs(actor.scale.z - HEIGHTS[i]) < 0.0001
     for b in actor.pose.bones:
         idx = b["overslop_link"]
-        offset = i * record + 4 + idx * STRIDE
+        offset = i * record + HEADER + idx * STRIDE
         xyz = Vector(struct.unpack_from("<3f", data, offset + 4))
         assert (b.bone.head_local - xyz).length < 1e-5, (
             actor.name,
@@ -54,6 +54,14 @@ for actor in actors:
     spans = {group.name: [] for group in mesh.vertex_groups}
     for point in mesh.data.vertices:
         spans[mesh.vertex_groups[point.groups[0].group].name].append(point.co)
+    emitters = [b for b in actor.pose.bones if "overslop_emitter" in b]
+    assert len(emitters) == 1
+    emitter = emitters[0]
+    assert emitter["overslop_link"] == data[i * record + 1]
+    socket = Vector(struct.unpack_from("<3f", data, i * record + 4))
+    assert (socket - Vector(emitter["overslop_emitter"])).length < 1e-5
+    gap = min((socket - p).length for p in spans[emitter.name])
+    assert gap < 0.091, (actor.name, emitter.name, "orphaned effect", gap)
     for name, pts in spans.items():
         if name.startswith(("Boot.", "Paw.")):
             assert max(p.z for p in pts) < 0.19, (

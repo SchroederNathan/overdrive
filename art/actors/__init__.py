@@ -4,7 +4,7 @@ import bpy
 import frontier as kit
 
 from . import air, carrier, crew, king, swarm, titans
-from .rig import COUNT, STRIDE
+from .rig import HEIGHTS
 
 
 def bake():
@@ -25,7 +25,7 @@ def bake():
     ]:
         scene.timeline_markers.new(label, frame=n)
     actors = {}
-    actions = [bytes(4 + COUNT * STRIDE)] * 15
+    actions = [None] * len(HEIGHTS)
     for construct in (
         air.bee,
         air.swallow,

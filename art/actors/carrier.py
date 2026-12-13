@@ -137,6 +137,7 @@ def hopper(r):
     )
     box(0, -0.218, 0.559, 0.518, 0.406, 0.061, OX, 0.013)
     box(0, -0.218, 0.588, 0.532, 0.409, 0.019, STEEL)
+    r.emitter((0, 0.022, 0.929))
     # Riveted cage, expanding toward the lip.
     for j in range(4):
         t = j / 3

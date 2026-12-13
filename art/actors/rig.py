@@ -17,6 +17,7 @@ ZERO = (0.0, 0.0, 0.0)
 COUNT = 32
 # kind, parent, two reserved bytes, six vectors, two clock parameters, three pose overrides.
 STRIDE = 120
+HEADER = 16  # Link count, effect parent, two reserved bytes and bind-space XYZ.
 HEIGHTS = [
     1.0,
     0.95,
@@ -161,6 +162,7 @@ class Rig:
         self.kind = kind
         kit.begin(f"{NAMES[kind]} • {subtitle}")
         self.links = []
+        self.socket = None
         self.new("Body", at, parent=255, **kwargs)
 
     def new(self, name, at, parent=0, **kwargs):
@@ -173,6 +175,11 @@ class Rig:
 
     def use(self, bone=0):
         kit.joint = bone
+
+    def emitter(self, point):
+        """Attach the actor's effect to the part being built."""
+        assert self.socket is None
+        self.socket = kit.joint, V(point)
 
     def export(self, scene):
         assert 0 < len(self.links) <= COUNT
@@ -225,6 +232,8 @@ class Rig:
         data.display_type = "STICK"
         actor["overslop_actor"] = self.kind
         actor["height_metres"] = HEIGHTS[self.kind]
+        owner, emitter = self.socket
+        actor.pose.bones[self.links[owner].name]["overslop_emitter"] = list(emitter)
         mod = mesh.modifiers.new("Rigid links", "ARMATURE")
         mod.object = actor
         mesh.parent = actor
@@ -260,6 +269,8 @@ class Rig:
         )
         buf = b"".join(p.encode() for p in self.links)
         assert len(buf) == STRIDE * len(self.links)
-        return (kit.models[-1], kit.objects[-1]), bytes(
-            [len(self.links), 0, 0, 0]
-        ) + buf.ljust(COUNT * STRIDE, b"\0")
+        header = pack("<BBxx3f", len(self.links), owner, *emitter)
+        assert len(header) == HEADER
+        return (kit.models[-1], kit.objects[-1]), header + buf.ljust(
+            COUNT * STRIDE, b"\0"
+        )

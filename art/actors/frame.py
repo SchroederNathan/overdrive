@@ -256,6 +256,8 @@ def hand(r, parent, wrist, s, w, cover, knuckle, *, close=0.42, long=1.0, finger
         p = palm + X * (w * j * 0.469)
         q = p + V((j * 0.056, close * 0.717, -0.628)) * w * long
         t = q + V((j * 0.031, 0.343 + 0.437 * close, -0.482 + 0.329 * close)) * w * long
+        if r.kind in (2, 3, 8) and s == (-1 if r.kind == 8 else 1) and j == 0:
+            r.emitter(t)
         ball(p - Y * w * 0.204, w * 0.253, knuckle, 6, 4)
         tube(p, q, w * 0.227, STEEL, w * 0.221, 6)
         tube(p.lerp(q, 0.824), q, w * 0.232, INK, n=6)

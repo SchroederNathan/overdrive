@@ -256,6 +256,7 @@ def hermit():
         hz=2.17,
     )
     ball(face, (0.286, 0.22, 0.185), OX, 12, 6)
+    r.emitter(face + V((0, 0.252, -0.053)))
     shell(
         face,
         [
@@ -514,6 +515,7 @@ def hunter():
     )
     ball((0, 0.693, 0.593), (0.087, 0.091, 0.039), BONE, 8, 4)
     ball((0, 0.703, 0.616), (0.06, 0.077, 0.021), FIRE, 8, 4)
+    r.emitter((0, 0.787, 0.621))
     for s in SIDES:
         leg(
             r,
@@ -696,6 +698,7 @@ def coil():
     r.new("Inductor", p, spin=(0, 2.861, 0), draw=(0, 1.32, 0))
     ring(p, X, 0.094, 0.109, 0.019, PEARL, 17)
     ball(p, 0.069, FIRE, 9, 5)
+    r.emitter(p)
     for axis in [X, Y, Z]:
         tube(p - axis * 0.083, p + axis * 0.083, 0.035, HONEY, n=7)
     return r
@@ -852,6 +855,7 @@ def heron():
     for f in (0.51, 0.87):
         tube(t.lerp(end, f), t.lerp(end, f + 0.077), 0.067, BONE, n=11)
     lamp(end, 0.075, COPPER)
+    r.emitter(end + Y * 0.058)
     for s in SIDES:
         p = t + V((s * 0.061, -0.063, 0))
         r.new(

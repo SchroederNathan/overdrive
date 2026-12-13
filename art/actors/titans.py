@@ -377,6 +377,8 @@ def vents(r, body, giant):
     for s in SIDES:
         p = V((s * (0.111 if giant else 0.091), -0.105, 0.687))
         q = V((p.x * 1.117, -0.143, 1.012 if giant else 0.92))
+        if s > 0:
+            r.emitter(q)
         rad = 0.039 if giant else 0.029
         tube(p, q, rad, STEEL if giant else COPPER, n=10)
         for t in (0.353, 0.49, 0.91):

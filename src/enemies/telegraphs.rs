@@ -63,7 +63,6 @@ struct Paint<'a> {
 }
 
 pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
-    strikes::draw(s, sorted);
     let hazard = s.horde.active_hazard();
     let leader = &s.horde.bots[0];
     if leader.kind >= 12 && leader.hp > 0 && s.gate == 0 {
