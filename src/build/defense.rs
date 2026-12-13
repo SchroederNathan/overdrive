@@ -47,7 +47,7 @@ pub const MODULES: [Module; 6] = [
     },
     Module {
         name: "BACKFEED",
-        trigger: "Cast a power",
+        trigger: "Use a power",
         effect: ["Gain 12 shield.", "Gain 20 shield."],
         cost: 85,
     },
