@@ -1,0 +1,146 @@
+//! Linked running lines. Each route touches down on a succession of ledges
+//! and stays open beneath the planks for a second route at street level.
+
+use super::{crossings, nearby, spans, Block, Span};
+use exact_game_core::math::sqrt;
+
+// Survey marks lie inside solid ledges. Consecutive pairs share a landing
+// where a player can switch direction, drop to the track or start a swing.
+const LINES: &[&[[i16; 2]]] = &[
+    // Oasis Falls: along the western intake and around the eastern cistern.
+    &[[-297, -33], [-258, 67], [-189, 110], [-142, 156]],
+    &[[474, -59], [381, -77], [323, -14], [324, 62], [250, 117]],
+    // Cloud-Reach: windward approach, east mooring, and the waterfall pass.
+    &[[-170, 327], [-231, 253], [-295, 210]],
+    &[[250, 343], [328, 279], [257, 216]],
+    &[[115, 234], [74, 271], [108, 352]],
+    // Rust Ridge: western cut and the transfer station above the pit.
+    &[[-440, 482], [-346, 523], [-321, 434]],
+    &[[153, 430], [193, 528], [281, 476], [186, 476]],
+    // Titan Gate: two colonnades overlooking opposite sides of the Court.
+    &[
+        [-148, 668],
+        [-214, 638],
+        [-250, 682],
+        [-325, 729],
+        [-425, 757],
+    ],
+    &[[262, 701], [309, 748], [251, 834]],
+];
+
+/// Leave the connecting roof clear between incoming and outgoing planks.
+pub(crate) fn landing(x: f32, y: f32) -> bool {
+    let Some(b) = nearby(x, y, 0.).next() else {
+        return false;
+    };
+    spans().iter().any(|s| {
+        !s.arch()
+            && s.ends
+                .iter()
+                .any(|&[u, v, _]| (u - b.x).abs() <= b.hx && (v - b.y).abs() <= b.hy)
+    })
+}
+
+pub(super) fn extend(routes: &mut Vec<Span>) {
+    let mut crossing = crossings().len();
+    for line in LINES {
+        for pair in line.windows(2) {
+            let [a, b] = [pair[0], pair[1]].map(|[x, y]| {
+                nearby(f32::from(x), f32::from(y), 0.)
+                    .next()
+                    .expect("missing landing; fix: move the survey mark inside a ledge")
+            });
+            let (x, y) = (b.x - a.x, b.y - a.y);
+            let length = sqrt(x * x + y * y);
+            let (u, v) = (x / length, y / length);
+            // Stop each end just inside the lip. Extending the curve all
+            // the way to the centre would bury its first planks in rock.
+            let end = |block: &Block, dir: f32| {
+                let t = (block.hx / u.abs().max(0.001)).min(block.hy / v.abs().max(0.001)) - 1.1;
+                [block.x + dir * t * u, block.y + dir * t * v, block.top]
+            };
+            let ends = [end(a, 1.), end(b, -1.)];
+            let [[x, y, z], [p, q, h]] = ends;
+            let half = 0.5 * ((p - x) * u + (q - y) * v);
+            let height = 0.5 * (z + h) + 0.20;
+            routes.push(Span {
+                crossing,
+                ends,
+                center: [(x + p) * 0.5, (y + q) * 0.5, height],
+                axis: [u, v],
+                half,
+                height,
+                rise: (h - z) * 0.5,
+                depth: 0.,
+            });
+            crossing += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::*;
+    use crate::motion::{Control, Motion};
+
+    #[test]
+    fn run_each_new_crossing_both_ways_without_jumping_or_stepping_off() {
+        let mut links = [0; 4];
+        let first = crossings().len();
+        for span in spans().iter().filter(|s| s.crossing >= first) {
+            let [x, y, z] = span.center;
+            links[sector(x, y)] += 1;
+            assert!(!span.arch() && z - floor(x, y) > 7.);
+            for i in 0..=50 {
+                let along = span.half * (i as f32 / 25. - 1.);
+                let x = x + along * span.axis[0];
+                let y = y + along * span.axis[1];
+                assert!(!reserved(x, y, 10.));
+                if (5..=45).contains(&i) {
+                    assert!(
+                        span.top_at(x, y).unwrap() > floor(x, y) + 3.,
+                        "blocked {span:?}"
+                    );
+                }
+            }
+            for (i, dir) in [(0, 1.), (1, -1.)] {
+                let [x, y, z] = span.ends[i];
+                let block = nearby(x, y, 0.).next().expect("missing landing");
+                assert_eq!(z, block.top);
+                assert!(landing(block.x, block.y));
+                let [gx, gy] = span.grade();
+                let [cx, cy, cz] = span.center;
+                let plank = cz + gx * (x - cx) + gy * (y - cy) + 1.12 * 0.056;
+                assert!((span.top_at(x, y).unwrap() - plank).abs() < 0.001);
+                let [u, v, _] = span.ends[1 - i];
+                let destination = nearby(u, v, 0.).next().expect("missing exit");
+                let [side, forward] = span.axis.map(|d| d * dir);
+                let control = Control {
+                    side,
+                    forward,
+                    tactical: true,
+                    ..Control::default()
+                };
+                let mut p = Motion::default();
+                (p.x, p.y, p.z) = (block.x, block.y, block.top);
+                for _ in 0..640 {
+                    p.step(control);
+                    assert!(
+                        p.grounded,
+                        "lost contact {span:?} from {i} at {:?}",
+                        [p.x, p.y, p.z]
+                    );
+                    if (destination.x - p.x) * side + (destination.y - p.y) * forward <= 0.2 {
+                        break;
+                    }
+                }
+                assert!(
+                    (p.x - destination.x).abs() < 0.5 && (p.y - destination.y).abs() < 0.5,
+                    "could not cross {span:?} from {i} at {:?}",
+                    [p.x, p.y, p.z]
+                );
+            }
+        }
+        assert!(links.iter().all(|&n| n >= 4), "unserved district {links:?}");
+    }
+}

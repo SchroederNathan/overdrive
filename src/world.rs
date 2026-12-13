@@ -4,6 +4,8 @@ use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
 mod grips;
+mod routes;
+pub(crate) use routes::landing;
 #[path = "world/lots.rs"]
 mod lots;
 pub(crate) use lots::*;
@@ -651,8 +653,15 @@ pub(crate) struct Span {
     pub half: f32,
     pub height: f32,
     pub depth: f32,
+    // Change in deck datum over half the span, independent of cable sag.
+    rise: f32,
 }
 impl Span {
+    pub fn grade(&self) -> [f32; 2] {
+        self.axis
+            .map(|component| component * (self.rise / self.half))
+    }
+
     pub fn arch(&self) -> bool {
         self.depth > 0.
     }
@@ -699,7 +708,7 @@ pub(crate) fn spans() -> &'static [Span] {
             (98, [189., 801.], [222., 727.], 40.404762, 14.148993),
             (100, [379., 797.], [373., 714.], 44.748695, 16.17134),
         ];
-        survey
+        let mut spans = survey
             .iter()
             .map(|&(crossing, a, b, height, depth)| {
                 let ends = [a, b].map(|[x, y]| {
@@ -719,10 +728,13 @@ pub(crate) fn spans() -> &'static [Span] {
                     axis: [dx / length, dy / length],
                     half: length * 0.5,
                     height,
+                    rise: 0.,
                     depth,
                 }
             })
-            .collect()
+            .collect();
+        routes::extend(&mut spans);
+        spans
     })
 }
 
@@ -781,7 +793,7 @@ impl Span {
             if t.abs() > 1.005 {
                 return None;
             }
-            z + 1.12 * (0.056 + 1.65 * (t * t - 1.))
+            z + self.rise * t + 1.12 * (0.056 + 1.65 * (t * t - 1.))
         };
         Some(top)
     }
