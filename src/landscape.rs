@@ -898,14 +898,14 @@ impl Scenery {
     fn skyline(&mut self, rand: &mut impl FnMut() -> f32) {
         // Shattered needles and the machinery of the next valley carry the
         // silhouette beyond all four edges of the playable basin.
-        for i in 0..163 {
+        for i in 0..142 {
             let a = i as f32 * 2.39996;
             let (s, c) = sin_cos(a);
             let t = (554. + rand() * 88.) / s.abs().max(c.abs());
             let w = 19. + rand() * 43.;
             let (x, y) = (s * t, 360. + c * t);
             let area = sector(x, y);
-            let h = 59. + rand() * 84. + 54. * (a * 2.46).sin();
+            let h = 54. + rand() * 72. + 41. * (a * 5.).sin() + 19. * (a * 13.).sin();
             let id = if (area == 1 || area == 3) && i % 4 != 1 {
                 PEAKS
             } else {
@@ -915,7 +915,7 @@ impl Scenery {
             self.styled(
                 id,
                 [x, y, -18.],
-                [width, width * 1.07, h.max(68.)],
+                [width, width * 1.07, h.max(47.)],
                 a,
                 area as f32,
                 1590.,
@@ -935,7 +935,17 @@ fn furnishings() -> Vec<Decor> {
     let mut put = |id, at, size, yaw, distance| {
         items.push(Decor {
             id,
-            item: Item::place(id, at, size, yaw, 0.),
+            item: Item::place(
+                id,
+                at,
+                size,
+                yaw,
+                if id == 19 {
+                    sector(at[0], at[1]) as f32
+                } else {
+                    0.
+                },
+            ),
             distance,
             radius: radius(id, size),
         })

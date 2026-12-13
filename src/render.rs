@@ -437,17 +437,18 @@ impl Producer for Ink {
                 self.state = scene.run;
                 self.opening = scene.opening;
                 if self.opening {
-                    // The web host holds the first frame behind Play. Use the
-                    // trailer's waterfall vista without moving the player or
-                    // playing a second establishing shot on retry.
+                    // The web host holds this view behind Play. Frame the
+                    // courier to the left of the masthead, with the next
+                    // waterfall and two decks visible under the envelope.
                     let body = &mut self.state.body;
-                    body.x = -401.;
-                    body.y = 724.34;
-                    body.z = world::ground(-396., 760.) + 5.88 - (body.eye() - body.z);
-                    body.roll = -0.045;
-                    body.fov = 0.962 - f32::from(self.state.prefs.fov).to_radians();
-                    self.state.yaw = 0.156;
-                    self.state.pitch = 0.106;
+                    body.x = -93.;
+                    body.y = 195.;
+                    body.z = 96. - (body.eye() - body.z);
+                    body.roll = -0.024;
+                    body.fov = 0.988 - f32::from(self.state.prefs.fov).to_radians();
+                    let [width, height] = scene.pixels;
+                    self.state.yaw = if width < height { -0.862 } else { -0.583 };
+                    self.state.pitch = -0.097;
                 }
                 crate::court::camera(&mut self.state);
                 let [charge, surge, impact, _] = momentum(&self.state);
@@ -622,7 +623,7 @@ impl Ink {
                 id => id,
             };
             let mut item = i;
-            if reach < 1000. && dist > 0.7225 * reach * reach {
+            if !self.opening && reach < 1000. && dist > 0.7225 * reach * reach {
                 item = item.coverage(crate::arena::ease(1. - dist.sqrt() / reach, 0., 0.15));
             }
             item.0[7] = id as f32;
@@ -708,7 +709,10 @@ impl Ink {
         }
         batches.push(art.sky.clone());
         let start = items.len();
-        for id in (0..=14).chain([22, 24, 45, 47, 51, 90, 91, 92, 93]) {
+        for id in (0..=14).chain([
+            22, 24, 45, 47, 51, 71, 72, 73, 75, 76, 77, 78, 79, 81, 82, 83, 84, 87, 90, 91, 92, 93,
+            98,
+        ]) {
             for t in &sorted[id] {
                 let [x, y] = [t.0[0], t.0[1]];
                 if s.prefs.shadows == 0 || s.distance([x, y]) > 65. {
@@ -716,11 +720,30 @@ impl Ink {
                 }
                 let k = match id {
                     22 | 45 | 90..=93 => 4.,
+                    71 | 77 | 82 => 9.,
+                    72 | 75 | 76 | 79 | 81 | 87 | 98 => 5.1,
+                    73 | 78 | 83 | 84 => 3.45,
                     47 | 51 => 2.4,
                     24 => 1.6,
                     14 => 2.,
                     _ => 1.1,
                 } * t.0[4];
+                if (71..=87).contains(&id) || id == 98 {
+                    // A plinth can sit above a deck, a roof or a reservoir.
+                    // Pin the shadow to the actual foot, never the valley below.
+                    let base = t.0[2];
+                    let z = world::water(x, y)
+                        .filter(|h| (*h - base).abs() < 0.16)
+                        .unwrap_or(base);
+                    items.push(Item::place(
+                        30,
+                        [x, y, z + 0.039],
+                        [k, k * 0.76, 1.],
+                        t.0[3],
+                        4.,
+                    ));
+                    continue;
+                }
                 if matches!(id, 45 | 90..=93) {
                     let (u, v) = (x + 0.64 * k, y + 0.47 * k);
                     let slope_x = (world::ground(u + 1., v) - world::ground(u - 1., v)) * 0.5;

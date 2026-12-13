@@ -31,7 +31,7 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
     let yz=rotate(vec2f(game.lens.z*.5,xz.y),game.eye.w);
     let ray=normalize(vec3f(rotate(vec2f(xz.x,yz.x),-game.eye.z),yz.y));
     let h=clamp(ray.z*1.35,0.,1.);
-    let night=smoothstep(422.,678.,eye().y);
+    let night=smoothstep(485.,653.,eye().y);
     let horizon=mix(vec3f(1.,.864,.694),vec3f(1.,.638,.408),night);
     let zenith=mix(vec3f(.038,.47,.858),vec3f(.206,.154,.433),night);
     var color=mix(horizon,zenith,pow(h,.682));
@@ -67,7 +67,7 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
     cloud=mix(cloud,embers,night);
     cloud+=vec3f(.136,.085,.059)*ridge;
     let window=smoothstep(.108,.36,length(ray-normalize(vec3f(-.18,1.,.545))));
-    let veil=mix(1.,window,night);
+    let veil=mix(1.,window,smoothstep(.06,.712,night));
     color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z)*veil);
     if game.reserved.w>.5 {color=courtSky(ray,cover,edge,shadow);}
     return vec4f(printColor(color)+.012*(hash(p.xy)-.5),1.);
