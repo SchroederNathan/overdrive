@@ -615,9 +615,18 @@ impl Ink {
                 item = item.coverage(crate::arena::ease(1. - dist.sqrt() / reach, 0., 0.15));
             }
             item.0[7] = id as f32;
-            sorted[id].push(item);
+            // The simplified batch still carries the original material ID.
+            let bucket = if matches!(id, 19 | 20) && dist > 148. * 148. {
+                landscape::DISTANT_WALL + (id - 19)
+            } else {
+                id
+            };
+            sorted[bucket].push(item);
         }
         crate::court::fill(&s, sorted);
+        for (id, bucket) in sorted.iter_mut().enumerate().take(66).skip(61) {
+            bucket.retain(|t| visible(*t, landscape::radius(id, t.placement().2)));
+        }
         if !court {
             crate::meadow::fill(&p, s.prefs.detail, sorted);
         }
@@ -665,12 +674,24 @@ impl Ink {
                 continue;
             }
             let start = items.len();
-            items.extend_from_slice(bucket);
-            // Solid props use a second, expanded silhouette. Open sheets and
-            // small foliage draw their borders directly in the paint pass.
-            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=65 | 67..=87 | 98)
+            // Submit both passes over the same transform buffer. Near objects
+            // occupy the prefix so distant scenery pays for paint only. Keep
+            // the full enemy and Court strokes through the cinematics.
+            if matches!(id, 14..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59 | 67..=87 | 98)
             {
+                let near = |t: &&Item| {
+                    let dx = t.0[0] - p.x;
+                    let dy = t.0[1] - p.y;
+                    dx * dx + dy * dy < 112. * 112.
+                };
+                items.extend(bucket.iter().filter(near));
                 append(batches, &art.rims[id], start, items.len());
+                items.extend(bucket.iter().filter(|t| !near(t)));
+            } else {
+                items.extend_from_slice(bucket);
+                if matches!(id, 0..=13 | 60..=65) {
+                    append(batches, &art.rims[id], start, items.len());
+                }
             }
             append(batches, &art.props[id], start, items.len());
         }

@@ -106,7 +106,9 @@ fn transform(v:Vertex,line:bool)->Painted{
                 // the gaps in small, distant fittings and cables.
                 let stroke=select(.0029,.0021,model>=14.);
                 let thickness=clamp(length(t.at.xyz-eye())*stroke,.006,.115);
-                p+=v.hull.xyz*thickness/max(scale,vec3f(.01));
+                let fullInk=creature || (model>=61. && model<=65.);
+                let weight=select(1.-smoothstep(84.,112.,length(t.at.xy-game.eye.xy)),1.,fullInk);
+                p+=v.hull.xyz*thickness*weight/max(scale,vec3f(.01));
             }
             if creature {
                 let pose=creaturePose(p,n,color,id,model,t,tm);

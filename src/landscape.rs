@@ -68,12 +68,43 @@ fn sheet_ink_skips_the_diagonal() {
 }
 
 pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let kit = models(r, field_parts(), false);
+    let mut kit = models(r, field_parts(), false);
     assert!(
         kit.len() == 101,
         "incomplete field kit; fix: bake the full Blender library"
     );
+    // Keep the painted corners and coping at range. The corrugations
+    // between them become subpixel lines long before the building fades.
+    for (offset, (source, faces)) in field_parts().skip(19).take(2).enumerate() {
+        let stripped = shell(faces, offset);
+        kit.extend(models(
+            r,
+            [(source, stripped.as_slice())].into_iter(),
+            false,
+        ));
+    }
     kit
+}
+
+pub(crate) const DISTANT_WALL: usize = 101;
+
+fn shell(faces: &[u8], offset: usize) -> Vec<u8> {
+    let paint = [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][offset];
+    faces
+        .chunks_exact(10)
+        .filter(|face| face[6..9] != paint)
+        .flatten()
+        .copied()
+        .collect()
+}
+
+#[test]
+fn distant_walls_keep_their_frame_and_drop_their_ribs() {
+    for (i, (_, faces)) in field_parts().skip(19).take(2).enumerate() {
+        let simple = shell(faces, i);
+        assert_eq!(&simple[..28 * 10], &faces[..28 * 10]);
+        assert!(simple.len() * 2 < faces.len() && simple.len() > 28 * 10);
+    }
 }
 
 pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
@@ -248,7 +279,7 @@ fn place_scenery() -> Vec<Decor> {
 
 // Bound the entire baked model about its base. A footprint alone loses
 // crane booms and turbine blades when looking up from below the landmark.
-fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
+pub(crate) fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
     static RADII: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
     let sizes = RADII.get_or_init(|| {
         field_parts()
