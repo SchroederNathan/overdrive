@@ -103,9 +103,14 @@ static AVAudioEngine *createAudio(Overslop *game) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    CGSize size = _metal.bounds.size;
+    CGSize size = self.view.bounds.size;
+    // Keep the thumb targets separated when Stage Manager gives an iPad
+    // a narrow window. A full landscape window always uses every pixel.
+    size.height = MIN(size.height, floor(size.width * 0.75));
+    _metal.frame = CGRectMake(0., (self.view.bounds.size.height - size.height) / 2.,
+                              size.width, size.height);
     if (!_game || !_metal.window || size.width < 1 || size.height < 1) return;
-    UIEdgeInsets safe = self.view.safeAreaInsets;
+    UIEdgeInsets safe = _metal.safeAreaInsets;
     // Input stays in UIKit points even on a high-density display.
     CGFloat limit = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 960 : 720;
     CGFloat scale = MIN(self.view.window.windowScene.screen.scale, limit / MIN(size.width, size.height));

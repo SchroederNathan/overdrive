@@ -11,6 +11,7 @@
 		1FF8A6FC70ED8ECCE6B46BD1 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A6A3662315E7415D9775F0E4 /* QuartzCore.framework */; };
 		3547CA1A8E2C74D8DB33E0C0 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9BCD0C6EF45D840A62F55042 /* Assets.xcassets */; };
 		44B839C2A268DBFD9622F376 /* Metal.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D8E4C5D02415331F83F9A7F8 /* Metal.framework */; };
+		569B825A7F4D5863C3B7DA74 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 59D5FBF8AE9508385AB021E2 /* PrivacyInfo.xcprivacy */; };
 		6EB0A02BAF3447EB131FD6D0 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C64CD37A91DF9245000874B4 /* Foundation.framework */; };
 		9AEAFF9C9F1C74CE015E89E3 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0B149EF920FBE95F4AF26B53 /* CoreGraphics.framework */; };
 		CEE8812EDA426615634C4426 /* AudioToolbox.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 86DAADF3E67D4CAD669F414A /* AudioToolbox.framework */; };
@@ -24,6 +25,7 @@
 		0E3223BE954449AB7782CC86 /* main.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		304166F12145771CB2961ADA /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		3295C4114600B9302872E1BA /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		59D5FBF8AE9508385AB021E2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		86DAADF3E67D4CAD669F414A /* AudioToolbox.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AudioToolbox.framework; path = System/Library/Frameworks/AudioToolbox.framework; sourceTree = SDKROOT; };
 		9BCD0C6EF45D840A62F55042 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A6A3662315E7415D9775F0E4 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
@@ -74,6 +76,7 @@
 				304166F12145771CB2961ADA /* Info.plist */,
 				C7A2CBC31B1A87EF9B22040D /* overslop.h */,
 				9BCD0C6EF45D840A62F55042 /* Assets.xcassets */,
+				59D5FBF8AE9508385AB021E2 /* PrivacyInfo.xcprivacy */,
 			);
 			sourceTree = "<group>";
 		};
@@ -149,6 +152,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				3547CA1A8E2C74D8DB33E0C0 /* Assets.xcassets in Resources */,
+				569B825A7F4D5863C3B7DA74 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
