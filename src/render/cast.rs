@@ -298,38 +298,156 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     rows
 }
 
-pub(super) fn record(s: &State, slot: usize, b: &Bot, id: usize, buf: &mut Vec<u8>) -> Item {
-    let mut item = contact::creature(b, id);
-    let n = LIBRARY[usize::from(b.kind) * RIG] as usize;
-    debug_assert!((2..=LINKS).contains(&n));
-    let tm = (s.time as f32 + fall::elapsed(s)) / 60. + slot as f32 * 0.529;
-    // The Court already rose during the rail shot. Do not replay the
-    // entrance when round_age starts after the camera hands back.
-    let age = if b.kind == 14 {
-        if s.gate == 0 {
-            crate::arena::HANDOFF
-        } else {
-            s.gate.saturating_sub(crate::arena::REVEAL)
-        }
-    } else {
-        s.round_age
-    };
-    let rows = solve(b, item, tm, age as f32);
-    item.0[5] = (buf.len() / 16) as f32;
-    for pose in &rows[..n] {
-        let t = pose.translation;
-        let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
-        for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
-            buf.extend_from_slice(&word.to_le_bytes());
-        }
+fn world_point(b: &Bot, p: Vec3) -> Vec3 {
+    let d = Vec2::new(p.x, p.y).rotate(-b.yaw) * b.height();
+    Vec3::new(b.x + d.x, b.y + d.y, b.z + p.z * b.height())
+}
+
+// A soft pool under the chassis plus a small, denser contact at each
+// loaded shoe. Each shoe lies on its own tangent plane, even on an arch.
+fn shade(b: &Bot, rows: &[Pose; LINKS], fade: f32, out: &mut Vec<Item>) {
+    use crate::arena::ease;
+    if fade <= 0. || b.climbing() {
+        return;
     }
-    item
+    let h = b.height();
+    let (z, [sx, sy]) = contact::surface(b.x, b.y, b.z, h);
+    let hover = ((b.z - z) / h).max(0.);
+    let alpha = if b.flies() {
+        0.84 - ease(hover, 0., 6.) * 0.84
+    } else {
+        0.78 * (1. - ease(hover, 0., 0.63))
+    };
+    if alpha <= 0. {
+        return;
+    }
+    let size = h * (1.14 + 0.31 * hover.min(2.));
+    let mut body = Item::place(
+        30,
+        [b.x, b.y, z + 0.032],
+        [size, size * 0.88, 1.],
+        b.yaw,
+        4.,
+    )
+    .slope(sx, sy);
+    body.0[11] = fade * alpha;
+    out.push(body);
+    if b.flies() || matches!(b.kind, 4 | 9) || hover > 0.03 {
+        return;
+    }
+    let width = if matches!(b.kind, 5 | 6 | 10 | 11) {
+        0.26
+    } else {
+        0.33
+    };
+    for (i, j) in joints(b.kind).enumerate().filter(|(_, j)| j.kind == 3) {
+        let p = world_point(b, rows[i].transform(Vec3::new(j.at.x, j.at.y, 0.)));
+        let (top, [u, v]) = contact::surface(p.x, p.y, p.z + h * 0.012, h * 0.49);
+        let lift = (p.z - top) / h;
+        if !(-0.013..0.097).contains(&lift) {
+            continue;
+        }
+        let r = h * width;
+        let mut shoe =
+            Item::place(30, [p.x, p.y, top + 0.026], [r, r * 1.38, 1.], b.yaw, 4.).slope(u, v);
+        shoe.0[11] = (fade * (1. - ease(lift, 0., 0.097))).max(0.0001);
+        out.push(shoe);
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Frame {
+    pub matrices: Vec<u8>,
+    pub shadows: Vec<Item>,
+}
+
+impl Frame {
+    pub fn clear(&mut self) {
+        self.matrices.clear();
+        self.shadows.clear();
+    }
+    pub fn record(&mut self, s: &State, slot: usize, b: &Bot, id: usize) -> Item {
+        let mut item = contact::creature(b, id);
+        let n = LIBRARY[usize::from(b.kind) * RIG] as usize;
+        debug_assert!((2..=LINKS).contains(&n));
+        let tm = (s.time as f32 + fall::elapsed(s)) / 60. + slot as f32 * 0.529;
+        // The Court already rose during the rail shot. Do not replay the
+        // entrance when round_age starts after the camera hands back.
+        let age = if b.kind == 14 {
+            if s.gate == 0 {
+                crate::arena::HANDOFF
+            } else {
+                s.gate.saturating_sub(crate::arena::REVEAL)
+            }
+        } else {
+            s.round_age
+        };
+        let rows = solve(b, item, tm, age as f32);
+        if s.prefs.shadows != 0 {
+            let reach = if b.kind >= 12 { 123. } else { 65. };
+            let entrance = if s.gate == 0 {
+                1.
+            } else {
+                let end = if b.kind == 14 { 303. } else { 282. };
+                crate::arena::ease(s.gate as f32, end - 25., end)
+            };
+            let alpha =
+                entrance * (1. - crate::arena::ease(s.distance([b.x, b.y]), reach * 0.8, reach));
+            shade(b, &rows, alpha, &mut self.shadows);
+        }
+        let buf = &mut self.matrices;
+        item.0[5] = (buf.len() / 16) as f32;
+        for pose in &rows[..n] {
+            let t = pose.translation;
+            let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
+            for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
+                buf.extend_from_slice(&word.to_le_bytes());
+            }
+        }
+        item
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::landscape;
+    #[test]
+    fn shoe_shadows_follow_the_solved_foot_and_lift_off_the_bank() {
+        let mut b = Bot::default();
+        (b.x, b.y, b.yaw) = (-16.80288, 8.869231, 0.81);
+        b.z = crate::world::ground(b.x, b.y);
+        let mut out = vec![];
+        for kind in [2, 5, 6, 10, 11, 12, 13] {
+            b.kind = kind;
+            let mut item = contact::creature(&b, kind as usize);
+            let poses = solve(&b, item, 1., 120.);
+            out.clear();
+            shade(&b, &poses, 1., &mut out);
+            let shoes: Vec<_> = joints(kind)
+                .enumerate()
+                .filter(|(_, j)| j.kind == 3)
+                .collect();
+            assert_eq!(out.len(), 1 + shoes.len(), "missing shoe on {kind}");
+            for ((i, j), stamp) in shoes.iter().zip(&out[1..]) {
+                let p = world_point(&b, poses[*i].transform(Vec3::new(j.at.x, j.at.y, 0.)));
+                assert_eq!([p.x, p.y], [stamp.0[0], stamp.0[1]]);
+                assert!((stamp.0[2] - p.z - 0.026).abs() < 0.009 * b.height());
+            }
+            item.0[8] = (31 << 16) as f32;
+            let poses = solve(&b, item, 1., 120.);
+            out.clear();
+            shade(&b, &poses, 1., &mut out);
+            assert!(
+                (2..=shoes.len()).contains(&out.len()),
+                "frozen contacts {kind}"
+            );
+            out.clear();
+            shade(&b, &poses, 0., &mut out);
+            assert!(out.is_empty());
+        }
+    }
+
     #[test]
     fn every_moving_part_has_a_driver_and_hinges_stay_connected() {
         for kind in 0..=14 {

@@ -321,7 +321,7 @@ struct Ink {
     sorted: Vec<Vec<Item>>,
     items: Vec<Item>,
     bytes: Vec<u8>,
-    skeletons: Vec<u8>,
+    cast: cast::Frame,
 }
 
 #[cfg(feature = "handheld")]
@@ -672,8 +672,8 @@ impl Producer for Ink {
             }
         }
         out.write(2, 0, &self.bytes);
-        if !self.skeletons.is_empty() {
-            out.write(15, 0, &self.skeletons);
+        if !self.cast.matrices.is_empty() {
+            out.write(15, 0, &self.cast.matrices);
         }
         items.truncate(start);
     }
@@ -777,13 +777,13 @@ impl Ink {
                 visible(*t, r)
             });
         }
-        self.skeletons.clear();
+        self.cast.clear();
         for (slot, b) in s.horde.bots.iter().enumerate() {
             if b.hp == 0 {
                 continue;
             }
             let id = if b.kind == 14 { 60 } else { b.kind as usize };
-            sorted[id].push(cast::record(&s, slot, b, id, &mut self.skeletons));
+            sorted[id].push(self.cast.record(&s, slot, b, id));
             if let Some(line) = contact::cable(b, [p.x, p.y, p.z]) {
                 sorted[31].push(line);
             }
@@ -843,10 +843,11 @@ impl Ink {
         }
         batches.push(art.sky.clone());
         let start = items.len();
-        for id in (0..=14).chain([
-            22, 24, 45, 47, 51, 71, 72, 73, 75, 76, 77, 78, 79, 81, 82, 83, 84, 87, 90, 91, 92, 93,
-            98,
-        ]) {
+        items.extend_from_slice(&self.cast.shadows);
+        for id in [
+            14, 22, 24, 45, 47, 51, 71, 72, 73, 75, 76, 77, 78, 79, 81, 82, 83, 84, 87, 90, 91, 92,
+            93, 98,
+        ] {
             for t in &sorted[id] {
                 let [x, y] = [t.0[0], t.0[1]];
                 if s.prefs.shadows == 0 || s.distance([x, y]) > 65. {
@@ -893,9 +894,7 @@ impl Ink {
                         .slope(slope_x, slope_y),
                     );
                 }
-                let (floor, [sx, sy]) = if id < 14 {
-                    contact::surface(x, y, t.0[2], t.0[4])
-                } else if matches!(id, 24 | 51) {
+                let (floor, [sx, sy]) = if matches!(id, 24 | 51) {
                     (world::ground(x, y), t.grade())
                 } else {
                     (world::floor(x, y), [0.; 2])

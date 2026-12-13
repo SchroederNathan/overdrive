@@ -374,7 +374,8 @@ fn cel(light:f32,width:f32)->f32{
         return vec4f(.066,.078,.119,(1.-plate(shape,.405,.024))*(.16+.31*plate(leaf,.57,.049)));
     }
     let d=length(p);
-    return vec4f(.067,.043,.113,.29*(1.-plate(d,.335,.026))+.21*(1.-plate(d,.206,.044)));
+    let opacity=select(1.,o.params.w,o.params.w>0.);
+    return vec4f(.067,.043,.113,opacity*(.29*(1.-plate(d,.335,.026))+.21*(1.-plate(d,.206,.044))));
 }
 // Optical depth along the camera ray through an exponential height field.
 fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
