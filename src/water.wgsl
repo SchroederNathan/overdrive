@@ -1,0 +1,122 @@
+// Trace against the upper envelope of the same geometry used for sunlight.
+// Stop at the first column on the reflected ray. The overhead survey sees
+// off-screen cliffs, canopies and roofs but has no moving actor silhouettes.
+fn reservoirRay(origin:vec3f,direction:vec3f,sky:vec3f)->vec3f {
+    var t=.85;
+    var last=0.;
+    let ray=vec3f(direction.xy,max(.024,direction.z));
+    let start=surveyTexel(origin.xy);
+    let stride=ray.xy*(f32(textureDimensions(visibility).x)/1120.);
+    for(var i=0u;i<30u;i++){
+        let coord=start+stride*t;
+        let sample=textureLoad(visibility,vec2i(round(coord)),0);
+        let alt=sample.b*255.-64.;
+        if alt>origin.z+ray.z*t+.46 {
+            // Refine the crossing at grazing angles, including the lip of a fall.
+            var hit=sample;
+            for(var j=0u;j<3u;j++){
+                let mid=(t+last)*.5;
+                let test=textureLoad(visibility,vec2i(round(start+stride*mid)),0);
+                if test.b*255.-64.>origin.z+ray.z*mid+.46 {
+                    t=mid;hit=test;
+                }else{last=mid;}
+            }
+            let code=u32(hit.a*255.+.5);
+            let p=origin+ray*t;
+            if code==0u {
+                let streak=inkWash(vec2f(p.x*4.,p.z*.98+game.clock.x*3.6));
+                return mix(vec3f(.34,.706,.765),vec3f(.949,.989,.906),plate(streak,.46,.114));
+            }
+            let color=vec3f(f32(code>>5u)/7.,f32((code>>2u)&7u)/7.,f32(code&3u)/3.);
+            let layer=inkWash(p.xy*.56+p.z*.24);
+            let light=.52+.27*plate(layer,.52,.118);
+            let bounced=color*vec3f(.915,1.,1.14)*light+vec3f(.058,.093,.128);
+            return mix(bounced,sky,.63*smoothstep(23.,109.,t));
+        }
+        last=t;
+        t+=.59+f32(i)*.171;
+    }
+    return sky;
+}
+
+fn poolSurface(pos:vec3f,d:f32,tm:f32)->vec3f {
+    let p=pos.xy;
+    let bath=textureSampleLevel(shade_map,linear_sampler,(p+vec2f(500.,140.))*.001,0.);
+    let depth=bath.g;
+    let spray=1.-smoothstep(.04,.83,bath.b);
+    let eyeRay=normalize(eye()-pos);
+    let broad=inkWash(p*.61+tm*vec2f(.08,.196));
+    let front=inkWash(p*vec2f(1.37,6.31)+tm*vec2f(-.31,1.26)+.83*broad);
+    let ripple=inkWash(p*vec2f(2.93,13.78)+tm*vec2f(.48,2.16)+front*1.13);
+    let grain=inkWash(p*vec2f(16.3,37.1)+tm*vec2f(-1.27,4.6));
+    let moving=length(eye().xy-p);
+    let speed=smoothstep(.15,14.,game.condition.y);
+    let wake=game.status.w*(.15+.85*speed)*(1.-smoothstep(.91,2.31+2.66*speed,moving));
+    let rings=sin(moving*12.1-tm*7.9+1.46*ripple);
+    let near=1.-smoothstep(10.,61.,d);
+    let foam=front*.67+ripple*.33;
+    let chop=.016+.028*near+.132*spray+.075*wake+.012*abs(rings);
+    let normal=normalize(vec3f((broad-.5)+(grain-.5)*.42,(foam-.5)*1.97+.27*rings*wake,1./chop));
+    let reflected=reflect(-eyeRay,normal);
+    let angle=clamp(dot(eyeRay,normal),0.,1.);
+    let fresnel=.124+.767*pow(1.-angle,3.4);
+    let dusk=smoothstep(422.,673.,p.y);
+    let clouds=inkWash(reflected.xy*2.61+tm*.019);
+    let horizon=mix(vec3f(.976,.919,.759),vec3f(.58,.81,.982),plate(clouds,.39,.12));
+    let sky=mix(mix(horizon,vec3f(.174,.589,.935),smoothstep(.15,.91,reflected.z)),
+         mix(vec3f(.984,.654,.541),vec3f(.508,.398,.849),reflected.z),dusk);
+    var mirror=sky;
+    let weight=(1.-smoothstep(61.,103.,d))*smoothstep(.139,.219,fresnel);
+    if weight>.001 {
+        mirror=mix(sky,reservoirRay(pos,reflected,sky),weight);
+    }
+    // The two moving caustic networks have different frequencies. Keep
+    // their shared glints fine, quieter and greener below the waterfall.
+    let caustic=abs(inkWash(p*3.65+vec2f(-.6,.17)*tm+front*.3)-inkWash(p*2.81+vec2f(.55,.88)*tm));
+    let caustics=1.-plate(caustic,.043,.026);
+    let sand=vec3f(.522,.834,.641)*(.811+.24*broad);
+    let clear=vec3f(.027,.598,.547)+vec3f(.073,.112,.054)*plate(broad,.53,.088);
+    let deep=vec3f(.014,.268,.346);
+    let pigment=mix(clear,deep,smoothstep(.41,1.46,depth+.38*(broad-.5)));
+    var rgb=mix(sand,pigment,smoothstep(.014,.39,depth));
+    rgb+=near*(caustics*vec3f(.083,.14,.089)+.083*(ripple-.45))*(1.-depth*.73);
+    rgb=mix(rgb,mirror,fresnel*(1.-spray*.46));
+    let sun=max(0.,dot(reflected,normalize(vec3f(-.78,-.54,1.))));
+    rgb+=vec3f(1.,.871,.544)*(.36*pow(sun,55.)+.84*plate(sun,.996,.0018));
+    // Ragged contact foam, a second thin wake left on the retreating
+    // bank, and a handful of fractured strokes catching direct light.
+    let shore=depth+.09*(grain-.5)+.13*(ripple-.5)+.041*sin(tm*2.6+2.1*front);
+    let offset=abs(shore-.153-.046*sin(tm*2.13+front*3.7));
+    let broken=(1.-plate(offset,.017,.013))*plate(foam,.466,.055);
+    let churn=spray+.47*(ripple-.5)+.52*(grain-.5);
+    let splash=max(1.-plate(shore,.048,.021),plate(churn,.61,.057));
+    let spec=plate(front*.381+.37*ripple+.249*grain,.777,.031)*near;
+    let lip=max(broken,max(splash,spec*.92));
+    rgb=mix(rgb,vec3f(.698,.937,.864),.58*plate(churn,.21,.11));
+    rgb=mix(rgb,vec3f(.941,.994,.938),max(lip,wake*plate(rings,.8,.066)));
+    return rgb;
+}
+
+fn fallingWater(p:vec3f,q:vec3f,tm:f32)->vec3f {
+    // Droplets accelerate as they fall. Start with a calmer lip, break
+    // the sheet into ribbons and pass the lower edge into aerosol.
+    let fall=sqrt(max(0.,1.023-q.z));
+    let speed=tm*2.47-11.7*fall;
+    let warp=.08*sin(p.x*4.2+speed*.61)+.19*inkWash(vec2f(p.x*.93,speed*.56));
+    let stream=inkWash(vec2f(p.x*5.21+warp,speed*.57));
+    let lace=inkWash(vec2f(16.3*p.x+2.*warp,speed*1.72));
+    let foam=inkWash(vec2f(p.x+warp,speed*1.17));
+    let thickness=1.-abs(q.x)*2.;
+    let margin=thickness-.04+.12*(lace-.5)+.09*warp;
+    if margin<0. { discard; }
+    let mist=1.-smoothstep(.005,.196,q.z);
+    let surge=.56*stream+.22*foam+.22*lace+.12*mist+.19*plate(q.z,.94,.039);
+    let under=vec3f(.08,.409,.511);
+    let milk=vec3f(.868,.961,.923);
+    var rgb=mix(under,vec3f(.254,.709,.777),plate(surge,.333,.047));
+    rgb=mix(rgb,vec3f(.558,.872,.856),plate(surge,.455,.033));
+    rgb=mix(rgb,milk,plate(surge,.588,.044));
+    rgb=mix(rgb,vec3f(1.,.994,.958),plate(surge,.716,.019));
+    rgb=mix(rgb,vec3f(.768,.934,.906),mist*.71);
+    return mix(vec3f(.086,.302,.361),rgb,plate(margin,.011,.01));
+}

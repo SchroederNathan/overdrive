@@ -185,6 +185,22 @@ fn bake() -> Vec<[u8; 4]> {
         map.draw(d.item, &parts);
     }
     crate::meadow::trees(|t| map.draw(t, &parts));
+    // A vertical sheet has zero area from overhead. Record a narrow
+    // band of aerated water in front of the rock for reflected rays.
+    for (i, [x, y]) in FALLS.iter().copied().enumerate() {
+        let crest = (floor(x, y + 0.1) + 64.5) as u8;
+        for &[offset, width] in SPILLWAYS[i] {
+            let col = |u: f32| ((u + 560.) * SCALE).round() as usize;
+            let row = |v: f32| ((v + 200.) * SCALE).round() as usize;
+            for j in row(y - 1.39)..row(y - 0.16) {
+                for k in col(x + offset - width * 0.5)..col(x + offset + width * 0.5) {
+                    let cell = &mut map.pixels[j * SIDE + k];
+                    cell[2] = crest;
+                    cell[3] = 0;
+                }
+            }
+        }
+    }
     map.pixels
 }
 

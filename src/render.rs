@@ -392,6 +392,7 @@ impl Producer for Ink {
         let shader = concat!(
             include_str!("basin.wgsl"),
             include_str!("light.wgsl"),
+            include_str!("water.wgsl"),
             include_str!("abilities.wgsl"),
             include_str!("titan.wgsl"),
             include_str!("creatures.wgsl"),
