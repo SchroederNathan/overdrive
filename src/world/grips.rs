@@ -35,6 +35,7 @@ fn meshes() -> Vec<Mesh> {
                     Vec3::new(read(0), read(4), read(8))
                 });
                 if (id >= 71 && face[9] != 0 && !(90..=93).contains(&id))
+                    || ((90..=93).contains(&id) && face[9] >= 2)
                     || (id == 37 && face[9] == 3)
                     || (id == 68 && a.y < -0.47 && a.z > 4.8)
                 {

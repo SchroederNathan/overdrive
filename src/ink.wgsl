@@ -179,11 +179,27 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let flight=vec2f(cos(phase),sin(phase));
                 p=vec3f(rotate(p.xy,phase)+flight*9.3,p.z+1.74*flight.y);
                 n=vec3f(rotate(n.xy,phase),n.z);
-            }else if model>=90. && model<=97. && id== -2. {
+            }else if model>=90. && model<=97. {
+                let tree=model<=93.;
                 let breeze=tm*1.77+t.at.y*.29+t.at.x*.14;
                 let gust=sin(breeze+p.z*.92)+.32*sin(breeze*2.5+p.x);
-                p.x+=select(.027,.093,model>=94.)*gust*max(p.z,0.);
-                p.z+=.035*gust*abs(p.y);
+                if tree && id< -2. {
+                    // Drop leaf fronds and bark grooves before the canopy
+                    // switches to its common outer silhouette.
+                    o.params.w=min(t.params.w,-smoothstep(56.,82.,distance(t.at.xy,eye().xy)));
+                }
+                if tree {
+                    // Wind bends the trunk first, with extra flutter at the
+                    // outer leaves. Pendants swing more slowly than the fans.
+                    let arc=smoothstep(.72,4.8,p.z);
+                    p.x+=.108*arc*gust;
+                    p.y+=.035*arc*sin(.83*breeze-.58*p.z);
+                    if id== -3. {p.z+=.029*sin(3.8*breeze+5.7*p.x+3.*p.y);}
+                    if id== -4. {p.x+=.071*sin(.98*breeze+p.x+.74*p.z);}
+                } else if id== -2. {
+                    p.x+=.093*gust*max(p.z,0.);
+                    p.z+=.035*gust*abs(p.y);
+                }
             }else if model==101. && id== -2. {
                 // The punt is lashed to the pile. Ripples spread away
                 // from its chines in the horizontal plane of the pool.
@@ -530,17 +546,28 @@ fn paperAt(uv:vec2f)->vec4f {
         }
     }else if model>=90. && model<=97. {
         let canopy=model<=93.;
-        let leaf=id== -2. || !canopy;
+        let leaf=(id<= -2. && id>= -4.) || !canopy;
         let brush=paperAt(vec2f(o.local.x+.38*o.local.y,o.local.z+.45*o.local.y)*.49);
         if leaf {
-            let height=select(o.local.z*1.45,(o.local.z-1.9)*.51,canopy);
-            let lit=plate(l+.43*height+.11*brush.a,.47,.044);
-            let wash=mix(vec3f(.61,.54,.79),vec3f(1.14,1.14,.984),lit);
-            rgb=c*wash*(.928+.138*fract(o.params.x)+.37*brush.a);
-            rgb+=vec3f(.073,.052,.018)*plate(height,.89,.058)*lit;
+            let height=select(o.local.z*1.45,(o.local.z-1.94)*.451,canopy);
+            let tuft=inkWash((o.local.xy+.54*o.local.z)*3.71);
+            let facing=select(abs(l)*.779,l,id== -2. && canopy);
+            let lit=plate(facing+.37*height+.23*tuft,.618,.046);
+            let warm=fract(o.params.x)-.5;
+            let wash=mix(vec3f(.752,.68,.838),vec3f(1.067,1.09,.964),lit);
+            rgb=c*wash*(.949+.142*warm+.41*brush.a+.122*tuft);
+            rgb*=vec3f(1.+warm*.21,1.+warm*.09,1.-warm*.256);
+            rgb+=vec3f(.073,.052,.018)*plate(height,.94,.058)*lit;
+            if model==93. && id== -4. {
+                rgb=c*(.86+.34*band)+vec3f(.121,.043,.013);
+            }
             if (model==95. && c.g>.61) || (model==91. && c.b>.95) {rgb=c*1.14;}
         }else{
-            rgb*=.78+.25*plate(o.local.z,.46,.124)+.53*brush.r;
+            let rings=vec2f((o.local.x+.926*o.local.y)*2.12,o.local.z*.468);
+            let bark=paperAt(rings+brush.rr*.37);
+            let vein=plate(bark.r+.56*bark.b,.113,.021);
+            rgb*=.84+.22*plate(o.local.z,.46,.124)+.48*brush.r+.41*bark.g-.21*vein;
+            if model==93. && o.local.z<.67 {rgb=mix(rgb,vec3f(.208,.317,.087),.582*plate(brush.a+.28*n.z,.191,.034));}
         }
     }else if model>=61. && model<=66. {
         rgb=enamel(o,rgb);

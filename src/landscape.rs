@@ -100,6 +100,16 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         let (vertices, indices) = model_data(source, &hull, WARD, false);
         kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
     }
+    for (i, (source, faces)) in field_parts().skip(90).take(4).enumerate() {
+        let crown: Vec<_> = faces
+            .chunks_exact(10)
+            .filter(|f| f[9] < 2)
+            .flatten()
+            .copied()
+            .collect();
+        let (vertices, indices) = model_data(source, &crown, 90 + i, false);
+        kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
+    }
     kit
 }
 
@@ -107,6 +117,7 @@ pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
 pub(crate) const DISTANT_WALL: usize = WARD + FRONTAGES;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
+pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 
 fn shell(faces: &[u8], offset: usize) -> Vec<u8> {
     let paint = [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][offset];

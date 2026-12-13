@@ -1,7 +1,7 @@
 """The basin's plants, crystal beds and distant landforms. Baked by basin.py in Blender.
 
-The canopy, blossoms and flexible leaves are joint 1. Trunks provide the
-static grip surface. A single indexed mesh carries the different pigments.
+The first two groups carry trunk and crown silhouettes. Near leaves,
+fruit and surface roots follow independently in groups 2 to 4.
 """
 
 from math import cos, sin, tau
@@ -11,8 +11,6 @@ import frontier as kit
 from mathutils import Vector as V
 
 UP = V((0, 0, 1))
-BARK = ("532C35", "75402F", "AA6741", "814432", "60332F")
-VIOLET = ("472E5D", "5A3764", "824970", "603F60", "332743")
 
 
 def direction(a):
@@ -44,7 +42,7 @@ def rings(rows, colors, cap=False):
     panels([p for row in rows for p in row], faces, paints)
 
 
-def wood(path, radii, colors=BARK, count=4):
+def wood(path, radii, colors, count=4):
     # Carry the bark stripes around each bend, even as the limb turns horizontal.
     u = V((1, 0, 0))
     rings_at = []
@@ -61,161 +59,274 @@ def wood(path, radii, colors=BARK, count=4):
     rings(rings_at, [colors] * (len(path) - 1), count == 7)
 
 
-def trunk(colors=BARK):
-    path = [
-        V(p)
-        for p in (
-            (0, 0, -0.25),
-            (-0.05, -0.04, 0.31),
-            (0.22, -0.01, 1.1),
-            (0.05, 0.12, 1.96),
-            (-0.34, 0.25, 2.59),
-            (-0.15, 0.32, 3.2),
-        )
+# Vertical sections split into two paint groups. The trunk, strong branches
+# and coloured crown (0, 1) form the rope and shadow silhouette. Groups
+# 2–4 carry leaf fans, pendants and raised bark for the near pass.
+BLOOM, DUSK, RIDGE, FIG = range(4)
+HUES = [
+    ("772E4F", "AC4361", "DD5C79", "FB828F", "FFA69C", "FFCEB1"),
+    ("3C2760", "6B3891", "9752AE", "BB65C9", "E98BD3", "FFD4D1"),
+    ("3B3A23", "62582C", "93902D", "ABB438", "D7BE4B", "FFDB75"),
+    ("253F31", "366136", "51832F", "77A634", "ACC542", "E3E272"),
+]
+GRAIN = [
+    ("492336", "72403D", "914F42", "C37859", "AC624D"),
+    ("342346", "4D2957", "6A3961", "95607D", "7C476E"),
+    ("452531", "6A3A2C", "904E27", "C57836", "B76945"),
+    ("38262B", "5A382C", "7B4C38", "B9794B", "986139"),
+]
+
+
+def trunk(rng, species):
+    # Carry a pair of raised ridges over the lean into the primary fork.
+    # The six surface roots split and dive below grade at both ends.
+    k = (0.93, 1.04, 0.84, 1.24)[species]
+    grain = GRAIN[species]
+    sign = 1 if species in [BLOOM, FIG] else -1
+    lean = (0.76, -0.43, 0.23, -0.24)[species]
+    centers = [
+        V((0, 0, -0.51)),
+        V((-0.04 * sign, 0, 0.16)),
+        V((0.17 * sign, -0.064, 0.65)),
+        V((0.25 * sign, 0.01, 1.13)),
+        V((-0.16 * sign, 0.15, 1.89)),
+        V((-0.22 * sign + 0.33 * lean, 0.26, 2.52)),
+        V((lean, 0.08, 3.11)),
+        V((lean + 0.21, 0.02, 3.78)),
     ]
-    wood(path, (0.52, 0.36, 0.285, 0.227, 0.18, 0.11), colors, 7)
-    for i in range(5):
-        r = direction(i * tau / 5 + 0.31)
+    width = [0.59, 0.486, 0.331, 0.246, 0.206, 0.175, 0.117, 0.063]
+    angles = [j * tau / 11 for j in range(11)]
+    stripes = [1, 3, 2, 0, 2, 4, 1, 2, 3, 0, 2]
+    rows = [
+        [
+            p
+            + direction(t - 0.17 * j) * width[j] * k * (1.096 if i % 2 == 0 else 0.931)
+            for i, t in enumerate(angles)
+        ]
+        for j, p in enumerate(centers)
+    ]
+    rings(rows, [[grain[n] for n in stripes]] * (len(rows) - 1), True)
+    for j in range(6):
+        a = j * tau / 6 + 0.12
+        d = direction(a)
+        tangent = d.cross(UP)
+        outer = rng.uniform(0.81, 1.1) * k
+        knot = centers[2] + d * 0.23 * k
+        bend = d * 0.58 * k + UP * rng.uniform(0.16, 0.26) - tangent * 0.12
         wood(
-            [path[1], r * 0.47 + UP * 0.16, r * 0.94 - UP * 0.13],
-            [0.21, 0.145, 0.05],
-            colors,
-            3,
+            [knot, bend, d * outer + UP * 0.047, d * (outer + 0.14) - UP * 0.44],
+            [0.146 * k, 0.155 * k, 0.085, 0.028],
+            grain,
+            5,
         )
-    return path
+        kit.joint = 4
+        wood(
+            [
+                knot,
+                bend + UP * 0.025,
+                d * outer + tangent * 0.29 - UP * 0.04,
+                d * outer + tangent * 0.48 - UP * 0.37,
+            ],
+            [0.089, 0.082, 0.075, 0.026],
+            grain,
+        )
+        if j % 2 == 0:
+            strip = [
+                rows[i][j] + direction(angles[j] - 0.17 * i) * 0.002
+                for i in range(1, 6)
+            ]
+            wood(
+                strip,
+                [0.054, 0.083, 0.055, 0.034, 0.008],
+                (grain[1], grain[2], grain[3], grain[4]),
+            )
+        kit.joint = 0
+    return centers
 
 
-def spray(rng, center, size, colors, count):
-    # Deep lower lip with separate sun-facing shoots. Variable radial spacing
-    # breaks the crown into legible small groups when looking up from a bridge.
-    lower, outer = [], []
-    for j in range(count):
-        a = j * tau / count
-        tip = V((cos(a) * size[0], sin(a) * size[1], 0)) * rng.uniform(0.75, 1.13)
-        lower.append(center + tip * 0.76 - UP * size[2] * rng.uniform(0.2, 0.42))
-        outer.append(center + tip + UP * size[2] * rng.uniform(0.02, 0.56))
-    rings([lower, outer], [[rng.choice(colors[:2]) for _ in lower]])
-    for edge, pole, palette, upper in (
-        (lower, center - UP * size[2] * 0.72, colors[:2], False),
-        (outer, center + UP * size[2], colors[2:], True),
-    ):
-        triangles = [(j, (j + 1) % count, count) for j in range(count)]
+def crown(rng, p, radius, depth, hues, phase, fringe=True):
+    # Alternating notches and overlapping fans make a scalloped outline.
+    # Two stepped bands define shadow and reflected light on the underside.
+    kit.joint = 1
+    n = 10
+    rows = []
+    for dz, scale, shift in [
+        (-0.56, 0.42, -0.22),
+        (-0.17, 0.94, 0),
+        (0.43, 0.81, 0.17),
+        (0.8, 0.48, 0.24),
+    ]:
+        row = []
+        for j in range(n):
+            d = direction(phase + j * tau / n + shift)
+            d.y *= 0.843
+            r = scale * radius * rng.uniform(0.91, 1.08) * (0.826 if j % 2 else 1.15)
+            row.append(p + d * r + UP * depth * (dz + rng.uniform(-0.123, 0.134)))
+        rows.append(row)
+    bands = [[hues[base + rng.randrange(2)] for _ in range(n)] for base in [0, 1, 3]]
+    rings(rows, bands)
+    for lower, pole, band in [
+        (True, p - UP * depth * 0.59, 0),
+        (False, p + UP * depth, 4),
+    ]:
+        edge = rows[0 if lower else -1]
+        face = [(j, (j + 1) % n, n) for j in range(n)]
         panels(
             edge + [pole],
-            triangles if upper else [f[::-1] for f in triangles],
-            [rng.choice(palette) for _ in edge],
+            [t[::-1] for t in face] if lower else face,
+            [hues[band] for _ in edge],
         )
-
-
-def wind_tree(rng, pink):
-    kit.begin("Cloud-Reach • cherry juniper" if pink else "Rust Ridge • parasol acacia")
-    p = trunk()
-    # Main boughs alternate sides and lengths. The juniper leans east,
-    # while the acacia spreads at a single height to shade a wider area.
-    crowns = (
-        (2, 0.23, 1.62, 2.35, 0.9),
-        (3, 3.57, 1.53, 2.94, 1.05),
-        (3, -1.15, 1.32, 3.22, 1.12),
-        (4, 1.63, 1.45, 3.46, 0.93),
-        (4, 2.75, 1.53, 3.68, 0.87),
-        (5, 0.09, 1.26, 3.87, 1.18),
-        (5, 2.08, 0.61, 4.18, 1.09),
-    )
-    for j, (node, angle, reach, height, width) in enumerate(crowns):
-        d = direction(angle)
-        h = height if pink else 3.69 + j * 0.091
-        base = p[node]
-        tip = d * reach + UP * h
-        crotch = (
-            base.lerp(tip, 0.56) - UP * (0.28 if pink else 0.08) + d.cross(UP) * 0.21
+    if not fringe:
+        return
+    kit.joint = 2
+    for j in range(8):
+        a = phase + j * 2.39996
+        normal = direction(a)
+        node = (
+            p
+            + normal * radius * (0.53 if j % 3 else 0.33)
+            + UP * depth * (0.47 if j % 3 else 0.78)
         )
-        wood(
-            [base, crotch, tip - d * 0.32 - UP * 0.09, tip], [0.132, 0.104, 0.067, 0.04]
-        )
-        fork = tip + d.cross(UP) * width * 0.58 - UP * 0.12
-        wood([crotch, fork], [0.069, 0.028], count=3)
-        kit.joint = 1
-        base_color = (
-            ("6A284C", "A3365B", "DE4563", "FA777F", "F99A97")
-            if pink
-            else ("494221", "655822", "A99726", "C1B241", "DFCB6A")
-        )
-        spray(rng, tip, (width, width * 0.8, 0.42 if pink else 0.365), base_color, 7)
-        for k in range(3):
-            side = direction(angle + k * 2.09)
-            start = tip + side * (width * 0.46)
-            across = side.cross(UP) * width * 0.28
-            peak = tip + side * width * 0.77 + UP * rng.uniform(0.13, 0.24)
-            fringe = peak + side * 0.36 - UP * 0.06
-            panels(
-                [
-                    start - across,
-                    start + across,
-                    peak,
-                    fringe - across * 0.64,
-                    fringe - side * 0.19,
-                    fringe + across * 0.55,
-                ],
-                [(0, 2, 3), (3, 2, 4), (4, 2, 5), (5, 2, 1)],
-                [
-                    base_color[2],
-                    base_color[4],
-                    base_color[3],
-                    rng.choice(base_color[2:]),
-                ],
+        size = radius * rng.uniform(0.32, 0.56)
+        for l in range(6):
+            d = direction(a + l * 1.0472)
+            fold = 0.14 + 0.081 * rng.random()
+            head = node + d * size * 0.56 + UP * fold
+            tip = node + d * size + UP * (fold - rng.uniform(0.12, 0.29))
+            top = 4 if j % 3 == 0 else rng.choice([2, 3, 4])
+            blade(
+                node,
+                head,
+                tip,
+                size * 0.213,
+                [hues[top - 1], hues[top], hues[top + 1], hues[top]],
             )
-        kit.joint = 0
-    kit.finish()
 
 
-def willow(rng):
-    kit.begin("Titan Gate • mourning willow")
-    path = trunk(VIOLET)
-    palette = ("482B68", "784393", "9950BB", "BE63CC", "DA8DE2")
-    for j in range(7):
-        a = j * tau / 6
+def lanterns(rng, root):
+    kit.joint = 3
+    tail = root - UP * 0.57
+    wood([root, tail], [0.025, 0.012], ("3C4930", "617437", "819348", "75862A"))
+    for j in range(8):
+        c = tail + UP * (0.264 - 0.065 * j) + direction(2.4 * j) * (0.135 - 0.012 * j)
+        r = rng.uniform(0.096, 0.132)
+        ring = [c + direction(tau * i / 5) * r for i in range(5)]
+        pts = ring + [c + UP * r * 1.18, c - UP * r * 1.25]
+        panels(
+            pts,
+            [(i, (i + 1) % 5, 5) for i in range(5)]
+            + [(i, 6, (i + 1) % 5) for i in range(5)],
+            ["F58426", "FFBE54", "FFC04E", "E25A2A", "DA4921"]
+            + ["A53627", "CD4A22", "DB4C24", "B42D20", "892523"],
+        )
+
+
+def garland(rng, p, width, size, hues):
+    kit.joint = 3
+    end = p - UP * size + direction(p.x) * 0.126
+    for i in range(6):
+        t = i * 0.145
+        q = p.lerp(end, t)
+        d = direction(2.4 * i)
+        a = q + d * width * (1.0 - 0.83 * t)
+        b = q - d * width * (1.0 - 0.83 * t)
+        tip = p.lerp(end, t + 0.225)
+        v = q + d.cross(UP) * width * 0.45
+        pal = rng.randrange(1, 4)
+        panels(
+            [q + UP * size * 0.07, a, v, b, tip],
+            [(0, 2, 1), (0, 3, 2), (1, 2, 4), (4, 2, 3)],
+            [hues[pal + 1], hues[pal + 2], hues[pal], hues[pal + 1]],
+        )
+
+
+def canopy(rng, species):
+    name = [
+        "Cloud Reach • silk cherry",
+        "Titan Gate • aurora wisteria",
+        "Rust Ridge • umbrella thorn",
+        "Oasis • lantern fig",
+    ][species]
+    kit.begin(name)
+    wood_color = GRAIN[species]
+    path = trunk(rng, species)
+    height = [0.67, 0.73, 0.428, 0.782][species]
+    bright = HUES[species]
+    for j in range(10):
+        a = j * 2.39996 + species * 0.605
         d = direction(a)
-        center = d * (0 if j == 6 else 1.52) + UP * (
-            4.08 if j == 6 else rng.uniform(3.2, 3.85)
+        side = d.cross(UP)
+        k = j / 9.0
+        reach = 1.68 - 0.78 * k + rng.uniform(-0.21, 0.17)
+        z = 2.64 + 1.466 * k + rng.uniform(-0.096, 0.112)
+        if species == RIDGE:
+            z = 3.36 + 0.89 * k
+            reach += 0.212
+        if species == DUSK:
+            z += 0.313 * (1.0 - k)
+        if j == 9:
+            reach = 0.39
+        root = path[3 + int(k * 3.4)]
+        tip = d * reach + UP * z
+        if species == BLOOM:
+            tip.x += 0.69 * k
+        if j == 9:
+            tip = path[-1] + UP * 0.282
+        tip += side * (-0.21 if j % 2 else 0.21)
+        knee = (
+            root.lerp(tip, 0.42)
+            + side * 0.144
+            - UP * (0.176 if species != RIDGE else -0.11)
         )
-        stem = path[3 + j % 3]
-        wood(
-            [stem, stem.lerp(center, 0.61) - UP * 0.24, center],
-            [0.16, 0.107, 0.059],
-            VIOLET,
-        )
-        kit.joint = 1
-        spray(rng, center, (0.9, 0.9, 0.52), palette, 6)
-        for i in range(5):
-            u = direction(a + (i - 2) * 0.81)
-            side = u.cross(UP)
-            reach = rng.uniform(1.06, 2.38) if j < 6 else 0.98
-            root = center + u * 0.29 + UP * 0.28
-            bend = center + u * 0.81 - UP * 0.22
-            fall = center + u * 0.95 - UP * reach * 0.67
-            tip = center + u * 0.82 - UP * reach + side * 0.07
-            # A folded pendant leaf catches a sharp line down its central rib.
-            panels(
-                [
-                    root,
-                    bend - side * 0.29,
-                    bend + u * 0.19,
-                    bend + side * 0.29,
-                    fall - side * 0.105,
-                    fall + side * 0.105,
-                    tip,
-                ],
-                [(0, 2, 1), (0, 3, 2), (1, 2, 4), (2, 3, 5), (4, 2, 5), (4, 5, 6)],
-                [
-                    palette[4],
-                    palette[3],
-                    palette[2],
-                    palette[1],
-                    palette[2],
-                    palette[1],
-                ],
-            )
+        elbow = root.lerp(tip, 0.77) - UP * 0.26 - side * 0.13
         kit.joint = 0
+        wood(
+            [root, knee, elbow, tip],
+            [0.168 - 0.062 * k, 0.126 - 0.05 * k, 0.083 - 0.013 * k, 0.039],
+            wood_color,
+            5,
+        )
+        fork = elbow + side * (0.52 - 0.1 * k) + UP * 0.217
+        wood(
+            [knee, knee.lerp(fork, 0.65) - UP * 0.075, fork],
+            [0.087, 0.052, 0.025],
+            wood_color,
+        )
+        r = rng.uniform(0.81, 1.121)
+        crown(rng, tip, r, height, bright, a)
+        if j < 7:
+            crown(
+                rng,
+                fork,
+                r * 0.615,
+                height * 0.61,
+                bright[:4] + bright[3:5],
+                a + 1.62,
+                False,
+            )
+        if species == FIG and j % 2 == 0:
+            lanterns(rng, elbow + side * 0.036)
+        if species in (DUSK, BLOOM):
+            for h in range(4 if species == DUSK else 2):
+                l = (
+                    rng.uniform(0.48, 1.06)
+                    if species == BLOOM
+                    else rng.uniform(0.84, 1.86)
+                )
+                garland(
+                    rng,
+                    tip + direction(a + 1.18 * h - 0.71) * r * 0.686,
+                    0.113 if species == BLOOM else 0.146,
+                    l,
+                    bright,
+                )
+        if species == RIDGE:
+            kit.joint = 2
+            for h in range(6):
+                n = tip + direction(a + h) * 0.59
+                petals(
+                    n + UP * 0.139, h, 0.107, ["AC441E", "E87A28", "FFDF78", "E77926"]
+                )
     kit.finish()
 
 
@@ -239,69 +350,6 @@ def petals(origin, angle, size, color):
             size * 0.34,
             color,
         )
-
-
-def palm(rng):
-    kit.begin("Oasis • firecrest fan palm")
-    path = [
-        V(p)
-        for p in (
-            (0, 0, -0.245),
-            (0.1, 0, 0.53),
-            (0.16, -0.07, 1.14),
-            (0.11, -0.02, 2.0),
-            (-0.13, 0.04, 2.71),
-            (-0.26, 0.12, 3.31),
-        )
-    ]
-    wood(
-        path,
-        [0.48, 0.34, 0.275, 0.247, 0.216, 0.24],
-        colors=("612F22", "8F4726", "B47542"),
-        count=7,
-    )
-    for j in range(7):
-        a = direction(tau * j / 7 + 0.15)
-        base = path[-1] - UP * 0.4
-        wood([base, base + a * 0.49 + UP * 0.47], [0.18, 0.075], BARK, 3)
-    kit.joint = 1
-    for j in range(13):
-        d = direction(j * 2.4)
-        side = d.cross(UP)
-        length = rng.uniform(1.84, 2.21) if j < 9 else 1.42
-        rise = 0.54 if j < 9 else 0.69
-
-        def arc(t, d=d, length=length, rise=rise, j=j):
-            return (
-                path[-1]
-                + d * t * length
-                + UP * (rise * sin(3.2 * t) + t * (1.11 if j >= 9 else -0.68))
-            )
-
-        for k in range(4):
-            a, b = k * 0.25, (k + 1) * 0.25
-            start, end = arc(a), arc(b)
-            for s in [-1, 1]:
-                left = [0.025, 0.18, 0.33, 0.28][k]
-                right = [0.21, 0.31, 0.24, 0.015][k]
-                outside = s * side - UP * 0.41
-                # Cut the split between banana leaves back to the midrib.
-                panels(
-                    [
-                        start,
-                        end,
-                        end + outside * right + d * 0.09,
-                        start + left * outside + d * 0.22,
-                    ],
-                    [(0, 1, 2), (0, 2, 3)] if s < 0 else [(0, 2, 1), (0, 3, 2)],
-                    ["698D29", "508A38"] if s < 0 else ["91B639", "ACC939"],
-                )
-    for j in range(5):
-        d = direction(j * tau / 5)
-        base = path[-1] + d * 0.42 - UP * 0.155
-        petals(base, j, 0.46, ["B5221E", "FF4727", "FF7024", "E9291C"])
-        kit.tube(base, base + UP * 0.48, 0.14, "FFAC1E", 0.03, n=4)
-    kit.finish()
 
 
 def agave():
@@ -552,10 +600,8 @@ def peaks(rng):
 
 def build():
     rng = Random(28037)
-    wind_tree(rng, True)
-    willow(rng)
-    wind_tree(rng, False)
-    palm(rng)
+    for species in (BLOOM, DUSK, RIDGE, FIG):
+        canopy(Random(1674 + species), species)
     agave()
     lily()
     reeds(rng)

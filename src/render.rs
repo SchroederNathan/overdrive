@@ -798,7 +798,20 @@ impl Ink {
             // Submit both passes over the same transform buffer. Near objects
             // occupy the prefix so distant scenery pays for paint only. Keep
             // the full enemy and Court strokes through the cinematics.
-            if matches!(id, 14..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59 | 67..=87 | 98 | 102..=117)
+            if (90..=93).contains(&id) {
+                let near = |t: &&Item| (t.0[0] - p.x).powi(2) + (t.0[1] - p.y).powi(2) < 82. * 82.;
+                items.extend(bucket.iter().filter(near));
+                let split = items.len();
+                append(batches, &art.props[id], start, split);
+                items.extend(bucket.iter().filter(|t| !near(t)));
+                append(
+                    batches,
+                    &art.props[landscape::DISTANT_TREE + id - 90],
+                    split,
+                    items.len(),
+                );
+                continue;
+            } else if matches!(id, 14..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59 | 67..=87 | 98 | 102..=117)
             {
                 let near = |t: &&Item| {
                     let dx = t.0[0] - p.x;

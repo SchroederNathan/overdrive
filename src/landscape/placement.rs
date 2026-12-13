@@ -857,3 +857,48 @@ fn there_is_paving_in_front_of_every_house() {
         assert!(data[(i + j * 1536) * 4] < 50, "no street under {b:?}");
     }
 }
+
+#[test]
+fn orchard_keeps_branch_and_crown_silhouettes_after_shedding_close_leaves() {
+    let mut previous = Vec::new();
+    for (offset, (verts, faces)) in field_parts().skip(90).take(4).enumerate() {
+        let mut bounds = [[0_f32; 3]; 2];
+        let mut trunk = 0;
+        let mut fringe = 0;
+        let mut outline = Vec::new();
+        for face in faces.chunks_exact(10) {
+            let far = face[9] < 2;
+            if !far {
+                fringe += 1;
+            }
+            if face[9] == 0 {
+                trunk += 1;
+            }
+            for i in corners(face) {
+                let p = &verts[i * 16..i * 16 + 12];
+                if far {
+                    outline.extend_from_slice(p);
+                }
+                for (n, dim) in p.chunks_exact(4).enumerate() {
+                    let d = f32::from_le_bytes(dim.try_into().unwrap()).abs();
+                    bounds[0][n] = bounds[0][n].max(d);
+                    if far {
+                        bounds[1][n] = bounds[1][n].max(d);
+                    }
+                }
+            }
+        }
+        assert!(
+            fringe > 0 && trunk > 0,
+            "missing small leaf or trunk group on tree {offset}"
+        );
+        for n in 0..3 {
+            assert!(
+                bounds[1][n] > bounds[0][n] * 0.78,
+                "distant tree lost its spread {offset} {bounds:?}"
+            );
+        }
+        assert!(!previous.contains(&outline), "two regions sharing one tree");
+        previous.push(outline);
+    }
+}
