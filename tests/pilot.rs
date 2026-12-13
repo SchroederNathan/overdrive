@@ -193,6 +193,37 @@ impl Pilot {
 
     fn shop(&mut self, build: Build) {
         let s = self.state();
+        if let Some([first, second]) = build.defense {
+            // Buy a defense immediately and a second one after equipping
+            // a power. Save for rank II once the offensive build is viable.
+            let count = s.defense.count();
+            let upgrade = count == 2
+                && s.perks.count_ones() >= 4
+                && s.tier[build.weapon] == 3
+                && s.defense.rank.contains(&1);
+            if s.wave == 0 || (count == 1 && s.power != 0) || upgrade {
+                self.tab(3);
+                let slot =
+                    if count == 0 || (upgrade && self.state().offer(first).status == "UPGRADE") {
+                        first
+                    } else {
+                        second
+                    };
+                let offer = self.state().offer(slot);
+                if offer.price > s.credits {
+                    self.frame(&["KeyB"]);
+                    return;
+                }
+                self.buy(slot);
+                if count == 1 {
+                    self.record("defense-pair");
+                }
+                if upgrade && !self.state().defense.rank.contains(&1) {
+                    self.record("defense-rank");
+                }
+            }
+        }
+        let s = self.state();
         for (tab, id, rank) in [
             (1, build.weapon, s.tier[build.weapon]),
             (2, build.power, s.power_tier[build.power]),
@@ -277,6 +308,7 @@ struct Build {
     weapon: usize,
     power: usize,
     mods: [usize; 8],
+    defense: Option<[usize; 2]>,
 }
 
 // Cluster enemies for the Arc Comet, stack area burns with Solar Flare,
@@ -285,16 +317,19 @@ const ARC: Build = Build {
     weapon: 1,
     power: 1,
     mods: [11, 1, 17, 8, 9, 10, 4, 3],
+    defense: None,
 };
 const FIRE: Build = Build {
     weapon: 2,
     power: 2,
     mods: [10, 9, 17, 8, 11, 1, 2, 4],
+    defense: None,
 };
 const FROST: Build = Build {
     weapon: 3,
     power: 3,
     mods: [13, 1, 11, 9, 4, 3, 6, 17],
+    defense: None,
 };
 
 fn complete(seed: u64, build: Build, last: u32) -> State {
@@ -426,6 +461,9 @@ fn complete(seed: u64, build: Build, last: u32) -> State {
         assert!(!s.in_court() && s.body.y < 650.);
         assert_eq!(s.power_tier[build.power], 3);
         assert_eq!(s.perks.count_ones(), 8);
+        if build.defense.is_some() {
+            assert_eq!(s.defense.rank.iter().filter(|&&r| r == 2).count(), 2);
+        }
     }
     assert_eq!(s.tier[build.weapon], 3);
     assert_eq!(
@@ -451,12 +489,42 @@ fn complete(seed: u64, build: Build, last: u32) -> State {
 fn automatic_rounds_beat_the_king_and_resume_in_the_basin() {
     let mut inventory = 0;
     let mut powers = 0;
-    for (seed, build, last) in [(SEED, ARC, 30), (3, FIRE, 16), (5, FROST, 16)] {
+    for (seed, build, last) in [
+        (
+            SEED,
+            Build {
+                defense: Some([4, 1]),
+                ..ARC
+            },
+            30,
+        ),
+        (3, FIRE, 16),
+        (5, FROST, 16),
+    ] {
         let s = complete(seed, build, last);
         inventory |= s.inventory;
         powers |= 1 << s.power;
     }
     assert_eq!((inventory, powers), (0b1111, 0b1110));
+}
+
+#[test]
+fn survival_builds_pay_for_all_six_modules_and_return_from_the_court() {
+    let mut maxed = [false; 6];
+    for (seed, loadout, defense) in [(11, FIRE, [0, 5]), (23, FROST, [6, 2]), (37, ARC, [4, 1])] {
+        let s = complete(
+            seed,
+            Build {
+                defense: Some(defense),
+                ..loadout
+            },
+            30,
+        );
+        for (installed, &rank) in maxed.iter_mut().zip(&s.defense.rank) {
+            *installed |= rank == 2;
+        }
+    }
+    assert!(maxed.into_iter().all(|v| v));
 }
 
 #[test]
@@ -809,4 +877,92 @@ fn trailer_routes_chain_into_overslop_during_play() {
             assert!(s.body.y > 389. && s.body.speed() > 29. && !s.body.grounded);
         }
     }
+}
+
+// Take actual first-wave hits before attempting to recover. The opening
+// purchases pause the clock, so each run faces the same attack sequence.
+fn wounded(slot: Option<usize>) -> Pilot {
+    let mut p = Pilot::start();
+    if let Some(slot) = slot {
+        p.tab(3);
+        p.buy(slot);
+        p.frame(&["KeyB"]);
+    }
+    for _ in 0..600 {
+        if p.state().health <= 51 {
+            break;
+        }
+        p.frame(&[]);
+    }
+    let s = p.state();
+    assert_eq!((s.wave, s.kills, s.barrier), (1, 0, 0));
+    assert!((36..=51).contains(&s.health));
+    p
+}
+
+#[test]
+fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() {
+    for (slot, wounded_hp, three_seconds, recovered, shield) in [
+        (None, 42, 42, 42, 0),
+        (Some(0), 42, 42, 57, 0),  // Mend
+        (Some(1), 42, 45, 51, 0),  // Pacemaker
+        (Some(4), 44, 44, 44, 18), // Dynamo absorbs a hit on the way in
+    ] {
+        let mut p = wounded(slot);
+        assert_eq!(p.state().health, wounded_hp);
+        p.hold(&["KeyW", "KeyV"], 180);
+        assert_eq!((p.state().health, p.state().barrier), (three_seconds, 0));
+        p.hold(&["KeyW", "KeyV"], 360);
+        let s = p.state();
+        assert_eq!((s.wave, s.kills), (1, 0));
+        assert_eq!((s.health, s.barrier), (recovered, shield));
+        p.check_replay();
+    }
+}
+
+#[test]
+fn an_early_repair_is_available_once_even_after_a_reroll() {
+    let mut p = wounded(None);
+    p.tab(3);
+    p.buy(3);
+    assert_eq!((p.state().health, p.state().credits), (67, 25));
+    p.tab(0);
+    p.frame(&["KeyR"]);
+    p.tab(3);
+    assert_eq!(p.state().offer(3).status, "SOLD");
+    p.frame(&["Digit4"]);
+    let s = p.state();
+    assert_eq!((s.health, s.credits, s.defense.count()), (67, 5, 0));
+    assert_eq!(s.shop.message(), "SOLD OUT");
+    p.check_replay();
+}
+
+#[test]
+fn failsafe_absorbs_followup_damage_but_a_retry_starts_clean() {
+    let mut p = wounded(Some(6));
+    for _ in 0..300 {
+        if p.state().health <= 35 {
+            break;
+        }
+        p.frame(&[]);
+    }
+    let saved = p.state();
+    assert!((1..=35).contains(&saved.health));
+    assert_eq!(saved.barrier, 22);
+    p.record("failsafe");
+    for _ in 0..300 {
+        if p.state().barrier < 22 {
+            break;
+        }
+        p.frame(&[]);
+    }
+    assert!(p.state().barrier < 22);
+    assert_eq!(p.state().health, saved.health);
+    p.hold(&[], 900);
+    assert_eq!(p.state().health, 0);
+    p.frame(&["Enter"]);
+    let fresh = p.state();
+    assert_eq!((fresh.health, fresh.barrier, fresh.credits), (100, 0, 100));
+    assert_eq!(fresh.defense, Default::default());
+    p.check_replay();
 }
