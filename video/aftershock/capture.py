@@ -130,15 +130,15 @@ def finale(t):
     )
 
 
-# The motion on the riverbank is the same in the three recordings.
+# The launch, turn and landing are the same in the three vault recordings.
 # The inventory choice changes at the start, while the shop is open.
 TAKES = {
     "stretch": (0, 171, aerial),
     "skimmer": (17, 242, None),
     "double-hook": (25, 286, None),
-    "skim5": (9, 162, None),
-    "skim4": (9, 162, None),
-    "skim7": (9, 162, None),
+    "vault5": (16, 166, None),
+    "vault4": (16, 166, None),
+    "vault7": (16, 166, None),
     "quake": (1427, 1510, hook),
     "blitz": (1456, 1530, None),
     "incoming": (8470, 8560, incoming),
@@ -164,8 +164,8 @@ def events(name, first, end):
         return "", 0
     if name in ("skimmer", "double-hook"):
         return clip(INPUT / (name + ".script"), end), 7 if name == "double-hook" else 0
-    if name.startswith("skim"):
-        return clip(INPUT / "flyby.script", end).replace("Digit3", "Digit" + name[-1]), 3
+    if name.startswith("vault"):
+        return clip(Path(__file__).with_name("vault.script"), end).replace("Digit7", "Digit" + name[-1]), 4
     if name == "royal":
         return clip(VICTORY, first) + clip(Path(__file__).with_name("royal.tail"), end), 0
     return clip(VICTORY, end), 0
