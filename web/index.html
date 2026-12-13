@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#101822">
-<title>Overdrive — Endless Arena</title>
+<title>OVERSLOP — Endless Arena</title>
 <style>
   :root {
     --gold: #ffca2a;
@@ -259,7 +259,7 @@
 </style>
 </head>
 <body>
-<canvas tabindex="0" aria-label="Overdrive. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<canvas tabindex="0" aria-label="OVERSLOP. Move with WASD and aim with the mouse. Escape pauses."></canvas>
 <div id="touch" hidden>
   <div id="stick" aria-hidden="true"><i></i></div>
   <div id="actions">
@@ -283,7 +283,7 @@
 </div>
 <div id="menu">
   <header id="masthead">
-    <svg id="logo" viewBox="0 0 427 88" role="img" aria-label="Overdrive" fill-rule="evenodd">
+    <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
       <defs>
         <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
           <stop stop-color="#fff596"/><stop offset=".39" stop-color="#ffda34"/>
@@ -292,15 +292,16 @@
         <pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
           <circle cx="1.5" cy="1.5" r=".65" fill="#792615"/>
         </pattern>
+        <path id="o" d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
         <path id="v" d="M0 0H15L21 39 27 0H42L30 60H12Z"/>
         <path id="e" d="M0 0H36V13H15V24H32V35H15V47H37L34 60H0Z"/>
         <path id="r" d="M0 0H31L40 9V29L32 36 42 60H26L18 39H15V60H0ZM15 12V27H23L26 24V15L23 12Z"/>
         <g id="word" transform="translate(48 9) skewX(-13)">
-          <path d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
-          <use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
-          <path d="M179 0H209L222 12V48L209 60H179ZM194 13V47H202L207 42V18L202 13Z"/>
-          <use href="#r" x="227"/><path d="M273 0H288V60H273Z"/>
-          <use href="#v" x="292"/><use href="#e" x="338"/>
+          <use href="#o"/><use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
+          <path d="M179 10L189 0H211L220 9V18H205V15L203 13H196L194 15V21L212 27 220 34V50L210 60H188L179 51V41H194V45L196 47H203L205 45V39L187 33 179 26Z"/>
+          <path d="M225 0H240V47H261L258 60H225Z"/>
+          <use href="#o" x="265"/>
+          <path d="M313 0H344L354 10V31L344 41H328V60H313ZM328 13V28H336L339 25V16L336 13Z"/>
         </g>
       </defs>
       <path fill="#11151d" d="M9 15L99 7 75 63 3 64 56 52 0 44 60 32Z"/>
@@ -353,7 +354,7 @@
   <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
     <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
-    <p>Chain three different moves to trigger Overdrive. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
+    <p>Chain three different moves to trigger OVERSLOP. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
     <p>Grapple from the first jump. Aim at a surface within 88 m and hold the key to swing. Misses reel back in.</p>
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
@@ -565,10 +566,10 @@ function error(reason) {
   notice.hidden = false;
   notice.textContent = navigator.gpu
     ? 'The game could not start. Reload this page or try another browser with hardware acceleration.'
-    : 'Overdrive needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
+    : 'OVERSLOP needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
 }
 
-const prefKey = 'overdrive.preferences';
+const prefKey = 'overslop.preferences';
 const defaults = { fov: 78, detail: 1, shadows: 1, motion: 100, sensitivity: 100, invert: 0, music: 100, hook: 0, resolution: 100 };
 const sliders = ['fov', 'resolution', 'motion', 'sensitivity', 'music'];
 const field = key => $(key === 'hook' ? '#hookKey' : '#' + key);
@@ -576,7 +577,7 @@ const toggle = key => key === 'shadows' || key === 'invert';
 function readOptions() {
   const options = { ...defaults };
   try {
-    const data = JSON.parse(localStorage.getItem(prefKey));
+    const data = JSON.parse(localStorage.getItem(prefKey) ?? localStorage.getItem('overdrive.preferences'));
     for (const key of Object.keys(defaults)) {
       const n = data?.[key], el = field(key);
       const min = Number(el.min || 0), max = Number(el.max || (toggle(key) ? 1 : 2));

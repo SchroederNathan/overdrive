@@ -420,7 +420,7 @@ impl Hud<'_> {
         self.fit(x, 193., 16., 130., GOLD, &label);
     }
 
-    fn overdrive(&mut self, s: &State, y: f32) {
+    fn overslop(&mut self, s: &State, y: f32) {
         use crate::drive::{DURATION, PULSE, WINDOW};
         let d = s.drive;
         let active = d.active > 0;
@@ -444,7 +444,7 @@ impl Hud<'_> {
             y + 7.,
             16.,
             if active { INK } else { CYAN },
-            "OVERDRIVE",
+            "OVERSLOP",
         );
         for i in 0..3 {
             let cell = face.part(121. + i as f32 * 20., 6., 16., 19.);
@@ -489,10 +489,7 @@ impl Hud<'_> {
         self.panel([26., y, 323., 65.], None);
         self.slab(38., y - 29., 89., 30., INK);
         self.centered(78., y - 23., 17., GOLD, &format!("LV {:02}", s.level()));
-        let mode = match p.mode() {
-            "OVERDRIVE" => "TAC SPRINT",
-            other => other,
-        };
+        let mode = p.mode();
         let status = format!("{mode}   /   {} M/S", (p.speed() + 0.5) as u32);
         self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
         self.label(128., y - 20., 15., COOL, &status);
@@ -506,7 +503,7 @@ impl Hud<'_> {
             color,
             5,
         );
-        self.overdrive(s, y - 64.);
+        self.overslop(s, y - 64.);
         if s.barrier > 0 {
             self.slab(57.5, y - 92., 147., 28., INK);
             self.fit(
@@ -747,7 +744,7 @@ impl Hud<'_> {
         let y = self.h * 0.5 - 330.;
         self.title(
             y,
-            "OVERDRIVE",
+            "OVERSLOP",
             "PAUSED",
             "JUMP ALONG A WALL TO RUN. FACE A LEDGE AND JUMP TO CLIMB.",
             GOLD,
@@ -758,7 +755,7 @@ impl Hud<'_> {
             19.,
             self.w - 72.,
             GOLD,
-            "LINK 3 DIFFERENT MOVES FOR OVERDRIVE. KOS TRIGGER SHOCKWAVES.",
+            "LINK 3 DIFFERENT MOVES FOR OVERSLOP. KOS TRIGGER SHOCKWAVES.",
         );
         for (n, (key, action)) in [
             ("WASD", "MOVE"),

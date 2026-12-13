@@ -110,7 +110,7 @@ mod tests {
     }
 
     #[test]
-    fn an_overdrive_blast_cannot_pay_or_blast_twice() {
+    fn an_overslop_blast_cannot_pay_or_blast_twice() {
         let mut s = State::run(1, 0);
         s.drive.active = DURATION;
         for (b, y) in s.horde.bots.iter_mut().zip([2., 3., 4., 11.]) {

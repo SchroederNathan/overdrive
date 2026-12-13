@@ -71,7 +71,7 @@ const CUES: [(&str, &[u8]); 31] = [
     cue!("eruption"),
     cue!("thunder"),
     cue!("vortex"),
-    cue!("overdrive"),
+    cue!("overslop"),
     cue!("sidewinder"),
     cue!("wildfire"),
     cue!("fang"),
@@ -157,9 +157,9 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
         let (sound, gain, rate) = match (name, mode) {
             ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
             ("step", "WALK") => (name, 0.67, 0.94 + variation),
-            ("step", "WALL RUN" | "OVERDRIVE") => (name, 1.0, 1.10 + variation),
+            ("step", "WALL RUN" | "TAC SPRINT") => (name, 1.0, 1.10 + variation),
             (
-                "loot" | "relay" | "level" | "win" | "gate" | "overdrive" | "goliath" | "breaker",
+                "loot" | "relay" | "level" | "win" | "gate" | "overslop" | "goliath" | "breaker",
                 _,
             ) => (name, 1.0, 1.0),
             ("arc" | "solar" | "void" | "sidewinder" | "wildfire" | "breacher", _) => {
@@ -268,7 +268,7 @@ mod tests {
             "eruption",
             "thunder",
             "vortex",
-            "overdrive",
+            "overslop",
             "sidewinder",
             "wildfire",
             "fang",

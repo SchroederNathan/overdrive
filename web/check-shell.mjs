@@ -11,6 +11,10 @@ assert.deepEqual(page.start({ paused: true, entry: 0xffffffff }), { paused: true
 
 const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const html = read('dist/index.html');
+assert.equal(page.title, 'OVERSLOP — Endless Arena');
+assert.ok(html.includes(`<title>${page.title}</title>`));
+assert.match(html, /<svg id="logo"[^>]+aria-label="OVERSLOP"/);
+assert.match(html, /<canvas[^>]+aria-label="OVERSLOP\./);
 assert.doesNotMatch(html, /open cache|near a cache|deploy field/i);
 assert.match(html, /data-key="KeyB">Build</);
 assert.match(html, /data-key="KeyT">Power</);
@@ -72,6 +76,11 @@ function create(name, key) {
   return target;
 }
 for (const [, id] of html.matchAll(/\bid="([^"]+)"/g)) create('#' + id);
+for (const [input, id] of html.matchAll(/<input id="([^"]+)" type="range"[^>]*>/g)) {
+  for (const [, key, value] of input.matchAll(/(min|max|step)="([^"]+)"/g)) {
+    elements.get('#' + id)[key] = value;
+  }
+}
 for (const [, key] of html.matchAll(/\bdata-key="([^"]+)"/g)) create(key, key);
 for (const name of ['#play span', '#help span', '#stick i']) create(name);
 const $ = document.querySelector = name => elements.get(name);
@@ -85,7 +94,7 @@ const lock = element => {
 const grant = () => lock(canvas);
 canvas.requestPointerLock = grant;
 document.exitPointerLock = () => lock(null);
-const store = new Map();
+const store = new Map([['overdrive.preferences', JSON.stringify({ fov: 82 })]]);
 const env = {
   localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
   actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
@@ -134,7 +143,7 @@ assert.equal(worker.frames.size, 0, 'pause must stop frame scheduling');
 $('#settings').onclick();
 assert.equal($('#preferences').hidden, false);
 assert.equal($('#start').hidden, true);
-assert.equal(+$('#fov').value, 78);
+assert.equal(+$('#fov').value, 82, 'restore preferences saved before the rename');
 $('#fov').value = '86';
 $('#detail').value = '2';
 $('#sensitivity').value = '145';
@@ -146,7 +155,7 @@ click('#fov');
 assert.equal(document.pointerLockElement, null, 'changing the lens cannot resume');
 $('#apply').onclick();
 assert.equal($('#preferences').hidden, true);
-assert.equal(JSON.parse(store.get('overdrive.preferences')).fov, 86);
+assert.equal(JSON.parse(store.get('overslop.preferences')).fov, 86);
 assert.equal(worker.frames.size, 0);
 $('#settings').onclick();
 $('#defaults').onclick();

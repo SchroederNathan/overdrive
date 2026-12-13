@@ -267,7 +267,7 @@ fn append(batches: &mut Vec<Batch>, batch: &Batch, lo: usize, hi: usize) {
 
 impl Producer for Ink {
     fn register(&mut self, r: &mut Registrar<'_>) {
-        r.name("overdrive");
+        r.name("overslop");
         r.look::<Scene>();
         r.deadline();
         r.frame_buffer(1, (HEADER + PALETTE) as u64, Stages::VertexFragment);

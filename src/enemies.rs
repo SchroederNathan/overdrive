@@ -1,4 +1,4 @@
-//! Overdrive's wave director and bot simulation. All coordinates are metres, Z up.
+//! OVERSLOP's wave director and bot simulation. All coordinates are metres, Z up.
 #[path = "enemies/boss.rs"]
 mod boss;
 pub(crate) use boss::{draw_attacks, warning};

@@ -1,5 +1,5 @@
 //! Drive the real desktop input path without a window, clock or GPU.
-//! OVERDRIVE_RECORD=1 cargo test --test pilot -- --nocapture also writes
+//! OVERSLOP_RECORD=1 cargo test --test pilot -- --nocapture also writes
 //! capture-ready held input to target/pilot/ and prints the frame counts.
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -252,7 +252,7 @@ impl Pilot {
     }
 
     fn record(&self, name: &str) {
-        if self.seed != SEED || std::env::var_os("OVERDRIVE_RECORD").is_none() {
+        if self.seed != SEED || std::env::var_os("OVERSLOP_RECORD").is_none() {
             return;
         }
         std::fs::create_dir_all("target/pilot").unwrap();
@@ -520,7 +520,7 @@ fn walk_double_tap_slide_jump_and_air_dodge_chain() {
     p.frame(&["KeyW"]);
     p.hold(&["KeyW", "ShiftLeft"], 12);
     let sprint = p.state().body;
-    assert_eq!(sprint.mode(), "OVERDRIVE");
+    assert_eq!(sprint.mode(), "TAC SPRINT");
     p.hold(&["KeyW", "KeyC"], 8);
     let slide = p.state().body;
     assert_eq!(slide.mode(), "SLIDE");
@@ -750,7 +750,7 @@ fn looking_back_during_a_retreat_keeps_the_same_pursuers_in_sight() {
 }
 
 #[test]
-fn trailer_routes_chain_into_overdrive_during_play() {
+fn trailer_routes_chain_into_overslop_during_play() {
     for (entry, script, frames, expected_blasts) in [
         (4, include_str!("../video/launch/rust-ridge.script"), 129, 1),
         (0, include_str!("../video/launch/wall-kick.script"), 129, 1),

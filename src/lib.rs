@@ -1,4 +1,4 @@
-//! Overdrive. One simulation drives the window and capture.
+//! OVERSLOP. One simulation drives the window and capture.
 #![forbid(unsafe_code)]
 pub mod arena;
 pub mod arsenal;
@@ -71,6 +71,7 @@ impl Game for TheGame {
         )
     }
     fn setup(w: &mut World, args: &Args) {
+        // Keep the original RNG stream so saved runs and recorded routes replay identically.
         let seed = w.roll(0u64, "overdrive.run") as u32;
         w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
     }
@@ -92,7 +93,7 @@ impl Game for TheGame {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));
             out.look(Publish::new(TAB, &s.shop.tab));
-            out.instance("overdrive").look(Scene {
+            out.instance("overslop").look(Scene {
                 run: s,
                 opening: w.before(Tick(1)),
             });

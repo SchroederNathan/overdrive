@@ -331,7 +331,7 @@ def ignition():
         u = np.maximum(0, t - k * 0.056)
         x += 0.92 * np.sin(TAU * hz(note) * u) * decay(u, 0.004, 0.152)
     x += 1.4 * np.sin(sweep(t, 54, 174, 0.043)) * decay(t, 0.001, 0.12)
-    with wave.open(str(OUT / "overdrive.wav"), "wb") as f:
+    with wave.open(str(OUT / "overslop.wav"), "wb") as f:
         f.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         f.writeframes(print_note(np.tanh(x * 0.94), 0.35).tobytes())
 

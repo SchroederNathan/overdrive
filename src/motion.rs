@@ -138,7 +138,7 @@ impl Motion {
             return "SLIDE";
         }
         match self.speed() {
-            s if s > 11.7 => "OVERDRIVE",
+            s if s > 11.7 => "TAC SPRINT",
             s if s > 7.0 => "SPRINT",
             s if s > 0.1 => "WALK",
             _ => "IDLE",
@@ -348,7 +348,7 @@ impl Motion {
             self.launch(self.vz.max(8.5 + 4.0 * pull.z), false);
         } else {
             // Throw the line to its limit once. Holding a miss cannot grab
-            // a different surface while turning, or award an Overdrive link.
+            // a different surface while turning, or award an OVERSLOP link.
             self.detached = true;
             self.missed = true;
             let eye = [self.x, self.y, self.eye()];
@@ -618,7 +618,7 @@ mod tests {
             ..RUN
         };
         advance(&mut p, fast, 18);
-        assert_eq!(p.mode(), "OVERDRIVE");
+        assert_eq!(p.mode(), "TAC SPRINT");
         let speed = p.speed();
         advance(
             &mut p,

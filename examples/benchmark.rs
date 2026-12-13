@@ -1,5 +1,5 @@
 //! Uncapped native offscreen throughput for a slice of a held input recording.
-//! Example after OVERDRIVE_RECORD=1 cargo test --test pilot
+//! Example after OVERSLOP_RECORD=1 cargo test --test pilot
 //! cargo run --release --example benchmark -- 1280 720 6300 300 target/pilot/victory.script
 //!
 //! Each measured frame includes input, one simulation tick, presentation and
