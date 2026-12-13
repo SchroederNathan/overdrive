@@ -466,7 +466,7 @@ fn paperAt(uv:vec2f)->vec4f {
     }
     let dist=length(pos-eye());
     rgb=c*mix(vec3f(.43,.387,.559),vec3f(1.16,1.09,.988),band)+vec3f(.021,.029,.069)*(1.-band);
-    if model==99. || model==100. || (id==0. && max(abs(pos.x),abs(pos.y-360.))>500.) {
+    if model==99. || model==100. || (model>=122. && model<=127.) || (id==0. && max(abs(pos.x),abs(pos.y-360.))>500.) {
         rgb=valleyPaint(o,n,band,dist);
     }else if id==0. && inCourt(pos.xy) {
         rgb=courtFloor(pos.xy);

@@ -10,6 +10,7 @@ mod districts;
 pub(crate) mod lamps;
 pub(crate) mod light;
 mod roads;
+mod skyline;
 pub(crate) mod streets;
 use roads::Strip;
 #[cfg(test)]
@@ -115,7 +116,8 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
 
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
-pub(crate) const DISTANT_WALL: usize = WARD + FRONTAGES + 4;
+const RIDGES: usize = WARD + FRONTAGES + 4;
+pub(crate) const DISTANT_WALL: usize = RIDGES + 6;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 
@@ -165,6 +167,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/basin.bin")))
         .chain(parts(include_bytes!("../assets/wards.bin")))
         .chain(parts(include_bytes!("../assets/passages.bin")))
+        .chain(parts(include_bytes!("../assets/skyline.bin")))
 }
 
 fn models<'a>(
@@ -1174,57 +1177,6 @@ impl Scenery {
                 radius: span.half + (span.ends[0][2] - span.ends[1][2]).abs() * 0.5 + 3.,
                 distance: 314.,
             });
-        }
-    }
-
-    fn skyline(&mut self, rand: &mut impl FnMut() -> f32) {
-        // Shattered needles and the machinery of the next valley carry the
-        // silhouette beyond all four edges of the playable basin.
-        for i in 0..142 {
-            let a = i as f32 * 2.39996;
-            let (s, c) = sin_cos(a);
-            let edge = s.abs().max(c.abs());
-            let distance = 554. + rand() * 88.;
-            let t = distance / edge;
-            let w = 19. + rand() * 43.;
-            let (x, y) = (s * t, 360. + c * t);
-            let area = sector(x, y);
-            let h = 54. + rand() * 72. + 41. * (a * 5.).sin() + 19. * (a * 13.).sin();
-            let id = if (area == 1 || area == 3) && i % 4 != 1 {
-                PEAKS
-            } else {
-                MESA
-            };
-            let width = w * if id == MESA { 2.45 } else { 1.86 };
-            // A buttress can extend more than 100 m inward from the
-            // distant origin. Project the rotated footprint onto the
-            // chosen edge and move the entire ridge out along its ray.
-            let inward = field_parts()
-                .nth(id)
-                .unwrap()
-                .0
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .map(|v| {
-                    let u = f32::from_le_bytes(v[..4].try_into().unwrap());
-                    let v = f32::from_le_bytes(v[4..8].try_into().unwrap()) * 1.07;
-                    if s.abs() > c.abs() {
-                        -(u * c + v * s) * s.signum()
-                    } else {
-                        -(v * c - u * s) * c.signum()
-                    }
-                })
-                .fold(0., f32::max);
-            let t = distance.max(536. + inward * width) / edge;
-            self.styled(
-                id,
-                [s * t, 360. + c * t, -18.],
-                [width, width * 1.07, h.max(47.)],
-                a,
-                area as f32,
-                1590.,
-            );
         }
     }
 }

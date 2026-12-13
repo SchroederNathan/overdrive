@@ -709,8 +709,12 @@ fn every_board_points_along_the_wall_to_a_real_launch_pad_at_the_printed_distanc
 
 #[test]
 fn backdrop_stays_beyond_the_walkable_rim_even_at_the_foot_of_a_mesa() {
-    let mut checked = 0;
-    for d in scenery().iter().filter(|d| matches!(d.id, MESA | PEAKS)) {
+    let mut checked = [0; 8];
+    let mut quarters = [0; 4];
+    for d in scenery()
+        .iter()
+        .filter(|d| matches!(d.id, MESA | PEAKS | 122..=127))
+    {
         let (_, [x, y, _], ..) = d.item.placement();
         // All three corners of every face must clear the same map edge.
         let axis = if x.abs() > (y - 360.).abs() {
@@ -726,9 +730,25 @@ fn backdrop_stays_beyond_the_walkable_rim_even_at_the_foot_of_a_mesa() {
                 d.id
             );
         }
-        checked += 1;
+        let shape = if d.id < 122 { d.id - MESA } else { d.id - 120 };
+        checked[shape] += 1;
+        if shape >= 2 {
+            quarters[sector(x, y)] += 1;
+        }
+        // The far side of a mountain must never appear when moving
+        // diagonally across the map, even on the shortest draw setting.
+        assert!(d.distance > (x.abs() + 500.).hypot((y - 360.).abs() + 500.));
     }
-    assert_eq!(checked, 142);
+    assert!(
+        checked[..6].iter().all(|&n| n >= 4),
+        "missing formation {checked:?}"
+    );
+    assert_eq!(
+        checked[6..],
+        [1, 1],
+        "the arch and sky clock must be unique"
+    );
+    assert!(quarters.iter().all(|&n| n >= 3), "bare rim {quarters:?}");
 }
 
 #[test]
