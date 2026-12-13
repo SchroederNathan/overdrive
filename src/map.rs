@@ -332,9 +332,14 @@ impl Hud<'_> {
             18.,
             col - 40.,
             GOLD,
-            &format!("LEVEL {level:02}   /   {} OF 8 MODS", s.perks.count_ones()),
+            &format!(
+                "LV {level:02}   /   {} MODS   /   {} DEFENSE",
+                s.perks.count_ones(),
+                s.defense.count()
+            ),
         );
-        if !compact && s.perks == 0 && h >= 600. {
+        let empty = s.perks == 0 && s.defense.count() == 0;
+        if !compact && empty && h >= 600. {
             self.mark(x + col * 0.5, v + 118., 84., INK, 2);
             self.mark(x + col * 0.5, v + 118., 79., CYAN, 6);
             self.mark(x + col * 0.5, v + 118., 31., CYAN, 4);
@@ -347,22 +352,43 @@ impl Hud<'_> {
                 "HOLD E TO GRAPPLE A SURFACE.",
             );
         }
-        if s.perks == 0 {
+        if empty {
             self.fit(
                 u + col * 0.5,
                 v + 42.,
                 17.,
                 col - 36.,
                 COOL,
-                "OPEN BUILD TO BUY MODS.",
+                "B   BUILD MODS AND DEFENSE",
             );
         }
         let step = if compact {
             24.
         } else {
-            ((h - 455.) * 0.25).min(31.)
+            ((h - 455.) / 4.).min(30.)
         };
         let first = v + if compact { 32. } else { 37. };
+        for (n, id) in s.defense.active().enumerate() {
+            let name = crate::build::defense::MODULES[id].name;
+            let rank = if s.defense.rank[id] == 2 { "II" } else { "I" };
+            self.fit(
+                u + col * (0.25 + 0.5 * n as f32),
+                first,
+                17.,
+                col * 0.5 - 20.,
+                if id < crate::build::defense::DYNAMO {
+                    GREEN
+                } else {
+                    CYAN
+                },
+                &format!("{name} {rank}"),
+            );
+        }
+        let first = if s.defense.count() > 0 {
+            first + step
+        } else {
+            first
+        };
         for (n, name) in perks(s).enumerate() {
             self.fit(
                 u + col * (0.25 + 0.5 * (n % 2) as f32),

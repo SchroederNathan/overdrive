@@ -4,6 +4,106 @@ use super::*;
 use crate::build::defense::*;
 
 impl Hud<'_> {
+    // Share the slant and width of the momentum meter immediately below.
+    // Only show installed modules. The small rails advance from game ticks,
+    // just like the cooldowns themselves.
+    pub(super) fn defense_strip(&mut self, s: &State, y: f32) {
+        let d = &s.defense;
+        let shield = s.barrier > 0 || d.active().any(|id| id >= DYNAMO);
+        let cells = d.count() + u32::from(shield);
+        if cells == 0 {
+            return;
+        }
+        let width = match cells {
+            1 => 149.,
+            2 => 254.,
+            _ => 324.,
+        };
+        let face = Slab::within([57.5, y, width, 30.]);
+        self.paint(face, INK, 1.);
+        let span = face.w / cells as f32;
+        let cell = |hud: &mut Self, i: u32, label: &str, tint: u32, fraction: f32| {
+            let dx = i as f32 * span;
+            let field = face.part(dx + 2., 2., span - 4., 26.);
+            hud.paint(field, NAVY, 1.);
+            hud.fit(
+                field.left_at(11.) + field.w * 0.5,
+                y + 5.,
+                15.,
+                field.w - 9.,
+                tint,
+                label,
+            );
+            let rail = field.part(0., 22., field.w, 4.);
+            hud.paint(rail, STEEL, 1.);
+            if fraction > 0. {
+                hud.paint(rail.part(0., 0., rail.w * fraction.min(1.), 4.), tint, 1.);
+            }
+        };
+        if shield {
+            let total = s.stored_shield();
+            let (label, tint, fraction) = if d.guard_hp > 0 {
+                let label = if total > 0 {
+                    format!("{total} +{} GUARD", d.guard_hp)
+                } else {
+                    format!("+{} GUARD", d.guard_hp)
+                };
+                (label, GOLD, d.guard_time as f32 / 60.)
+            } else {
+                let color = if d.charging > 18 { WHITE } else { CYAN };
+                (
+                    format!("{total} SHIELD"),
+                    color,
+                    total as f32 / SHIELD_CAP as f32,
+                )
+            };
+            cell(self, 0, &label, tint, fraction);
+        }
+        for (n, id) in d.active().enumerate() {
+            let (label, progress) = match id {
+                MEND | DYNAMO => {
+                    let (wait, full) = if id == MEND {
+                        (240u32, s.health >= d.heal_cap())
+                    } else {
+                        (180u32, s.stored_shield() >= d.shield_cap())
+                    };
+                    let name = MODULES[id].name;
+                    if full {
+                        (name.to_owned(), 1.)
+                    } else if d.quiet < wait {
+                        (
+                            format!("{name} {}S", (wait - d.quiet).div_ceil(60)),
+                            d.quiet as f32 / wait as f32,
+                        )
+                    } else {
+                        (
+                            if id == MEND { "HEALING" } else { "CHARGING" }.to_owned(),
+                            1.,
+                        )
+                    }
+                }
+                PACEMAKER => (format!("PACE {} M", d.distance as u32), d.distance / 30.),
+                SIPHON => (format!("SIPHON {}/3", d.kills), d.kills as f32 / 3.),
+                BACKFEED => (
+                    "BACKFEED".to_owned(),
+                    1. - s.deploy as f32 / crate::powers::cooldown(s).max(1) as f32,
+                ),
+                FAILSAFE if d.cooldown > 0 => (
+                    format!("SAFE {}S", d.cooldown.div_ceil(60)),
+                    1. - d.cooldown as f32 / d.failsafe_delay() as f32,
+                ),
+                _ => ("FAILSAFE".to_owned(), 1.),
+            };
+            cell(
+                self,
+                n as u32 + u32::from(shield),
+                &label,
+                if id < DYNAMO { GREEN } else { CYAN },
+                progress,
+            );
+        }
+    }
+
     pub(super) fn defense_card(
         &mut self,
         s: &State,
@@ -221,6 +321,34 @@ impl Hud<'_> {
                 }
             }
             _ => unreachable!(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn installed_defenses_are_visible_in_play_pause_and_the_map() {
+        for aspect in [16. / 9., 980. / 900., 9. / 16.] {
+            for mode in 0..3 {
+                let mut s = State::run(1, 0);
+                s.perks = 255;
+                s.paused = mode == 1;
+                s.map = mode == 2;
+                let mut without = Vec::new();
+                compose(&s, aspect, false, &mut without);
+                s.defense.rank[MEND] = 2;
+                s.defense.rank[FAILSAFE] = 1;
+                s.defense.cooldown = 1635;
+                let mut equipped = Vec::new();
+                compose(&s, aspect, false, &mut equipped);
+                assert!(
+                    equipped.len() > without.len() + 8,
+                    "invisible defense in mode {mode}"
+                );
+                assert!(equipped.len() < crate::render::hud_slots(&s));
+            }
         }
     }
 }

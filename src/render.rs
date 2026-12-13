@@ -43,7 +43,10 @@ fn rig_meshes(r: &mut Registrar<'_>) -> [GeometryId; 2] {
 use crate::{landscape, world};
 const SLOTS: usize = 12288;
 pub(crate) fn hud_slots(s: &State) -> usize {
-    if s.map || s.choosing {
+    // Reserve the extra journal labels only when the chart is open.
+    if s.map {
+        1472
+    } else if s.choosing {
         1320
     } else {
         640

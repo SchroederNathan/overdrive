@@ -487,6 +487,7 @@ impl Hud<'_> {
         let y = self.h - 92.;
         let p = &s.body;
         let color = if s.health < 28 { RED } else { GREEN };
+        let cross = if s.defense.healing > 14 { WHITE } else { color };
         self.panel([26., y, 323., 65.], None);
         self.slab(38., y - 29., 89., 30., INK);
         self.centered(78., y - 23., 17., GOLD, &format!("LV {:02}", s.level()));
@@ -495,9 +496,16 @@ impl Hud<'_> {
         self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
         self.label(128., y - 20., 15., COOL, &status);
         self.mark(63., y + 32., 52., INK, 2);
-        self.shape([50., y + 28., 26., 8.], color, 1., 0, 0.);
-        self.shape([59., y + 19., 8., 26.], color, 1., 0, 0.);
-        self.fit(124., y + 15., 34., 66., WHITE, &s.health.to_string());
+        self.shape([50., y + 28., 26., 8.], cross, 1., 0, 0.);
+        self.shape([59., y + 19., 8., 26.], cross, 1., 0, 0.);
+        self.fit(
+            124.,
+            y + 15.,
+            34.,
+            66.,
+            if s.defense.healing > 0 { GREEN } else { WHITE },
+            &s.health.to_string(),
+        );
         self.meter(
             [166., y + 12., 161., 17.],
             s.health as f32 / s.max_health() as f32,
@@ -505,17 +513,7 @@ impl Hud<'_> {
             5,
         );
         self.overslop(s, y - 64.);
-        if s.barrier > 0 {
-            self.slab(57.5, y - 92., 147., 28., INK);
-            self.fit(
-                131.,
-                y - 86.,
-                16.,
-                124.,
-                CYAN,
-                &format!("+{}   BARRIER", s.barrier),
-            );
-        }
+        self.defense_strip(s, y - 94.);
         let ready = 1. - p.dodge_cooldown as f32 / 42.;
         self.meter([165., y + 40., 73., 9.], ready, CYAN, 1);
         self.label(
@@ -674,7 +672,7 @@ impl Hud<'_> {
         let x = self.w * 0.5;
         // At the minimum HUD width, the longest tag can span both stacks.
         // Keep its lower edge clear of the barrier tab even at 900 high.
-        let y = if s.barrier > 0 && self.w < 1200. {
+        let y = if (s.barrier > 0 || s.defense.count() > 0) && self.w < 1200. {
             (self.h * 0.76).min(self.h - 239.)
         } else {
             self.h * 0.76
@@ -786,8 +784,15 @@ impl Hud<'_> {
             self.centered(u + 44., v + 6., 18., CYAN, key);
             self.label(u + 99., v + 6., 18., WHITE, action);
         }
-        if s.perks != 0 {
-            let build = perks(s).collect::<Vec<_>>().join("   /   ");
+        if s.perks != 0 || s.defense.count() > 0 {
+            let build = perks(s)
+                .chain(
+                    s.defense
+                        .active()
+                        .map(|i| crate::build::defense::MODULES[i].name),
+                )
+                .collect::<Vec<_>>()
+                .join("   /   ");
             self.fit(x, y + 556., 17., self.w - 90., GOLD, &build);
         }
         self.fit(
@@ -942,7 +947,24 @@ mod tests {
                 for wave in [0, 1, 4, 5, 10, 20, 30, 101] {
                     s.wave = wave;
                     s.horde.spawn(wave, [0.; 3], 74);
-                    s.perks = mask & 255;
+                    s.perks = if mask == u32::MAX {
+                        // Long labels for all ten slots, with full-width counters.
+                        s.credits = u32::MAX;
+                        s.kills = u32::MAX;
+                        s.earned = u32::MAX;
+                        s.power = 3;
+                        s.weapon = 0;
+                        [3, 4, 5, 6, 7, 10, 12, 15]
+                            .into_iter()
+                            .fold(0, |mask, i| mask | (1 << i))
+                    } else {
+                        mask
+                    };
+                    s.defense.rank = if mask == 0 {
+                        [0; 6]
+                    } else {
+                        [0, 2, 0, 0, 2, 0]
+                    };
                     items.clear();
                     compose(&s, aspect, s.grapple(), &mut items);
                     assert!(
@@ -979,7 +1001,10 @@ mod tests {
                     s.power = 3;
                     s.deploy = 360;
                     s.hot_swap = 60;
-                    s.barrier = 30;
+                    s.barrier = 38;
+                    s.defense.guard_hp = 8;
+                    s.defense.rank = [1, 0, 0, 0, 0, 1];
+                    s.defense.cooldown = 1700;
                     s.overclock = 2;
                     s.drive.active = crate::drive::DURATION;
                     s.drive.pulse = crate::drive::PULSE;
