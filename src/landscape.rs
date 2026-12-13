@@ -498,17 +498,38 @@ impl Scenery {
                             let face = (i + j / 2) % 4;
                             let angle = face as f32 * FRAC_PI_2;
                             let (sn, cs) = sin_cos(angle);
-                            let (a, b) = if face % 2 == 0 {
+                            let (across, depth) = if face % 2 == 0 {
                                 (b.hx, b.hy)
                             } else {
                                 (b.hy, b.hx)
                             };
-                            let edge = (rand() - 0.5) * 1.3 * a - 0.67;
-                            let k = 0.84 + rand() * 0.83;
+                            let t = rand();
+                            let k = (0.84 + rand() * 0.83).min(0.43 * across);
+                            if b.kind == 4 && face == 0 {
+                                // This face is behind a spillway. Plant its
+                                // dry banks separately around the outlets.
+                                continue;
+                            }
+                            // The seven root centres span 1.38 local units.
+                            // Keep paired plants apart and inside the flat
+                            // part of the crown, short of the cut corners.
+                            let half = 0.69 * k;
+                            let reach = 0.68 * across - half;
+                            let center = if j == 4 {
+                                (2. * t - 1.) * reach
+                            } else {
+                                let gap = half + 0.09;
+                                let side = if j % 2 == 0 { -1. } else { 1. };
+                                side * (gap + t * (reach - gap))
+                            };
+                            let edge = center - half;
+                            // Fold each root over the sloping bevel, from
+                            // 0.85 of the half-depth to the outside face.
+                            let lip = depth * 1.012 + 0.04;
                             self.put(
                                 38,
-                                [x + edge * cs - b * sn, y - edge * sn - b * cs, z],
-                                [k, 1., k * 1.43],
+                                [x + edge * cs - lip * sn, y - edge * sn - lip * cs, z],
+                                [k, (lip - depth * 0.85) / 0.60, k * 1.43],
                                 angle,
                                 112.,
                             );
@@ -700,10 +721,24 @@ impl Scenery {
             match district {
                 0 if index % 2 != 0 => {
                     self.put(56, [x, y + 0.11, lip - 0.32], [4.78, 5.79, 3.7], 0., 246.);
-                    for j in 0..6 {
-                        let u = x + j as f32 * 1.62 - 4.96;
-                        let k = 1. + (j * 7 % 4) as f32 * 0.21;
-                        self.put(38, [u, y - 0.65, lip], [1.04, 1., k], 0., 112.);
+                    // Work along the sill from left to right. The stream
+                    // widths include the entire falling sheet.
+                    let mut left = -4.85;
+                    for &[offset, width] in streams.iter().chain([[4.85, 0.]].iter()) {
+                        let right = offset - 0.5 * width;
+                        let gap = right - left;
+                        if gap > 0.56 {
+                            let k = ((gap - 0.08) / 1.96).min(1.12);
+                            let start = x + 0.5 * (left + right) - 0.69 * k;
+                            self.put(
+                                38,
+                                [start, y - 0.82, lip],
+                                [k, 1., 0.65 + k * 1.33],
+                                0.,
+                                121.,
+                            );
+                        }
+                        left = offset + 0.5 * width;
                     }
                 }
                 3 => {
@@ -742,7 +777,6 @@ impl Scenery {
                             0.85,
                             177.,
                         );
-                        self.put(38, [u - 0.73, face - 0.21, lip], [1.2, 1.1, 2.31], 0., 121.);
                     }
                     0 => {
                         self.put(20, [u, face, lip - 2.32], [1.37, 1.57, 2.51], 0., 175.);

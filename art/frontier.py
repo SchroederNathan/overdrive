@@ -1484,23 +1484,74 @@ def landmarks():
     finish()
 
     begin("Liana")
-    for k in range(7):
+    # Each stem starts inside the turf, sweeps across the lip and then
+    # turns down. +Y is stretched to cover the bevel of each host cliff.
+    ivy = random.Random(207)
+    for k, length in enumerate([1.08, 1.83, 0.71, 1.27, 2.32, 1.45, 0.91]):
         x = k * 0.23
-        length = rng.uniform(0.84, 2.62)
-        tube((x, 0, 0.065), (x, -0.058, -length), 0.032, "3A712B", 0.013, 5)
-        for j in range(9):
-            h = j * length * 0.113
-            extent = (1.0 - j * 0.085) * rng.uniform(0.3, 0.6)
-            dx = (-1) ** j * extent * 0.61
+        bend = ivy.uniform(-0.12, 0.12)
+        path = [
+            V((x, 0.60, -0.068)),
+            V((x + bend, ivy.uniform(0.30, 0.45), ivy.uniform(0.009, 0.043))),
+            V((x + 0.4 * bend, 0.085, ivy.uniform(0.025, 0.081))),
+            V((x, -0.024, -0.114)),
+            V((x - bend, -0.046, -length * 0.53)),
+            V((x + bend, -0.089, -length)),
+        ]
+        rings = []
+        for i, pt in enumerate(path):
+            axis = (path[min(5, i + 1)] - path[max(0, i - 1)]).normalized()
+            side = axis.cross(V((1, 0, 0))).normalized()
+            width = side.cross(axis)
+            radius = [0.043, 0.035, 0.031, 0.023, 0.018, 0.008][i]
+            rings.append(
+                [
+                    pt + radius * (width * cos(tau * j / 3) + side * sin(tau * j / 3))
+                    for j in range(3)
+                ]
+            )
+        loft(rings, "635038" if k % 3 else "473E32")
+
+        # Break up the top of the mat with wind-swept blades of turf.
+        for s in [-1, 1]:
+            base = path[1] - V((0, 0, 0.05))
+            height = ivy.uniform(0.13, 0.25)
+            flank = base + V((0.093 * s, -0.04, height * 0.64))
             solid(
                 [
-                    (x, 0, -h),
-                    (x + dx, -0.13, -h - 0.16),
-                    (x + dx * 0.8, -0.095, -h - extent),
-                    (x, -0.047, -h - 0.36),
+                    base - V((0.08, 0, 0)),
+                    base + V((0.08, 0, 0)),
+                    flank,
+                    base + V((0.21 * s, -0.145, height)),
                 ],
-                [(0, 1, 2), (0, 2, 3)],
-                rng.choice(["47752C", "839F2A", "577E20", "97B52A"]),
+                [(0, 1, 2), (2, 1, 3) if s < 0 else (2, 3, 0)],
+                ivy.choice(["94B636", "B2C537", "6E9A2A"]),
+            )
+
+        # A pale fan at the rim and smaller, folded leaves at irregular
+        # intervals down the exposed stem. Keep the tip of each root bare.
+        for j in range(7):
+            direction = (-1) ** (k + j)
+            if j < 2:
+                start = path[j + 1]
+                tip = V((direction * 0.18, -0.25, 0.13 if j == 0 else -0.15))
+                wing = V((0.14, 0.045 * direction, 0.049))
+                ridge = V((0, -0.02, 0.067))
+                color = ivy.choice(["D0D953", "92B83F", "ABCF45"])
+            else:
+                t = (j - 2 + ivy.random() * 0.46) * 0.36
+                i = 3 + int(t)
+                start = path[i].lerp(path[i + 1], t % 1)
+                span = (1.2 - 0.13 * j) * ivy.uniform(0.81, 1.16)
+                tip = V((direction * 0.21, -0.086, -0.35)) * span
+                wing = V((0.155, 0, 0.064 * direction)) * span
+                ridge = V((0, -0.063, 0)) * span
+                color = ivy.choice(["497831", "86A92E", "5D8B29", "8EB63A"])
+            middle = start + tip * 0.41
+            solid(
+                [start, middle + wing, start + tip, middle - wing, middle + ridge],
+                [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)],
+                color,
             )
     finish()
 

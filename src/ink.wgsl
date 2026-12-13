@@ -188,7 +188,12 @@ fn transform(v:Vertex,line:bool)->Painted{
             if model==37.&&id== -4. {
                 p=vec3f(rotate(p.xz-vec2f(0.,13.),tm*.74)+vec2f(0.,13.),p.y).xzy;
             }
-            if model==38. {p.y+=p.z*.057*sin(tm*1.33+t.at.x+p.z);}
+            if model==38. {
+                // The stems sit across the rock bevel. Only the hanging
+                // tips can sway, even on a deep, wide shelf.
+                let hanging=max(0.,-p.z-.12);
+                p.y-=hanging*.047*sin(tm*1.33+t.at.x+p.z)/scale.y;
+            }
             if model==14. {
                 if t.params.x<0. {color*=.44;}
                 if color.r>.85&&color.g>.6&&color.b<.25 {
@@ -389,6 +394,12 @@ fn sunlight(uv:vec2f)->vec3f {
         let road=mix(earth,earth*.72+vec3f(.167,.15,.175),stoneRoad);
         rgb=mix(road,turf,grass)*light*(tone+detail*fine+courses*1.26*stoneRoad*fine)*sunTint(lightMap.r);
         rgb*=mix(vec3f(.79,.87,1.),vec3f(1.),lightMap.a)*lightMap.a*(1.-.31*wet);
+    }else if model==38. && c.g>c.r {
+        // Translucent leaves catch sun on both sides of the fold. Grade
+        // towards the tips in shade below the shelf.
+        let rim=plate(o.local.z+.17*abs(l),-.33,.039);
+        let light=.63+.22*plate(abs(l),.51,.037)+.24*rim;
+        rgb=c*light*mix(vec3f(.83,.95,1.19),vec3f(1.06,1.02,.88),rim);
     }else if model>=42. && model<=47. {
         let variation=fract(o.params.x);
         let tree=model==45.;

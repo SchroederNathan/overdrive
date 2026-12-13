@@ -494,3 +494,66 @@ fn bank_trees_have_room_for_their_roots_beside_fences() {
         }
     }
 }
+
+#[test]
+fn trailing_vines_have_seven_buried_roots_on_the_actual_rock_crown() {
+    let mut crown = Vec::new();
+    let mut top = 0.;
+    let mut patches = 0;
+    let mut sill = false;
+    let input = Item::place(38, [0.; 3], [1.; 3], 0., 0.);
+    let roots: Vec<_> = vertices(input)
+        .enumerate()
+        .filter_map(|(i, p)| (p[1] > 0.55).then_some(i))
+        .collect();
+    // Each stem starts with a triangular cross section, buried in the ledge.
+    assert_eq!(roots.len(), 7 * 3);
+    for d in scenery() {
+        let (id, [x, y, z], [w, _, h], _) = d.item.placement();
+        if matches!(id, 48..=50) {
+            top = z + h;
+            sill = h < 1.;
+            let rock: Vec<_> = vertices(d.item).collect();
+            crown.clear();
+            for f in field_parts().nth(id).unwrap().1.chunks_exact(10) {
+                let triangle = corners(f).map(|i| rock[i]);
+                if triangle.iter().all(|p| (p[2] - top).abs() < 0.001) {
+                    crown.push(triangle);
+                }
+            }
+        }
+        if id != 38 {
+            continue;
+        }
+        assert!((z - top).abs() < 0.02);
+        let plant: Vec<_> = vertices(d.item).collect();
+        for &i in &roots {
+            let [u, v, t] = plant[i];
+            let side =
+                |a: [f32; 3], b: [f32; 3]| (b[0] - a[0]) * (v - a[1]) - (b[1] - a[1]) * (u - a[0]);
+            assert!(
+                t < top
+                    && crown.iter().any(|&[a, b, c]| {
+                        let edges = [side(a, b), side(b, c), side(c, a)];
+                        edges.iter().all(|&e| e >= -0.0001) || edges.iter().all(|&e| e <= 0.0001)
+                    }),
+                "detached vine root {u},{v},{t} at {x},{y},{z}"
+            );
+        }
+        if sill {
+            let index = FALLS
+                .iter()
+                .position(|[u, v]| (u - x).abs() < 6. && (v - y).abs() < 1.)
+                .unwrap();
+            for &[offset, width] in SPILLWAYS[index] {
+                let middle = FALLS[index][0] + offset;
+                assert!(
+                    plant.iter().all(|p| (p[0] - middle).abs() >= width * 0.5),
+                    "foliage across waterfall {index} at {x},{y}, scale {w}"
+                );
+            }
+        }
+        patches += 1;
+    }
+    assert!(patches > 1500);
+}
