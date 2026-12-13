@@ -52,7 +52,7 @@ const SLOTS: usize = 12288;
 pub(crate) fn hud_slots(s: &State) -> usize {
     // Reserve the extra journal labels only when the chart is open.
     if s.map {
-        1472
+        1664
     } else if s.choosing {
         1320
     } else if cfg!(feature = "handheld") {
@@ -712,6 +712,10 @@ impl Ink {
             // The simplified batch still carries the original material ID.
             let bucket = if matches!(id, 19 | 20) && dist > 148. * 148. {
                 landscape::DISTANT_WALL + (id - 19)
+            } else if (landscape::WARD..landscape::WARD + landscape::FRONTAGES).contains(&id)
+                && dist > 110. * 110.
+            {
+                landscape::DISTANT_WARD + (id - landscape::WARD)
             } else {
                 id
             };
@@ -769,7 +773,7 @@ impl Ink {
             // Submit both passes over the same transform buffer. Near objects
             // occupy the prefix so distant scenery pays for paint only. Keep
             // the full enemy and Court strokes through the cinematics.
-            if matches!(id, 14..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59 | 67..=87 | 98)
+            if matches!(id, 14..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59 | 67..=87 | 98 | 102..=117)
             {
                 let near = |t: &&Item| {
                     let dx = t.0[0] - p.x;

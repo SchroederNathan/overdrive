@@ -26,6 +26,29 @@ const LINES: &[&[[i16; 2]]] = &[
         [-425, 757],
     ],
     &[[262, 701], [309, 748], [251, 834]],
+    // Aqueducts
+    &[[-377, -41], [-455, -55]],
+    &[[-237, 125], [-210, 125]],
+    &[[-309, 54], [-350, 70]],
+    &[[-203, -67], [-167, -123]],
+    &[[52, 40], [18, 53]],
+    // Air mail
+    &[[-359, 217], [-419, 240]],
+    &[[-207, 312], [-258, 260]],
+    &[[23, 276], [38, 235]],
+    &[[353, 280], [319, 317], [351, 301]],
+    &[[242, 288], [221, 328]],
+    // Ore transfer
+    &[[-366, 533], [-409, 510], [-405, 537], [-370, 559]],
+    &[[-183, 435], [-223, 452]],
+    &[[-31, 534], [-66, 542], [-31, 543], [-59, 564]],
+    &[[79, 483], [70, 455], [117, 429]],
+    &[[415, 528], [360, 506], [347, 467]],
+    // Processional walks
+    &[[-387, 658], [-385, 631]],
+    &[[-254, 778], [-263, 728], [-227, 775]],
+    &[[-135, 724], [-118, 751], [-80, 731]],
+    &[[290, 664], [313, 693]],
 ];
 
 /// Leave the connecting roof clear between incoming and outgoing planks.
@@ -56,7 +79,15 @@ pub(super) fn extend(routes: &mut Vec<Span>) {
             // Stop each end just inside the lip. Extending the curve all
             // the way to the centre would bury its first planks in rock.
             let end = |block: &Block, dir: f32| {
-                let t = (block.hx / u.abs().max(0.001)).min(block.hy / v.abs().max(0.001)) - 1.1;
+                // A short link reaches the sill at a steeper grade. Trim
+                // its bearing so the roof lip is below one step on approach.
+                let bearing = if block.kind >= super::wards::FIRST {
+                    0.43
+                } else {
+                    1.1
+                };
+                let t =
+                    (block.hx / u.abs().max(0.001)).min(block.hy / v.abs().max(0.001)) - bearing;
                 [block.x + dir * t * u, block.y + dir * t * v, block.top]
             };
             let ends = [end(a, 1.), end(b, -1.)];

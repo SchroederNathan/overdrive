@@ -153,9 +153,16 @@ fn no_landmark_or_bridge_outlives_its_support_at_distance() {
     let mut anchors = 0;
     let check = |x: f32, y: f32, reach: f32, id: usize| {
         let b = nearby(x, y, 0.).next().expect("missing foundation");
+        let base = if b.kind >= wards::FIRST {
+            wards::plan(b).2
+        } else {
+            b.base
+        };
         let host = scenery()
             .iter()
-            .find(|d| matches!(d.id,19..=21|48..=50) && d.item.placement().1 == [b.x, b.y, b.base])
+            .find(|d| {
+                matches!(d.id,19..=21|48..=50|102..=117) && d.item.placement().1 == [b.x, b.y, base]
+            })
             .expect("missing base mesh");
         let need = reach + (x - b.x).hypot(y - b.y);
         assert!(
@@ -792,4 +799,47 @@ fn rock_faces_have_recessed_cuts_and_a_landable_crown() {
             .iter()
             .all(|p| p[0].abs().max(p[1].abs()) <= 0.56 && p[2] <= 1.));
     }
+}
+
+#[test]
+fn ward_landings_match_the_baked_roofs_and_the_sails_clear_their_neighbours() {
+    let mut seen = [0; FRONTAGES];
+    for d in scenery()
+        .iter()
+        .filter(|d| (WARD..WARD + FRONTAGES).contains(&d.id))
+    {
+        let (id, [x, y, z], _, yaw) = d.item.placement();
+        let b = nearby(x, y, 0.).next().unwrap();
+        assert!(b.kind >= wards::FIRST);
+        let (shape, side, sill) = wards::plan(b);
+        assert_eq!(id, WARD + sector(x, y) * 4 + shape);
+        assert_eq!(yaw, f32::from(side) * std::f32::consts::FRAC_PI_2);
+        assert_eq!(sill, z);
+        seen[id - WARD] += 1;
+        let mut roof = [false; 4];
+        for [u, v, t] in vertices(d.item) {
+            if (t - b.top).abs() < 0.025 && (u - x).abs() > 1.75 && (v - y).abs() > 1.75 {
+                roof[usize::from(u > x) * 2 + usize::from(v > y)] = true;
+            }
+        }
+        assert!(roof.into_iter().all(|p| p), "landing at {b:?} has gaps");
+        if id == 108 {
+            let (s, c) = sin_cos(yaw);
+            for q in nearby(x, y, 16.).filter(|q| *q != b) {
+                let side = ((q.x - x) * c - (q.y - y) * s).abs() - q.hx * c.abs() - q.hy * s.abs();
+                let depth =
+                    ((q.x - x) * s + (q.y - y) * c + 7.).abs() - q.hx * s.abs() - q.hy * c.abs();
+                let below = (z + 16.04 - q.top).max(0.);
+                assert!(
+                    depth > 0.91 || side.max(0.).powi(2) + below * below > 11.3 * 11.3,
+                    "windmill {b:?} hits {q:?}"
+                );
+            }
+        }
+    }
+    assert!(seen.iter().all(|&n| n >= 2), "{seen:?}");
+    assert_eq!(
+        seen.iter().sum::<usize>(),
+        blocks().iter().filter(|b| b.kind >= wards::FIRST).count()
+    );
 }

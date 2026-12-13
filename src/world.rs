@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 mod grips;
 mod routes;
+pub(crate) mod wards;
 pub(crate) use routes::landing;
 #[path = "world/lots.rs"]
 mod lots;
@@ -258,20 +259,24 @@ fn sample(x: f32, y: f32) -> f32 {
 fn heights() -> &'static [f32] {
     static GRID: OnceLock<Vec<f32>> = OnceLock::new();
     GRID.get_or_init(|| {
-        (0..VERTS * VERTS)
+        let mut grid: Vec<f32> = (0..VERTS * VERTS)
             .map(|i| {
                 sample(
                     WEST + (i % VERTS) as f32 * STEP,
                     SOUTH + (i / VERTS) as f32 * STEP,
                 )
             })
-            .collect()
+            .collect();
+        wards::grade(&mut grid);
+        grid
     })
 }
 
 /// Piecewise linear, using the same SW–NE split as the terrain mesh.
 pub fn ground(x: f32, y: f32) -> f32 {
-    let grid = heights();
+    interpolate(heights(), x, y)
+}
+fn interpolate(grid: &[f32], x: f32, y: f32) -> f32 {
     let u = (x - WEST).clamp(0., SIDE) / STEP;
     let v = (y - SOUTH).clamp(0., SIDE) / STEP;
     let i = (u as usize).min(VERTS - 2);
@@ -566,6 +571,7 @@ fn build() -> Vec<Block> {
             }
         }
     }
+    wards::build(&mut blocks);
     blocks
 }
 
@@ -1003,6 +1009,41 @@ mod tests {
                 assert!(water(x, y).is_none() && nearby(x, y, 0.).next().is_none());
             }
         }
+    }
+
+    #[test]
+    fn the_new_buildings_leave_the_roads_and_docks_open_in_all_four_districts() {
+        let mut houses = [0; 4];
+        let mut connections = [0; 4];
+        for b in blocks().iter().filter(|b| b.kind >= 6) {
+            let area = sector(b.x, b.y);
+            houses[area] += 1;
+            connections[area] += usize::from(landing(b.x, b.y));
+            assert!(!reserved(b.x, b.y, 8.));
+            assert_eq!(floor(b.x, b.y), b.top);
+            for dx in -10..=10 {
+                for dy in -10..=10 {
+                    let (x, y) = (b.x + dx as f32 * b.hx / 10., b.y + dy as f32 * b.hy / 10.);
+                    assert!(
+                        path(x, y) > 0. && water(x, y).is_none() && b.top > ground(x, y) + 1.,
+                        "bad site {b:?} at {x},{y}"
+                    );
+                }
+            }
+            for other in nearby(b.x, b.y, 7.) {
+                assert!(
+                    b == other
+                        || (b.x - other.x).abs() >= b.hx + other.hx
+                        || (b.y - other.y).abs() >= b.hy + other.hy,
+                    "intersection {b:?} {other:?}"
+                );
+            }
+            for &[x, y, _] in pads() {
+                assert!((b.x - x).abs() > b.hx + 1.75 || (b.y - y).abs() > b.hy + 1.75);
+            }
+        }
+        assert!(houses.iter().all(|&n| n >= 30), "{houses:?}");
+        assert!(connections.iter().all(|&n| n >= 6), "{connections:?}");
     }
 
     #[test]

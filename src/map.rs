@@ -24,7 +24,7 @@ impl Chart {
 
     // Fit names into open ground between bridges, pads and the Court.
     fn district(self, index: usize) -> [f32; 4] {
-        let [x, y] = self.pin([[-230., 65.], [-160., 275.], [285., 550.], [-280., 835.]][index]);
+        let [x, y] = self.pin([[-230., 65.], [-158., 351.], [226., 444.], [-287., 840.]][index]);
         let size = self.side * 0.024;
         [
             x,

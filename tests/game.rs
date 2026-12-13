@@ -19,6 +19,15 @@ pub fn drive() -> Scenario {
         "enter the arena, reload, jump, retry and install a shield",
         start(),
     )
+    .expect(Expect::world(Condition::new(
+        "the Exchange has a reachable roof and an open street below it",
+        |_| {
+            use rogue_shooter_exact::world::{floor, ground};
+            let roof = floor(13., 31.) - ground(13., 31.);
+            let street = floor(13., 24.) - ground(13., 24.);
+            ConditionValue::new(roof > 7. && street == 0., format!("{roof} {street}"))
+        },
+    )))
     .step(Step::press(P, "build"))
     .step(Step::press(P, "next"))
     .step(Step::press(P, "one"))

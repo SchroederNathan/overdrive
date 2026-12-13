@@ -191,6 +191,24 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p=vec3f(p.xy*(.985+.083*swell),p.z);
                 color=mix(vec3f(.202,.797,.866),vec3f(.93,1.,1.),swell);
             }
+            if model>=102. && model<=117. {
+                if id== -3. {
+                    let flutter=.063*sin(tm*2.8+p.x*2.25+t.at.x)+.028*sin(tm*5.1+p.y*4.);
+                    p.z+=flutter;
+                    p.y+=flutter*.67;
+                }else if id== -4. {
+                    let hub=vec2f(0.,16.04);
+                    let spin=tm*.424+t.at.y;
+                    p=vec3f(hub+rotate(p.xz-hub,spin),p.y).xzy;
+                    n=vec3f(rotate(n.xz,spin),n.y).xzy;
+                }else if id== -6. {
+                    let pump=model==104.;
+                    let hub=vec2f(0.,select(8.04,9.36,pump));
+                    let swing=select(-tm*.19+t.at.x,.42*sin(tm*1.83+t.at.y)+.051*sin(tm*13.),pump)*sign(-p.y);
+                    p=vec3f(hub+rotate(p.xz-hub,swing),p.y).xzy;
+                    n=vec3f(rotate(n.xz,swing),n.y).xzy;
+                }
+            }
             if model==65. || (model==68. && o.local.y< -.47 && o.local.z>4.8) {
                 let hub=vec2f(0.,select(0.,6.57,model==68.));
                 let angle=tm*select(t.params.x,1.44,model==68.);
@@ -568,6 +586,8 @@ fn sunlight(uv:vec2f)->vec3f {
             rgb=mix(rgb,color*leaf,moss*.95);
         }
         if model==24. || model==51. {rgb*=sunlight(pos.xy);}
+    }else if model>=102. && model<=117. {
+        rgb=facade(o,n,band,dist);
     }else if model==101. && id== -2. {
         rgb=c;
     }else if (model>=71. && model<=89.) || model==98. || model==101. {
@@ -670,7 +690,7 @@ fn sunlight(uv:vec2f)->vec3f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    let deck=model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    let deck=(model>=102. && model<=117.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);
     }

@@ -90,3 +90,58 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     }
     return color*(.89+.11*plate(q.z,.32,.09)+.036*band);
 }
+
+// Local coordinates keep masonry courses horizontal even where a house
+// sits across a steep hill. The large fields change colour house by house.
+fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
+    let kind=o.info.y;
+    let q=o.local;
+    let surface=o.info.x;
+    let city=floor((kind-102.)*.25);
+    let uv=select(vec2f(q.x+q.y,q.z),q.xy,abs(n.z)>.72);
+    let grime=finishAt(uv*vec2f(.21,.162));
+    let print=paperAt(uv*.325);
+    let fine=1.-smoothstep(17.,89.,d);
+    let pane=o.color.r<.2 && o.color.g>o.color.r*1.6;
+    let wood=o.color.r>.3 && o.color.r<.71 && o.color.r>o.color.g*1.42;
+    let oxide=city==2. && o.color.r>.43 && o.color.g<.55;
+    let plaster=city<2. && o.color.r>.75 && o.color.b>.48;
+    var albedo=o.color;
+    let seed=o.params.x;
+    if surface== -3. && o.color.g<.58 && seed>.58 {
+        albedo=select(vec3f(.058,.52,.53),vec3f(.87,.29,.13),o.color.g>o.color.r);
+    }
+    if plaster {
+        albedo*=mix(vec3f(.85,.61,.51),vec3f(1.11,1.14,1.17),seed);
+    }
+    let scraps=(.61*print.b+.32*print.r+select(.61*grime.g,.71*grime.r,wood))*fine;
+    let dry=smoothstep(-.29,1.34,q.z+grime.g*.91);
+    var shadow=vec3f(.472,.407,.526);
+    var rgb=albedo*mix(shadow,vec3f(1.135,1.09,1.024),band)+vec3f(.024,.036,.059)*(1.-band);
+    rgb*=.86+.14*dry+scraps;
+    if oxide || plaster || city==3. {
+        let freq=select(vec2f(.69,1.35),vec2f(1.084,2.29),oxide);
+        let row=uv*freq+grime.g*.033;
+        let cuts=abs(fract(row+vec2f(floor(row.y)*.5,0.))-.5);
+        let joint=plate(max(cuts.x,cuts.y),.453,.028);
+        let reveal=select(.9,plate(grime.g,.029,.024),plaster);
+        rgb*=1.-joint*fine*reveal*select(.157,.32,oxide);
+    }
+    let v=normalize(eye()-o.world);
+    let spec=plate(dot(n,normalize(v+vec3f(-.566,-.392,.726))),.934,.012);
+    if !wood && !plaster && surface!= -3. {
+        rgb+=vec3f(1.,.82,.494)*spec*.217;
+    }
+    if pane {
+        let rim=plate(1.-abs(dot(v,n)),.715,.051);
+        rgb+=vec3f(.106,.306,.383)*rim*.58;
+    }
+    if surface== -5. {
+        let flicker=sin(game.clock.x*2.11+q.z*1.73+seed*13.);
+        rgb=albedo*(1.27+.1*flicker);
+    }
+    if surface== -7. {
+        rgb=albedo*(1.2+.27*plate(sin(q.z*4.+game.clock.x*12.+q.x),.27,.07));
+    }
+    return rgb;
+}

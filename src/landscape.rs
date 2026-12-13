@@ -87,10 +87,23 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
             false,
         ));
     }
+    for (source, faces) in field_parts().skip(WARD).take(FRONTAGES) {
+        let hull: Vec<_> = faces
+            .chunks_exact(10)
+            .filter(|f| f[9] != 1)
+            .flatten()
+            .copied()
+            .collect();
+        let (vertices, indices) = model_data(source, &hull, WARD, false);
+        kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
+    }
     kit
 }
 
-pub(crate) const DISTANT_WALL: usize = PUNT + 1;
+pub(crate) const WARD: usize = PUNT + 1;
+pub(crate) const FRONTAGES: usize = 16;
+pub(crate) const DISTANT_WALL: usize = WARD + FRONTAGES;
+pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 
 fn shell(faces: &[u8], offset: usize) -> Vec<u8> {
     let paint = [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][offset];
@@ -136,6 +149,7 @@ fn parts(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8])> {
     parts(include_bytes!("../assets/frontier.bin"))
         .chain(parts(include_bytes!("../assets/basin.bin")))
+        .chain(parts(include_bytes!("../assets/wards.bin")))
 }
 
 fn models<'a>(
@@ -524,6 +538,21 @@ impl Scenery {
         let mut foundations = Vec::with_capacity(blocks().len());
         for (i, b) in blocks().iter().enumerate() {
             let (x, y, z) = (b.x, b.y, b.top);
+            if b.kind >= wards::FIRST {
+                let (shape, face, sill) = wards::plan(b);
+                let id = WARD + sector(x, y) * 4 + shape;
+                foundations.push(self.0.len());
+                let tint = ((i * 37) % 107) as f32 / 107.;
+                self.styled(
+                    id,
+                    [x, y, sill],
+                    [1.; 3],
+                    f32::from(face) * FRAC_PI_2,
+                    tint,
+                    [321., 361., 490., 224.][shape],
+                );
+                continue;
+            }
             let rock = 48 + (i + i / 7) % 3;
             let id = [rock, 19, 20, 21, rock, 19][b.kind as usize];
             let (w, d, h) = (2. * b.hx, 2. * b.hy, z - b.base);

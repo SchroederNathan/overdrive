@@ -1113,16 +1113,24 @@ mod tests {
             }
             p.vx = 0.;
             p.vy = 0.;
-            advance(
-                &mut p,
-                Control {
+            // Leaving a town bridge can land us on a rising street before
+            // tick 58. Check the release itself and any landing below it.
+            let mut released = false;
+            for _ in 0..58 {
+                p.step(Control {
                     side: -v,
                     forward: u,
                     ..RUN
-                },
-                58,
-            );
-            assert!(!p.grounded && p.z < height - 0.3, "walking off {s:?}");
+                });
+                released |= !p.grounded && p.vz < 0. && p.z < height - 0.3;
+            }
+            assert!(released && p.z < height - 0.3, "walking off {s:?} at {p:?}");
+            if p.grounded {
+                assert!(
+                    (p.z - support(p.x, p.y)).abs() < 0.03,
+                    "unsupported landing {s:?} {p:?}"
+                );
+            }
             let mut q = Motion {
                 x,
                 y,
