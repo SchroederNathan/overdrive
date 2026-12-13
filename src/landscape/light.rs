@@ -25,7 +25,7 @@ fn surfaces() -> Vec<Option<Surface>> {
         .map(|(id, (points, faces))| {
             // Preserve model indices, but never expand animated characters,
             // effect cards or other non-casters into a second CPU mesh.
-            if !matches!(id, 19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121) {
+            if !matches!(id, 19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121|130..=131) {
                 return None;
             }
             let points = points
@@ -43,7 +43,7 @@ fn surfaces() -> Vec<Option<Surface>> {
                     // sub-pixel fittings, leaves still cast the shadow of the crown.
                     19 | 20 => f[6..9] != [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][id - 19],
                     37 => f[9] != 3,
-                    71..=88 => f[9] == 0,
+                    71..=88 | 130 => f[9] == 0,
                     90..=93 => f[9] < 2,
                     102..=117 => !matches!(f[9], 1 | 3 | 5),
                     _ => true,

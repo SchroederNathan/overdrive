@@ -294,7 +294,9 @@ pub(super) fn furnishings() -> Vec<Decor> {
         let rise = (top - base) / if bed == 21 { 1.02 } else { 1. };
         put(bed, [x, y, base], [width, depth, rise], yaw, draw);
         let id = match (area, i % 5) {
-            (0, 0 | 2 | 4) => MARKET,
+            (0, 0) => CITRUS,
+            (0, 2) => FOUNTAIN,
+            (0, 4) => MARKET,
             (1, 0 | 3) => TENT,
             (2, 1 | 2) => BOILER,
             (3, 0 | 3 | 4) => SHRINE,
@@ -302,7 +304,7 @@ pub(super) fn furnishings() -> Vec<Decor> {
         };
         let size = match id {
             TENT => 0.65,
-            MARKET => 0.85,
+            MARKET | CITRUS => 0.85,
             _ => 1.,
         };
         put(id, [x, y, top], [size; 3], yaw, draw);

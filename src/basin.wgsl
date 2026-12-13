@@ -260,3 +260,21 @@ fn bridgePaint(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
     }
     return hue*shade*(.927+.117*mottle+near*(.73*bed.r+.813*nib.r+.52*nib.g-.089*crack));
 }
+
+// Local distances match the four nozzles in art/bazaar.py. Separate
+// highlights chase the falling streams, then travel out along the basins.
+fn fountainWater(o:Painted,n:vec3f)->vec3f {
+    let q=o.local;
+    let tm=game.clock.x;
+    if o.info.x== -3. {
+        let glints=sin(17.*q.z+19.*tm+4.4*q.x)+.73*sin(35.*q.z+30.*tm-2.16*q.y);
+        return mix(o.color*vec3f(.54,.93,1.03),vec3f(1.),plate(glints,.49,.13));
+    }
+    let hit=select(vec2f(.65,0.),vec2f(0.,.32),q.z>.81);
+    let d=length(abs(q.xy)-hit);
+    let roll=sin(48.*d-6.9*tm)+.31*sin(119.*d-13.9*tm+sin(26.*q.x));
+    let foam=plate(roll, .71+min(.37,d*.67),.11);
+    let angle=1.-abs(dot(n,normalize(eye()-o.world)));
+    let dye=mix(vec3f(.016,.421,.487),o.color,.84-.48*d+.15*roll);
+    return mix(dye,vec3f(.838,1.,1.),clamp(.61*foam+.23*angle+.61*(1.-smoothstep(.04,.126,d)),0.,1.));
+}

@@ -278,7 +278,7 @@ fn shelters_and_landmarks_stand_on_the_flat_part_of_the_ledge() {
     let mut checked = 0;
     for d in scenery() {
         let (id, [x, y, z], ..) = d.item.placement();
-        if !matches!(id,27|28|37|58|59|69|72|73|75..=79|81..=84|87|98) {
+        if !matches!(id,27|28|37|58|59|69|72|73|75..=79|81..=84|87|98|FOUNTAIN|CITRUS) {
             continue;
         }
         let Some(b) = nearby(x, y, 0.).find(|b| b.top == z) else {
@@ -309,13 +309,44 @@ fn shelters_and_landmarks_stand_on_the_flat_part_of_the_ledge() {
 }
 
 #[test]
+fn each_oasis_exchange_has_a_stone_basin_clear_of_the_freight_steps() {
+    let mut stations = 0;
+    for [x, y] in OUTPOSTS
+        .into_iter()
+        .skip(2)
+        .filter(|&[x, y]| sector(x, y) == 0)
+    {
+        let deck = floor(x, y);
+        let mut count = 0;
+        for d in scenery().iter().filter(|d| d.id == FOUNTAIN) {
+            let (_, [u, v, z], ..) = d.item.placement();
+            if (x - u).abs() > 3.65 || (v - y).abs() > 3.48 {
+                continue;
+            }
+            assert_eq!(z, deck);
+            let [lo, hi] = bounds(d.item);
+            assert!((lo[2] - deck).abs() < 0.02 && hi[2] > deck + 3.);
+            assert!(lo[0] > x - 3.53 && hi[0] < x + 3.53 && lo[1] > y - 3.36);
+            assert!(hi[0] < x - 1. || lo[0] > x + 1.);
+            assert!(hi[1] < y - 0.28);
+            count += 1;
+        }
+        assert_eq!(count, 1, "lost the fountain at {x},{y}");
+        stations += 1;
+    }
+    assert_eq!(stations, 8);
+}
+
+#[test]
 fn outposts_keep_the_stairs_and_the_middle_of_the_deck_open() {
     for [x, y] in OUTPOSTS.into_iter().skip(2) {
         let mut bays: Vec<(usize, [f32; 2], [f32; 2])> = Vec::new();
-        for d in scenery()
-            .iter()
-            .filter(|d| matches!(d.id, 59 | 69 | 72 | 73 | 75 | 76 | 78 | 83 | 84))
-        {
+        for d in scenery().iter().filter(|d| {
+            matches!(
+                d.id,
+                59 | 69 | 72 | 73 | 75 | 76 | 78 | 83 | 84 | FOUNTAIN | CITRUS
+            )
+        }) {
             let (id, [u, v, z], ..) = d.item.placement();
             if z != floor(x, y) || (x - u).abs() > 3.65 || (y - v).abs() > 3.48 {
                 continue;

@@ -171,6 +171,24 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let pull=max(0.,p.x-1.36);
                 p.y+=pull*.164*sin(tm*3.9-p.x+t.at.y);
                 p.z+=pull*.093*sin(tm*5.1-p.x*1.7+t.at.y);
+            }else if model==130. && id<= -4. {
+                // Each cup swings on its own brass ring. The two rows use
+                // different axes, and keep the same wind as the awnings.
+                let peg=select(2.131,2.671,id== -5.);
+                let cup=round(p.x*3.21);
+                let swing=.173*sin(3.62*tm+t.at.y+peg*5.+cup*.87)+.059*sin(6.16*tm+cup);
+                p=vec3f(p.x,rotate(p.yz-vec2f(0.,peg),swing)+vec2f(0.,peg));
+                n=vec3f(n.x,rotate(n.yz,swing));
+            }else if model==131. && id== -2. {
+                let flow=sin(tm*2.71+t.at.y+1.57*p.x);
+                let slack=1.-smoothstep(.04,.87,abs(p.y));
+                p.z+=flow*(.017*slack+.011*smoothstep(.89,1.04,abs(p.y)));
+                p.y+=.039*flow*(1.-smoothstep(2.27,2.43,p.z));
+            }else if model==131. && id== -3. {
+                let pivot=vec2f(-.889,2.106);
+                let swing=.121*sin(tm*2.71+t.at.y-2.06);
+                p=vec3f(p.x,rotate(p.yz-pivot,swing)+pivot);
+                n=vec3f(n.x,rotate(n.yz,swing));
             }else if model==128. && id< -1. {
                 let angle=tm*select(.26,-.43,id== -3.);
                 let heart=vec2f(0.,17.752);
@@ -732,13 +750,15 @@ fn paperAt(uv:vec2f)->vec4f {
             let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
             rgb=mix(rgb,color*leaf,moss*.95);
         }
+    }else if model==130. && (id== -2. || id== -3.) {
+        rgb=fountainWater(o,n);
     }else if model>=118. && model<=121. {
         rgb=bridgePaint(o,n,band,dist);
     }else if model>=102. && model<=117. {
         rgb=facade(o,n,band,dist);
     }else if model==101. && id== -2. {
         rgb=c;
-    }else if (model>=71. && model<=89.) || model==98. || model==101. {
+    }else if (model>=71. && model<=89.) || model==98. || model==101. || model==130. || model==131. {
         rgb=metalwork(o,rgb,n,band,dist);
     }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);

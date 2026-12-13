@@ -117,7 +117,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
 const RIDGES: usize = WARD + FRONTAGES + 4;
-pub(crate) const DISTANT_WALL: usize = RIDGES + 6 + 2;
+pub(crate) const DISTANT_WALL: usize = CITRUS + 1;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 
@@ -169,6 +169,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/passages.bin")))
         .chain(parts(include_bytes!("../assets/skyline.bin")))
         .chain(parts(include_bytes!("../assets/sanctum.bin")))
+        .chain(parts(include_bytes!("../assets/exchange.bin")))
 }
 
 fn models<'a>(

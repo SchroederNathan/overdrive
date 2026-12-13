@@ -31,6 +31,8 @@ const BASALT: usize = 98;
 pub(super) const MESA: usize = 99;
 pub(super) const PEAKS: usize = 100;
 pub(super) const PUNT: usize = 101;
+pub(super) const FOUNTAIN: usize = 130;
+pub(super) const CITRUS: usize = 131;
 
 type Mark = [i16; 2];
 // These positions identify a shelf, not an absolute height. If a roof moves
@@ -127,7 +129,7 @@ impl Scenery {
             let side = if x < 0. { 1. } else { -1. };
             let angle = if side > 0. { 0. } else { PI };
             let (trade, scale, service, size) = match sector(x, y) {
-                0 => (MARKET, 1., PUMP, 0.86),
+                0 => (if i % 3 == 0 { MARKET } else { CITRUS }, 1., FOUNTAIN, 1.),
                 1 => (TENT, 0.82, MAST, 0.68),
                 2 => (BOILER, 1., 69, 0.51),
                 _ => (SHRINE, 1., GLASS, 0.83),

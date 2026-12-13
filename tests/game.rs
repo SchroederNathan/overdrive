@@ -48,6 +48,17 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the brass riser above the west exchange carries a grapple",
+        |_| {
+            use rogue_shooter_exact::world::{anchor, floor};
+            let line = anchor(-300.66, 84., floor(-303., 91.) + 2.92, [0., 1., 0.]);
+            ConditionValue::new(
+                line.is_some_and(|p| (89.28..89.42).contains(&p[1])),
+                format!("{line:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the recessed Court attendants take a line at both offering bowls",
         |_| {
             let hands = [-27.5, 27.5]
