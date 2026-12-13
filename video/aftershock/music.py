@@ -173,7 +173,7 @@ def arrange():
     s.airchoir(24, [50, 57, 62, 66], 2.96, 1.38)
     s.fill(27)
     glint(25.92, 1.95)
-    # Three cuts on the river. Leave a hole for the last impact.
+    # Three cuts over the quarry. Leave a hole for the last impact.
     for j, (b, n) in enumerate([(28, 28), (30, 31), (32, 35)]):
         strike(b, n, 1.2, 0.2)
         glass(b, n + 48, -2.0, (-1) ** j * 0.46)
