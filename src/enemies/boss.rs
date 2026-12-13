@@ -177,6 +177,28 @@ impl Hazard {
 }
 
 impl Horde {
+    /// Continue the last strike, sparks and sweep on the renderer's copy.
+    /// The fallen player cannot be targeted or hit again.
+    pub(crate) fn after_hit(&mut self, ticks: u32) {
+        for b in &mut self.bots {
+            b.strike = b.strike.saturating_sub(ticks);
+            b.flash = b.flash.saturating_sub(ticks);
+            if b.charge > 0 {
+                b.charge = b.charge.saturating_sub(ticks).max(1);
+            }
+        }
+        if let Some(h) = &mut self.hazard {
+            if h.age < h.windup {
+                h.age = (h.age + ticks).min(h.windup - 1);
+            } else {
+                h.age += ticks;
+                if h.age > h.windup + h.duration() + 8 {
+                    self.hazard = None;
+                }
+            }
+        }
+    }
+
     pub(super) fn advance_hazard(&mut self, old_sequence: u32, player: [f32; 3]) -> u32 {
         let boss = &self.bots[0];
         if boss.kind < 12 || boss.hp == 0 {

@@ -64,10 +64,11 @@ fn shift()->vec3f{
     let tm=game.clock.x;let step=game.motion.z;let walk=game.motion.w;
     let cinematic=smoothstep(1.,21.,game.reserved.z)*(1.-smoothstep(319.,350.,game.reserved.z));
     let lower=max(cinematic,smoothstep(0.,5.,min(game.reserved.y,11.-game.reserved.y)));
+    let fall=select(0.,smoothstep(2.,36.,game.condition.x),game.condition.z==0.);
     let speed=smoothstep(6.,17.,game.condition.y);
-    return vec3f(.29*sin(tm*1.84)+1.23*sin(step)*walk-2.1*game.motion.x,
+    return vec3f(.29*sin(tm*1.84)+1.23*sin(step)*walk-2.1*game.motion.x+26.*fall,
                  .23*cos(tm*1.5),
-                 .258*sin(tm*2.31)+.72*cos(2.*step)*walk-1.53*game.motion.y-45.*lower-2.8*speed);
+                 .258*sin(tm*2.31)+.72*cos(2.*step)*walk-1.53*game.motion.y-45.*lower-2.8*speed-114.*fall);
 }
 @vertex fn project(v:Vertex)->Painted{return transform(v,false);}
 @vertex fn expand(v:Vertex)->Painted{return transform(v,true);}

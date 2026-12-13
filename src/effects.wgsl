@@ -327,9 +327,34 @@ fn discharge(point:vec2f,kind:f32,age:f32)->vec4f {
     if line>width {return vec4f(inkColor.rgb,.7*(1.-u));}
     return vec4f(select(tint,hot,line<width*.45),1.-u*u);
 }
+// Two beats. The fatal hit cuts in from the edge, then the floor impact
+// closes the iris and leaves the last view under a screen of printer's ink.
+fn blackout(point:vec2f,t:f32)->vec4f{
+    let edge=point/vec2f(540.*aspect(),540.);
+    let radius=length(edge);
+    let impact=1.-smoothstep(0.,22.,t);
+    let down=smoothstep(5.,66.,t);
+    let thump=smoothstep(49.,52.,t)*(1.-smoothstep(52.,64.,t));
+    let pulse=1.-smoothstep(0.,12.,abs(t-73.));
+    let sector=atan2(point.y,point.x+.001)*41.;
+    let seed=hash(vec2f(floor(sector),73.));
+    let cut=1.-abs(fract(sector)*2.-1.);
+    let streak=smoothstep(.46,.99,radius+.29*seed*cut+.17*down);
+    let rgb=mix(vec3f(.012,.018,.045),vec3f(.79,.018,.072),
+        streak*(.81*impact+.42*thump+.11*pulse+.095));
+    let screen=length(fract(rotate(point,.42)/8.)-.5);
+    let dots=1.-smoothstep(.2,.39,screen);
+    let ink=mix(.22,.83,down)+.08*dots*down;
+    let rim=smoothstep(.24,1.2,radius+cut*.11);
+    let bars=step(1.-.155*down,abs(edge.y));
+    let alpha=mix(ink*down+.12*impact,.96,rim)+.18*impact*streak+.29*thump;
+    return vec4f(rgb*(1.-.67*bars),min(1.,alpha+.24*bars));
+}
+
 @fragment fn hud(@builtin(position) p:vec4f)->@location(0) vec4f {
     let screen=exact_globals.viewport;
     let point=(p.xy-screen*.5)*(1080./screen.y);
+    if game.condition.z==0. {return blackout(point,game.condition.x);}
     let uv=abs(point);
     let radial=length(uv);
     let age=game.clock.y;let hit=game.action.w;

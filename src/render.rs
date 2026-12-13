@@ -1,5 +1,6 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
 mod contact;
+mod fall;
 mod reactions;
 use crate::{Scene, State};
 use exact_game_render_core::*;
@@ -472,6 +473,9 @@ impl Producer for Ink {
                     self.state.body.fov = self.state.body.fov * (motion + cinema * (1. - motion))
                         + (1.166 - f32::from(self.state.prefs.fov).to_radians()) * cinema;
                 }
+                if self.state.health == 0 {
+                    fall::apply(&mut self.state);
+                }
                 self.plan(scene.pixels);
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
@@ -495,7 +499,7 @@ impl Producer for Ink {
         let params = [
             [p.x, p.y, s.yaw, s.pitch],
             [
-                s.time as f32 / 60.,
+                (s.time as f32 + fall::elapsed(&s)) / 60.,
                 s.flash as f32,
                 s.shots as f32,
                 // Low six bits carry the counter, the next two the rank badge.
@@ -808,8 +812,10 @@ impl Ink {
         if self.opening {
             return;
         }
-        batches.extend_from_slice(&art.arms);
-        batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
+        if s.health > 0 || s.hurt < 36 {
+            batches.extend_from_slice(&art.arms);
+            batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
+        }
         batches.push(art.screen.clone());
 
         let end = items.len() + hud_slots(&s);

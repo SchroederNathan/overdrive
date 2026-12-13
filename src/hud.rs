@@ -93,7 +93,11 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
         hud.map(s);
         return;
     }
-    if s.paused || s.choosing || s.health == 0 {
+    if s.health == 0 {
+        hud.ending(s);
+        return;
+    }
+    if s.paused || s.choosing {
         hud.shape([0., 0., hud.w, hud.h], INK, 0.71, 0, 0.);
         if s.paused {
             if s.options.open {
@@ -101,8 +105,6 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
             } else {
                 hud.controls(s);
             }
-        } else if s.health == 0 {
-            hud.ending(s);
         } else {
             hud.market(s);
         }
@@ -719,23 +721,78 @@ impl Hud<'_> {
     }
 
     fn ending(&mut self, s: &State) {
+        use crate::arena::ease;
+        let t = s.hurt as f32 - crate::sim::FALL_IMPACT as f32;
+        if t < 0. {
+            return;
+        }
         let x = self.w * 0.5;
-        let y = self.h * 0.5 - 224.;
-        self.title(
-            y,
-            "SIGNAL LOST",
-            "RUN ENDED",
-            "DODGE THE FLASH. CHANGE YOUR BUILD. GO AGAIN.",
-            RED,
-        );
-        let minutes = s.time / 3600;
-        let seconds = s.time / 60 % 60;
-        let line = format!(
-            "ROUND {:02}   /   KILLS {}   /   {} CR EARNED   /   {:02}:{:02}",
-            s.wave, s.kills, s.earned, minutes, seconds
-        );
-        self.fit(x, y + 244., 24., self.w - 90., WHITE, &line);
-        self.tag(x, y + 338., GOLD, "ENTER   NEW RUN");
+        let y = self.h * 0.5;
+        let span = (self.w - 102.).min(818.);
+        let motion = f32::from(s.prefs.motion) / 100.;
+        let home = ease(t, 0., 20.);
+        let shock = (1. - home) * motion;
+        let head = y - 208.;
+        for d in [-1., 1.] {
+            let anchor = x + d * 107.;
+            let k = (span * 0.5 - 107.) * home;
+            let mut a = [anchor, head + 12.];
+            for (u, v) in [
+                (0.18, 0.),
+                (0.24, 6.),
+                (0.29, -16.),
+                (0.33, 11.),
+                (0.4, 0.),
+                (1., 0.),
+            ] {
+                let b = [anchor + d * k * u, head + 12. + v * home];
+                self.line(a, b, 3., RED);
+                a = b;
+            }
+        }
+        self.centered(x, head, 22., RED, "SIGNAL LOST");
+        if t < 9. {
+            return;
+        }
+        let entry = (1. - ease(t, 9., 21.)) * motion;
+        let cap = (span / width(1., "RUN ENDED")).min(126.) * (1. + entry * 0.20);
+        let title = y - 86. - cap * 0.5;
+        self.centered(x - 6. - shock * 48., title + 13., cap, RED, "RUN ENDED");
+        self.centered(x + shock * 28., title, cap, WHITE, "RUN ENDED");
+        if t < 24. {
+            return;
+        }
+        let stats = [
+            ("ROUND", format!("{:02}", s.wave)),
+            ("KILLS", s.kills.to_string()),
+            ("CREDITS", s.earned.to_string()),
+            (
+                "TIME",
+                format!("{:02}:{:02}", s.time / 3600, s.time / 60 % 60),
+            ),
+        ];
+        let w = span * 0.25;
+        for (i, (label, value)) in stats.iter().enumerate() {
+            let u = t - 24. - i as f32 * 4.;
+            if u < 0. {
+                continue;
+            }
+            let cx = x + (i as f32 - 1.5) * w;
+            let top = y + 24. + 22. * motion * (1. - ease(u, 0., 11.));
+            if i != 0 {
+                self.slab(cx - w * 0.5 - 11., top + 6., 24., 70., STEEL);
+            }
+            self.centered(cx, top, 18., COOL, label);
+            self.fit(cx, top + 29., 43., w - 40., WHITE, value);
+        }
+        if t >= 49. {
+            let top = y + 166. + (1. - ease(t, 49., 63.)) * 18. * motion;
+            let width = width(26., "ENTER   /   NEW RUN") + 84.;
+            let rect = Slab::within([x - width * 0.5, top, width, 62.]);
+            self.paint(rect.part(-4., 7., rect.w, rect.h), 0xA62630, 1.);
+            self.paint(rect, GOLD, 1.);
+            self.centered(x, top + 17., 26., INK, "ENTER   /   NEW RUN");
+        }
     }
 
     fn controls(&mut self, s: &State) {
