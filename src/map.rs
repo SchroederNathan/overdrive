@@ -5,6 +5,7 @@ use super::*;
 const LAND: [u32; 4] = [0x28534E, 0x274A67, 0x663F37, 0x41395E];
 const ACCENT: [u32; 4] = [0x88F2BE, 0x8BCDF7, 0xFFAA75, 0xCEA9FC];
 const WATER: u32 = 0x2AC2E5;
+const BRIDGE: u32 = 0xFFDB8B;
 
 #[derive(Clone, Copy)]
 struct Chart {
@@ -21,8 +22,27 @@ impl Chart {
         ]
     }
 
-    fn district(self, index: usize) -> [f32; 2] {
-        self.pin([-378., [17., 242., 578., 710.][index]])
+    // Fit names into open ground between bridges, pads and the Court.
+    fn district(self, index: usize) -> [f32; 4] {
+        let [x, y] = self.pin([[-230., 65.], [-160., 275.], [285., 550.], [-280., 835.]][index]);
+        let size = self.side * 0.024;
+        [
+            x,
+            y,
+            width(size, DISTRICTS[index]) + size * 1.25,
+            size * 1.8,
+        ]
+    }
+
+    fn bridge(self, span: &world::Span) -> [[f32; 2]; 2] {
+        // Extend the planks to the middle of the roof so both incoming
+        // and outgoing decks meet at the same point on the chart.
+        span.ends.map(|[x, y, _]| {
+            let b = world::nearby(x, y, 0.)
+                .next()
+                .expect("missing bridge landing; fix: anchor each end to a ledge");
+            self.pin([b.x, b.y])
+        })
     }
 }
 
@@ -128,11 +148,13 @@ impl Hud<'_> {
         }
         // Draw the track network by sampling the exact terrain material.
         // Each segment links neighbouring samples of the same warped contour.
+        const STEPS: usize = 15;
         for along_x in [false, true] {
             for lane in -5..=9 {
                 let mut prev = None;
-                for i in 0..=20 {
-                    let axis = (if along_x { -500. } else { -140. }) + 50. * i as f32;
+                for i in 0..=STEPS {
+                    let axis =
+                        (if along_x { -500. } else { -140. }) + 1000. * i as f32 / STEPS as f32;
                     let base = 96. * lane as f32;
                     let mut side = base;
                     for _ in 0..4 {
@@ -172,13 +194,19 @@ impl Hud<'_> {
             self.shape([left, top + offset, side, 1.], WHITE, 0.14, 0, 0.);
         }
 
-        // The western edge leaves the central path free for moving icons.
-        for i in 0..DISTRICTS.len() {
-            let [u, v] = c.district(i);
-            let size = 17_f32.min(side * 0.027);
-            let label = format!("0{}  {}", i + 1, DISTRICTS[i]);
-            self.slab(u - 6., v - 8., width(size, &label) + 24., size + 16., INK);
-            self.label(u + 6., v, size, ACCENT[i], &label);
+        for span in world::spans().iter().filter(|s| !s.arch()) {
+            let [a, b] = c.bridge(span);
+            self.line(a, b, 6., INK);
+            self.line(a, b, 3., BRIDGE);
+            for [x, y] in [a, b] {
+                self.mark(x, y, 7., BRIDGE, 0);
+            }
+        }
+        for (i, &label) in DISTRICTS.iter().enumerate() {
+            let [x, y, w, h] = c.district(i);
+            let size = side * 0.024;
+            self.slab(x, y, w, h, INK);
+            self.centered(x + w * 0.5, y + (h - size) * 0.5, size, ACCENT[i], label);
         }
     }
 
@@ -197,12 +225,6 @@ impl Hud<'_> {
         // the last few enemies from the same roster as the radar.
         for &[x, y, _] in world::pads() {
             let [u, v] = c.pin([x, y]);
-            if DISTRICTS.iter().enumerate().any(|(i, _)| {
-                let [a, b] = c.district(i);
-                (a - 18. ..a + 150.).contains(&u) && (b - 12. ..b + 26.).contains(&v)
-            }) {
-                continue;
-            }
             self.mark(u, v, 10., GREEN, 2);
         }
         if s.horde.remaining() <= 10 {
@@ -227,18 +249,22 @@ impl Hud<'_> {
 
     fn key(&mut self, c: Chart) {
         let y = c.top + c.side + 26.;
-        let size = 16_f32.min(c.side / 38.);
-        for (i, name) in ["COURT", "LAUNCH", "PLAYER", "HOSTILE", "FALLS"]
-            .into_iter()
-            .enumerate()
-        {
-            let x = c.left + 14. + i as f32 * c.side / 5.;
+        let size = 16_f32.min(c.side / 42.);
+        let names = ["COURT", "LAUNCH", "PLAYER", "HOSTILE", "FALLS", "BRIDGE"];
+        for (i, name) in names.into_iter().enumerate() {
+            let x = c.left + 14. + i as f32 * c.side / names.len() as f32;
             match i {
                 0 => self.mark(x, y, 19., GOLD, 6),
                 1 => self.mark(x, y, 12., GREEN, 2),
                 2 => self.mark(x, y, 17., CYAN, 4),
                 3 => self.mark(x, y, 12., RED, 1),
-                _ => self.mark(x, y, 13., WATER, 1),
+                4 => self.mark(x, y, 13., WATER, 1),
+                _ => {
+                    self.line([x - 8., y], [x + 8., y], 3., BRIDGE);
+                    for u in [x - 8., x + 8.] {
+                        self.mark(u, y, 7., BRIDGE, 0);
+                    }
+                }
             }
             self.label(x + 16., y - size * 0.5, size, WHITE, name);
         }
@@ -384,5 +410,33 @@ fn launch_points_and_royal_arena_stay_on_the_chart() {
         let [u, v] = map.pin([x, y]);
         assert!((map.left..map.left + map.side).contains(&u));
         assert!((map.top..map.top + map.side).contains(&v));
+    }
+}
+
+#[test]
+fn district_names_keep_bridges_and_launches_visible() {
+    let map = Chart {
+        left: 36.,
+        top: 54.,
+        side: 555.,
+    };
+    for (i, &label) in DISTRICTS.iter().enumerate() {
+        let [x, y, w, h] = map.district(i);
+        let check = |[u, v]: [f32; 2]| {
+            assert!(
+                !(x - 5. ..x + w + 5.).contains(&u) || !(y - 5. ..y + h + 5.).contains(&v),
+                "{label} obscures {u},{v}"
+            );
+        };
+        for s in world::spans().iter().filter(|s| !s.arch()) {
+            let [[a, b], [c, d]] = map.bridge(s);
+            for n in 0..=24 {
+                let t = n as f32 / 24.;
+                check([a + t * (c - a), b + t * (d - b)]);
+            }
+        }
+        for &[u, v, _] in world::pads() {
+            check(map.pin([u, v]));
+        }
     }
 }
