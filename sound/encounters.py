@@ -72,6 +72,19 @@ def blackout():
     write("blackout", echo(y, [(0.074, 0.16), (0.258, 0.084)]), 0.71)
 
 
+def warning():
+    # A pitched two-part warning reads through the hats without adding
+    # another bass transient to a crowded encounter.
+    t = clock(0.216)
+    x = np.zeros_like(t)
+    for when, tone in [(0, 932), (0.087, 1244)]:
+        u = np.maximum(t - when, 0)
+        p = sweep(u, tone, tone * 0.72, 0.007)
+        x += (np.sin(p) + 0.24 * np.sin(2 * p) + 0.07 * band(t, 1550, 3890)) * decay(u, 0.003, 0.036)
+    write("incoming", x, 0.34)
+
+
 if __name__ == "__main__":
     last_hit()
     blackout()
+    warning()

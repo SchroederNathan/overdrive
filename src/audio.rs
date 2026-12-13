@@ -46,7 +46,7 @@ macro_rules! cue {
     };
 }
 
-const CUES: [(&str, &[u8]); 31] = [
+const CUES: [(&str, &[u8]); 32] = [
     cue!("jump"),
     cue!("dodge"),
     cue!("land"),
@@ -78,6 +78,7 @@ const CUES: [(&str, &[u8]); 31] = [
     cue!("breacher"),
     cue!("goliath"),
     cue!("breaker"),
+    cue!("incoming"),
 ];
 
 pub fn sounds() -> Audio {
@@ -176,7 +177,8 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
             ("step", "WALK") => (name, 0.67, 0.94 + variation),
             ("step", "WALL RUN" | "TAC SPRINT") => (name, 1.0, 1.10 + variation),
             (
-                "loot" | "relay" | "level" | "win" | "gate" | "overslop" | "goliath" | "breaker",
+                "loot" | "relay" | "level" | "win" | "gate" | "overslop" | "goliath" | "breaker"
+                | "incoming",
                 _,
             ) => (name, 1.0, 1.0),
             ("arc" | "solar" | "void" | "sidewinder" | "wildfire" | "breacher", _) => {
@@ -292,6 +294,7 @@ mod tests {
             "breacher",
             "goliath",
             "breaker",
+            "incoming",
         ]
         .iter()
         .enumerate()
@@ -383,11 +386,16 @@ mod tests {
                 "{name}"
             );
             assert_eq!(mix.sounds[0].sound, SoundId::named(name));
-            // The first wave can activate during a longer reload.
-            let items = mix
+            // The first wave can activate and lock on during a longer reload.
+            let alerts = mix
                 .sounds
                 .iter()
-                .filter(|span| span.sound != SoundId::named("relay"));
+                .filter(|span| span.sound == SoundId::named("incoming"))
+                .count();
+            assert_eq!(alerts, usize::from(name == "breacher"));
+            let items = mix.sounds.iter().filter(|span| {
+                span.sound != SoundId::named("relay") && span.sound != SoundId::named("incoming")
+            });
             assert_eq!(items.count(), if name == "fang" { 1 } else { 4 }, "{name}");
             if duration > 0 {
                 let at = |frame: u32| 1 + ((frame - 1) * (duration - 1)).div_ceil(103);

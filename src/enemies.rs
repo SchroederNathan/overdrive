@@ -42,6 +42,7 @@ pub struct Bot {
 pub struct Horde {
     pub bots: [Bot; 16],
     regroup: u8,
+    alert_rest: u8,
     hazard: Option<boss::Hazard>,
 }
 
@@ -230,6 +231,41 @@ impl Bot {
 }
 
 impl Horde {
+    /// Only warn about committed attacks. A specialist can target the
+    /// player's next step, so check both the chest and its projected path.
+    pub(crate) fn incoming(&self, p: &crate::motion::Motion) -> Option<&Bot> {
+        let chest = Vec3::new(p.x, p.y, p.z + 1.);
+        self.bots
+            .iter()
+            .filter(|b| {
+                if b.hp == 0 || b.kind >= 12 || !(1..=SUPPORT_LOCK).contains(&b.charge) {
+                    return false;
+                }
+                let offset = xyz(b.aim) - chest;
+                let r = b.blast_radius();
+                let lead = Vec3::new(p.vx, p.vy, 0.) * (b.charge as f32 / 60.);
+                let closing = b.kind >= 9 && (offset - lead).length_squared() <= r * r;
+                (closing || offset.length_squared() <= r * r)
+                    && world::clear(b.center(), point(chest))
+            })
+            .min_by_key(|b| b.charge)
+    }
+
+    /// Keep a whole volley to a single audible double tap. Give the player a
+    /// full reaction window and never start a chirp right before impact.
+    pub(crate) fn alert(&mut self, p: &crate::motion::Motion) -> bool {
+        self.alert_rest = self.alert_rest.saturating_sub(1);
+        if self.alert_rest == 0
+            && self
+                .incoming(p)
+                .is_some_and(|b| (24..=32).contains(&b.charge))
+        {
+            self.alert_rest = 36;
+            return true;
+        }
+        false
+    }
+
     pub fn remaining(&self) -> u32 {
         self.bots.iter().filter(|b| b.hp > 0).count() as u32
     }
@@ -1516,6 +1552,29 @@ mod tests {
             warm.tick([0.; 3], t);
         }
         assert!(cold.bots[0].y > warm.bots[0].y + 1.0);
+    }
+
+    #[test]
+    fn alert_tracks_the_earliest_real_threat_and_drops_when_the_player_breaks_away() {
+        let mut h = Horde::default();
+        let mut p = crate::motion::Motion::default();
+        for (slot, kind, charge) in [(0, 9, 37), (1, 4, 30), (2, 6, 18), (3, 12, 2)] {
+            let mut b = unit(kind, 0., 2.);
+            b.aim = [0., 0., 1.];
+            b.charge = charge;
+            h.bots[slot] = b;
+        }
+        assert_eq!(h.incoming(&p).unwrap().kind, 6);
+        h.bots[2].hp = 0;
+        assert_eq!(h.incoming(&p).unwrap().kind, 4);
+        h.bots[1].charge = 0;
+        assert!(h.incoming(&p).is_none());
+        p.x = -6.;
+        p.vx = 10.;
+        h.bots[0].charge = 36;
+        assert_eq!(h.incoming(&p).unwrap().kind, 9);
+        p.vx = -10.;
+        assert!(h.incoming(&p).is_none());
     }
 
     #[test]

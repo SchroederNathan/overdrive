@@ -488,6 +488,9 @@ impl State {
             false
         };
         let hit = fire && self.attack();
+        if self.health > 0 && self.horde.alert(&self.body) {
+            self.events |= 1 << 31;
+        }
         if self.horde.remaining() < before.remaining() {
             self.settle(&before);
             if self.horde.remaining() == 0 && self.health > 0 {

@@ -79,7 +79,18 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::pin(Pin::default()))
-    .step(Step::advance(46))
+    .step(Step::advance(3))
+    .expect(Expect::world(Condition::new(
+        "a committed shot sounds one warning before impact",
+        |r| {
+            let s = r.resource::<State>();
+            ConditionValue::new(
+                s.events & (1 << 31) != 0,
+                format!("time {}, events {}", s.time, s.events),
+            )
+        },
+    )))
+    .step(Step::advance(43))
     .step(Step::axis(P, "look", [-0.47, 0.045]))
     .step(Step::axis(P, "look", [0.0, 0.0]))
     .step(Step::press(P, "fire"))
@@ -520,6 +531,44 @@ fn a_fatal_hit_plays_once_then_only_the_fall_clock_advances() {
     assert!(levels[156..].iter().all(|m| m.rms < 0.0001));
     let fresh = tap(&mut sim, "retry");
     assert_eq!((fresh.health, fresh.wave, fresh.events), (100, 0, 0));
+}
+
+#[test]
+fn offscreen_warnings_have_a_reaction_window_and_share_one_sound_budget() {
+    let mut sim = game();
+    let mut last = None;
+    let mut hits = 0;
+    let mut warnings = 0;
+    for _ in 0..900 {
+        let s = step(&mut sim, 1);
+        if s.health == 0 {
+            break;
+        }
+        if s.events & (1 << 31) != 0 {
+            if let Some(previous) = last {
+                assert!(s.time - previous >= 36, "stacked warning at {}", s.time);
+            }
+            last = Some(s.time);
+            warnings += 1;
+            if warnings == 1 {
+                let held = tap(&mut sim, "build");
+                let rest = step(&mut sim, 60);
+                assert_eq!((held.time, rest.time, rest.events), (s.time, s.time, 0));
+                tap(&mut sim, "build");
+            }
+        }
+        if s.hurt == 0 {
+            if hits == 0 {
+                let before = last.expect("the opening shot from outside the view needs a warning");
+                assert!((30..=36).contains(&(s.time - before)));
+            }
+            hits += 1;
+        }
+    }
+    assert!(
+        warnings >= 3 && hits >= 6,
+        "hits {hits}, warnings {warnings}"
+    );
 }
 
 #[test]
