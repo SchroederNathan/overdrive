@@ -144,3 +144,53 @@ mod tests {
         assert!(links.iter().all(|&n| n >= 4), "unserved district {links:?}");
     }
 }
+
+#[test]
+fn every_plank_bridge_has_a_clear_corridor_through_the_terrain() {
+    use super::floor;
+    for s in spans().iter().filter(|s| !s.arch()) {
+        let [x, y, _] = s.center;
+        let [u, v] = s.axis;
+        let steps = (s.half * 8.).ceil() as usize;
+        for i in 0..=steps {
+            let t = s.half * (i as f32 * 2. / steps as f32 - 1.);
+            for across in [-0.79, 0., 0.79] {
+                let px = x + t * u - across * v;
+                let py = y + t * v + across * u;
+                let top = s.top_at(px, py).unwrap();
+                if s.ends.iter().any(|&[a, b, z]| {
+                    let host = nearby(a, b, 0.).next().unwrap();
+                    (px - host.x).abs() <= host.hx
+                        && (py - host.y).abs() <= host.hy
+                        && z == host.top
+                }) {
+                    continue;
+                }
+                assert!(
+                    top > floor(px, py) + 1.8,
+                    "crossing {} hits a cliff at {px},{py}",
+                    s.crossing
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn stone_arches_have_their_own_rock_or_basalt_supports() {
+    use super::reserved;
+    let mut seen = Vec::new();
+    for a in spans().iter().filter(|s| s.arch()) {
+        for p in a.ends {
+            let b = nearby(p[0], p[1], 0.).next().unwrap();
+            assert!(
+                matches!(b.kind, 0 | 3) && !landing(b.x, b.y) && !seen.contains(&p),
+                "arch {} shares an occupied support {b:?}",
+                a.crossing
+            );
+            assert!(!reserved(b.x, b.y, b.hx.max(b.hy)));
+            seen.push(p);
+        }
+    }
+    assert_eq!(seen.len(), 42);
+}

@@ -413,6 +413,9 @@ impl Scenery {
             foundations.push(self.0.len());
             self.styled(id, [x, y, b.base], [w, d, high], 0., finish, range);
 
+            let bearing = spans()
+                .iter()
+                .any(|s| s.arch() && s.ends.contains(&[x, y, z]));
             let side = if i % 2 == 0 { 1. } else { -1. };
             if b.kind == 1 {
                 self.depot(b, i, area, rand);
@@ -433,6 +436,9 @@ impl Scenery {
                     for s in [-1., 1.] {
                         let angle = if s > 0. { 0. } else { PI };
                         if (i % 3 != 0 && s < 0.) || i % 4 == 1 {
+                            if bearing {
+                                continue;
+                            }
                             let k = (w / 6.8).min(1.23);
                             self.put(
                                 39,
@@ -454,6 +460,7 @@ impl Scenery {
                         }
                     }
                     if i % 3 == 0
+                        && !bearing
                         && !landing(x, y)
                         && !spans()
                             .iter()
@@ -507,23 +514,40 @@ impl Scenery {
                     // Spillway gates and their paired basalt fans already
                     // own their shelves. Draw the usual random sizes before
                     // filtering so an edit here cannot reshuffle the valley.
-                    let temple = sanctuary(b);
+                    let occupied = bearing || sanctuary(b);
                     let u = x + side * b.hx * 0.31;
                     if area == 1 && i % 3 == 1 {
                         let k = 0.78 + rand() * 0.65;
                         let angle = rand() * 1.2 - 0.55;
-                        if b.kind == 4 {
+                        if !occupied && b.kind == 4 {
                             // Rear of the intake, behind the two smaller fans.
                             self.put(37, [x, y + 2.96, z], [k.min(1.03); 3], angle * 0.35, 324.);
-                        } else {
+                        } else if !occupied {
                             self.put(37, [u, y, z], [k; 3], angle, 324.);
                         }
                     } else if area == 2 && i % 3 == 0 {
                         let k = 0.81 + rand() * 0.45;
-                        self.put(27, [x, y, z], [k; 3], rand() * 6., 314.);
+                        let mut yaw = rand() * 6.;
+                        // Run the boom parallel to any deck at hook height.
+                        // Its counterweight sweeps behind the tower as well.
+                        for s in spans().iter().filter(|s| !s.arch()) {
+                            let [u, v] = s.axis;
+                            let [cx, cy, cz] = s.center;
+                            let along = (x - cx) * u + (y - cy) * v;
+                            let gap = (x - cx) * v - (y - cy) * u;
+                            if along.abs() < s.half + 19. * k
+                                && gap.abs() < 19. * k
+                                && (cz - z - 18. * k).abs() < 8. * k
+                            {
+                                yaw = atan2(-v, u);
+                            }
+                        }
+                        if !occupied {
+                            self.put(27, [x, y, z], [k; 3], yaw, 314.);
+                        }
                     } else if i % 5 == 2 {
                         let angle = rand();
-                        if !temple {
+                        if !occupied {
                             // Small shelves get a single shelter. A wider
                             // shelf also has room to anchor the guy wires.
                             let k = (b.hx * 0.30).min(b.hy * 0.32).min(1.);
@@ -555,7 +579,7 @@ impl Scenery {
                     } else {
                         let k = 0.73 + rand() * 1.03;
                         let (yaw, style) = (rand() * 6., area as f32 + rand());
-                        if !temple {
+                        if !occupied {
                             let row = if b.kind == 4 && area == 2 {
                                 y + 2.65
                             } else {
@@ -577,7 +601,8 @@ impl Scenery {
                     let v = y + (rand() - 0.5) * d * 0.75;
                     let k = 1.19 + rand() * 1.72;
                     let angle = rand() * 6.;
-                    if !sanctuary(b)
+                    if !bearing
+                        && !sanctuary(b)
                         && self.0[details..].iter().all(|d| {
                             let (id, [a, b, _], scale, _) = d.item.placement();
                             let r = match id {
