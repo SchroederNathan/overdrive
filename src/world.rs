@@ -582,7 +582,7 @@ pub fn pads() -> &'static [[f32; 3]] {
             let mut best = 0.87;
             let mut pick = None;
             for k in 0..12 {
-                let angle = (i * 13 + k * 5) as f32 * 0.5235988;
+                let angle = (i * 13 + k * 5) as f32 * std::f32::consts::FRAC_PI_6;
                 let (sn, cs) = exact_game_core::math::sin_cos(angle);
                 let x = cx + 14.5 * sn;
                 let y = cy + 14.5 * cs;

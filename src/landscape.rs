@@ -236,6 +236,7 @@ pub struct Decor {
 
 // Outlet centre and width in metres, measured along each lip in FALLS.
 // The falling sheets, splash particles and foam atlas share this survey.
+#[expect(clippy::approx_constant, reason = "3.14 m is an outlet width")]
 const SPILLWAYS: [&[[f32; 2]]; FALLS.len()] = [
     &[[0., 7.7]],
     &[[-1.41, 5.1], [3.11, 1.89]],
