@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn every_region_has_a_distinct_canopy_and_understory() {
-        let mut sorted = vec![Vec::new(); 101];
+        let mut sorted = vec![Vec::new(); crate::landscape::DISTANT_WALL];
         let mut seen = [false; 6];
         for [x, y] in world::STARTS.into_iter().chain(world::FALLS) {
             let mut body = Motion::default();

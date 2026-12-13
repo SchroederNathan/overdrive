@@ -865,6 +865,127 @@ def housing():
     finish()
 
 
+def punt():
+    """A moored hull for the four floating stalls. The stall deck starts at z=0."""
+    begin("31   Canal Exchange • moored river punt")
+
+    # The sheer rises at both ends. Keep a flat bed under the shop,
+    # with overlapping planks and a dark rubbing strip at the waterline.
+    def strake(lo, hi, w, color):
+        def station(x, width, dz):
+            return [
+                (x, -width, lo + dz),
+                (x, width, lo + dz),
+                (x, width, hi + dz),
+                (x, -width, hi + dz),
+            ]
+
+        loft(
+            [
+                station(x, w * k, z)
+                for x, k, z in [
+                    (-2.96, 0.73, 0.25),
+                    (-2.61, 0.92, 0.084),
+                    (-2.05, 1, 0),
+                    (2.05, 1, 0),
+                    (2.61, 0.92, 0.084),
+                    (2.96, 0.73, 0.25),
+                ]
+            ],
+            color,
+        )
+
+    strake(-0.647, -0.306, 1.072, OX)
+    strake(-0.325, -0.128, 1.157, CEDAR)
+    strake(-0.144, 0.022, 1.199, OAK)
+    strake(-0.174, -0.132, 1.206, BEAM)
+    strake(0.0, 0.113, 1.245, BRASS)
+    for s in (-1, 1):
+        # Two separate fore and aft thwarts and armour on the upturned ends.
+        box(s * 2.325, 0, 0.142, 0.51, 2.12, 0.14, CEDAR, 0.046)
+        box(s * 2.745, 0, 0.239, 0.34, 1.93, 0.135, OAK, 0.05)
+        box(s * 2.951, 0, 0.291, 0.136, 1.81, 0.16, SEA, 0.044)
+        for t in (-1, 1):
+            box(s * 2.91, t * 0.793, 0.29, 0.227, 0.275, 0.224, RIM, 0.046)
+            tube(
+                (s * 2.91, t * 0.793, 0.40),
+                (s * 2.91, t * 0.793, 0.438),
+                0.071,
+                IRON,
+                n=6,
+            )
+            # Lashed uprights, two turns of hemp outside each rail.
+            for z in (0.39, 0.455):
+                tube(
+                    (s * 1.54, t * 0.72, z),
+                    (s * 1.54, t * 0.72, z + 0.057),
+                    0.149,
+                    GOLD,
+                    n=8,
+                )
+            for x in (1.50, 1.592):
+                path(
+                    [
+                        (s * x, t * 0.78, 0.392),
+                        (s * x, t * 1.206, 0.299),
+                        (s * x, t * 1.272, 0.084),
+                        (s * x, t * 1.176, -0.373),
+                    ],
+                    0.047,
+                    "EAB570",
+                )
+    # One end tied to a submerged pile. Hang a pair of fenders on the other.
+    x, y = 2.42, 1.76
+    tube((x, y, -1.26), (x, y, 1.27), 0.187, CEDAR, 0.166, 8)
+    for z, r, h, c in [
+        (-0.12, 0.201, 0.14, SEA),
+        (0.49, 0.217, 0.23, OX),
+        (0.62, 0.227, 0.092, GOLD),
+        (1.13, 0.194, 0.082, BRASS),
+        (1.22, 0.20, 0.118, SEA),
+        (1.34, 0.113, 0.058, ICE),
+    ]:
+        tube((x, y, z), (x, y, z + h), r, c, n=8)
+    for sign in (-1, 1):
+        path(
+            [
+                (1.54, 0.72, 0.49),
+                (1.97, 1.11 + sign * 0.09, 0.351),
+                (x + sign * 0.18, y, 0.64),
+            ],
+            0.035,
+            "EAB570",
+        )
+        u = -2.368 + sign * 0.15
+        tube((u, -0.946, 0.234), (u, -1.222, 0.062), 0.033, BEAM, n=5)
+        tube(
+            (u, -1.222, -0.219),
+            (u, -1.222, 0.073),
+            0.118,
+            ORANGE if sign < 0 else TURQ,
+            0.094,
+            8,
+        )
+        tube((u, -1.222, -0.144), (u, -1.222, -0.064), 0.123, PEARL, n=8)
+    # Broken crescents of foam. Only these strokes follow the ripples.
+    kit.joint = 1
+    for j in range(12):
+        a = tau * j / 12
+        points = [
+            ((3.32 + r) * cos(a + b), (1.664 + r) * sin(a + b), -0.219)
+            for r, b in [
+                (0, 0),
+                (0, 0.178),
+                (0.092, 0.32),
+                (0, 0.445),
+                (-0.051, 0.32),
+                (-0.053, 0.18),
+            ]
+        ]
+        solid(points, [(0, 1, 2, 3, 4, 5)], "BCF8FA")
+    finish()
+
+
 def bake():
     waterworks()
     airfield()
@@ -874,7 +995,8 @@ def bake():
     import wilds
 
     wilds.build()
-    assert len(kit.models) == 30, (
+    punt()
+    assert len(kit.models) == 31, (
         "fix: synchronize the Basin model list with src/landscape/districts.rs"
     )
     scene = bpy.data.scenes.new("OVERSLOP • Pressure network")

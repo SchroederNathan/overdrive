@@ -74,7 +74,7 @@ fn sheet_ink_skips_the_diagonal() {
 pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     let mut kit = models(r, field_parts(), false);
     assert!(
-        kit.len() == 101,
+        kit.len() == DISTANT_WALL,
         "incomplete field kit; fix: bake the full Blender library"
     );
     // Keep the painted corners and coping at range. The corrugations
@@ -90,7 +90,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     kit
 }
 
-pub(crate) const DISTANT_WALL: usize = 101;
+pub(crate) const DISTANT_WALL: usize = PUNT + 1;
 
 fn shell(faces: &[u8], offset: usize) -> Vec<u8> {
     let paint = [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][offset];

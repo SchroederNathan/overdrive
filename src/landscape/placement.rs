@@ -390,6 +390,39 @@ fn floating_sunbursts_touch_the_water_across_the_whole_cluster() {
 }
 
 #[test]
+fn moored_stalls_ride_above_the_water_and_keep_the_crossing_open() {
+    let mut boats = 0;
+    for d in scenery().iter().filter(|d| d.id == MARKET) {
+        let (_, [x, y, z], size, yaw) = d.item.placement();
+        let Some(level) = water(x, y) else {
+            continue;
+        };
+        assert!(z > level + 0.2, "deck submerged at {x},{y}");
+        let hull = scenery()
+            .iter()
+            .find(|d| d.item.placement() == (PUNT, [x, y, z], size, yaw))
+            .expect("floating market has no hull");
+        assert!(hull.distance >= d.distance);
+        let mut post = false;
+        let mut keel = false;
+        for [u, v, h] in vertices(hull.item) {
+            assert_eq!(water(u, v), Some(level), "beached punt at {u},{v}");
+            assert!(path(u, v) > 0.12, "market across a ford at {u},{v}");
+            if h < level - 1. {
+                post = true;
+                assert!(h < ground(u, v), "unsupported mooring at {u},{v}");
+            } else if h < level - 0.1 {
+                keel = true;
+                assert!(h > ground(u, v) + 0.08, "grounded hull at {u},{v}");
+            }
+        }
+        assert!(post && keel);
+        boats += 1;
+    }
+    assert_eq!(boats, 4);
+}
+
+#[test]
 fn lamps_and_pennants_have_headroom_from_post_to_post() {
     let mut flags = 0;
     for d in scenery().iter().filter(|d| matches!(d.id, 52 | 88)) {

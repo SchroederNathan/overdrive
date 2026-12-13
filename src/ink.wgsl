@@ -163,6 +163,12 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let gust=sin(breeze+p.z*.92)+.32*sin(breeze*2.5+p.x);
                 p.x+=select(.027,.093,model>=94.)*gust*max(p.z,0.);
                 p.z+=.035*gust*abs(p.y);
+            }else if model==101. && id== -2. {
+                // The punt is lashed to the pile. Ripples spread away
+                // from its chines in the horizontal plane of the pool.
+                let swell=.5+.5*sin(2.4*tm+t.at.x+p.x*1.83+p.y);
+                p=vec3f(p.xy*(.985+.083*swell),p.z);
+                color=mix(vec3f(.202,.797,.866),vec3f(.93,1.,1.),swell);
             }
             if model==65. || (model==68. && o.local.y< -.47 && o.local.z>4.8) {
                 let hub=vec2f(0.,select(0.,6.57,model==68.));
@@ -521,7 +527,9 @@ fn sunlight(uv:vec2f)->vec3f {
             rgb=mix(rgb,vec3f(.47,.583,.166)*(.47+.51*band+.19*plate(rock,.5,.024)+trace.a),moss*.95);
         }
         if model==24. || model==51. {rgb*=sunlight(pos.xy);}
-    }else if (model>=71. && model<=89.) || model==98. {
+    }else if model==101. && id== -2. {
+        rgb=c;
+    }else if (model>=71. && model<=89.) || model==98. || model==101. {
         rgb=metalwork(o,rgb,n,band,dist);
     }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);

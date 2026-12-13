@@ -30,6 +30,7 @@ const LILY: usize = 97;
 const BASALT: usize = 98;
 pub(super) const MESA: usize = 99;
 pub(super) const PEAKS: usize = 100;
+pub(super) const PUNT: usize = 101;
 
 type Mark = [i16; 2];
 // These positions identify a shelf, not an absolute height. If a roof moves
@@ -263,15 +264,21 @@ impl Scenery {
                     }
                 }
             }
-            if matches!(i, 2 | 3 | 5 | 6) {
-                let v = y - p.length * 0.65;
-                self.put(
-                    MARKET,
-                    [x, v, p.level - 0.086],
-                    [1.17; 3],
-                    0.48 * if i % 2 == 0 { 1. } else { -1. },
-                    186.,
-                );
+            // The old berths all sat in the centre of the pool, sometimes
+            // right on a crossing. Tie up along the bank, facing open water.
+            let berth = match i {
+                2 => Some((8., 18.66, 0.41)),
+                3 => Some((14., 34.84, 1.2)),
+                5 => Some((-8., 21.14, -0.93)),
+                6 => Some((-6., 42.86, -1.36)),
+                _ => None,
+            };
+            if let Some((across, down, yaw)) = berth {
+                let k = 1.17;
+                let deck = [x + across, y - down, p.level + 0.23 * k];
+                for id in [PUNT, MARKET] {
+                    self.put(id, deck, [k; 3], yaw, 186.);
+                }
             }
             if district <= 1 && i % 2 == 0 {
                 for j in 0..5 {
