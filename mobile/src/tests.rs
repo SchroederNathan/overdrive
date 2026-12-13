@@ -103,6 +103,79 @@ fn build_touches_buy_from_all_three_tabs_and_never_bleed_into_play() {
 }
 
 #[test]
+fn every_mixed_mod_card_responds_on_inset_phones_and_tablets() {
+    use game::build::{defense::*, ROLLING};
+    // Tap the purchase strips in platform coordinates. Use independent
+    // samples from each screen so regressions in the sheet transform fail.
+    for (w, h, safe, xs, ys) in [
+        (
+            844.,
+            390.,
+            [47., 0., 47., 21.],
+            [265., 430., 594.],
+            [137., 197., 257.],
+        ),
+        (
+            2400.,
+            1080.,
+            [77., 0., 0., 33.],
+            [758., 1222., 1686.],
+            [388., 558., 729.],
+        ),
+        (
+            1024.,
+            768.,
+            [0., 0., 0., 20.],
+            [210., 530., 850.],
+            [280., 398., 516.],
+        ),
+    ] {
+        for (slot, module) in [
+            None,
+            Some(MEND),
+            Some(DYNAMO),
+            Some(PACEMAKER),
+            None,
+            Some(BACKFEED),
+            Some(FAILSAFE),
+            Some(SIPHON),
+            None,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut r = Run::new();
+            r.pad.resize(w, h, safe);
+            r.tap(safe[0] + h * 0.28, h * 0.15);
+            let before = r.state();
+            assert!(before.choosing && before.shop.tab == 0);
+            let offer = before.offer(slot);
+            r.tap(xs[slot % 3], ys[slot / 3]);
+            let s = r.state();
+            assert!(s.choosing && s.shop.tab == 0);
+            assert_eq!((s.time, s.shots), (before.time, 0));
+            let paid = before.credits - s.credits;
+            if let Some(id) = module {
+                assert_eq!(offer.name, MODULES[id].name);
+                if id == BACKFEED {
+                    assert_eq!(s.shop.message(), "EQUIP A POWER FIRST");
+                    assert_eq!((s.defense, paid), (before.defense, 0));
+                } else {
+                    assert_eq!(s.defense.rank[id], 1, "{w}x{h} {}", offer.name);
+                    assert_eq!(s.defense.count(), 1);
+                    assert_eq!(paid, offer.price);
+                }
+                assert_eq!(s.perks, 0);
+            } else {
+                assert!(ROLLING.contains(&slot));
+                assert!(s.has(offer.id), "{w}x{h} {}", offer.name);
+                assert_eq!((s.defense.count(), paid), (0, offer.price));
+            }
+        }
+    }
+}
+
+#[test]
 fn background_cancels_a_held_trigger_and_a_new_life_needs_its_own_tap() {
     let mut r = Run::new();
     r.touch(3, Down, 1572., 525.);
