@@ -245,8 +245,9 @@ impl State {
                 self.deploy = self.deploy.saturating_sub(30);
             }
             if self.has(1) && self.body.speed() > 8. && self.health > 0 {
-                self.health = (self.health + 2).min(self.max_health());
+                self.heal(2);
             }
+            self.siphon();
         }
     }
 
@@ -257,7 +258,10 @@ impl State {
         let hit = damage.min(40);
         let loss = self.absorb(hit);
         self.health = self.health.saturating_sub(loss);
-        self.wounded |= loss > 0;
+        if loss > 0 {
+            self.wounded = true;
+            self.emergency_shield();
+        }
         self.hurt = 0;
         self.events |= 512;
         if self.health == 0 && self.has(16) && !self.revive {

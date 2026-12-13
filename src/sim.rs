@@ -210,6 +210,7 @@ impl State {
     }
     pub fn level(&self) -> u32 {
         self.perks.count_ones()
+            + self.defense.rank.iter().map(|&n| u32::from(n)).sum::<u32>()
             + self.tier.iter().sum::<u32>()
             + self.power_tier.iter().sum::<u32>()
     }
@@ -252,8 +253,7 @@ impl State {
         self.events |= if arena::royal(self.wave) { 4096 } else { 128 };
         self.payout();
         self.restock();
-        self.health =
-            (self.health + if self.wave.is_multiple_of(5) { 20 } else { 6 }).min(self.max_health());
+        self.heal(if self.wave.is_multiple_of(5) { 20 } else { 6 });
     }
     pub(crate) fn equip(&mut self, id: usize) {
         if self.has(14) && self.swap_lock == 0 && self.weapon as usize != id {
@@ -446,6 +446,7 @@ impl State {
             return (false, false);
         }
         self.round_age = self.round_age.saturating_add(1);
+        let previous = [self.body.x, self.body.y];
         let was_running = self.body.mode() == "WALL RUN";
         self.update_motion(input);
         if self.wait > 0 {
@@ -464,6 +465,7 @@ impl State {
         self.inventory(input);
         let before = self.horde;
         crate::powers::tick(self, c.pressed("deploy"));
+        self.advance_defense(previous);
         self.apply_mods(was_running);
         let p = self.body;
         let damage = self.horde.tick_in_view(

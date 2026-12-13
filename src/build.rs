@@ -35,6 +35,7 @@ pub struct Shop {
     pub pointer: bool,
     pub(crate) block_fire: bool,
     pub sold: u8,
+    supplies: u8,
     cards: [u8; 3],
     rolls: u32,
     feedback: u8,
@@ -49,6 +50,7 @@ impl Default for Shop {
             pointer: false,
             block_fire: false,
             sold: 0,
+            supplies: 0,
             cards: [0, 3, 8],
             rolls: 0,
             feedback: 0,
@@ -72,6 +74,9 @@ impl Shop {
             "SUPPLY CLAIMED",
             "SERVICE UNAVAILABLE",
             "SOLD OUT",
+            "DEFENSE INSTALLED",
+            "BOTH DEFENSE SLOTS FILLED",
+            "EQUIP A POWER FIRST",
         ][self.feedback as usize]
     }
     fn notify(&mut self, n: u8) {
@@ -90,60 +95,68 @@ pub struct Offer {
 }
 
 impl State {
+    fn service(&self, i: usize) -> Offer {
+        let (name, detail, price) = [
+            ("PIT STOP", "Repair 25 missing HP.", 75),
+            ("RESERVE", "Fill shield to 30.", 110),
+            ("OVERCLOCK", "Next 3 powers recharge in half the time.", 130),
+        ][i];
+        let status = if self.shop.supplies & (1 << i) != 0 {
+            "SOLD"
+        } else {
+            match i {
+                0 if self.health == self.max_health() => "FULL HEALTH",
+                1 if self.stored_shield() >= defense::SHIELD_CAP => "FULL SHIELD",
+                2 if self.power == 0 => "EQUIP A POWER",
+                2 if self.overclock > 0 => "ALREADY ACTIVE",
+                _ => "BUY",
+            }
+        };
+        Offer {
+            id: PERKS.len() + i,
+            name,
+            detail,
+            tag: "SERVICE",
+            status,
+            price,
+        }
+    }
+
     pub fn offer(&self, i: usize) -> Offer {
-        let id = if self.shop.tab == 1 { CARDS[i] } else { i + 1 };
+        if self.shop.tab == 3 {
+            return self.defense_offer(i);
+        }
         if self.shop.tab == 0 {
-            let full = self.perks.count_ones() >= 8;
-            let id = if full {
-                18 + i
-            } else {
-                self.shop.cards[i] as usize
+            if self.perks.count_ones() >= 8 {
+                return self.service(i);
+            }
+            let id = self.shop.cards[i] as usize;
+            let (name, detail) = PERKS[id];
+            let tag = match id {
+                0 | 2 | 7 => "MOBILITY",
+                1 | 4 | 16 => "SURVIVAL",
+                8..=11 => "POWER",
+                12 | 17 => "CREDITS",
+                _ => "COMBO",
             };
-            let (name, detail, tag, price) = if full {
-                [
-                    ("PIT STOP", "Repair 25 missing HP.", "SERVICE", 75),
-                    ("RESERVE", "Store a 30 HP shield.", "SERVICE", 110),
-                    (
-                        "OVERCLOCK",
-                        "Next 3 powers recharge in half the time.",
-                        "SERVICE",
-                        130,
-                    ),
-                ][i]
-            } else {
-                let (name, detail) = PERKS[id];
-                let tag = match id {
-                    0 | 2 | 7 => "MOBILITY",
-                    1 | 4 | 16 => "SURVIVAL",
-                    8..=11 => "POWER",
-                    12 | 17 => "CREDITS",
-                    _ => "COMBO",
-                };
-                let base = [
-                    75, 85, 65, 85, 95, 70, 65, 65, 80, 65, 95, 85, 65, 70, 65, 70, 95, 60,
-                ][id];
-                (name, detail, tag, base + self.perks.count_ones() * 15)
-            };
+            let base = [
+                75, 85, 65, 85, 95, 70, 65, 65, 80, 65, 95, 85, 65, 70, 65, 70, 95, 60,
+            ][id];
             let status = if self.shop.sold & (1 << i) != 0 {
                 "SOLD"
             } else {
-                match id {
-                    18 if self.health == self.max_health() => "FULL HEALTH",
-                    19 if self.stored_shield() >= defense::SHIELD_CAP => "FULL SHIELD",
-                    20 if self.power == 0 => "EQUIP A POWER",
-                    20 if self.overclock > 0 => "ALREADY ACTIVE",
-                    _ => "BUY",
-                }
+                "BUY"
             };
             return Offer {
                 id,
                 name,
                 detail,
                 tag,
-                price,
+                price: base + self.perks.count_ones() * 15,
                 status,
             };
         }
+        let id = if self.shop.tab == 1 { CARDS[i] } else { i + 1 };
         let (name, detail, tag, rank, current, cost) = if self.shop.tab == 1 {
             (
                 NAMES[id],
@@ -187,7 +200,7 @@ impl State {
         20 + self.shop.rolls.min(8) * 10
     }
     pub(crate) fn restock(&mut self) {
-        self.shop.sold = 0;
+        self.shop.supplies = 0;
         self.shop.rolls = 0;
         self.deal();
     }
@@ -241,7 +254,11 @@ impl State {
     fn buy(&mut self, i: usize) {
         let item = self.offer(i);
         let id = item.id;
-        if self.shop.tab == 0 {
+        if self.shop.tab == 3 && id < PERKS.len() {
+            self.install_defense(item);
+            return;
+        }
+        if matches!(self.shop.tab, 0 | 3) {
             if item.status != "BUY" {
                 self.shop.notify(if item.status == "SOLD" { 9 } else { 8 });
                 return;
@@ -249,22 +266,23 @@ impl State {
             if !self.pay(item.price) {
                 return;
             }
-            self.shop.sold |= 1 << i;
-            match id {
-                18 => self.health = (self.health + 25).min(self.max_health()),
-                19 => self.shield(defense::SHIELD_CAP),
-                20 => self.overclock = 3,
-                _ => {
-                    self.perks |= 1 << id;
-                    if id == 8 {
-                        self.deploy = self.deploy * 3 / 4;
-                    }
-                    if self.perks.count_ones() == 8 {
-                        self.shop.sold = 0;
-                    }
+            if id >= PERKS.len() {
+                let service = id - PERKS.len();
+                self.shop.supplies |= 1 << service;
+                match service {
+                    0 => self.heal(25),
+                    1 => self.shield(defense::SHIELD_CAP),
+                    _ => self.overclock = 3,
                 }
+                self.shop.notify(7);
+            } else {
+                self.shop.sold |= 1 << i;
+                self.perks |= 1 << id;
+                if id == 8 {
+                    self.deploy = self.deploy * 3 / 4;
+                }
+                self.shop.notify(2);
             }
-            self.shop.notify(if id >= 18 { 7 } else { 2 });
             return;
         }
         let weapon = self.shop.tab == 1;
