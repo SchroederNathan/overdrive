@@ -1,6 +1,6 @@
 # Aftershock
 
-**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [Build the mobile apps](../../mobile/README.md) · [Previous film](../slipstream/README.md)
+**[Watch Aftershock · 1080p60](../OVERSLOP-Aftershock.mp4)** · [Play OVERSLOP](https://overslop.nathanschroeder.dev) · [Build the mobile apps](../../mobile/README.md) · [Previous film](../slipstream/README.md)
 
 The first shot flies under the airships at Cloud-Reach. The camera pulls back through a monitor, follows a phone across the desk and dives into the player's swing at Oasis Falls. The same wall kick, grapple and landing run on two sets of controls.
 

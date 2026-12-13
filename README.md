@@ -1,10 +1,12 @@
 # OVERSLOP
 
-**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [iOS and Android](mobile/README.md) · [Fly over the basin · 18 seconds](video/OVERSLOP-Basin.mp4) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
+**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [Watch Aftershock · 31.5 seconds](video/OVERSLOP-Aftershock.mp4) · [iOS and Android](mobile/README.md) · [Recreate the trailer](video/aftershock/README.md)
 
 The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
-[![OVERSLOP — Watch the Slipstream trailer](docs/overslop.jpg)](video/OVERSLOP-Slipstream.mp4)
+[![OVERSLOP — Watch Aftershock on desktop, two phones and a tablet](docs/aftershock.jpg)](video/OVERSLOP-Aftershock.mp4)
+
+The same jump carries you from desktop to touch in **Aftershock**. The game renders the action. Blender puts it on the screens. For a closer look at the routes, [fly over the basin](video/OVERSLOP-Basin.mp4), [watch Slipstream](video/OVERSLOP-Slipstream.mp4) or [replay the movement chains](video/slipstream/README.md).
 
 ## Your first run
 
