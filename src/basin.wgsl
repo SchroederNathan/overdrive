@@ -168,3 +168,71 @@ fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
     }
     return rgb;
 }
+
+// The viaduct and three natural rock crossings share an open walking
+// strip. Use its local edge to turn the grass into a well-worn centre.
+fn bridgePaint(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
+    let c=o.color;
+    let model=o.info.y;
+    let p=o.world;
+    let crown=abs(o.local.y)<.1151 && n.z>.53;
+    let uv=select(vec2f(select(p.x,p.y,abs(n.x)>abs(n.y)),p.z),p.xy,crown);
+    let near=1.-smoothstep(32.,105.,d);
+    let mottle=inkWash(uv*.47);
+    let nib=paperAt(uv*.176+vec2f(.033,.045)*mottle);
+    let shade=mix(vec3f(.382,.375,.594),vec3f(1.18,1.09,.918),band);
+    if model==120. {
+        if c.g>.98 && c.b>.96 {return c;}
+        if crown {
+            let u=o.local.x*32.;
+            let t=abs(o.local.y);
+            let seams=abs(fract(u)-.5);
+            let grating=plate(seams,.426,.035);
+            let side=plate(t,.087,.0012);
+            let arrows=plate(abs(fract(u*.25+.94*t)-.5),.342,.021)*plate(t,.073,.0018);
+            let paint=mix(vec3f(.296,.378,.426),c,side);
+            let step=vec2f(u*3.5,o.local.y*80.);
+            let grid=abs(fract(vec2f(step.x+step.y,step.y-step.x))-.5);
+            let diamond=plate(min(grid.x,grid.y),.328,.055);
+            let bolts=1.-plate(length(vec2f(.5-fract(u+.14),(t-.074)*17.4)),.116,.032);
+            let arrow=plate(abs(fract(2.*u-6.*t)-.5),.278,.027)*side;
+            let patina=mix(paint,vec3f(.977,.624,.185),max(arrow,arrows)*plate(mottle,.369,.084));
+            let wet=plate(mottle+.35*nib.r,.542,.021);
+            let sheen=plate(dot(n,normalize(normalize(eye()-p)+vec3f(-.6,-.41,.74))),.82,.017);
+            let tread=.123*diamond*(1.-smoothstep(7.,26.,d));
+            return patina*shade*(.974+tread+1.31*nib.g+(.138*bolts-.347*grating)*near)+.129*wet*sheen;
+        }
+        let f=finishAt(uv*vec2f(.095,.274));
+        let glint=plate(dot(n,normalize(normalize(eye()-p)+vec3f(-.6,-.41,.74))),.926,.021);
+        let enamel=c*(1.+near*(f.g*.51+nib.r*.81));
+        return enamel*shade+vec3f(.211,.156,.073)*glint;
+    }
+    if o.info.x== -3. {
+        return c*(.636+.43*plate(abs(dot(n,vec3f(-.54,-.43,.717))),.36,.079));
+    }
+    if model==121. && c.b>c.r {
+        let light=1.-plate(abs(dot(n,normalize(eye()-p))),.217,.046);
+        return c*shade+light*vec3f(.154,.153,.296)+plate(c.b,.942,.03)*vec3f(.176,.34,.21);
+    }
+    let t=district(p.xy);
+    let belt=mix(mix(vec3f(1.,1.,1.),vec3f(1.,.796,.663),t.x),vec3f(.614,.571,.991),t.y);
+    let bed=finishAt(uv*vec2f(.128,.17)+.026*mottle);
+    let crack=plate(nib.r+bed.r*.74,.085,.028);
+    let deposits=inkWash(uv*vec2f(.47,.077));
+    var hue=c*belt;
+    let sand=vec3f(.164,.248,.093)+vec3f(.361,.417,.146)*(.24+.76*mottle);
+    if crown {
+        let path=plate(abs(o.local.y)+.131*(mottle-.52)+.099*nib.r+.11*nib.g,.054,.006);
+        let turf=mix(sand,vec3f(.317,.229,.514),t.y);
+        let grit=inkWash(uv*2.67);
+        let trail=plate(abs(o.local.y-.064*(mottle-.5)),.036,.006);
+        let rim=plate(abs(fract(p.z*.38+.211*mottle)-.5),.464,.016);
+        hue=mix(hue*(.811+.131*trail+.126*grit),turf,path);
+        hue*=1.+near*(.62*nib.b+.91*nib.a-.19*rim-.13*plate(grit,.766,.04));
+    }else if model!=121. {
+        let damp=plate(deposits,.66,.032);
+        let moss=plate(c.r,.912,.008)*plate(mottle+.42*deposits,.608,.064);
+        hue=mix(hue*(1.-.16*damp),sand,.89*moss);
+    }
+    return hue*shade*(.927+.117*mottle+near*(.73*bed.r+.813*nib.r+.52*nib.g-.089*crack));
+}

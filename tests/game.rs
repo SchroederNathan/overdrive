@@ -20,6 +20,16 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "the canal viaduct carries the grapple just above both banks",
+        |_| {
+            let hit = rogue_shooter_exact::world::anchor(188.64, 121.09, 55., [0., 0., -1.]);
+            ConditionValue::new(
+                hit.is_some_and(|p| (27.0..30.0).contains(&p[2])),
+                format!("{hit:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the Exchange has a reachable roof and an open street below it",
         |_| {
             use rogue_shooter_exact::world::{floor, ground};

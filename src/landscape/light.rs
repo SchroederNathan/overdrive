@@ -58,11 +58,11 @@ struct Atlas {
 impl Atlas {
     fn draw(&mut self, item: Item, parts: &[Surface]) {
         let (id, [x, y, z], [w, d, h], a) = item.placement();
-        if !matches!(id,19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=117)
+        if !matches!(id,19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121)
         {
             return;
         }
-        let [gx, gy] = if matches!(id, 35 | 52 | 53) {
+        let [gx, gy] = if matches!(id, 35 | 52 | 53 | 118..=121) {
             item.grade()
         } else {
             [0.; 2]

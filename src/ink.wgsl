@@ -208,6 +208,10 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p=vec3f(p.xy*(.985+.083*swell),p.z);
                 color=mix(vec3f(.202,.797,.866),vec3f(.93,1.,1.),swell);
             }
+            if (model==118. || model==119.) && id== -3. {
+                p.x+=.0024*sin(2.36*tm+p.z*7.2+t.at.y);
+                p.y+=.0035*sin(1.57*tm+p.x*23.+p.z*6.);
+            }
             if model>=102. && model<=117. {
                 if id== -3. {
                     let flutter=.063*sin(tm*2.8+p.x*2.25+t.at.x)+.028*sin(tm*5.1+p.y*4.);
@@ -305,7 +309,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9.)) {
+            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }
@@ -663,6 +667,8 @@ fn paperAt(uv:vec2f)->vec4f {
             let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
             rgb=mix(rgb,color*leaf,moss*.95);
         }
+    }else if model>=118. && model<=121. {
+        rgb=bridgePaint(o,n,band,dist);
     }else if model>=102. && model<=117. {
         rgb=facade(o,n,band,dist);
     }else if model==101. && id== -2. {
@@ -731,7 +737,7 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    let deck=(model>=102. && model<=117.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    let deck=(model>=102. && model<=121.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);

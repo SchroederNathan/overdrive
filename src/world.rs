@@ -676,10 +676,49 @@ impl Span {
             .map(|component| component * (self.rise / self.half))
     }
 
+    // Each survey has a different clearance. The four profiles run from
+    // the Exchange over the high plateau to the basalt gateway.
+    pub fn arch_mesh(&self) -> usize {
+        arch_design(self.crossing).0
+    }
+
     pub fn arch(&self) -> bool {
         self.depth > 0.
     }
 }
+fn arch_design(crossing: usize) -> (usize, f32) {
+    // Measured rise is scaled by the chosen profile, independently of the
+    // two landing elevations. Both shoulders are exactly flush.
+    match crossing {
+        2 | 13 | 16 | 29 | 45 => (118, 0.267),
+        4 | 22 | 36 | 52 | 91 => (119, 0.532),
+        11 | 18 | 27 | 38 | 61 | 82 => (120, 0.192),
+        84 | 89 | 93 | 98 | 100 => (121, 0.378),
+        _ => panic!("unknown crossing {crossing}; fix: choose a profile in arch_design"),
+    }
+}
+
+// The first edge of every baked walking strip has 17 stations, spaced by
+// one eighth of the half span. The height map and the art cannot diverge.
+fn crest(model: usize, t: f32) -> f32 {
+    static CURVES: OnceLock<[[f32; 17]; 4]> = OnceLock::new();
+    let curves = CURVES.get_or_init(|| {
+        let mut meshes = crate::landscape::field_parts().skip(118);
+        std::array::from_fn(|_| {
+            let (points, _) = meshes
+                .next()
+                .expect("missing crossing; fix: run art/passages.py");
+            std::array::from_fn(|i| {
+                f32::from_le_bytes(points[i * 16 + 8..i * 16 + 12].try_into().unwrap())
+            })
+        })
+    });
+    let profile = &curves[model - 118];
+    let u = ((t + 1.) * 8.).clamp(0., 16.);
+    let j = (u as usize).min(15);
+    profile[j] + (u - j as f32) * (profile[j + 1] - profile[j])
+}
+
 pub(crate) fn spans() -> &'static [Span] {
     static DATA: OnceLock<Vec<Span>> = OnceLock::new();
     DATA.get_or_init(|| {
@@ -734,7 +773,15 @@ pub(crate) fn spans() -> &'static [Span] {
                 let [[x, y, p], [u, v, q]] = ends;
                 let (dx, dy) = (u - x, v - y);
                 let length = sqrt(dx * dx + dy * dy);
-                let z = if depth > 0. { p.min(q) - 3.6 } else { height };
+                let (z, rise, height) = if depth > 0. {
+                    (
+                        (p + q) * 0.5,
+                        (q - p) * 0.5,
+                        height * arch_design(crossing).1,
+                    )
+                } else {
+                    (height, 0., height)
+                };
                 Span {
                     crossing,
                     ends,
@@ -742,7 +789,7 @@ pub(crate) fn spans() -> &'static [Span] {
                     axis: [dx / length, dy / length],
                     half: length * 0.5,
                     height,
-                    rise: 0.,
+                    rise,
                     depth,
                 }
             })
@@ -774,14 +821,6 @@ pub(crate) fn span_below(x: f32, y: f32, high: f32) -> Option<(&'static Span, f3
 
 impl Span {
     pub(crate) fn top_at(&self, x: f32, y: f32) -> Option<f32> {
-        // Sampled crown of the 18 irregular courses of the limestone asset
-        // along the crest. Interpolate across the narrow mortar seams.
-        const CROWN: [f32; 45] = [
-            0.367, 0.467, 0.593, 0.648, 0.705, 0.741, 0.788, 0.833, 0.883, 0.915, 0.946, 1.028,
-            1.049, 1.074, 1.086, 1.095, 1.105, 1.116, 1.125, 1.138, 1.138, 1.138, 1.160, 1.157,
-            1.152, 1.146, 1.134, 1.085, 1.068, 1.050, 1.099, 1.094, 1.070, 1.039, 0.962, 0.922,
-            0.886, 0.889, 0.847, 0.790, 0.733, 0.661, 0.511, 0.388, 0.395,
-        ];
         let [cx, cy, z] = self.center;
         let [u, v] = self.axis;
         let (dx, dy) = (x - cx, y - cy);
@@ -796,12 +835,10 @@ impl Span {
         }
         let t = (dx * u + dy * v) / self.half;
         let top = if self.arch() {
-            if t.abs() > 1.1 {
+            if t.abs() > 1.00001 {
                 return None;
             }
-            let f = (22. + 20. * t).clamp(0., 44.);
-            let i = (f as usize).min(43);
-            z + self.height * (CROWN[i] + (CROWN[i + 1] - CROWN[i]) * (f - i as f32))
+            z + self.rise * t + self.height * crest(self.arch_mesh(), t)
         } else {
             // The bridge planks follow the same parabolic sag as the cables.
             if t.abs() > 1.005 {

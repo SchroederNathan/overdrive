@@ -180,7 +180,7 @@ fn no_landmark_or_bridge_outlives_its_support_at_distance() {
     }
     assert!(anchors > 200);
     for s in spans() {
-        let id = if s.arch() { 56 } else { 35 };
+        let id = if s.arch() { s.arch_mesh() } else { 35 };
         let deck = scenery()
             .iter()
             .find(|d| d.id == id && d.item.placement().1 == s.center)
@@ -900,6 +900,38 @@ fn orchard_keeps_branch_and_crown_silhouettes_after_shedding_close_leaves() {
         }
         assert!(!previous.contains(&outline), "two regions sharing one tree");
         previous.push(outline);
+    }
+}
+
+#[test]
+fn rock_crossings_offer_a_continuous_route_between_the_two_shores() {
+    for bridge in spans().iter().filter(|b| b.arch()) {
+        let [x, y, _] = bridge.center;
+        let [u, v] = bridge.axis;
+        for [a, b, h] in bridge.ends {
+            let z = bridge.top_at(a, b).expect("support at the summit");
+            assert!(
+                (z - h).abs() < 0.014,
+                "missing access {bridge:?} ({a} {b} at {z})"
+            );
+        }
+        for j in -15..=15 {
+            for side in [-0.076, 0., 0.076] {
+                let offset = j as f32 / 16. * bridge.half;
+                let a = x + u * offset - v * side * bridge.depth;
+                let b = y + v * offset + u * side * bridge.depth;
+                let z = bridge.top_at(a, b).expect("support over the gap");
+                if z < floor(a, b) + 0.18 {
+                    continue;
+                }
+                let hit = anchor(a, b, z + 3., [0., 0., -1.]);
+                assert!(
+                    hit.is_some_and(|p| (p[2] - z).abs() < 0.046),
+                    "walking and grapple surfaces differ at crossing {} t={j}, {z} vs {hit:?}",
+                    bridge.crossing
+                );
+            }
+        }
     }
 }
 

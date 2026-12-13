@@ -115,7 +115,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
 
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
-pub(crate) const DISTANT_WALL: usize = WARD + FRONTAGES;
+pub(crate) const DISTANT_WALL: usize = WARD + FRONTAGES + 4;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 
@@ -164,6 +164,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
     parts(include_bytes!("../assets/frontier.bin"))
         .chain(parts(include_bytes!("../assets/basin.bin")))
         .chain(parts(include_bytes!("../assets/wards.bin")))
+        .chain(parts(include_bytes!("../assets/passages.bin")))
 }
 
 fn models<'a>(
@@ -524,7 +525,7 @@ impl Scenery {
                 | 87
                 | 90..=93
                 | 98 => anchors.push((x, y, d.distance)),
-                35 | 56 => {
+                35 | 56 | 118..=121 => {
                     if let Some(s) = spans().iter().find(|s| s.center[..2] == [x, y]) {
                         for [u, v, _] in s.ends {
                             anchors.push((u, v, d.distance + s.half / FADE_START));
@@ -1139,13 +1140,16 @@ impl Scenery {
             let [u, v] = span.axis;
             let yaw = atan2(-v, u);
             if span.arch() {
-                self.put(
-                    56,
-                    span.center,
-                    [span.half, span.depth, span.height],
-                    yaw,
-                    377.,
-                );
+                let [dx, dy] = span.grade();
+                let size = [span.half, span.depth, span.height];
+                let id = span.arch_mesh();
+                let item = Item::place(id, span.center, size, yaw, 0.).slope(dx, dy);
+                self.0.push(Decor {
+                    id,
+                    item,
+                    radius: radius(id, size) + (span.ends[1][2] - span.ends[0][2]).abs() * 0.5,
+                    distance: 377.,
+                });
                 continue;
             }
             if span.crossing < crossings().len() {
@@ -1367,7 +1371,11 @@ fn the_whole_basin_has_working_settlements() {
         count(39) >= FALLS.len() * 2 + 16,
         "missing caldera machinery"
     );
-    assert!(count(56) >= 15, "no natural skyline");
+    assert!(
+        count(118) + count(119) + count(121) >= 15,
+        "no natural skyline"
+    );
+    assert_eq!(count(120), 6, "lost pipe crossing");
 }
 
 #[test]
