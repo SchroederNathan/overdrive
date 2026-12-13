@@ -252,6 +252,13 @@ cargo run --locked --example capture -- 1280 720 "$frames" target/pilot/victory.
 ffmpeg -y -i target/game.mp4 -i target/game.wav -c:v copy -c:a aac -b:a 192k -movflags +faststart target/overslop.mp4
 ```
 
+To compare individual poses without drawing the intervening frames, pass `--at` and a strictly increasing list of completed ticks. This example writes three frames and prints their state hashes to stderr. The first frame follows tick 1. Input and optional WAV recording continue for the entire run.
+
+```sh
+cargo run --locked --example capture -- 1280 720 780 target/pilot/pursuit.script --at 1,428,714 |
+  ffmpeg -y -f rawvideo -pixel_format rgba -video_size 1280x720 -i pipe:0 target/pursuit-%02d.png
+```
+
 To measure native offscreen rendering on a segment of that run, pass the width, height, starting tick, number of frames and script to the [benchmark](examples/benchmark.rs).
 
 ```sh

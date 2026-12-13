@@ -1,7 +1,9 @@
 //! Render one RGBA frame per game tick to stdout, with held input applied before
 //! its frame. For mouse look, use `0 lock granted` then e.g. `12 motion 2 -1`.
 //! An optional WAV path captures the same ticks through Exact's offline player.
-//! Pass --entry N at the end to reproduce a particular basin entry.
+//! Pass --entry N to reproduce a particular basin entry. With --at T1,T2,...
+//! draw only the listed completed ticks, in order, and log their simulation
+//! hashes on stderr. Input and optional sound still run for the whole range.
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -12,27 +14,38 @@ use exact_game_native_sound::{Heard, Recorder, HELD};
 use std::io::Write;
 
 #[cfg(not(target_arch = "wasm32"))]
+fn selection(list: &str, end: u64) -> Result<Vec<u64>, String> {
+    let mut ticks = Vec::new();
+    for field in list.split(',') {
+        let tick = field.parse::<u64>().unwrap_or(0);
+        if tick > end || tick <= ticks.last().copied().unwrap_or(0) {
+            return Err(format!("Invalid selection {list:?}. fix: pass --at with increasing, comma-separated ticks in 1..={end}"));
+        }
+        ticks.push(tick);
+    }
+    Ok(ticks)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn selection_names_complete_frames_in_stream_order() {
+    assert_eq!(selection("1,2,85", 85).unwrap(), [1, 2, 85]);
+    for list in ["", "0", "2,1", "4,4", "1,", "-1", "x", "1,86"] {
+        assert!(selection(list, 85).is_err(), "{list}");
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> Result<(), String> {
     use exact_game_native::{held, Event, Gpu, Shown, Start, VIEW};
     use exact_game_web::WebGame;
     use rogue_shooter_exact::{bindings, Args, TheGame, IDENTITY, SEED};
 
     const USAGE: &str =
-        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N]";
+        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--at T1,T2,...]";
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let (args, entry) = match args.as_slice() {
-        [args @ .., flag, value] if flag == "--entry" => {
-            (args, value.parse::<u32>().map_err(|_| USAGE)?)
-        }
-        _ => (args.as_slice(), 0),
-    };
-    let [width, height, count, path, rest @ ..] = args else {
+    let [width, height, count, path, rest @ ..] = args.as_slice() else {
         return Err(USAGE.into());
-    };
-    let wav = match rest {
-        [] => None,
-        [out] if out != path => Some(out),
-        _ => return Err(USAGE.into()),
     };
     let size = [width, height].map(|n| n.parse::<u32>().unwrap_or_default());
     let count = count.parse::<u64>().unwrap_or_default();
@@ -40,6 +53,22 @@ fn main() -> Result<(), String> {
         return Err(format!(
             "Expected positive dimensions and frame count. {USAGE}"
         ));
+    }
+    let (wav, flags) = match rest {
+        [out, flags @ ..] if !out.starts_with("--") && out != path => (Some(out), flags),
+        _ => (None, rest),
+    };
+    let (mut entry, mut ticks) = (None, None);
+    for pair in flags.chunks(2) {
+        match pair {
+            [key, value] if key == "--entry" && entry.is_none() => {
+                entry = Some(value.parse::<u32>().map_err(|_| USAGE)?)
+            }
+            [key, value] if key == "--at" && ticks.is_none() => {
+                ticks = Some(selection(value, count)?)
+            }
+            _ => return Err(USAGE.into()),
+        }
     }
     let script = std::fs::read_to_string(path)
         .map_err(|e| format!("{path}: {e}. fix: supply a readable held input file"))?;
@@ -63,7 +92,7 @@ fn main() -> Result<(), String> {
     let start = Start::<TheGame>::new(
         IDENTITY,
         Args {
-            entry,
+            entry: entry.unwrap_or(0),
             paused: false,
         },
     )
@@ -80,6 +109,7 @@ fn main() -> Result<(), String> {
 
     let mut events = lines.into_iter().peekable();
     let mut output = std::io::stdout().lock();
+    let mut selected = ticks.map(|ticks| ticks.into_iter().peekable());
     for frame in 0..count {
         while let Some((_, held::Line::Event(event))) = events.next_if(|(at, _)| *at == frame) {
             world.apply(event)?;
@@ -87,6 +117,12 @@ fn main() -> Result<(), String> {
         world.session.advance(1)?;
         if let Some(record) = &mut record {
             record(&mut world)?;
+        }
+        if let Some(next) = &mut selected {
+            if next.next_if_eq(&(frame + 1)).is_none() {
+                continue;
+            }
+            eprintln!("tick {} {:016x}", frame + 1, world.session.hash()?);
         }
         let Shown::Done(Some(rgba)) = world.draw(1.0, true, &mut |_| {})? else {
             return Err(format!(
