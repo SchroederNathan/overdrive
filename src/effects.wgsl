@@ -33,7 +33,7 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
     let h=clamp(ray.z*1.35,0.,1.);
     let night=smoothstep(485.,653.,eye().y);
     let horizon=mix(vec3f(1.,.864,.694),vec3f(1.,.638,.408),night);
-    let zenith=mix(vec3f(.038,.47,.858),vec3f(.206,.154,.433),night);
+    let zenith=mix(vec3f(.055,.397,.737),vec3f(.206,.154,.433),night);
     var color=mix(horizon,zenith,pow(h,.682));
     let sun=dot(ray,normalize(vec3f(-.78,-.54,1.)));
     let glare=pow(max(sun,0.),8.);
@@ -44,13 +44,21 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
     // slices cast the blue shadow, so the high edges catch the afternoon sun.
     var cover=0.;
     var base=0.;
+    var scatterLight=0.;
     if ray.z>.04 {
         let wind=vec2f(game.clock.x*.011,0.);
+        let alt=(eye().xy+ray.xy*(286.-eye().z)/ray.z)*.011+wind;
+        let cirrus=inkWash(alt*vec2f(.19,.96))+.21*inkWash(alt*vec2f(.66,4.8));
+        let brush=smoothstep(.68,.87,cirrus)*smoothstep(.05,.52,ray.z);
+        color=mix(color,vec3f(.98,.91,.821),brush*.257);
         for(var i=0u;i<4u;i++){
             let z=f32(i);
             let xy=(eye().xy+ray.xy*(178.+z*17.-eye().z)/ray.z)*.006+wind;
             let q=vec2f(dot(xy,vec2f(.75,.65)),dot(xy,vec2f(-.65,.75)));
-            let d=inkWash(xy)+.33*inkWash(q*3.9+z*vec2f(.33,.49))+.143*inkWash(xy*11.+z*.54)-.039*abs(z-1.2);
+            let rough=inkWash(q*3.9+z*vec2f(.33,.49));
+            let d=inkWash(xy)+.33*rough+.143*inkWash(xy*11.+z*.54)-.039*abs(z-1.2);
+            let sunward=inkWash(xy-vec2f(.247,.171))+.42*inkWash((xy-vec2f(.051,.034))*4.57+z*.13);
+            if d>cover {scatterLight=sunward-.053*z;}
             cover=max(cover,d);
             base=max(base,d-.12*z);
         }
@@ -59,13 +67,16 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
     let band=clamp(.65*fwidth(base),.003,.075);
     let shadow=smoothstep(.90-band,.90+band,base);
     let ridge=1.-smoothstep(.02,.194,cover-.864);
-    var cloud=mix(vec3f(1.,.976,.872),vec3f(.709,.815,.962),shadow);
-    cloud=mix(cloud,vec3f(.563,.721,.894),smoothstep(1.06-band,1.06+band,base));
+    let indirect=plate(scatterLight,.752,.035);
+    var cloud=mix(vec3f(.989,.933,.832),vec3f(.728,.808,.909),shadow*(.49+.51*indirect));
+    cloud=mix(cloud,vec3f(.518,.654,.854),smoothstep(1.01-band,1.01+band,base)*(.27+.73*indirect));
+    cloud+=vec3f(.073,.061,.035)*(1.-plate(scatterLight,.57,.055));
     let ink=(1.-smoothstep(.874-edge,.874+edge,cover))*smoothstep(.72,.859,base);
     cloud=mix(cloud,vec3f(.45,.616,.814),ink);
     let embers=mix(vec3f(1.,.709,.428),vec3f(.446,.348,.587),shadow);
     cloud=mix(cloud,embers,night);
-    cloud+=vec3f(.136,.085,.059)*ridge;
+    cloud+=vec3f(.082,.057,.038)*ridge;
+    cloud+=vec3f(.096,.062,.014)*ridge*glare;
     let window=smoothstep(.108,.36,length(ray-normalize(vec3f(-.18,1.,.545))));
     let veil=mix(1.,window,smoothstep(.06,.712,night));
     color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z)*veil);

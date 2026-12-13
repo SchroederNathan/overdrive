@@ -328,7 +328,7 @@ fn faded(o:Painted)->bool {
     if game.action.z<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}
-    return vec4f(fog(tone,o.world,length(o.world-eye())),1.);
+    return vec4f(scatter(tone,o.world,length(o.world-eye()),o.clip.xy),1.);
 }
 // Short transitions soften the edges of a printed colour plate. Keep the
 // pigment and fog separate so neither gets posterised along with the light.
@@ -359,9 +359,9 @@ fn cel(light:f32,width:f32)->f32{
 fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
     let dz=(pos.z-game.lens.x)*.013;
     let avg=select((1.-exp(-dz))/select(dz,1.,abs(dz)<.001),1.,abs(dz)<.001);
-    let density=.00395*exp(-.009*(game.lens.x-12.))*avg;
+    let density=.00351*exp(-.009*(game.lens.x-12.))*avg;
     let air=1.-exp(-density*max(0.,dist-11.));
-    let horizon=mix(vec3f(1.,.794,.553),vec3f(.529,.744,.923),smoothstep(22.,202.,dist));
+    let horizon=mix(vec3f(.852,.741,.647),vec3f(.527,.696,.841),smoothstep(12.,194.,dist));
     if game.reserved.w>.5 {
         let haze=mix(vec3f(.554,.182,.185),vec3f(.25,.27,.469),smoothstep(15.,68.,pos.z));
         return mix(col,haze,air*.77);
@@ -369,8 +369,37 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
     let dusk=smoothstep(422.,678.,game.eye.y);
     let sunset=mix(vec3f(.981,.617,.429),vec3f(.558,.412,.76),smoothstep(24.,127.,pos.z));
     let haze=mix(horizon,sunset,dusk*.84);
-    let bank=smoothstep(55.,160.,dist)*(1.-smoothstep(6.,50.,pos.z));
-    return mix(col,haze,min(.954,air*.965+.082*bank));
+    let bank=smoothstep(54.,147.,dist)*(1.-smoothstep(3.,53.,pos.z));
+    return mix(col,haze,min(.966,air+.079*bank));
+}
+
+// The same sun map that shades the roofs can tell which stretches of
+// valley air between the camera and receiver are in shadow. Interleave
+// the steps over neighbouring pixels, with no history buffer or ghosting.
+fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
+    let base=fog(col,pos,dist);
+    if game.reserved.w>.5 || dist<3. || dist>352. || eye().z>133. {return base;}
+    let reach=min(103.,dist);
+    let ray=(pos-eye())/dist;
+    let start=surveyTexel(eye().xy+eye().z*TOWARDS_SHADOW);
+    let stride=(ray.xy+ray.z*TOWARDS_SHADOW)*(f32(textureDimensions(visibility).x)/1120.);
+    let jitter=fract(52.9829189*fract(dot(pixel,vec2f(.06711056,.00583715))));
+    let step=reach/8.;
+    var direct=0.;
+    for(var i=0u;i<8u;i++){
+        let t=step*(jitter+f32(i));
+        let height=lightDepth(vec2i(round(start+stride*t)));
+        direct+=smoothstep(-.61,.82,eye().z+ray.z*t-height);
+    }
+    let toward=max(0.,dot(ray,normalize(vec3f(-.78,-.54,1.))));
+    let glare=pow(toward,6.);
+    let thick=smoothstep(3.,76.,reach)*(1.-smoothstep(139.,352.,dist))*(1.-smoothstep(52.,133.,eye().z));
+    let dusk=smoothstep(433.,658.,eye().y);
+    let warmth=mix(vec3f(1.,.707,.351),vec3f(1.,.327,.143),dusk);
+    let lit=direct*.125;
+    let dust=warmth*(lit-.49)*(.118+.248*glare);
+    let cool=vec3f(.032,.057,.116)*(1.-lit);
+    return base+thick*(dust+cool);
 }
 // Four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
 fn paperAt(uv:vec2f)->vec4f {
@@ -674,5 +703,5 @@ fn paperAt(uv:vec2f)->vec4f {
         let weight=select(.79,.48,model==42.)*(1.-smoothstep(9.,42.,dist));
         rgb=mix(rgb,vec3f(.043,.057,.081),weight*ink);
     }
-    return vec4f(printColor(fog(rgb,pos,dist))+grain*.018,1.);
+    return vec4f(printColor(scatter(rgb,pos,dist,o.clip.xy))+grain*.018,1.);
 }
