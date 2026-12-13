@@ -426,6 +426,14 @@ def airfield():
                 0.048,
                 BEAM,
             )
+            tube(
+                (sign * 0.66, end * 1.31, 2.26),
+                (0, end * 1.31, 2.62),
+                0.047,
+                BEAM,
+                n=5,
+            )
+            box(sign * 1.84, end * 1.31, 0.07, 0.19, 0.19, 0.14, BRASS, 0.04)
         solid(
             [
                 (sign * x, -1.31, z)
@@ -437,12 +445,19 @@ def airfield():
         box(sign * 1.21, 0, 0.376, 0.54, 1.2, 0.75, CEDAR)
     solid([(0, 1.33, 2.62), (-1.73, 1.33, 0.14), (1.73, 1.33, 0.14)], [(0, 1, 2)], OX)
     tube((0, -1.57, 2.6), (0, 1.6, 2.6), 0.08, BEAM)
-    for i in range(3):
-        rimmed_box(
-            -0.74 + 0.5 * i, -0.22, 0.01, 0.53, 0.58, 0.41 + 0.11 * (i % 2), RUST
-        )
-    wheel(-0.68, -1.14, 0.66, 0.22, 1.12, ORANGE)
-    wheel(-0.68, -1.74, 0.66, 0.145, 0.08, PEARL)
+    # The bedroll is buckled crosswise to two cases, behind the door flaps.
+    # Keep the straps in contact with the cases at both ends of the roll.
+    for s in (-1, 1):
+        x = 0.352 * s
+        rimmed_box(x, -0.68, 0, 0.626, 0.68, 0.48, RUST)
+        box(x, -1.039, 0.26, 0.095, 0.039, 0.46, BEAM)
+        box(x, -1.069, 0.318, 0.146, 0.039, 0.115, BRASS)
+        box(x, -1.092, 0.318, 0.075, 0.018, 0.052, BEAM)
+        tube((x - 0.05, -0.68, 0.71), (x + 0.05, -0.68, 0.71), 0.253, BEAM, n=10)
+        for y in (-0.92, -0.44):
+            box(x, y, 0.584, 0.098, 0.03, 0.267, BEAM)
+        tube((s * 0.62, -0.68, 0.71), (s * 0.655, -0.68, 0.71), 0.177, PEARL)
+    tube((-0.63, -0.68, 0.71), (0.63, -0.68, 0.71), 0.238, ORANGE, n=10)
     finish()
 
 
