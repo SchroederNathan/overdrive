@@ -236,21 +236,24 @@ fn cel(light:f32,width:f32)->f32{
 fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
     let dz=(pos.z-game.lens.x)*.013;
     let avg=select((1.-exp(-dz))/select(dz,1.,abs(dz)<.001),1.,abs(dz)<.001);
-    let density=.0052*exp(-.009*(game.lens.x-12.))*avg;
+    let density=.00395*exp(-.009*(game.lens.x-12.))*avg;
     let air=1.-exp(-density*max(0.,dist-11.));
-    let horizon=mix(vec3f(1.,.825,.644),vec3f(.594,.82,.933),smoothstep(34.,230.,dist));
+    let horizon=mix(vec3f(1.,.794,.553),vec3f(.529,.744,.923),smoothstep(22.,202.,dist));
     if game.reserved.w>.5 {
         let haze=mix(vec3f(.554,.182,.185),vec3f(.25,.27,.469),smoothstep(15.,68.,pos.z));
         return mix(col,haze,air*.77);
     }
-    return mix(col,horizon,air*.97);
+    let dusk=smoothstep(515.,720.,game.eye.y);
+    let haze=mix(horizon,vec3f(.708,.56,.834),dusk*.53);
+    let bank=smoothstep(55.,160.,dist)*(1.-smoothstep(6.,50.,pos.z));
+    return mix(col,haze,min(.954,air*.965+.082*bank));
 }
 // Four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
 fn paperAt(uv:vec2f)->vec4f {
     return textureSampleLevel(pigments,linear_sampler,fract(uv),0.)-.502;
 }
 fn sunTint(value:f32)->vec3f {
-    return mix(vec3f(.455,.51,.733),vec3f(1.),.82*plate(value,.831,.016)+.18*plate(value,.904,.025));
+    return mix(vec3f(.435,.496,.737),vec3f(1.),.82*plate(value,.831,.016)+.18*plate(value,.904,.025));
 }
 fn sunlight(uv:vec2f)->vec3f {
     return sunTint(textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.).r);
@@ -298,29 +301,40 @@ fn sunlight(uv:vec2f)->vec3f {
         rgb=courtFloor(pos.xy);
     }else if id==0. {
         let uv=pos.xy;
-        let patches=noise(uv*.47)*.66+.34*noise(uv*1.76);
+        let h=o.border.z;
+        let reach=smoothstep(113.,195.,h);
+        let dry=smoothstep(333.,403.,h);
+        let gate=smoothstep(574.,649.,h);
+        let lightMap=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.);
+        let patches=noise(uv*.32)*.68+.32*noise(uv*1.61);
         let flecks=noise(uv*5.8);
-        let fine=1.-smoothstep(8.,33.,dist);
+        let fine=1.-smoothstep(9.,39.,dist);
         let stamp=paperAt(uv*vec2f(.218,.17));
         let brush=paperAt(uv*.104+vec2f(.28,.33));
-        let climate=district(uv);
-        let dry=climate.x;
-        let gate=climate.y;
-        let dirt=mix(vec3f(.805,.546,.352),vec3f(.638,.436,.31),dry);
-        let earth=mix(dirt,vec3f(.47,.395,.404),gate);
-        let wash=.48*plate(patches,.38,.027)+.35*plate(patches,.565,.019)+.17*plate(patches,.71,.021);
-        let top=mix(vec3f(.283,.387,.135),vec3f(.688,.767,.265),wash);
-        let turf=mix(top,mix(vec3f(.627,.488,.23),vec3f(.396,.428,.27),gate),dry*.93);
-        let border=trail(uv)+1.61*(patches-.5)+.54*(flecks-.5)+stamp.a*.74;
-        let grass=plate(border,.025,.09)*plate(patches,.19+dry*.34,.028);
-        let rut=(1.-plate(abs(border+.79),.19,.04))*plate(flecks,.26,.07);
-        let edge=(1.-plate(abs(border+.082),.055,.034))*plate(flecks,.42,.055);
-        let tone=.885+.221*wash+.052*plate(flecks,.74,.025)-.102*rut-.31*edge*fine;
-        let surface=stamp.g*1.06+stamp.b*.84+brush.g*.69;
-        let detail=mix(surface,stamp.a*.77+brush.a*.7,grass);
-        let slope=.70*band+.30*plate(l,.805,width);
-        let light=mix(vec3f(.555,.537,.669),vec3f(1.19,1.17,1.066),slope);
-        rgb=mix(earth,turf,grass)*light*(tone+detail*fine)*sunlight(uv);
+        // Wide flowing colour masses stay legible from the cables above.
+        let broad=noise(uv*.036);
+        let wash=.46*plate(patches,.38,.035)+.37*plate(patches,.565,.025)+.17*plate(patches,.71,.024);
+        let pasture=mix(vec3f(.16,.403,.237),vec3f(.68,.795,.24),.56*wash+.44*broad);
+        let alpine=mix(vec3f(.183,.41,.356),vec3f(.779,.813,.476),.42*wash+.58*broad);
+        let ochre=mix(vec3f(.553,.266,.135),vec3f(.919,.685,.229),.57*wash+.43*broad);
+        let heather=mix(vec3f(.178,.197,.322),vec3f(.601,.396,.674),.45*wash+.55*broad);
+        let turf=mix(mix(pasture,alpine,reach),mix(ochre,heather,gate),dry);
+        let earth=mix(mix(vec3f(.895,.641,.398),vec3f(.737,.352,.18),dry),vec3f(.513,.411,.505),gate);
+        let signed=trail(o.border.xy);
+        let border=signed+1.2*(patches-.5)+.34*(flecks-.5)+stamp.a*.7;
+        let grass=plate(border,.045,.112)*plate(patches+.31*broad,.22+dry*.28,.055);
+        let tracks=abs(signed+.81+.23*(patches-.5));
+        let rut=(1.-plate(tracks,.119,.045))*plate(flecks,.205,.094);
+        let ridge=1.-plate(abs(tracks-.167),.041,.017);
+        let edge=(1.-plate(abs(border+.075),.053,.036))*plate(flecks,.4,.053);
+        let tone=.876+.191*wash+.052*plate(flecks,.74,.025)-.156*rut+(.094*ridge-.30*edge)*fine;
+        let surface=stamp.g*.96+stamp.b*.76+brush.g*.78;
+        let detail=mix(surface,stamp.a*.67+brush.a*.68,grass);
+        let slope=.62*band+.38*plate(l,.786,width);
+        let light=mix(vec3f(.461,.496,.676),vec3f(1.235,1.18,1.054),slope);
+        let wet=(1.-plate(lightMap.g,.055,.025))*plate(lightMap.g,.001,.001);
+        rgb=mix(earth,turf,grass)*light*(tone+detail*fine)*sunTint(lightMap.r);
+        rgb*=mix(vec3f(.79,.87,1.),vec3f(1.),lightMap.a)*lightMap.a*(1.-.31*wet);
     }else if model>=42. && model<=47. {
         let variation=fract(o.params.x);
         let tree=model==45.;
@@ -463,6 +477,13 @@ fn sunlight(uv:vec2f)->vec3f {
         }else if model>=14. && model!=30. && model!=31. && model!=60. {
             rgb=fieldLight(o,rgb);
         }
+    }
+    // A wind-driven cloud bank travels across the whole scene. Keep the
+    // animated shadow away from the Court and the enemy silhouette colours.
+    if game.reserved.w<.5 && (id==0. || (model>=14. && model!=60. && model!=30. && model!=31.)) {
+        let cast=(pos.xy-pos.z*vec2f(.78,.54))*.013+vec2f(-.012,.004)*tm;
+        let dapple=plate(noise(cast),.61,.061);
+        rgb*=mix(vec3f(1.025,1.,.979),vec3f(.737,.811,.976),dapple);
     }
     if o.info.z<0. {
         // Only exposed edges approach zero. Cap the stroke to a fraction of

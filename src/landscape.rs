@@ -158,13 +158,17 @@ pub fn terrain(r: &mut Registrar<'_>) -> GeometryId {
                 4.,
             )
             .normalize_or_zero();
+            // Terrain has no silhouette hull. Reuse those three floats for
+            // the survey instead of evaluating ten sine waves per fragment.
+            let [u, v] = survey(x, y);
+            let belt = y + 34. * (0.016 * x).sin() + 13. * (0.041 * x).sin();
             vertex(
                 &mut verts,
                 [x, y, z],
                 0.,
                 [n.x, n.y, n.z],
                 0xeab174,
-                [0.; 3],
+                [u, v, belt],
                 0.,
             );
             if i < 250 && j < 250 {
@@ -941,8 +945,8 @@ pub fn shade() -> Vec<u8> {
         let coord = |x: f32| (x * scale).round() as i32;
         let x = b.x + 500.;
         let y = b.y + 140.;
-        for j in coord(y - b.hy - 1.).max(0)..coord(y + b.hy + h * 0.54 + 1.).min(SIDE) {
-            for i in coord(x - b.hx - 1.).max(0)..coord(x + b.hx + h * 0.78 + 1.).min(SIDE) {
+        for j in coord(y - b.hy - 4.).max(0)..coord(y + b.hy + h * 0.54 + 4.).min(SIDE) {
+            for i in coord(x - b.hx - 4.).max(0)..coord(x + b.hx + h * 0.78 + 4.).min(SIDE) {
                 let u = i as f32 / scale - x;
                 let v = j as f32 / scale - y;
                 let enter = ((u - b.hx) / 0.78).max((v - b.hy) / 0.54).max(0.);
@@ -950,8 +954,51 @@ pub fn shade() -> Vec<u8> {
                 let occlusion = (exit - enter + 0.5).clamp(0., 1.);
                 let k = ((i + j * SIDE) * 4) as usize;
                 rgba[k] = rgba[k].min((255. - occlusion * 80.) as u8);
+                let dx = (u.abs() - b.hx).max(0.);
+                let dy = (v.abs() - b.hy).max(0.);
+                let falloff = 1. / (1. + (dx * dx + dy * dy) * 0.73);
+                let weight = (h * 0.35).clamp(0.27, 1.);
+                rgba[k + 3] = rgba[k + 3].min((255. - 112. * weight * falloff) as u8);
             }
         }
+    }
+    // Bake the cross-valley shadows once. Sample along the real deck,
+    // so even the high crossings visibly connect their supporting cliffs.
+    let mut dab = |x: f32, y: f32, r: f32, value: u8| {
+        let cx = (x + 500.) * 1.536;
+        let cy = (y + 140.) * 1.536;
+        let radius = 1.536 * r;
+        for j in ((cy - radius) as i32).max(0)..((cy + radius).ceil() as i32).min(SIDE) {
+            for i in ((cx - radius) as i32).max(0)..((cx + radius).ceil() as i32).min(SIDE) {
+                let dx = i as f32 + 0.5 - cx;
+                let dy = j as f32 + 0.5 - cy;
+                if dx * dx + dy * dy < radius * radius {
+                    let k = ((j * SIDE + i) * 4) as usize;
+                    rgba[k] = rgba[k].min(value);
+                }
+            }
+        }
+    };
+    for span in spans() {
+        let [u, v] = span.axis;
+        let [a, b, _] = span.center;
+        let n = (span.half * 3.).ceil() as usize;
+        for i in 0..=n {
+            let t = span.half * (i as f32 * 2. / n as f32 - 1.);
+            let (x, y) = (a + t * u, b + t * v);
+            if let Some(z) = span.top_at(x, y) {
+                let h = (z - ground(x, y)).max(0.);
+                let r = if span.arch() {
+                    span.depth * 0.127
+                } else {
+                    0.86
+                };
+                dab(x + h * 0.78, y + h * 0.54, r, 182);
+            }
+        }
+    }
+    for lot in lots() {
+        dab(lot.x + 1.15, lot.y + 0.72, lot.width * 0.57 + 0.55, 191);
     }
     // Store depth and churn in the unused channels of the same atlas.
     let scale = SIDE as f32 / 1000.;
@@ -1056,4 +1103,19 @@ fn tall_landmarks_keep_their_tops_after_the_base_leaves_the_frame() {
         }
         assert!(count > 0, "missing mesh {id}");
     }
+}
+
+#[test]
+fn shadows_have_footing_and_leave_open_ground() {
+    let pixels = shade();
+    // The unused fourth channel now carries contact darkening independently
+    // of the direction of the sun, including in an existing cast shadow.
+    let occlusion = |x: f32, y: f32| {
+        let i = ((x + 500.) * 1.536) as usize;
+        let j = ((y + 140.) * 1.536) as usize;
+        pixels[(i + j * 1536) * 4 + 3]
+    };
+    assert!(occlusion(4.47, 14.) < 228);
+    assert!(occlusion(0., 0.) > 230);
+    assert!(pixels.chunks_exact(4).all(|p| p[3] >= 135));
 }
