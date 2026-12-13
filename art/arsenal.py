@@ -5,7 +5,6 @@ joint selects the frame, the floating power cell or a moving accent. The
 models are drawn in profile, then turned to camera-forward (+Y) for the rig.
 """
 
-import struct
 import sys
 from math import cos, pi, sin, tau
 from pathlib import Path
@@ -15,6 +14,7 @@ import numpy as np
 from mathutils import Matrix
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import rig_data
 from store import OUT, begin, box, fin, finish, kit, print_icon, tube
 
 INK, BLACK, GREY, STEEL, IVORY = "111731", "273149", "4F6075", "9AAEC1", "FFF3CC"
@@ -569,10 +569,7 @@ def breacher():
 
 def yellowjacket():
     # Use the actual starter model, including the tape and screen print.
-    raw = (OUT / "arms.bin").read_bytes()
-    size = struct.unpack_from("<I", raw)[0]
-    v = np.frombuffer(raw, dtype="<f4", count=size // 4, offset=4).reshape(-1, 12)
-    faces = np.frombuffer(raw, dtype="<u4", offset=4 + size).reshape(-1, 3)
+    v, faces = rig_data.unpack((OUT / "arms.bin").read_bytes())
     faces = faces[v[faces[:, 0], 3] <= 3]
     verts = v[: faces.max() + 1]
     pos = verts[:, :3].copy()

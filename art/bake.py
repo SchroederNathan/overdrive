@@ -13,6 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import exchange
 import rig
+import rig_data
 import yard
 from forms import (
     BLACK,
@@ -89,9 +90,12 @@ def geometry(name, objects):
                     vertices.extend(row)
                 indices.extend(struct.pack("<I", table[row]))
     with (OUT / name).open("wb") as f:
-        f.write(struct.pack("<I", len(vertices)))
-        f.write(vertices)
-        f.write(indices)
+        if name == "arms.bin":
+            f.write(rig_data.pack(vertices, indices))
+        else:
+            f.write(struct.pack("<I", len(vertices)))
+            f.write(vertices)
+            f.write(indices)
     print(name, len(vertices) // 48, "vertices", len(indices) // 12, "triangles")
 
 

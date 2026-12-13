@@ -4,6 +4,7 @@ mod cast;
 mod contact;
 mod fall;
 mod reactions;
+mod rig;
 use crate::{Scene, State};
 use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
@@ -18,36 +19,6 @@ pub(crate) const KIT_LAYOUT: [VertexFormat; 4] = [
 const PALETTE: usize = 38 * 48;
 const HEADER: usize = 12 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
-
-// The original bake puts all the Yellowjacket triangles before the
-// gloves. Split them once so each draw sees one prop and the same two arms.
-fn rig_meshes(r: &mut Registrar<'_>) -> [GeometryId; 2] {
-    let (n, rest) = include_bytes!("../assets/arms.bin")
-        .split_first_chunk::<4>()
-        .unwrap();
-    let (vertices, indices) = rest.split_at(u32::from_le_bytes(*n) as usize);
-    let (indices, extra) = indices.as_chunks::<4>();
-    assert!(extra.is_empty());
-    let is_prop = |v: &[u8]| f32::from_le_bytes(v[12..16].try_into().unwrap()) <= 3.;
-    let start = vertices.chunks_exact(48).take_while(|v| is_prop(v)).count();
-    let (prop, arms) = vertices.split_at(start * 48);
-    assert!(arms.chunks_exact(48).all(|v| !is_prop(v)));
-    let index = |i: &[u8; 4]| u32::from_le_bytes(*i);
-    let split = indices.partition_point(|i| index(i) < start as u32);
-    let (front, back) = indices.split_at(split);
-    [
-        r.geometry(
-            &LAYOUT,
-            prop.to_vec(),
-            Some(front.iter().map(index).collect()),
-        ),
-        r.geometry(
-            &LAYOUT,
-            arms.to_vec(),
-            Some(back.iter().map(|i| index(i) - start as u32).collect()),
-        ),
-    ]
-}
 
 use crate::{landscape, world};
 const SLOTS: usize = 12288;
@@ -437,7 +408,7 @@ impl Producer for Ink {
             .concat(),
         );
         let field = landscape::terrain(r);
-        let [starter, arms] = rig_meshes(r);
+        let [starter, arms] = rig::meshes(r);
         let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
         let kit = landscape::kit(r);
         self.scenery = landscape::scenery();
