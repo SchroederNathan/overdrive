@@ -223,7 +223,15 @@ fn sample(x: f32, y: f32) -> f32 {
         let t = dy / length;
         let wave = sin(t * 7. + i as f32) * sin(t * std::f32::consts::PI);
         let width = 5.6 + (half_width - 8.) * smooth(0., 0.4, t);
-        let side = (dx + wave * 0.11 * half_width).abs() - width;
+        // A wider bowl catches the fall, then one bank cuts in towards the
+        // tail. Leave the narrow sluices and every outlet lip undisturbed.
+        let tail = if half_width >= 16. {
+            smooth(0.51, 0.975, t)
+        } else {
+            0.
+        };
+        let bend = wave * 0.11 + 0.16 * tail * sin(i as f32 * 3.17 + 1.3);
+        let side = (dx + bend * half_width).abs() - width * (1. - 0.48 * tail);
         let reach = (
             (side + 4.5).max(0.) / 4.5,
             (dy - 0.62 * length).max(0.) / (0.33 * length),
@@ -1113,5 +1121,26 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[test]
+fn larger_pools_have_a_narrow_tail_below_the_catchment() {
+    for (i, [x, y]) in FALLS.into_iter().enumerate() {
+        let p = pool(i);
+        if p.half_width < 16. {
+            continue;
+        }
+        let width = |t: f32| {
+            (-48..=48)
+                .filter(|&k| water(x + k as f32 * 0.5, y - t * p.length).is_some())
+                .count()
+        };
+        assert!(
+            width(0.85) * 5 < width(0.5) * 4,
+            "pool {i}: {} vs {}",
+            width(0.85),
+            width(0.5)
+        );
     }
 }
