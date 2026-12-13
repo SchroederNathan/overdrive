@@ -95,7 +95,7 @@ fn titanBurst(p:vec2f, shape:f32, seed:f32, age:f32)->vec4f {
         if r<.66 {
             let crack=abs(v.y+.27*x-.086*sin(x*9.));
             c=select(ink,vec3f(.42,.075,.046),r<.51);
-            if r>.43 && r<.56 || crack<.079 {c=amber;}
+            if (r>.43 && r<.56) || crack<.079 {c=amber;}
             if crack<.04 || (r>.45 && r<.52 && v.y<0.) {c=bone;}
         }
     }else if shape==45. {
@@ -131,7 +131,7 @@ fn titanBurst(p:vec2f, shape:f32, seed:f32, age:f32)->vec4f {
         if gem>0. || (notch<0. && shard>.205) {discard;}
         if gem< -.043 {c=select(vec3f(.299,.031,.646),violet,x>0.);}
         if gem< -.139 && x>0. {c=vec3f(.145,.023,.275);}
-        if gem< -.057 && gem> -.113 || abs(notch)<.048 || shard<.137 {c=vec3f(1.,.83,1.);}
+        if (gem< -.057 && gem> -.113) || abs(notch)<.048 || shard<.137 {c=vec3f(1.,.83,1.);}
         if abs(h-age)<.043 && gem< -.051 {c=vec3f(1.);}
     }
     return vec4f(c,1.);
