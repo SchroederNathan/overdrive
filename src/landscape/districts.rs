@@ -1,0 +1,285 @@
+//! The old pressure network, from the southern intakes to the King's orreries.
+//! The work sites use surveyed ledges. The smaller pieces follow their hosts.
+use super::*;
+use std::f32::consts::{FRAC_PI_2, PI};
+
+// The second Blender library follows the 71 original field meshes.
+pub(super) const MILL: usize = 71;
+pub(super) const MARKET: usize = 72;
+pub(super) const PUMP: usize = 73;
+const COURIER: usize = 74;
+const MAST: usize = 75;
+pub(super) const TENT: usize = 76;
+const EXCAVATOR: usize = 77;
+pub(super) const BOILER: usize = 78;
+const TRESTLE: usize = 79;
+const HOPPER: usize = 80;
+const THRESHOLD: usize = 81;
+pub(super) const ORRERY: usize = 82;
+pub(super) const SHRINE: usize = 83;
+pub(super) const GLASS: usize = 84;
+const SHUTTERS: usize = 85;
+const VENT: usize = 86;
+const TANK: usize = 87;
+pub(super) const FLAGS: usize = 88;
+pub(super) const IBIS: usize = 89;
+pub(super) const AGAVE: usize = 94;
+const REEDS: usize = 96;
+const LILY: usize = 97;
+const BASALT: usize = 98;
+pub(super) const MESA: usize = 99;
+pub(super) const PEAKS: usize = 100;
+
+type Mark = [i16; 2];
+// These positions identify a shelf, not an absolute height. If a roof moves
+// within the mark the foundations and the lines attached to it move together.
+const PORTS: [Mark; 3] = [[-157, 233], [297, 331], [-218, 333]];
+const PITS: [Mark; 3] = [[-302, 509], [147, 548], [416, 570]];
+const TEMPLES: [Mark; 4] = [[-290, 807], [222, 727], [151, 649], [-348, 695]];
+const LIFTS: [[Mark; 3]; 2] = [
+    [[-339, 548], [-264, 551], [-155, 467]],
+    [[134, 548], [233, 543], [280, 528]],
+];
+
+fn shelf([x, y]: Mark) -> &'static Block {
+    nearby(f32::from(x), f32::from(y), 0.)
+        .next()
+        .expect("lost a foundation; fix: move the district survey mark inside a supporting ledge")
+}
+
+pub(super) fn site(b: &Block) -> bool {
+    PORTS
+        .iter()
+        .chain(&PITS)
+        .chain(&TEMPLES)
+        .chain(LIFTS.iter().flatten())
+        .any(|&[x, y]| (f32::from(x) - b.x).abs() <= b.hx && (f32::from(y) - b.y).abs() <= b.hy)
+}
+
+impl Scenery {
+    pub(super) fn districts(&mut self) {
+        self.intakes();
+        self.moorings();
+        self.cuttings();
+        self.sanctuaries();
+        for (i, &[x, y]) in OUTPOSTS.iter().enumerate().skip(2) {
+            let z = floor(x, y);
+            let yaw = if x < 0. { 0.16 } else { -0.16 };
+            // The front edge of the raised deck faces the field. Leave its
+            // middle open to pass through, put the trade at the back.
+            let id = match sector(x, y) {
+                0 => MARKET,
+                1 => TENT,
+                2 => BOILER,
+                _ => SHRINE,
+            };
+            let side = if i % 2 == 0 { 1. } else { -1. };
+            self.put(id, [x, y + 1.76, z], [1.; 3], yaw, 147.);
+            self.put(
+                match sector(x, y) {
+                    0 => PUMP,
+                    1 => MAST,
+                    2 => 69,
+                    _ => GLASS,
+                },
+                [x + side * 2.41, y - 0.86, z],
+                [if id == BOILER { 0.52 } else { 0.78 }; 3],
+                yaw,
+                141.,
+            );
+        }
+    }
+
+    // The cable primitive accepts two world-space endpoints instead of a
+    // scale. Its visibility sphere therefore includes the opposite end.
+    fn line(&mut self, a: [f32; 3], b: [f32; 3], r: f32) {
+        let radius = Vec3::new(a[0] - b[0], a[1] - b[1], a[2] - b[2]).length() + 1.;
+        self.0.push(Decor {
+            id: 31,
+            item: Item::place(31, a, b, 0., r).slope(0x302338 as f32, 0.),
+            distance: 340.,
+            radius,
+        });
+    }
+
+    fn intakes(&mut self) {
+        for (i, [x, y]) in FALLS.into_iter().enumerate() {
+            let p = pool(i);
+            let district = sector(x, y);
+            if district == 0 && i != 1 && i != 4 {
+                // The paddles just dip into the reservoir. Offset the hub
+                // so the sheet of falling water strikes the ascending rim.
+                let size = if i == 0 { 0.8 } else { 1.14 };
+                let offset = if i % 2 == 0 { -1.44 } else { 1.44 };
+                self.put(
+                    MILL,
+                    [x + offset, y - 2.36 * size, p.level - 0.08],
+                    [size; 3],
+                    0.,
+                    235.,
+                );
+            }
+            for j in 0..24 {
+                let (sa, ca) = sin_cos(j as f32 * 2.39996 + i as f32);
+                let u = x + sa * p.half_width * 0.89;
+                let v = y - p.length * (0.56 + ca * 0.36);
+                if let Some(level) = water(u, v) {
+                    if j % 3 == 0 && district < 2 && (level - ground(u, v)) > 0.18 {
+                        self.put(
+                            LILY,
+                            [u, v, level + 0.039],
+                            [0.82 + 0.28 * sa; 3],
+                            sa * 3.,
+                            74.,
+                        );
+                    } else if level - ground(u, v) < 0.37 && district != 3 {
+                        self.put(REEDS, [u, v, ground(u, v) - 0.05], [1.14; 3], sa * 4., 91.);
+                    }
+                }
+            }
+            if matches!(i, 2 | 3 | 5 | 6) {
+                let v = y - p.length * 0.65;
+                self.put(
+                    MARKET,
+                    [x, v, p.level - 0.086],
+                    [1.17; 3],
+                    0.48 * if i % 2 == 0 { 1. } else { -1. },
+                    186.,
+                );
+            }
+            if district <= 1 && i % 2 == 0 {
+                for j in 0..5 {
+                    self.styled(
+                        IBIS,
+                        [
+                            x + j as f32 * 1.88 - 4.,
+                            y - 17. + (j as f32 - 2.).abs() * 2.2,
+                            p.level + 16.4 + j as f32 * 0.53,
+                        ],
+                        [0.78; 3],
+                        i as f32 + 0.4,
+                        i as f32,
+                        246.,
+                    );
+                }
+            }
+        }
+    }
+
+    fn moorings(&mut self) {
+        for (i, mark) in PORTS.into_iter().enumerate() {
+            let b = shelf(mark);
+            let yaw = [-0.31, 0.39, -0.16][i];
+            let size = [1.56, 2.52, 2.29][i];
+            let (sn, cs) = sin_cos(yaw);
+            let (x, y) = (b.x, b.y);
+            let balloon = [
+                x + cs * size * 5.,
+                y - sn * size * 5.,
+                b.top + 9. + size * 12.9,
+            ];
+            self.put(MAST, [x, y, b.top], [1.24; 3], yaw, 357.);
+            self.put(COURIER, balloon, [size; 3], yaw, 505.);
+            for side in [-1., 1.] {
+                self.line(
+                    [x, y, b.top + 9.4],
+                    [
+                        balloon[0] + side * cs * size * 2.2,
+                        balloon[1] - side * sn * size * 2.2,
+                        balloon[2] - 6.85 * size,
+                    ],
+                    0.068,
+                );
+            }
+        }
+    }
+
+    fn cuttings(&mut self) {
+        for (i, m) in PITS.into_iter().enumerate() {
+            let b = shelf(m);
+            let yaw = [0.41, -0.29, 0.57][i];
+            let size = [1.89, 1.75, 1.36][i];
+            self.put(EXCAVATOR, [b.x, b.y, b.top], [size; 3], yaw, 358.);
+        }
+        for line in LIFTS {
+            let mut previous: Option<[f32; 3]> = None;
+            for mark in line {
+                let b = shelf(mark);
+                let top = b.top + 17.5;
+                self.put(TRESTLE, [b.x, b.y, b.top], [1., 1., 17.5 / 10.58], 0., 287.);
+                let end = [b.x, b.y, top];
+                if let Some([x, y, z]) = previous {
+                    let dx = b.x - x;
+                    let dy = b.y - y;
+                    let length = exact_game_core::math::sqrt(dx * dx + dy * dy);
+                    let yaw = atan2(-dy, dx);
+                    self.line([x, y, z], end, 0.093);
+                    // At the turnaround the rollers remain short of the pier.
+                    let item = Item::place(
+                        HOPPER,
+                        [(x + b.x) * 0.5, (y + b.y) * 0.5, (z + top) * 0.5],
+                        [1.12; 3],
+                        yaw,
+                        length * 0.444,
+                    )
+                    .slope((top - z) * 0.444, 0.);
+                    self.0.push(Decor {
+                        id: HOPPER,
+                        item,
+                        radius: length * 0.55 + 6.,
+                        distance: 273.,
+                    });
+                }
+                previous = Some(end);
+            }
+        }
+    }
+
+    fn sanctuaries(&mut self) {
+        for (i, mark) in TEMPLES.into_iter().enumerate() {
+            let b = shelf(mark);
+            let k = b.hx.min(b.hy) * 0.238;
+            self.put(ORRERY, [b.x, b.y, b.top], [k; 3], i as f32 * 0.7, 395.);
+        }
+        for (i, &[x, y]) in FALLS.iter().enumerate().skip(14) {
+            self.put(THRESHOLD, [x, y + 5., floor(x, y + 5.)], [1.1; 3], 0., 338.);
+            let b = shelf([
+                (x + if i % 2 == 0 { 11. } else { -11. }) as i16,
+                (y + 6.) as i16,
+            ]);
+            if !site(b) && !landing(b.x, b.y) {
+                self.put(BASALT, [b.x, b.y, b.top], [1.34; 3], 0.34, 243.);
+            }
+        }
+    }
+
+    pub(super) fn facade(&mut self, b: &Block, index: usize, district: usize) {
+        let (x, y, h) = (b.x, b.y, b.top);
+        // Panel rails are mounted below the coping. Both ends of the
+        // wall-run surface remain clear, including a full-height exit.
+        let yaw = if b.hx > b.hy { 0. } else { FRAC_PI_2 };
+        let len = b.hx.max(b.hy);
+        for side in [0., PI] {
+            let a = yaw + side;
+            let (s, c) = sin_cos(a);
+            let out = b.hx.min(b.hy) + 0.047;
+            let id = if district == 2 || (index % 3 == 0 && side > 0.) {
+                VENT
+            } else {
+                SHUTTERS
+            };
+            let scale = if id == VENT { 1.15 } else { 0.91 };
+            for j in [-1., 1.] {
+                let along = len * 0.49 * j;
+                let pos = [x + c * along - s * out, y - s * along - c * out, h - 3.36];
+                self.put(id, pos, [scale; 3], a, 137.);
+            }
+        }
+        if landing(x, y) {
+            return;
+        }
+        if index % 3 == 1 && district != 2 && b.hx.min(b.hy) > 1.76 {
+            self.put(TANK, [x, y, h], [0.93; 3], yaw, 213.);
+        }
+    }
+}

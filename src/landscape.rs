@@ -6,6 +6,9 @@ use crate::{
 use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
+mod districts;
+use districts::*;
+
 fn vertex(
     bytes: &mut Vec<u8>,
     pos: [f32; 3],
@@ -65,16 +68,16 @@ fn sheet_ink_skips_the_diagonal() {
 }
 
 pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let kit = models(r, include_bytes!("../assets/frontier.bin"), false);
+    let kit = models(r, field_parts(), false);
     assert!(
-        kit.len() >= 71,
+        kit.len() == 101,
         "incomplete field kit; fix: bake the full Blender library"
     );
     kit
 }
 
 pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let kit = models(r, include_bytes!("../assets/arsenal.bin"), true);
+    let kit = models(r, parts(include_bytes!("../assets/arsenal.bin")), true);
     assert_eq!(kit.len(), 7, "incomplete arsenal; fix: bake art/arsenal.py");
     kit
 }
@@ -95,12 +98,21 @@ fn parts(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 
 // Held meshes use positive joint IDs in the shared palette. World meshes
 // use negative IDs to select the corresponding local animation channel.
-fn models(r: &mut Registrar<'_>, data: &[u8], held: bool) -> Vec<GeometryId> {
+pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8])> {
+    parts(include_bytes!("../assets/frontier.bin"))
+        .chain(parts(include_bytes!("../assets/basin.bin")))
+}
+
+fn models<'a>(
+    r: &mut Registrar<'_>,
+    data: impl Iterator<Item = (&'a [u8], &'a [u8])>,
+    held: bool,
+) -> Vec<GeometryId> {
     let mut kit = Vec::new();
-    for (source, faces) in parts(data) {
+    for (source, faces) in data {
         let (n, m) = (source.len() / 16, faces.len() / 10);
         let mut dst = Vec::with_capacity(m * 144);
-        let sheets = !held && matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59);
+        let sheets = !held && matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59 | 88..=97);
         let borders = sheets.then(|| borders(n, faces));
         for (i, f) in faces.chunks_exact(10).enumerate() {
             let tri = corners(f).map(|index| {
@@ -228,6 +240,7 @@ fn place_scenery() -> Vec<Decor> {
     scene.spillways(&mut rand);
     scene.settlements(&mut rand);
     scene.landmarks();
+    scene.districts();
     scene.skyline(&mut rand);
     scene.0.extend(furnishings());
     scene.0
@@ -238,7 +251,7 @@ fn place_scenery() -> Vec<Decor> {
 fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
     static RADII: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
     let sizes = RADII.get_or_init(|| {
-        parts(include_bytes!("../assets/frontier.bin"))
+        field_parts()
             .map(|(vertices, _)| {
                 vertices
                     .chunks_exact(16)
@@ -256,6 +269,8 @@ fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
     let extra = match id {
         37 => 2.,
         55 => 3.,
+        IBIS => 11.,
+        ORRERY => 1.,
         _ => 0.5,
     };
     (sizes[id] + extra) * w.max(d).max(h) + 0.25
@@ -325,17 +340,23 @@ impl Scenery {
                     109.,
                 );
                 self.put(40, [x, y, b.base], [w, d, h], 0., 136.);
-                if i % 4 != 0 {
+                self.facade(b, i, area);
+                if i % 4 != 0 && !landing(x, y) && area != 2 {
                     let k = 0.77 + rand() * 0.33;
                     self.put(29, [x, y, z], [k; 3], turn + FRAC_PI_2, 212.);
                 }
                 for offset in [-0.37, 0.37] {
                     let u = x + offset * w;
                     let v = y + offset * d;
-                    if area == 2 {
+                    if landing(x, y) {
+                        continue;
+                    }
+                    if area == 2 && offset < 0. && i % 3 == 1 {
                         let k = 0.56 + rand() * 0.25;
                         self.put(28, [u, v, z], [k, k, k * (1. + rand())], 0., 275.);
-                    } else {
+                    } else if offset > 0. && area == 2 {
+                        self.put(BOILER, [u, v, z], [0.89; 3], turn, 158.);
+                    } else if offset > 0. && area != 2 {
                         self.put(
                             59,
                             [u, v, z],
@@ -413,6 +434,9 @@ impl Scenery {
                     }
                     // Break up sheer rock faces with planted ledges, lookouts
                     // and wind stations well above the roads.
+                    if landing(x, y) || site(b) {
+                        continue;
+                    }
                     let u = x + side * b.hx * 0.4;
                     if area == 1 && i % 3 == 1 {
                         let k = 0.78 + rand() * 0.65;
@@ -728,6 +752,15 @@ impl Scenery {
                                 self.put(54, [u, v, z - 0.24], [span / 3.36, 1.32, 1.23], a, 194.);
                             } else {
                                 self.put(52, [u, v, z + 6.42], [span / 8.5, 1., 1.], a, 119.);
+                                if (area < 2 && j == 0) || choice % 4 == 2 {
+                                    self.put(
+                                        FLAGS,
+                                        [u, v, z + 5.88],
+                                        [span / 5.5, 1., 1.],
+                                        a,
+                                        149.,
+                                    );
+                                }
                             }
                             for sign in [-1., 1.] {
                                 let (px, py) = at(sign * span);
@@ -800,55 +833,19 @@ impl Scenery {
                 0.29 * side,
                 178.,
             );
-            match sector(x, y) {
-                0 => {
-                    self.put(
-                        58,
-                        [x - side * 0.61, y + 1.8, z],
-                        [1., 0.93, 1.],
-                        0.09 * side,
-                        133.,
-                    );
-                    self.styled(
-                        45,
-                        [x + side * 2.78, y + 1.05, z],
-                        [0.78, 0.79, 0.89],
-                        1.24,
-                        0.7,
-                        133.,
-                    );
-                }
-                1 => {
-                    self.put(
-                        58,
-                        [x - side * 0.44, y + 1.81, z],
-                        [0.91, 0.88, 1.],
-                        -0.1 * side,
-                        135.,
-                    );
-                    self.put(
-                        37,
-                        [x + side * 2.72, y + 2.51, z],
-                        [0.84; 3],
-                        0.33 * side,
-                        243.,
-                    );
-                }
-                2 => {
-                    self.put(54, [x, y + 2.14, z], [0.89, 0.93, 0.78], 0., 160.);
-                    self.put(53, [x, y + 2.91, z], [1.; 3], 0., 91.);
-                }
-                _ => {
-                    self.put(
-                        59,
-                        [x - side * 2.99, y - 2.74, z],
-                        [1., 1., 0.98],
-                        -0.18,
-                        168.,
-                    );
-                    self.put(54, [x, y + 2.14, z], [0.91, 0.93, 0.97], 0., 167.);
-                }
-            }
+        }
+        for span in spans().iter().filter(|s| s.crossing >= crossings().len()) {
+            let [u, v] = span.axis;
+            let yaw = atan2(-v, u);
+            let [dx, dy] = span.grade();
+            let item = Item::place(35, span.center, [span.half / 11.94, 0.85, 1.12], yaw, 0.)
+                .slope(dx, dy);
+            self.0.push(Decor {
+                item,
+                id: 35,
+                radius: span.half + (span.ends[0][2] - span.ends[1][2]).abs() * 0.5 + 3.,
+                distance: 314.,
+            });
         }
         for &[x, y, z] in pads() {
             self.put(15, [x, y, z], [1.; 3], 0., 140.);
@@ -865,14 +862,21 @@ impl Scenery {
             let w = 19. + rand() * 43.;
             let (x, y) = (s * t, 360. + c * t);
             let area = sector(x, y);
-            let h = 87. + rand() * 153.;
-            let id = if area == 3 && i % 3 == 1 { 21 } else { 25 };
-            self.put(id, [x, y, -14.], [w, w, h], a, 1050.);
-            if i % 4 == 1 && area < 3 {
-                let feature = [22, 37, 28][area];
-                let k = [3.5, 2.8, 3.3][area];
-                self.put(feature, [x, y, h - 19.], [k; 3], a, 820.);
-            }
+            let h = 59. + rand() * 84. + 54. * (a * 2.46).sin();
+            let id = if (area == 1 || area == 3) && i % 4 != 1 {
+                PEAKS
+            } else {
+                MESA
+            };
+            let width = w * if id == MESA { 2.45 } else { 1.86 };
+            self.styled(
+                id,
+                [x, y, -18.],
+                [width, width * 1.07, h.max(68.)],
+                a,
+                area as f32,
+                1590.,
+            );
         }
     }
 }
@@ -913,7 +917,19 @@ fn furnishings() -> Vec<Decor> {
         let bed = [20, 19, 19, 21][area];
         let draw = [102., 173., 116., 148.][area];
         put(bed, [x, y, base], [width, depth, top - base], yaw, draw);
-        put(67 + area, [x, y, top], [1.; 3], yaw, draw);
+        let id = match (area, i % 5) {
+            (0, 0 | 2 | 4) => MARKET,
+            (1, 0 | 3) => TENT,
+            (2, 1 | 2) => BOILER,
+            (3, 0 | 3 | 4) => SHRINE,
+            _ => 67 + area,
+        };
+        let size = match id {
+            TENT => 0.71,
+            MARKET => 0.88,
+            _ => 1.,
+        };
+        put(id, [x, y, top], [size; 3], yaw, draw);
         let (s, c) = sin_cos(yaw);
         for sign in [-1., 1.] {
             let shift = sign * (width * 0.5 + 0.83);
@@ -924,10 +940,10 @@ fn furnishings() -> Vec<Decor> {
             }
             let z = ground(u, v);
             match area {
-                0 if sign > 0. => put(59, [u, v, z], [0.78, 0.78, 0.71], yaw, 112.),
+                0 if sign > 0. => put(PUMP, [u, v, z], [0.78, 0.78, 0.71], yaw, 112.),
                 1 if sign < 0. && i % 2 == 0 => put(59, [u, v, z], [0.67; 3], yaw, 112.),
-                2 => put(51, [u, v, z - 0.05], [1.12, 1.17, 1.91], yaw, 65.),
-                3 => put(44, [u, v, z - 0.07], [1.23, 1.71, 2.9], yaw, 58.),
+                2 => put(AGAVE, [u, v, z - 0.05], [1.12, 1.17, 1.91], yaw, 65.),
+                3 => put(GLASS, [u, v, z - 0.07], [0.42; 3], yaw, 83.),
                 _ => put(23, [u, v, z - 0.09], [2.31, 2.42, 1.63], yaw, 73.),
             }
         }
@@ -1118,4 +1134,36 @@ fn shadows_have_footing_and_leave_open_ground() {
     assert!(occlusion(4.47, 14.) < 228);
     assert!(occlusion(0., 0.) > 230);
     assert!(pixels.chunks_exact(4).all(|p| p[3] >= 135));
+}
+
+#[test]
+fn the_high_routes_match_the_physical_decks() {
+    for s in spans().iter().filter(|s| !s.arch()) {
+        let deck = scenery()
+            .iter()
+            .find(|d| d.id == 35 && d.item.placement().1 == s.center)
+            .expect("missing planks; fix: draw all surveyed bridges");
+        assert_eq!(deck.item.grade(), s.grade());
+        assert!((deck.item.placement().2[0] * 11.94 - s.half).abs() < 0.01);
+    }
+}
+
+#[test]
+fn landmarks_are_rooted_in_their_own_districts() {
+    for (id, region, min) in [(71, 0, 3), (74, 1, 2), (77, 2, 2), (82, 3, 3)] {
+        let mut n = 0;
+        for d in scenery().iter().filter(|d| d.id == id) {
+            let (_, [x, y, z], _, _) = d.item.placement();
+            assert_eq!(sector(x, y), region);
+            assert!(!reserved(x, y, 12.));
+            if id == 71 {
+                assert!((water(x, y).unwrap() - z).abs() < 0.25);
+            } else if id != 74 {
+                assert!((floor(x, y) - z).abs() < 0.1);
+                assert!(!landing(x, y));
+            }
+            n += 1;
+        }
+        assert!(n >= min, "missing district {region} landmarks, found {n}");
+    }
 }

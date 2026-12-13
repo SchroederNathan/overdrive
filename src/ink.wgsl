@@ -165,7 +165,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             }
             p*=scale;
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
-            if model==15. || model==53. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
+            if model==15. || model==35. || model==53. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
             }
             n=n/max(scale,vec3f(.01));
@@ -320,10 +320,10 @@ fn sunlight(uv:vec2f)->vec3f {
         let heather=mix(vec3f(.178,.197,.322),vec3f(.601,.396,.674),.45*wash+.55*broad);
         let turf=mix(mix(pasture,alpine,reach),mix(ochre,heather,gate),dry);
         let earth=mix(mix(vec3f(.895,.641,.398),vec3f(.737,.352,.18),dry),vec3f(.513,.411,.505),gate);
-        let signed=trail(o.border.xy);
-        let border=signed+1.2*(patches-.5)+.34*(flecks-.5)+stamp.a*.7;
+        let trailEdge=trail(o.border.xy);
+        let border=trailEdge+1.2*(patches-.5)+.34*(flecks-.5)+stamp.a*.7;
         let grass=plate(border,.045,.112)*plate(patches+.31*broad,.22+dry*.28,.055);
-        let tracks=abs(signed+.81+.23*(patches-.5));
+        let tracks=abs(trailEdge+.81+.23*(patches-.5));
         let rut=(1.-plate(tracks,.119,.045))*plate(flecks,.205,.094);
         let ridge=1.-plate(abs(tracks-.167),.041,.017);
         let edge=(1.-plate(abs(border+.075),.053,.036))*plate(flecks,.4,.053);
@@ -481,8 +481,8 @@ fn sunlight(uv:vec2f)->vec3f {
     // A wind-driven cloud bank travels across the whole scene. Keep the
     // animated shadow away from the Court and the enemy silhouette colours.
     if game.reserved.w<.5 && (id==0. || (model>=14. && model!=60. && model!=30. && model!=31.)) {
-        let cast=(pos.xy-pos.z*vec2f(.78,.54))*.013+vec2f(-.012,.004)*tm;
-        let dapple=plate(noise(cast),.61,.061);
+        let projected=(pos.xy-pos.z*vec2f(.78,.54))*.013+vec2f(-.012,.004)*tm;
+        let dapple=plate(noise(projected),.61,.061);
         rgb*=mix(vec3f(1.025,1.,.979),vec3f(.737,.811,.976),dapple);
     }
     if o.info.z<0. {

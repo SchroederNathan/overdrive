@@ -13,19 +13,15 @@ struct Mesh {
 }
 
 fn meshes() -> Vec<Mesh> {
-    let mut data = &include_bytes!("../../assets/frontier.bin")[..];
     let mut models = Vec::new();
-    while !data.is_empty() {
+    for (positions, faces) in landscape::field_parts() {
         let id = models.len();
-        let count = |i| u32::from_le_bytes(data[i..i + 4].try_into().unwrap()) as usize;
-        let (n, m) = (count(0), count(4));
-        let (positions, rest) = data[8..].split_at(n * 16);
-        let (faces, rest) = rest.split_at(m * 10);
-        data = rest;
+        let m = faces.len() / 10;
         let mut mesh = Mesh::default();
         // The solid terrain and cliff boxes have their own line test.
-        // Omit particles, small plants, waving flags and turning rotors.
-        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=70)
+        // Omit moving parts. Shutters and vents (85, 86) sit on the actual
+        // wall, so grazing their trim during a swing must not cut the rope.
+        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98)
         {
             mesh.triangles.reserve(m);
             for face in faces.chunks_exact(10) {
@@ -38,7 +34,10 @@ fn meshes() -> Vec<Mesh> {
                     };
                     Vec3::new(read(0), read(4), read(8))
                 });
-                if (id == 37 && face[9] == 3) || (id == 68 && a.y < -0.47 && a.z > 4.8) {
+                if (id >= 71 && face[9] != 0 && !(90..=93).contains(&id))
+                    || (id == 37 && face[9] == 3)
+                    || (id == 68 && a.y < -0.47 && a.z > 4.8)
+                {
                     continue;
                 }
                 for p in [a, b, c] {
