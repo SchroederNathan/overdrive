@@ -4,6 +4,8 @@ Both apps run the Rust game locally. They share the same 60 Hz simulation, meshe
 
 ## Two-thumb controls
 
+![The touch-only pilot returns to Oasis Falls in round 31, with Dynamo and Pacemaker equipped](../docs/phone.jpg)
+
 Play in landscape. Drag anywhere on the left to place the movement stick. Push farther to sprint, then past its edge to tactical sprint. Drag on the right to turn. You can also drag from an action button to keep aiming while holding it.
 
 | Touch | Action |
@@ -60,5 +62,23 @@ cargo run --manifest-path mobile/Cargo.toml --locked --example inspect -- target
 ```
 
 The tests drive actual game inputs, including two simultaneous fingers, taps between refreshes, grip acquisition, cancellation, settings changes, inactive panels and restart. The inspection writes raw RGBA frames and verifies that the device mixer produces stereo samples. Repeat it at 1600 × 720 and 1024 × 768 to check a different phone and a tablet.
+
+### Replay a full run
+
+The [touch pilot](tests/court.rs) steers with one thumb and lifts the other from Fire to jump, dodge or cast. It buys and upgrades Dynamo and Pacemaker from Mods, fights through the Hollow Court and returns to the basin in round 31. The test runs the app session and audio mixer on the host without a GPU.
+
+To save the gestures and render the final frame, run the following commands from the repository root with FFmpeg available. Set `frames` to the count printed by the test if it changes.
+
+```sh
+OVERSLOP_RECORD=1 cargo test --manifest-path mobile/Cargo.toml --locked --test court -- --nocapture
+cargo build --locked --manifest-path mobile/Cargo.toml --example take
+frames=16552
+mobile/target/debug/examples/take 1440 720 90 34 0 "$((frames - 1))" "$frames" 1 \
+  mobile/target/pilot/court.touch mobile/target/pilot/return.f32 > mobile/target/pilot/return.rgba
+ffmpeg -y -f rawvideo -video_size 1440x720 -pixel_format rgba -i mobile/target/pilot/return.rgba \
+  -frames:v 1 mobile/target/pilot/return.png
+```
+
+The [capture example](examples/take.rs) accepts a half-open frame range. It advances from the start of the run before drawing the requested frames. Each output tick includes 800 stereo frames of 48 kHz floating-point audio.
 
 Before distributing a build, play on each target. Buy a shield, jump while firing, switch tabs, tap the radar, adjust FOV, return from the home screen, let a wave end the run and retry. Verify that the new run has 100 HP, 100 credits and your saved FOV.
