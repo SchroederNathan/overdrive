@@ -5,7 +5,7 @@ are XYZ radians about each pivot, in rest space. Blender's action and the
 in-game palette use the same curves. Locomotion retargets the feet in game.
 """
 
-from math import pi, sin
+from math import cos, pi, sin, tau
 from struct import pack
 
 import bpy
@@ -52,6 +52,19 @@ NAMES = [
     "World Breaker",
     "The Hollow King",
 ]
+
+
+RADIUS = 0.17
+AXLE = RADIUS * pi * 0.5
+
+
+def track(phase):
+    """Centre and pitch on a continuous 4πR track. The straight runs are
+    one semicircle long each, so the wheels turn twice per circuit."""
+    u = (phase % tau) * 2.0
+    pitch = min(pi, max(0.0, u - pi)) + min(pi, max(0.0, u - 3 * pi))
+    y = AXLE - RADIUS * (min(u, pi) - min(pi, max(0.0, u - 2 * pi)) + sin(pitch))
+    return V((0, y, 0.024 + RADIUS * (1 - cos(pitch)))), -pitch
 
 
 class Link:
@@ -111,7 +124,9 @@ class Link:
         if self.kind == WHEEL:
             a.x -= t * 6
         if self.kind == ROLLER:
-            a.x -= t * 12
+            a.x -= t * 6 * self.hz
+        if self.kind == TREAD:
+            a.x = track(self.phase + t * 6)[1] - track(self.phase)[1]
         if self.kind in (UPPER, LOWER, FOOT):
             # The editor preview is on level ground. Contact against actual
             # hills and deck slopes is solved by the renderer.
@@ -206,7 +221,7 @@ class Rig:
             pb["overslop_link"] = j
             rest = pb.bone.matrix_local.to_quaternion()
             previous = None
-            step = 1 if bone.spin.length > 10 else 4
+            step = 1 if bone.spin.length > 10 or bone.kind in (TREAD, ROLLER) else 4
             for frame in range(1, 217 + 1, step):
                 q = rest.inverted() @ bone.rotation((frame - 1) / 60) @ rest
                 if previous is not None and q.dot(previous) < 0:
@@ -215,6 +230,12 @@ class Rig:
                 pb.keyframe_insert(
                     data_path="rotation_quaternion", frame=frame, group=bone.name
                 )
+                if bone.kind == TREAD:
+                    pos, _ = track(bone.phase + (frame - 1) * 0.1)
+                    pb.location = rest.inverted() @ (pos - bone.at)
+                    pb.keyframe_insert(
+                        data_path="location", frame=frame, group=bone.name
+                    )
                 previous = q
         actor.scale = (HEIGHTS[self.kind],) * 3
         actor.location = (

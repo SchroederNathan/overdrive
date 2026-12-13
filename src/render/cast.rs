@@ -162,6 +162,19 @@ impl Walk<'_> {
     }
 }
 
+// Arc-length parameterization shared with art/actors/rig.py. Each
+// straight run spans πR. Two complete wheel turns return each pad to
+// its starting point, including when the saved stride wraps to zero.
+fn tread(phase: f32) -> (Vec3, f32) {
+    use std::f32::consts::{PI, TAU};
+    let u = (phase % TAU) * 2.;
+    let half = |q: f32| q.clamp(0., PI);
+    let pitch = half(u - PI) + half(u - 3. * PI);
+    let (s, c) = pitch.sin_cos();
+    let y = 0.17 * (PI * 0.5 - half(u) + half(u - TAU) - s);
+    (Vec3::new(0., y, 0.024 + 0.17 * (1. - c)), -pitch)
+}
+
 fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     let mut rows = [Pose::IDENTITY; LINKS];
     let packed = item.0[8] as u32;
@@ -207,13 +220,19 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
             rows[i..i + 3].copy_from_slice(&walk.leg(hip, [j, shin, toe]));
             continue;
         }
+        if j.kind == 6 {
+            let (center, pitch) = tread(j.phase + stride);
+            let q = Quat::from_axis_angle(Vec3::X, pitch - tread(j.phase).1);
+            rows[i] = rows[j.parent].compose(place(j.at, center, q));
+            continue;
+        }
         let oscillation = (j.hz * tm + j.phase).sin() * (1. - 0.8 * draw);
         let mut a = j.idle * oscillation
             + j.step * ((stride + j.phase).sin() * speed)
             + j.draw * draw
             + j.release * release
             + j.spin * tm;
-        if i == 0 {
+        if i == 0 && b.kind != 9 {
             a.x += 0.146 * impact;
             if b.flies() {
                 root.translation.z +=
@@ -222,6 +241,8 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
         }
         if j.kind == 4 {
             a.x = -stride;
+        } else if j.kind == 5 {
+            a.x = -stride * j.hz;
         }
         let parent = if i == 0 || j.kind == 4 {
             root
@@ -258,7 +279,7 @@ mod tests {
     use crate::landscape;
     #[test]
     fn every_moving_part_has_a_driver_and_hinges_stay_connected() {
-        for kind in [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11] {
+        for kind in 0..12 {
             let mut b = Bot::default();
             b.kind = kind;
             b.hp = 100;
@@ -347,6 +368,44 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+    #[test]
+    fn crawler_treads_wrap_continuously_below_the_tip_bin() {
+        let mut b = Bot::default();
+        b.kind = 9;
+        let links: Vec<_> = joints(b.kind).collect();
+        let shoes: Vec<_> = links
+            .iter()
+            .enumerate()
+            .filter(|(_, j)| j.kind == 6)
+            .collect();
+        assert_eq!(shoes.len(), 20);
+        let mut prev = Vec::new();
+        for frame in 0..=256 {
+            let mut item = contact::creature(&b, 9);
+            item.0[8] = ((frame & 255) << 8) as f32;
+            let poses = solve(&b, item, 0., 100.);
+            let live: Vec<_> = shoes
+                .iter()
+                .map(|(i, j)| poses[*i].transform(j.at))
+                .collect();
+            let mut down = 0;
+            for k in 0..live.len() {
+                let p = live[k];
+                if p.z < 0.026 {
+                    down += 1;
+                }
+                let d = (p - live[(k + 1) % live.len()]).length();
+                assert!((0.104..0.108).contains(&d), "open track {k} at {frame} {d}");
+                if !prev.is_empty() {
+                    let last: Vec3 = prev[k];
+                    let speed = (p - last).length();
+                    assert!((0.0082..0.0085).contains(&speed), "skipped pad {k} {speed}");
+                }
+            }
+            assert!(down >= 5);
+            prev = live;
         }
     }
 }

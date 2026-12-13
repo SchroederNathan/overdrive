@@ -109,16 +109,8 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         }
         body.p.z+=.124*idle+.386*brace-.216*recoil;
         body.p*=.25;
-    }else if model<12. && model!=9. {
+    }else if model<12. {
         body=linkedPose(pos,normal,pigment,t,j);
-    }else if model==9. {
-        if j==9u {
-            body=pan(body,vec2f(0.),(1.-brace)*idle*.23);
-            body=nod(body,vec2f(0.,.61),.116*brace+.22*recoil);
-            body.p.y-=.139*recoil;
-        }else if j>0u {
-            body.p.z+=.003*pace*sin(phase*7.)-.004;
-        }
     }else{
         let span=select(select(2.,2.12,model==8. || model==12.),2.17,model==13.);
         // Keep the torso upright while the downhill leg extends. The foot
@@ -149,10 +141,6 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         }
         body.p.z-=squat;
         body.p/=span;
-    }
-    if model==9. {
-        body=followGrade(body,grade);
-        if climb>0. {body=nod(body,vec2f(0.,.45),1.02*climb);}
     }
     if pigment.r>.85 && pigment.b<.53 {
         let pulse=drive*(.57+.24*sin(tm*24.));

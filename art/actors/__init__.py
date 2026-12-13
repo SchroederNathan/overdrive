@@ -3,7 +3,7 @@
 import bpy
 import frontier as kit
 
-from . import air, crew, swarm
+from . import air, carrier, crew, swarm
 from .rig import COUNT, STRIDE
 
 
@@ -35,6 +35,7 @@ def bake():
         crew.welder,
         crew.warden,
         crew.hare,
+        carrier.kiln,
     ):
         rig = construct()
         actors[rig.kind], actions[rig.kind] = rig.export(scene)
