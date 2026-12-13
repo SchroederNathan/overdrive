@@ -229,3 +229,52 @@ fn empty_gesture_slots_open_the_right_store_and_switch_to_the_purchased_action()
         }
     }
 }
+
+#[test]
+fn held_menus_keep_their_image_without_stopping_audio_or_hiding_new_input() {
+    use crate::play::Play;
+    let mut play = Play::new(0, [1800, 900], Default::default()).unwrap();
+    let tap = |play: &mut Play, x, y| {
+        play.touch(3, Down, [x, y]);
+        play.touch(3, Up, [x, y]);
+        assert_eq!(play.tick().unwrap().len(), 1600);
+    };
+    tap(&mut play, 900., 640.);
+    assert!(play.still().is_none());
+    tap(&mut play, 1510., 69.);
+    let pause = play.still().unwrap();
+    for _ in 0..5 {
+        assert_eq!(play.tick().unwrap().len(), 1600);
+        assert_eq!(play.still(), Some(pause));
+    }
+    tap(&mut play, 900., 680.);
+    let settings = play.still().unwrap();
+    assert_ne!(settings, pause);
+    tap(&mut play, 1279., 195.);
+    assert_ne!(play.still(), Some(settings));
+    tap(&mut play, 1204., 792.);
+    assert!(play.still().is_none());
+    tap(&mut play, 1680., 75.);
+    let map = play.still().unwrap();
+    assert_ne!(map, pause);
+    play.tick().unwrap();
+    assert_eq!(play.still(), Some(map));
+    tap(&mut play, 700., 400.);
+    for _ in 0..1500 {
+        if play.state().health == 0 {
+            break;
+        }
+        play.tick().unwrap();
+    }
+    let hit = play.still().unwrap();
+    play.tick().unwrap();
+    assert_ne!(play.still(), Some(hit));
+    for _ in 0..180 {
+        play.tick().unwrap();
+    }
+    let end = play.still().unwrap();
+    play.tick().unwrap();
+    assert_eq!(play.still(), Some(end));
+    tap(&mut play, 900., 650.);
+    assert!(play.still().is_none());
+}

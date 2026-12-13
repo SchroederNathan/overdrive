@@ -189,10 +189,14 @@ impl Run {
             if steps == 0 && !self.dirty {
                 return Ok(());
             }
+            let previous = self.play.still();
             for _ in 0..steps {
                 shared.audio.push(self.play.tick()?);
             }
             shared.prefs.store(pack(self.play.state().prefs), Release);
+            if !self.dirty && previous.is_some() && previous == self.play.still() {
+                return Ok(());
+            }
         } else if !self.dirty {
             return Ok(());
         }

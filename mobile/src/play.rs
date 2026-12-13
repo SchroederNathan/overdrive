@@ -17,6 +17,15 @@ use std::sync::Arc;
 pub const VIEW: ViewId = ViewId(0);
 pub const RATE: u32 = 48_000;
 
+/// Frames that may be retained by the compositor while the mixer keeps
+/// advancing. The live world and animated shop always request a fresh frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Still {
+    Paused(bool, Preferences),
+    Map,
+    Ending(u32),
+}
+
 pub struct Play {
     session: Session,
     pad: Controls,
@@ -78,6 +87,24 @@ impl Play {
             .expect("live world")
             .world()
             .resource::<State>()
+    }
+
+    pub fn still(&self) -> Option<Still> {
+        let s = self
+            .session
+            .sim()
+            .expect("live world")
+            .world()
+            .resource::<State>();
+        if s.health == 0 {
+            Some(Still::Ending(s.hurt))
+        } else if s.map {
+            Some(Still::Map)
+        } else if s.paused {
+            Some(Still::Paused(s.options.open, s.prefs))
+        } else {
+            None
+        }
     }
 
     pub fn started(&self) -> bool {

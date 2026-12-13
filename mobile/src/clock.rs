@@ -10,6 +10,9 @@ pub(crate) struct Clock {
 impl Clock {
     pub fn steps(&mut self, stamp: u64) -> u32 {
         let Some(last) = self.last.replace(stamp) else {
+            // Round elapsed time to the nearest tick. A display timestamp
+            // one nanosecond early must not skip a frame then issue two ticks.
+            self.partial = 500_000_000;
             return 1;
         };
         let ns = stamp.saturating_sub(last).min(100_000_000);
@@ -65,6 +68,14 @@ mod tests {
             assert_eq!(n, 60);
             assert_eq!(clock.steps(60_000_000_000), 4);
             assert_eq!(clock.steps(60_000_000_000), 0);
+        }
+    }
+    #[test]
+    fn fractional_display_timestamps_do_not_alternate_missing_and_double_frames() {
+        let mut c = Clock::default();
+        for i in 0..600 {
+            let nanos = i * 1_000_000_000 / 60 + (i % 5) * 40_000;
+            assert_eq!(c.steps(nanos), 1, "refresh {i}");
         }
     }
     #[test]
