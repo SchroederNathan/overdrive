@@ -9,10 +9,14 @@
       {
         "bytes": 604677,
         "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
+      },
+      {
+        "bytes": 15108,
+        "for": "OVERSLOP logo, settings migration and the change in WebAssembly compression from the renamed HUD and sound cue."
       }
     ],
     "tierAllowance": {
-      "bytes": 4520960,
+      "bytes": 4536320,
       "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface and glyph atlases, cel effects, audio cues and adaptive music."
     }
   },
