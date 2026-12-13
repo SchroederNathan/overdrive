@@ -7,11 +7,55 @@ const GOLD: u32 = 0xffb524;
 const HEAT: u32 = 0xfff4b7;
 const VIOLET: u32 = 0xd36bff;
 
+impl Horde {
+    /// Ground paint follows the same snapshots as collision. A negative
+    /// clock counts down to contact. Only the first instant of an eruption
+    /// is harmful, so the floor goes dark before the debris falls.
+    pub(crate) fn imprint(&self) -> [[f32; 4]; 2] {
+        let Some(h) = self.active_hazard() else {
+            return [[0.; 4]; 2];
+        };
+        let tick = h.age.saturating_sub(h.windup).min(h.duration());
+        let (kind, center, axis, radius) = match h.pattern {
+            Pattern::Quake => (1., h.origin, h.axis, h.ring(tick).1),
+            Pattern::Fault => (2., h.origin + h.axis * 13., h.axis, 14.),
+            Pattern::Meteors => (3., h.mark, Vec2::new(1., 0.), if h.rage { 4.8 } else { 4. }),
+            Pattern::Collapse => (4., h.mark, h.axis, h.ring(tick).1),
+            Pattern::Crown => (5., h.origin, h.spokes(tick).next().unwrap(), 82.),
+            Pattern::Cross => (6., h.mark, h.axis, 21.),
+        };
+        [
+            [
+                center.x,
+                center.y,
+                h.elevation,
+                if h.rage { -kind } else { kind },
+            ],
+            [axis.x, axis.y, radius, h.age as f32 - h.windup as f32],
+        ]
+    }
+
+    // Push the lens once at release. Pitch and yaw stay on the aim point.
+    pub(crate) fn concussion(&self) -> f32 {
+        let Some(h) = self.active_hazard() else {
+            return 0.;
+        };
+        let t = h.age as f32 - h.windup as f32;
+        if !(-10.0..16.).contains(&t) {
+            return 0.;
+        }
+        if t < 0. {
+            -0.024 * (1. + t * 0.1)
+        } else {
+            0.054 * (1. - t / 16.).powi(2) * (t * 0.55).cos()
+        }
+    }
+}
+
 struct Paint<'a> {
     lines: &'a mut Vec<Item>,
     plates: &'a mut Vec<Item>,
     hazard: Hazard,
-    eye: Vec2,
     progress: f32,
     tick: u32,
     live: bool,
@@ -33,7 +77,6 @@ pub(crate) fn draw_attacks(s: &State, sorted: &mut [Vec<Item>]) {
         lines: &mut right[0],
         plates: &mut left[30],
         hazard: h,
-        eye: Vec2::new(s.body.x, s.body.y),
         progress: (h.age as f32 / h.windup as f32).min(1.),
         tick: h.age.saturating_sub(h.windup),
         live: h.age >= h.windup,
@@ -226,6 +269,20 @@ impl Paint<'_> {
                 let n = direction(TAU * j as f32 / 24.);
                 let p = center + n * r;
                 let size = 0.5 + 0.7 * sin(j as f32 * 2.6 + h.age as f32 * 0.28).abs();
+                let k = j as f32;
+                let lift = (0.6 + size) * fade * (r * 0.32).min(1.);
+                if lift > 0.02 {
+                    let root = p - n * sign * 0.54;
+                    let shape = if inward { 45. } else { 43. };
+                    self.column(
+                        root,
+                        shape,
+                        [1.06 * lift, 1.26 * lift, 0.],
+                        sign * 0.47 * (k * 2.4).sin(),
+                        k,
+                        self.tick as f32 / 48.,
+                    );
+                }
                 if j % 3 == 0 {
                     self.spark(
                         self.at(p - n * sign * 0.62, 0.85 + size * fade),
@@ -244,101 +301,113 @@ impl Paint<'_> {
         }
     }
 
+    // Shape, horizontal half width, height and the slope of its spine.
+    // The shader tapers the near side so a dodge through a blast stays legible.
+    fn column(&mut self, p: Vec2, style: f32, size: [f32; 3], tilt: f32, seed: f32, age: f32) {
+        self.plates
+            .push(Item::place(30, self.at(p, -0.045), size, tilt, style).slope(seed, age));
+    }
+
     fn faults(&mut self) {
         let h = self.hazard;
-        let accent = if h.pattern == Pattern::Cross {
-            VIOLET
-        } else {
-            EMBER
-        };
-        for (center, axis, half, w) in h.lanes() {
+        let royal = h.pattern == Pattern::Cross;
+        let accent = if royal { VIOLET } else { EMBER };
+        for (i, (center, axis, half, w)) in h.lanes().enumerate() {
             let across = normal(axis) * w;
-            for edge in [-1., 1.] {
-                let point = |i: f32| center + across * edge + axis * half * (i / 4. - 1.);
-                for i in 0..8 {
-                    let a = self.at(point(i as f32), 0.21);
-                    let b = self.at(point(i as f32 + 1.), 0.21);
-                    if (a[2] - b[2]).abs() < 2.6 {
-                        self.lines
-                            .push(Item::line(a, b, 0.12 + 0.11 * self.pulse, accent));
-                    }
-                }
-            }
-            for j in 0..6 {
-                let d = (j as f32 + self.progress * 3.).fract();
-                let p = center + axis * half * ((j as f32 + d) / 3. - 1.);
-                // Keep the central burst in each lane. A fully enraged
-                // six-lane cross shares its marker budget with the dial.
-                if j == 2 || (j == 4 && h.pattern != Pattern::Cross) {
-                    if self.live {
-                        let age = self.tick as f32 / 9.;
-                        self.spark(self.at(p, 0.75 + age), 1.25 + 2. * age, 41., age);
-                    } else {
-                        self.spark(self.at(p + axis, 0.31), 0.48, 35., self.progress);
-                    }
-                }
-                for side in [-1., 1.] {
-                    let edge = p + across * side;
-                    let a = self.at(edge, 0.17);
-                    if self.live {
-                        let t = self.tick as f32;
-                        let lift = 1.2 + (0.35 + 0.52 * sin(j as f32 + side).abs()) * t;
-                        let mut b = self.at(edge + axis * (0.6 + 0.08 * t), 0.);
-                        b[2] = a[2] + lift;
-                        let color = if j % 3 == 0 { HEAT } else { accent };
-                        self.lines.push(Item::line(a, b, 0.22 - 0.022 * t, color));
-                    } else {
-                        let b = self.at(p + axis, 0.26);
+            if !self.live {
+                for edge in [-1., 1.] {
+                    let point = |j: f32| center + across * edge + axis * half * (j / 4. - 1.);
+                    for j in 0..8 {
+                        let a = self.at(point(j as f32), 0.21);
+                        let b = self.at(point(j as f32 + 1.), 0.21);
                         if (a[2] - b[2]).abs() < 2.6 {
-                            self.lines.push(Item::line(a, b, 0.08, GOLD));
+                            self.lines
+                                .push(Item::line(a, b, 0.09 + 0.08 * self.pulse, accent));
                         }
                     }
+                }
+                // Arrowheads travel inside the actual lane. Raised gems
+                // at both ends show where the strike will enter the Court.
+                for j in 0..5 {
+                    let u = (j as f32 + (self.progress * 3.).fract()) / 5.;
+                    let p = center + axis * half * (u * 2. - 1.);
+                    for side in [-1., 1.] {
+                        let a = self.at(p + across * side, 0.17);
+                        let b = self.at(p + axis, 0.26);
+                        if (a[2] - b[2]).abs() < 2.6 {
+                            self.lines.push(Item::line(a, b, 0.073, GOLD));
+                        }
+                    }
+                }
+                let height = 1.3 + 4.5 * self.progress * self.progress;
+                for side in [-1., 1.] {
+                    let p = center + axis * side * half;
+                    if royal {
+                        self.column(p, 47., [1.05, height, 0.17], 0., i as f32, self.progress);
+                    } else {
+                        self.spark(self.at(p, 0.51), 0.62, 35., self.progress);
+                    }
+                }
+                continue;
+            }
+            let age = self.tick as f32 / 27.;
+            for j in 0..5 {
+                let k = (i * 5 + j) as f32;
+                let tilt = (k * 4.707 + 0.6).sin();
+                let p = center + axis * half * (j as f32 * 0.464 - 0.928) + across * tilt * 0.22;
+                let lift = (0.22 + age * 5.6).min(1.) * (1. - age * age);
+                let height = (5.8 + 4.7 * tilt.abs()) * lift;
+                if royal {
+                    self.column(p, 47., [w * 0.85 * lift, height, age], tilt * 0.56, k, age);
+                    if self.tick < 13 && (j != 2 || i == 0) {
+                        self.column(p, 46., [2.8, 22. - age * 25., 0.], tilt * 2., k, age * 2.);
+                    }
+                } else {
+                    self.column(
+                        p,
+                        43.,
+                        [w * 1.02 * lift, height * 0.78, 0.],
+                        tilt * 1.5,
+                        k,
+                        age,
+                    );
+                    self.spark(self.at(p, 0.59 + age * 1.9), 1.46 + age, 37., age);
+                }
+                if self.tick < 9 {
+                    self.spark(self.at(p, 0.52 + age * 3.), 1.54 + 6. * age, 34., age * 3.);
+                }
+                for side in [-1., 1.] {
+                    let q = p + across * age * side + axis * tilt * age;
+                    let z = height * 0.42 + 16. * age * (1. - age);
+                    self.spark(
+                        self.at(q, z),
+                        (1. - age) * (0.69 + 0.24 * tilt),
+                        38.,
+                        k + age * 7.,
+                    );
                 }
             }
         }
     }
 
     fn starfall(&mut self) {
-        for (p, r) in self.hazard.meteors() {
-            let t = self.tick as f32;
-            self.arc(p, r, 16, 0.17, 0.13 + 0.08 * self.pulse, EMBER);
-            // Keep the view readable even for someone caught at ground zero.
-            let outside = (self.eye - p).length_squared() > 1.5 * 1.5;
-            if self.live {
-                if outside {
-                    self.spark(self.at(p, 1.1 + 0.12 * t), 1.5 + 0.38 * t, 41., t / 9.);
-                    self.lines.push(Item::line(
-                        self.at(p, 0.),
-                        self.at(p, 11.),
-                        0.75 - 0.08 * t,
-                        HEAT,
-                    ));
-                }
-                for j in 0..6 {
-                    let n = direction(TAU * j as f32 / 6.);
-                    self.lines.push(Item::line(
-                        self.at(p + n * 0.6, 0.1),
-                        self.at(p + n * r, 1. + (0.35 + 0.37 * sin(j as f32).abs()) * t),
-                        0.27 - 0.029 * t,
-                        if j % 2 == 0 { EMBER } else { GOLD },
-                    ));
-                }
-            } else {
+        for (i, (p, r)) in self.hazard.meteors().enumerate() {
+            let k = i as f32;
+            if !self.live {
+                self.arc(p, r, 16, 0.17, 0.12 + 0.07 * self.pulse, EMBER);
                 let drop = 29. * (1. - self.progress * self.progress);
-                if outside {
-                    self.lines
-                        .push(Item::line(self.at(p, 0.), self.at(p, drop), 0.06, GOLD));
-                }
-                if outside || drop > 3. {
-                    self.spark(self.at(p, drop), 1.94, 40., self.progress);
-                    self.spark(self.at(p, drop + 3.), 0.82, 40., self.progress);
-                    self.lines.push(Item::line(
-                        self.at(p, drop),
-                        self.at(p, drop + 3.),
-                        0.72,
-                        HEAT,
-                    ));
-                }
+                let radius = r * 0.61;
+                // The nose, not the centre of the tail, meets the ground.
+                self.column(
+                    p,
+                    44.,
+                    [radius, radius * 4.1, drop],
+                    r * 0.61,
+                    k,
+                    self.progress,
+                );
+                self.lines
+                    .push(Item::line(self.at(p, 0.), self.at(p, drop), 0.044, GOLD));
                 for j in 0..4 {
                     let n = direction(TAU * j as f32 / 4.);
                     self.lines.push(Item::line(
@@ -348,6 +417,26 @@ impl Paint<'_> {
                         EMBER,
                     ));
                 }
+                continue;
+            }
+            let t = self.tick as f32 / 27.;
+            let burst = (0.26 + t * 5.).min(1.) * (1. - t * t);
+            self.column(p, 45., [r * burst, r * 2.96 * burst, 0.], 0.43, k, t);
+            if self.tick < 10 {
+                self.spark(self.at(p, 0.72 + 4. * t), r * (0.6 + 4.2 * t), 34., t * 2.7);
+            }
+            for j in 0..5 {
+                let f = j as f32;
+                let n = direction(k + TAU * f / 5.);
+                let q = p + n * (0.51 + r * t * 1.2);
+                let z = r * (4.4 + (k + f * 4.1).sin() * 2.8) * t * (1. - t);
+                let high = self.at(q, z + 0.15);
+                self.spark(high, (0.91 - t * 0.88) * 1.33, 38., k + f + t * 5.);
+                let tail = self.at(q - n * r * 0.16, (z * 0.73).max(0.12));
+                self.plates
+                    .push(Item::place(30, high, tail, 0.12 * (1. - t), 36.).slope(2., 0.07));
+                let cap = p + n * r * (0.25 + t * 0.7);
+                self.spark(self.at(cap, 0.38 + t * 2.), r * (0.22 + t * 0.58), 37., t);
             }
         }
     }
@@ -363,7 +452,7 @@ impl Paint<'_> {
             0.28 * fade,
             VIOLET,
         ));
-        self.arc(h.origin, 3.1, 24, 0.35, 0.25, VIOLET);
+        self.arc(h.origin, 3.1, 18, 0.35, 0.25, VIOLET);
         for n in h.spokes(t) {
             // The spokes widen with distance from the throne. Draw both
             // edges so the apparent width matches the danger at the rim.
@@ -385,9 +474,21 @@ impl Paint<'_> {
                 if self.live { 0.64 * fade } else { 0.13 },
                 if self.live { HEAT } else { EMBER },
             ));
-            for j in 0..8 {
+            for j in 0..6 {
                 let p = h.origin + n * (3. + 9. * j as f32 + 8. * (self.progress * 2.).fract());
-                let point = self.at(p + normal(n) * 2., 0.45);
+                let point = self.at(
+                    p + normal(n) * (0.84 + 0.024 * (p - h.origin).length()),
+                    0.45,
+                );
+                if self.live {
+                    let k = j as f32;
+                    let u = (h.age as f32 * 0.063 + k * 0.38).fract();
+                    let lift = (0.75 + 1.1 * u * (1. - u)) * fade;
+                    self.column(p, 47., [1.37 * lift, 3.1 * lift, 0.], -0.73, k, u);
+                    if j == 1 || j == 4 {
+                        self.column(p, 46., [2.25, lift * 10., 0.], -1., k, 1. - lift * 0.78);
+                    }
+                }
                 if j % 2 == 0 {
                     let run = 14. * (h.age as f32 * 0.033).fract();
                     let star = h.origin + n * (3. + j as f32 * 9. + run);

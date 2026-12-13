@@ -70,13 +70,23 @@ fn gearPaint(o:Painted, base:vec3f)->vec3f {
     return mix(rgb,hot,glint*(.115+.053*tier+.4*discharge));
 }
 
-// Styles 30-42 borrow the unit water quad. Anchor the charge to the animated
+// Styles 30 and up borrow the unit water quad. Anchor the charge to the animated
 // glove joint, then interpolate into the saved world trajectory in view space.
 fn powerPlate(t:Item,p:vec3f)->vec4f {
     let age=t.params.z;
     let shape=t.params.x;
     let uv=p.xz*2.-vec2f(0.,1.);
     var at=camera(t.at.xyz);
+    if shape>=43. {
+        // Tall eruptions are rooted in world space. Move the sides in
+        // the local horizontal plane so they still read at a grazing angle.
+        let delta=eye().xy-t.at.xy;
+        let right=normalize(vec2f(-delta.y,delta.x)+vec2f(.00001));
+        let cut=smoothstep(.6,3.4,length(delta));
+        let rise=(p.z*t.size.y+t.size.z)*cut;
+        let shiftX=uv.x*min(t.size.x,.154*length(delta))+p.z*t.at.w;
+        return clip(camera(t.at.xyz+vec3f(right*shiftX*cut,rise)));
+    }
     if shape==42. {
         // The titan dial is upright in the world. Its two side edges have
         // different depths as the player circles the attack.
@@ -129,6 +139,7 @@ fn powerPaint(o:Painted)->vec4f {
     let kind=o.params.y;
     let t=o.params.z;
     if shape==42. {return titanDial(p,d,kind,t);}
+    if shape>=43. {return titanBurst(p,shape,kind,t);}
     let tint=elementTint(4.-kind);
     let hot=elementHot(4.-kind);
     let ink=vec3f(.059,.04,.129);

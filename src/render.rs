@@ -8,7 +8,7 @@ use exact_gpu_device::{Stages, VertexFormat};
 
 pub(crate) const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
 const PALETTE: usize = 38 * 48;
-const HEADER: usize = 10 * 16;
+const HEADER: usize = 12 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 
 // The original bake puts all the Yellowjacket triangles before the
@@ -369,6 +369,7 @@ impl Producer for Ink {
         r.shader(concat!(
             include_str!("basin.wgsl"),
             include_str!("abilities.wgsl"),
+            include_str!("titan.wgsl"),
             include_str!("creatures.wgsl"),
             include_str!("grapple.wgsl"),
             include_str!("court.wgsl"),
@@ -463,6 +464,9 @@ impl Producer for Ink {
                 self.state.body.fov += 0.035 * charge + 0.055 * surge - 0.047 * impact;
                 if !self.opening {
                     let motion = f32::from(self.state.prefs.motion) / 100.;
+                    if self.state.health > 0 {
+                        self.state.body.fov += self.state.horde.concussion();
+                    }
                     self.state.body.roll *= motion;
                     self.state.walk *= motion;
                     self.state.sway_x *= motion;
@@ -496,6 +500,7 @@ impl Producer for Ink {
         let p = s.body;
         let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
         let reachable = s.grapple();
+        let [imprint, sweep] = s.horde.imprint();
         let params = [
             [p.x, p.y, s.yaw, s.pitch],
             [
@@ -538,6 +543,8 @@ impl Producer for Ink {
             ],
             crate::powers::uniform(&s),
             momentum(&s),
+            imprint,
+            sweep,
         ];
         let mut header = [0u8; HEADER];
         for (word, value) in header

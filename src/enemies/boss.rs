@@ -71,6 +71,12 @@ impl Hazard {
         }
     }
 
+    // Sweeps keep a short wake so the next pattern can start at tick 48.
+    // Single-frame impacts have time for the ejected debris to land.
+    fn last_frame(self) -> u32 {
+        (self.duration() + 8).max(26)
+    }
+
     fn low(self) -> bool {
         matches!(
             self.pattern,
@@ -192,7 +198,7 @@ impl Horde {
                 h.age = (h.age + ticks).min(h.windup - 1);
             } else {
                 h.age += ticks;
-                if h.age > h.windup + h.duration() + 8 {
+                if h.age > h.windup + h.last_frame() {
                     self.hazard = None;
                 }
             }
@@ -214,7 +220,7 @@ impl Horde {
         };
         h.age += 1;
         if let Some(t) = h.age.checked_sub(h.windup) {
-            if t > h.duration() + 8 {
+            if t > h.last_frame() {
                 self.hazard = None;
             } else if !h.spent && t <= h.duration() && h.can_hit(player, t) {
                 // Only one contact, even when a player dodges through
@@ -383,6 +389,32 @@ mod tests {
     }
 
     #[test]
+    fn impact_debris_lingers_without_extending_the_hit_or_dodge_warning() {
+        for (kind, second) in [(12, true), (13, false), (14, true)] {
+            for rage in [false, true] {
+                let (mut h, p) = locked(kind, second, rage);
+                let t = h.hazard.unwrap().windup;
+                let mut s = State::default();
+                for tick in 1..=t + 27 {
+                    // Return to the point of impact one frame after the blast.
+                    let at = if tick <= t {
+                        [p[0], p[1], p[2] + 13.]
+                    } else {
+                        p
+                    };
+                    assert_eq!(h.tick(at, tick), 0);
+                    if tick > t {
+                        s.horde = h;
+                        assert_eq!(warning(&s), None);
+                        assert_eq!(h.danger(p), None);
+                        assert_eq!(h.hazard.is_some(), tick <= t + 26, "{kind} {tick}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn each_regular_attack_has_a_charge_flight_and_impact_with_bounded_cost() {
         let mut out = vec![Vec::new(); 32];
         let mut s = State::default();
@@ -430,11 +462,18 @@ mod tests {
                 let (h, _) = locked(kind, second, true);
                 state.horde = h;
                 let hazard = h.hazard.unwrap();
-                for tick in 0..=hazard.windup + hazard.duration() + 8 {
+                for tick in 0..=hazard.windup + hazard.last_frame() {
                     state.horde.hazard.as_mut().unwrap().age = tick;
                     items[30].clear();
                     items[31].clear();
                     draw_attacks(&state, &mut items);
+                    assert!(items[31].iter().all(|line| line.style() > 0.));
+                    if tick == hazard.windup + 4 {
+                        assert!(
+                            items[30].iter().any(|item| item.style() >= 43.),
+                            "no signature for {kind} {second}"
+                        );
+                    }
                     assert!(
                         !items[30].is_empty(),
                         "missing accents {kind} {second} {tick}"

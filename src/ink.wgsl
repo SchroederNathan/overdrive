@@ -4,6 +4,7 @@ struct Frame {
     eye: vec4f, clock: vec4f, motion: vec4f, action: vec4f,
     lens: vec4f, condition: vec4f, status: vec4f, reserved: vec4f,
     field: vec4f, drive: vec4f, // charge, ignition, knockout, electric pulse
+    titan: vec4f, sweep: vec4f,
     joints: array<vec4f,114>,
 }
 struct Item { at:vec4f, size:vec4f, params:vec4f }
@@ -633,6 +634,9 @@ fn sunlight(uv:vec2f)->vec3f {
         rgb=c;
     }
     let deck=model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
+        rgb=titanFloor(pos,rgb);
+    }
     if game.field.w>0. {
         if id==0. || (model==30. && o.params.x==3.) || (n.z>.7 && deck) {
             rgb=groundField(o,rgb);
