@@ -15,7 +15,7 @@ from mathutils import Vector as V
 
 ZERO = (0.0, 0.0, 0.0)
 COUNT = 32
-# kind, parent, two reserved bytes, six vectors, two clock parameters, three pose overrides.
+# kind, parent, signed run pitch (milliradians), six vectors, two clock parameters, three pose overrides.
 STRIDE = 120
 HEADER = 16  # Link count, effect parent, two reserved bytes and bind-space XYZ.
 HEIGHTS = [
@@ -78,6 +78,7 @@ class Link:
         *,
         idle=ZERO,
         step=ZERO,
+        pitch=0.0,
         draw=ZERO,
         release=ZERO,
         spin=ZERO,
@@ -91,6 +92,7 @@ class Link:
         self.parent = parent
         self.at = V(at)
         self.kind = kind
+        self.pitch = pitch
         self.idle, self.step, self.draw, self.release, self.spin = map(
             V, (idle, step, draw, release, spin)
         )
@@ -102,9 +104,10 @@ class Link:
 
     def encode(self):
         return pack(
-            "<BBxx29f",
+            "<BBh29f",
             self.kind,
             self.parent,
+            round(1000 * self.pitch),
             *self.at,
             *self.idle,
             *self.step,
@@ -137,6 +140,9 @@ class Link:
             + self.release * follow
             + self.spin * t
         )
+        # The shoulders drive against the leading foot. Layer the
+        # sustained lean over that cycle, including during transitions.
+        a.x += self.pitch * pace
         if self.kind == WHEEL:
             a.x -= t * 6
         if self.kind == ROLLER:

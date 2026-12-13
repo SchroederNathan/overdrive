@@ -25,6 +25,7 @@ fn joints(kind: u8) -> impl Iterator<Item = Joint> {
 struct Joint {
     kind: u8,
     parent: usize,
+    pitch: f32,
     at: Vec3,
     idle: Vec3,
     step: Vec3,
@@ -44,6 +45,7 @@ impl Joint {
         Self {
             kind: data[0],
             parent: usize::from(data[1]),
+            pitch: f32::from(i16::from_le_bytes([data[2], data[3]])) * 0.001,
             at: p(4),
             idle: p(16),
             step: p(28),
@@ -294,6 +296,7 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
             + finish * release
             + j.entry * entry
             + j.spin * tm;
+        a.x += j.pitch * speed;
         if i == 0 && b.kind != 9 {
             a.x += 0.146 * impact;
             if b.flies() {
@@ -665,6 +668,59 @@ mod tests {
                 }
             }
             assert!(changed > 0, "frozen actor {kind}");
+        }
+    }
+
+    #[test]
+    fn at_a_run_the_crew_leans_over_the_hips_and_drives_the_elbows() {
+        for kind in [2, 3, 8, 12, 13] {
+            let mut b = Bot::default();
+            b.kind = kind;
+            b.pace = 1.;
+            let links: Vec<_> = joints(kind).collect();
+            let chest = links
+                .iter()
+                .position(|j| j.parent == 0 && j.at.z > 0.54 && j.at.x == 0.)
+                .unwrap();
+            // Sample the right wrist relative to the shoulder. Measuring the
+            // pitch of the forearm alone would miss the elbow travelling
+            // backwards while the runner keeps the forearm bent.
+            let elbow = links
+                .iter()
+                .position(|j| {
+                    j.parent < links.len()
+                        && links[j.parent].parent == chest
+                        && j.at.x > 0.14
+                        && j.at.z < 0.66
+                })
+                .unwrap();
+            let wrist = links.iter().find(|j| j.parent == elbow).unwrap();
+            let shoulder = links[elbow].parent;
+            let mut chest_offset = 0.;
+            let mut flex = 0f32;
+            let mut reach = Vec2::new(1., -1.);
+            for i in 0..32 {
+                b.stride = i as f32 * std::f32::consts::TAU / 32.;
+                let rows = solve(
+                    &b,
+                    contact::creature(&b, kind as usize),
+                    i as f32 / 60.,
+                    99.,
+                );
+                let point = rows[chest].transform(Vec3::new(0., 0., 0.814));
+                chest_offset += point.y;
+                let hand = rows[elbow].transform(wrist.at);
+                let hinge = rows[elbow].transform(links[elbow].at);
+                flex = flex.max(hand.y - hinge.y);
+                let extension = hand.y - rows[shoulder].transform(links[shoulder].at).y;
+                reach.x = reach.x.min(extension);
+                reach.y = reach.y.max(extension);
+            }
+            assert!(chest_offset / 32. > 0.035, "backward lean on {kind}");
+            assert!(
+                flex > 0.115 && reach.y - reach.x > 0.136,
+                "no arm drive on {kind} {reach:?}, flex {flex}"
+            );
         }
     }
 
