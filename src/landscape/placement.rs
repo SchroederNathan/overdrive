@@ -110,6 +110,52 @@ fn depot_roof_equipment_has_footing_and_separate_bays() {
 }
 
 #[test]
+fn the_old_road_crews_bed_their_repairs_in_the_trail() {
+    let mut counts = [[0; 2]; 4];
+    for d in scenery().iter().filter(|d| matches!(d.id, 135 | 136)) {
+        let (id, [x, y, _], _, yaw) = d.item.placement();
+        counts[sector(x, y)][id - 135] += 1;
+        if id == 135 {
+            let (s, c) = sin_cos(yaw);
+            let [gx, gy] = d.item.grade();
+            assert!((gx * c - gy * s).abs() < 0.242, "sideways stair at {x},{y}");
+            for side in [-2.65, 2.65] {
+                assert!(
+                    path(x + side * c, y - side * s) > 0.16,
+                    "repairs block a junction at {x},{y}"
+                );
+            }
+        }
+        let mut buried = false;
+        let mut exposed = false;
+        for [a, b, z] in vertices(d.item) {
+            let rise = z - ground(a, b);
+            assert!(water(a, b).is_none() && nearby(a, b, 0.1).next().is_none());
+            if id == 135 {
+                assert!(
+                    path(a, b) < 0.0 && rise < 0.102,
+                    "raised plank at {a},{b} by {rise}"
+                );
+            } else {
+                assert!(
+                    path(a, b) > 0. && rise < 0.25,
+                    "slate across road at {a},{b} by {rise}"
+                );
+            }
+            buried |= rise < -0.06;
+            exposed |= rise > 0.011;
+        }
+        assert!(buried && exposed, "lost contact {id} at {x},{y}");
+    }
+    assert!(
+        counts
+            .iter()
+            .all(|&[boards, rocks]| boards >= 40 && rocks >= 15),
+        "{counts:?}"
+    );
+}
+
+#[test]
 fn depot_doors_are_dry_clear_of_signs_and_bedded_in_the_street() {
     let fixed: Vec<_> = scenery()
         .iter()

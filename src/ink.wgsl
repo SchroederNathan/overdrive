@@ -377,7 +377,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
+            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || model==135. || model==136. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }
@@ -593,7 +593,8 @@ fn paperAt(uv:vec2f)->vec4f {
         let surface=stamp.g*.96+stamp.b*.76+brush.g*.78;
         let detail=mix(surface,stamp.a*.67+brush.a*.68,grass);
         let courses=finishAt(uv*.215).b;
-        let stoneRoad=max(court,(1.-grass)*plate(broad+.24*patches,.665,.046));
+        let worn=plate(lightMap.a+.12*stamp.g,.927,.054);
+        let stoneRoad=max(court,(1.-grass)*plate(broad+.24*patches,.665,.046)*worn);
         let slope=.62*band+.38*plate(l,.786,width);
         let light=mix(vec3f(.461,.496,.676),vec3f(1.235,1.18,1.054),slope);
         let wet=(1.-plate(lightMap.g,.055,.025))*plate(lightMap.g,.001,.001);
@@ -814,6 +815,8 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=facade(o,n,band,dist);
     }else if model>=132. && model<=134. {
         rgb=freightPaint(o,rgb,n,band,dist);
+    }else if model==135. || model==136. {
+        rgb=inlay(o,rgb,n,dist);
     }else if model==101. && id== -2. {
         rgb=c;
     }else if model==59. && id== -2. {
@@ -884,7 +887,7 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    let deck=(model>=102. && model<=121.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    let deck=model==135. || model==136. || (model>=102. && model<=121.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);

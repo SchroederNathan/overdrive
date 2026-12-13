@@ -119,14 +119,37 @@ pub(crate) fn paving() -> &'static [Paving] {
 }
 
 pub(super) fn imprint(data: &mut [u8], side: i32) {
-    let scale = side as f32 / 1000.;
-    for Paving {
-        center: [x, y],
-        half: [w, h],
-        yaw,
-        finish,
-    } in paving()
-    {
+    for walk in paving() {
+        walk.stamp(data, side, 0, 0.48);
+    }
+    // Dust around the timbers and slate also receives contact shade. The
+    // denser marks erase old paving courses under the repaired sections.
+    for d in scenery().iter().filter(|d| matches!(d.id, 135 | 136)) {
+        let (id, [x, y, _], [w, d, _], yaw) = d.item.placement();
+        let (u, v, strength) = if id == 135 {
+            (1.11, 0.157, 0.174)
+        } else {
+            (0.581, 0.226, 0.23)
+        };
+        let footprint = Paving {
+            center: [x, y],
+            half: [u * w, v * d],
+            yaw,
+            finish: strength,
+        };
+        footprint.stamp(data, side, 3, 1.16);
+    }
+}
+
+impl Paving {
+    fn stamp(&self, data: &mut [u8], side: i32, channel: usize, falloff: f32) {
+        let scale = side as f32 / 1000.;
+        let Paving {
+            center: [x, y],
+            half: [w, h],
+            yaw,
+            finish,
+        } = self;
         let (s, c) = sin_cos(*yaw);
         let (i, j) = (x + 500., y + 140.);
         let bound = [
@@ -143,8 +166,8 @@ pub(super) fn imprint(data: &mut [u8], side: i32) {
                 let dx = (col as f32 + 0.5) / scale - i;
                 let u = ((dx * c - dy * s).abs() - w).max(0.);
                 let v = ((dx * s + dy * c).abs() - h).max(0.);
-                let mask = finish * (1. - 0.48 * (u * u + v * v)).max(0.);
-                let k = 4 * (row * side + col) as usize;
+                let mask = finish * (1. - falloff * (u * u + v * v)).max(0.);
+                let k = 4 * (row * side + col) as usize + channel;
                 data[k] = data[k].min((255. * (1. - mask)) as u8);
             }
         }

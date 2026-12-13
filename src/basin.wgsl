@@ -26,6 +26,33 @@ fn finishAt(uv:vec2f)->vec4f{
 fn inkWash(p:vec2f)->f32{
     return textureSampleLevel(glaze,wrap_sampler,p*(1./16.),0.).a;
 }
+// The grain runs along the length of each sleeper, through the split end.
+// Dust catches in the peg holes and fills the downhill side of the facing.
+fn inlay(o:Painted,base:vec3f,n:vec3f,d:f32)->vec3f {
+    let p=o.local;
+    let region=u32(o.params.x);
+    let seed=fract(o.params.x);
+    let tint=array<vec3f,4>(vec3f(1.12,1.05,.932),vec3f(.952,1.05,1.09),vec3f(1.067,.924,.863),vec3f(.895,.872,1.21))[region];
+    let pick=finishAt(p.xy*vec2f(.21,.86)+seed);
+    let dust=paperAt(o.world.xy*.197);
+    let near=1.-smoothstep(6.,24.,d);
+    if o.info.y==136. {
+        let seam=plate(abs(p.z-.12*p.y+.045*dust.a-.063),.009,.005);
+        let chips=.58*pick.b+.81*dust.b+.47*dust.g;
+        return base*tint*(.941+.175*seed+near*(chips-.36*(1.-seam)))*smoothstep(-.082,.085,p.z);
+    }
+    if o.info.x== -2. {return base;}
+    let rim=plate(abs(p.y)+.031*pick.g,.112,.012);
+    let cuts=plate(abs(p.x)-.28*pick.r,1.017,.023);
+    let seat=1.-smoothstep(.062,.127,length(vec2f(abs(p.x)-.916,p.y)));
+    let rough=mix(1.42*pick.r,.43*pick.g+.23*dust.a,cuts);
+    let scuff=.16*plate(abs(p.x)+.061*pick.b,.84,.08);
+    let wear=rough+.54*dust.b-.32*rim-.31*seat+scuff;
+    let sunken=plate(.79*abs(p.x)+.59*pick.a+.27*dust.g,.944+.24*seed,.069);
+    let ironwood=base*tint*(.807+.316*seed+near*wear);
+    return mix(ironwood,ironwood*.766+vec3f(.22,.169,.11),sunken)*(.63+.37*plate(n.z,.66,.041));
+}
+
 // Broad strata for the far sandstone and longer vertical fissures on
 // granite. Fade the pen work first so it never shimmers on the skyline.
 fn valleyPaint(o:Painted,n:vec3f,band:f32,dist:f32)->vec3f{

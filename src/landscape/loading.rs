@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 const SHUTTER: usize = 132;
 const SERVICE: usize = 133;
-pub(super) const COOLER: usize = 134;
+const COOLER: usize = 134;
 
 #[derive(Clone, Copy, PartialEq)]
 enum Entrance {

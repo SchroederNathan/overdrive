@@ -13,6 +13,7 @@ mod loading;
 mod roads;
 mod skyline;
 pub(crate) mod streets;
+mod trail;
 use roads::Strip;
 #[cfg(test)]
 mod placement;
@@ -129,7 +130,7 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
 const RIDGES: usize = WARD + FRONTAGES + 4;
-pub(crate) const DISTANT_WALL: usize = loading::COOLER + 1;
+pub(crate) const DISTANT_WALL: usize = trail::SLATE + 1;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -184,6 +185,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/sanctum.bin")))
         .chain(parts(include_bytes!("../assets/exchange.bin")))
         .chain(parts(include_bytes!("../assets/freight.bin")))
+        .chain(parts(include_bytes!("../assets/trail.bin")))
 }
 
 fn models<'a>(
@@ -453,6 +455,7 @@ fn place_scenery() -> Vec<Decor> {
     occupied.extend(streets::lanes(&scene.0));
     scene.spillways(&mut rand, &mut occupied);
     scene.settlements(&mut rand, &mut occupied);
+    scene.trail_repairs(&mut occupied);
     scene.landmarks();
     scene.launch_plates();
     scene.districts();
@@ -1432,6 +1435,10 @@ fn shadows_have_footing_and_leave_open_ground() {
     };
     assert!(occlusion(4.47, 14.) < 228);
     assert!(occlusion(0., 0.) > 230);
+    for d in scenery().iter().filter(|d| d.id == 135) {
+        let [x, y, _] = d.item.placement().1;
+        assert!(occlusion(x, y) < 229, "unseated wood at {x},{y}");
+    }
     assert!(pixels.chunks_exact(4).all(|p| p[3] >= 135));
 }
 

@@ -80,7 +80,7 @@ pub(super) fn plots() -> Vec<Strip> {
 
 // Walk down a real approach in the warped road grid. Its local normal
 // gives the axis between the two posts, including at bends.
-fn approach([x, y]: [f32; 2], side: usize, offset: f32) -> (f32, f32, f32) {
+pub(super) fn approach([x, y]: [f32; 2], side: usize, offset: f32) -> (f32, f32, f32) {
     let axis = side % 2;
     let sign = if side < 2 { 1. } else { -1. };
     let mut target = survey(x, y);
