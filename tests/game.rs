@@ -72,6 +72,22 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the western road crosses the hillside with both shoulders underfoot",
+        |_| {
+            use rogue_shooter_exact::world::ground;
+            let fall = ground(-475.87, 274.33) - ground(-472.48, 274.02);
+            ConditionValue::new(fall.abs() < 1.20, format!("{fall} m across the lane"))
+        },
+    )))
+    .expect(Expect::world(Condition::new(
+        "the east road climbs out of the Moonwell without a vertical step",
+        |_| {
+            use rogue_shooter_exact::world::ground;
+            let rise = ground(464., 665.) - ground(460., 664.);
+            ConditionValue::new(rise.abs() < 3.55, format!("{rise} m along the road"))
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "a low line through the Rust Ridge cart lane reaches the depot wall",
         |_| {
             let hit = rogue_shooter_exact::world::anchor(186.4, 486., -3.33, [0., -1., 0.]);

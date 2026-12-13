@@ -594,17 +594,20 @@ fn every_launch_pad_is_seated_on_the_terrain() {
 fn roadside_stalls_are_dry_with_feet_inside_the_plinth() {
     for lot in lots() {
         let (s, c) = sin_cos(lot.yaw);
-        for i in -4..=4 {
-            for j in -4..=4 {
-                let u = i as f32 * lot.width / 8.;
-                let v = j as f32 * lot.depth / 8.;
+        for i in -12..=12 {
+            for j in -12..=12 {
+                let u = i as f32 * lot.width / 24.;
+                let v = j as f32 * lot.depth / 24.;
                 let x = lot.x + c * u + s * v;
                 let y = lot.y - s * u + c * v;
                 assert!(
                     water(x, y).is_none() && path(x, y) > 0.,
                     "wet or obstructed lot at {x},{y}"
                 );
-                assert!((lot.base..lot.top).contains(&ground(x, y)));
+                assert!(
+                    (lot.base..lot.top).contains(&ground(x, y)),
+                    "exposed plinth at {x},{y}"
+                );
             }
         }
         let d = scenery()

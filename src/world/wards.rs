@@ -64,7 +64,7 @@ const SITES: &[(u8, i16, i16, u8)] = &[
     (H, 359, 26, EAST),
     (F, 425, -34, NORTH),
     (S, 385, -49, NORTH),
-    (S, 422, 16, WEST),
+    (S, 420, 13, WEST),
     (S, 361, 42, EAST),
     // Weathervane
     (T, -360, 275, SOUTH),
@@ -167,7 +167,7 @@ const SITES: &[(u8, i16, i16, u8)] = &[
     (F, -426, 670, EAST),
     (T, -387, 726, SOUTH),
     (S, -423, 656, NORTH),
-    (H, -461, 670, EAST),
+    (H, -458, 659, EAST),
     (H, -387, 658, WEST),
     (H, -396, 728, SOUTH),
     (T, -385, 631, WEST),
