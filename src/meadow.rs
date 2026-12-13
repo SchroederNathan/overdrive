@@ -88,7 +88,7 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
         patch
     };
     let density = match id {
-        TREE => [0.75, 0.58, 0.28, 0.43][sector],
+        TREE => [0.86, 0.71, 0.36, 0.59][sector],
         STONE => {
             if cliff || wet {
                 0.95
@@ -193,17 +193,34 @@ fn grow(out: &mut Vec<Plant>, layer: usize, i: i32, j: i32, side: f32) {
             let v = y + side * (0.125 + seed.next() * 0.75);
             // Occasional broad canopies break up the low scrub. Shoreline
             // ironwoods and neighbouring saplings share the same root tile.
-            let size = if shoreline(u, v) || seed.next() < 0.16 {
-                1.52
+            let size = if shoreline(u, v) || seed.next() < 0.21 {
+                1.79
             } else {
-                0.68 + seed.next() * 0.62
+                0.85 + seed.next() * 0.78
             };
             plant(TREE, u, v, size, &mut seed);
         }
     }
 }
 
-/// The same ironwoods support the rope at every graphics setting.
+// Keep density, trail clearance and culling keyed to the growth habit.
+// Use the very same mesh and size for the rope survey and the paint pass.
+pub(crate) fn canopy(region: usize) -> usize {
+    [93, 90, 92, 91][region]
+}
+impl Plant {
+    fn mesh(self) -> usize {
+        let region = self.style as usize;
+        match self.id {
+            TREE if self.style.fract() > 0.08 => canopy(region),
+            SHRUB if region == 2 && self.yaw < 4.6 => 94,
+            FERN if region == 3 && self.yaw < 4.4 => 95,
+            _ => self.id,
+        }
+    }
+}
+
+/// The same trees support the rope at every graphics setting.
 /// Sample their full-size shapes once, independent of the presentation cache.
 pub(crate) fn trees(mut add: impl FnMut(Item)) {
     let mut trees = Vec::new();
@@ -211,7 +228,13 @@ pub(crate) fn trees(mut add: impl FnMut(Item)) {
         for i in -42..=41 {
             grow(&mut trees, 2, i, j, 12.);
             for tree in trees.drain(..) {
-                add(Item::place(TREE, tree.at, tree.size, tree.yaw, tree.style));
+                add(Item::place(
+                    tree.mesh(),
+                    tree.at,
+                    tree.size,
+                    tree.yaw,
+                    tree.style,
+                ));
             }
         }
     }
@@ -297,8 +320,9 @@ fn visit([x, y, z]: [f32; 3], detail: u8, mut put: impl FnMut(Plant, f32)) -> us
 
 pub(crate) fn fill(p: &Motion, detail: u8, sorted: &mut [Vec<Item>]) {
     visit([p.x, p.y, p.z], detail, |f, alpha| {
-        sorted[f.id].push(
-            Item::place(f.id, f.at, f.size, f.yaw, f.style)
+        let id = f.mesh();
+        sorted[id].push(
+            Item::place(id, f.at, f.size, f.yaw, f.style)
                 .slope(f.slope[0], f.slope[1])
                 .coverage(alpha),
         );
@@ -313,6 +337,36 @@ mod tests {
         let mut out = Vec::new();
         visit([x, y, world::ground(x, y)], 1, |p, _| out.push(p));
         out
+    }
+
+    #[test]
+    fn every_region_has_a_distinct_canopy_and_understory() {
+        let mut sorted = vec![Vec::new(); 101];
+        let mut seen = [false; 6];
+        for [x, y] in world::STARTS.into_iter().chain(world::FALLS) {
+            let mut body = Motion::default();
+            body.x = x;
+            body.y = y;
+            body.z = world::ground(x, y);
+            fill(&body, 1, &mut sorted);
+            for (i, counts) in sorted[90..96].iter().enumerate() {
+                seen[i] |= !counts.is_empty();
+            }
+        }
+        assert!(
+            seen.into_iter().all(|s| s),
+            "missing regional vegetation {seen:?}"
+        );
+        let mut anchors = [false; 4];
+        trees(|item| {
+            if let 90..=93 = item.placement().0 {
+                anchors[item.placement().0 - 90] = true;
+            }
+        });
+        assert!(
+            anchors.into_iter().all(|s| s),
+            "missing grapples {anchors:?}"
+        );
     }
 
     #[test]

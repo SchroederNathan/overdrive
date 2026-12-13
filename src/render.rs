@@ -623,9 +623,9 @@ impl Ink {
         }
         // The vertical planes are invariant across viewport widths. Include
         // the full crown of each tree and allow for slope and wind deformation.
-        for id in [24, 42, 43, 44, 45, 46, 47] {
+        for id in [24, 42, 43, 44, 45, 46, 47, 90, 91, 92, 93, 94, 95] {
             let bound = match id {
-                45 => 8.,
+                45 | 90..=93 => 8.,
                 46 => 4.6,
                 _ => 2.6,
             };
@@ -668,7 +668,7 @@ impl Ink {
             items.extend_from_slice(bucket);
             // Solid props use a second, expanded silhouette. Open sheets and
             // small foliage draw their borders directly in the paint pass.
-            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=65 | 67..=70)
+            if matches!(id, 0..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=65 | 67..=87 | 98)
             {
                 append(batches, &art.rims[id], start, items.len());
             }
@@ -676,20 +676,20 @@ impl Ink {
         }
         batches.push(art.sky.clone());
         let start = items.len();
-        for id in (0..=14).chain([22, 24, 45, 47, 51]) {
+        for id in (0..=14).chain([22, 24, 45, 47, 51, 90, 91, 92, 93]) {
             for t in &sorted[id] {
                 let [x, y] = [t.0[0], t.0[1]];
                 if s.prefs.shadows == 0 || s.distance([x, y]) > 65. {
                     continue;
                 }
                 let k = match id {
-                    22 | 45 => 4.,
+                    22 | 45 | 90..=93 => 4.,
                     47 | 51 => 2.4,
                     24 => 1.6,
                     14 => 2.,
                     _ => 1.1,
                 } * t.0[4];
-                if id == 45 {
+                if matches!(id, 45 | 90..=93) {
                     let (u, v) = (x + 0.64 * k, y + 0.47 * k);
                     let slope_x = (world::ground(u + 1., v) - world::ground(u - 1., v)) * 0.5;
                     let slope_y = (world::ground(u, v + 1.) - world::ground(u, v - 1.)) * 0.5;

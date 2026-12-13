@@ -456,7 +456,7 @@ impl Scenery {
                     } else {
                         let k = 0.73 + rand() * 1.03;
                         self.styled(
-                            45,
+                            crate::meadow::canopy(area),
                             [u, y, z],
                             [k; 3],
                             rand() * 6.,
@@ -582,7 +582,14 @@ impl Scenery {
                 match district {
                     0 if index % 2 != 0 => {
                         let k = 0.83 + 0.18 * ((index + side) % 3) as f32;
-                        self.styled(45, [u, y + 0.93, lip], [k; 3], sign, 0.85, 177.);
+                        self.styled(
+                            crate::meadow::canopy(sector(x, y)),
+                            [u, y + 0.93, lip],
+                            [k; 3],
+                            sign,
+                            0.85,
+                            177.,
+                        );
                         self.put(38, [u - 0.73, face - 0.21, lip], [1.2, 1.1, 2.31], 0., 121.);
                     }
                     0 => {
@@ -696,7 +703,7 @@ impl Scenery {
                     let k = 0.84 + rand() * 0.92;
                     match (j + index) % 5 {
                         0 => self.put(53, [u, v, bank], [0.91, 1., 1.], 1.56 + rand() * 0.19, 105.),
-                        1 => self.styled(45, [u, v, bank], [k; 3], rand() * 6., 0.82, 126.),
+                        1 => self.styled(93, [u, v, bank], [k; 3], rand() * 6., 0.82, 126.),
                         2 => self.put(51, [u, v, bank - 0.09], [k, k, 1.34 * k], rand() * 6., 79.),
                         _ => self.styled(
                             44,

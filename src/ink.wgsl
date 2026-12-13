@@ -116,6 +116,49 @@ fn transform(v:Vertex,line:bool)->Painted{
                     p.z-=(1.-rise)*(1.37+2.6/scale.z);
                 }
             }
+            // The matching pivots live in art/basin.py. Pose before scale so
+            // a larger wheel still seats precisely in both bearings.
+            if (model==71. || model==77.) && id== -2. {
+                let hub=vec2f(0.,select(4.12,9.41,model==77.));
+                let spin=tm*select(.54,-.24,model==77.);
+                p=vec3f(rotate(p.xz-hub,spin)+hub,p.y).xzy;
+                n=vec3f(rotate(n.xz,spin),n.y).xzy;
+            }else if model==74. && id== -2. {
+                let hub=vec2f(0.,-6.34);
+                p=vec3f(p.x,rotate(p.yz-hub,tm*9.8)+hub);
+                n=vec3f(n.x,rotate(n.yz,tm*9.8));
+            }else if model==75. && id== -2. {
+                let pull=max(0.,p.x-1.36);
+                p.y+=pull*.164*sin(tm*3.9-p.x+t.at.y);
+                p.z+=pull*.093*sin(tm*5.1-p.x*1.7+t.at.y);
+            }else if model==80. {
+                // Interpolate both horizontal and vertical cable distances.
+                let run=sin(tm*.19+t.at.x*.063);
+                p.x+=run*t.params.x/scale.x;
+                p.z+=run*t.params.y/scale.z;
+            }else if model==82. && id< -1. {
+                let turn=select(.49,-.23,id== -3.)*tm;
+                p=vec3f(rotate(p.xy,turn),p.z+.16*sin(1.7*tm+t.at.x+id));
+                n=vec3f(rotate(n.xy,turn),n.z);
+            }else if model==88. {
+                let hem=max(0.,-p.z-1.53*(1.-p.x*p.x/30.25));
+                p.y+=.42*hem*sin(tm*4.2-p.x*1.4+t.at.x);
+            }else if model==89. {
+                let phase=tm*.41+t.params.x;
+                if id== -2. {
+                    let flap=sin(tm*7.2+t.at.x)*.38+.17;
+                    p.z+=flap*abs(p.x);
+                    p.x*=1.-.43*flap*flap;
+                }
+                let flight=vec2f(cos(phase),sin(phase));
+                p=vec3f(rotate(p.xy,phase)+flight*9.3,p.z+1.74*flight.y);
+                n=vec3f(rotate(n.xy,phase),n.z);
+            }else if model>=90. && model<=97. && id== -2. {
+                let breeze=tm*1.77+t.at.y*.29+t.at.x*.14;
+                let gust=sin(breeze+p.z*.92)+.32*sin(breeze*2.5+p.x);
+                p.x+=select(.027,.093,model>=94.)*gust*max(p.z,0.);
+                p.z+=.035*gust*abs(p.y);
+            }
             if model==65. || (model==68. && o.local.y< -.47 && o.local.z>4.8) {
                 let hub=vec2f(0.,select(0.,6.57,model==68.));
                 let angle=tm*select(t.params.x,1.44,model==68.);
@@ -165,7 +208,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             }
             p*=scale;
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
-            if model==15. || model==35. || model==53. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
+            if model==15. || model==35. || model==53. || model==94. || model==95. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==9.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
             }
             n=n/max(scale,vec3f(.01));
@@ -355,6 +398,21 @@ fn sunlight(uv:vec2f)->vec3f {
             rgb*=.94+paperAt(vec2f(o.local.x+o.local.y,o.local.z*.28)*.36).r*1.32;
         }
         rgb*=mix(sunlight(pos.xy),vec3f(1.),select(0.,.62,tree));
+    }else if model>=90. && model<=97. {
+        let canopy=model<=93.;
+        let leaf=id== -2. || !canopy;
+        let brush=paperAt(vec2f(o.local.x+.38*o.local.y,o.local.z+.45*o.local.y)*.49);
+        if leaf {
+            let height=select(o.local.z*1.45,(o.local.z-1.9)*.51,canopy);
+            let lit=plate(l+.43*height+.11*brush.a,.47,.044);
+            let wash=mix(vec3f(.61,.54,.79),vec3f(1.14,1.14,.984),lit);
+            rgb=c*wash*(.928+.138*fract(o.params.x)+.37*brush.a);
+            rgb+=vec3f(.073,.052,.018)*plate(height,.89,.058)*lit;
+            if (model==95. && c.g>.61) || (model==91. && c.b>.95) {rgb=c*1.14;}
+        }else{
+            rgb*=.78+.25*plate(o.local.z,.46,.124)+.53*brush.r;
+        }
+        rgb*=mix(sunlight(pos.xy),vec3f(1.),select(.08,.66,canopy));
     }else if model>=61. && model<=66. {
         rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
