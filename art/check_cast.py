@@ -1,13 +1,13 @@
 """Reopen the exported Blender cast and check it against the runtime rig."""
 
 import struct
+import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
 root = Path(__file__).resolve().parent
-import sys
 
 sys.path.insert(0, str(root))
 from actors.rig import COUNT, HEIGHTS, STRIDE

@@ -32,39 +32,6 @@ fn followGrade(link:Creature,grade:vec2f)->Creature{
     return Creature(axes*link.p,axes*link.n,link.color);
 }
 
-// Swing a rigid link about its root from rest to its solved direction.
-fn aimLink(link:Creature,root:vec3f,rest:vec3f,goal:vec3f)->Creature{
-    let a=normalize(rest);let b=normalize(goal);
-    let axis=cross(a,b);
-    let k=1./max(.001,1.+dot(a,b));
-    let v=link.p-root;
-    let p=link.p+cross(axis,v+k*cross(axis,v));
-    let n=link.n+cross(axis,link.n+k*cross(axis,link.n));
-    return Creature(p,n,link.color);
-}
-
-// Opposite diagonal legs share a stance. Solve the knee outwards in the
-// plane through hip, planted toe and rest knee, leaving the heel on the dirt.
-fn crawlerLeg(link:Creature,lower:bool,side:f32,front:f32,phase:f32,pace:f32,bob:f32,high:f32)->Creature{
-    let hip=vec3f(0.,front*.31,.48);
-    let knee=vec3f(-side*.74,front*.61,high);
-    let toe=vec3f(-side*.93,front*.82,0.);
-    let lift=max(0.,cos(phase))*pace;
-    let foot=toe+vec3f(0.,.28*sin(phase)*pace,.021+.21*lift-bob);
-    let d=distance(hip,foot);
-    let dir=(foot-hip)/d;
-    let a=knee-hip;let b=toe-knee;
-    let along=(dot(a,a)-dot(b,b)+d*d)/(2.*d);
-    let out=normalize(a-dir*dot(a,dir));
-    let bend=hip+along*dir+out*sqrt(max(0.,dot(a,a)-along*along));
-    if lower {
-        var limb=aimLink(link,knee,b,foot-bend);
-        limb.p+=bend-knee;
-        return limb;
-    }
-    return aimLink(link,hip,a,bend-hip);
-}
-
 // Solve the two rigid link angles from the hip and ankle. The sole follows a
 // level stance stroke, lifting only on its return. Crouching during a charge
 // moves the knee instead of pulling the feet off the ground.
@@ -142,7 +109,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         }
         body.p.z+=.124*idle+.386*brace-.216*recoil;
         body.p*=.25;
-    }else if model==0. || model==1. || model==4. || model==7. {
+    }else if model==0. || model==1. || (model>=4. && model<=7.) || model==10. || model==11. {
         body=linkedPose(pos,normal,pigment,t,j);
     }else if model==9. {
         if j==9u {
@@ -152,26 +119,6 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         }else if j>0u {
             body.p.z+=.003*pace*sin(phase*7.)-.004;
         }
-    }else if model==5. || model==6. || model==10. || model==11. {
-        let span=select(select(1.,1.17,model==6.),select(1.52,1.48,model==11.),model>=10.);
-        body.p*=span;
-        // Disruptor and Sentinel share the footprint but carry taller knees.
-        // Rotate both links around their actual exported hinge centres.
-        let high=select(.74,1.28,model>=10.);
-        let bob=.032*pace*abs(sin(stride))-.054*drive;
-        if j>=1u && j<=8u {
-            let front=select(-1.,1.,((j-1u)&2u)!=0u);
-            let cycle=phase+select(0.,3.14159265,front>0.);
-            body=crawlerLeg(body,j>4u,side,front,cycle,pace,bob,high);
-        }else if j==9u {
-            body=pan(body,vec2f(0.,.19),.154*idle*(1.-brace));
-            body=nod(body,vec2f(0.,.54),.187*brace+.265*recoil);
-        }else if j==10u {
-            if model==10. {body=bank(body,vec2f(0.,1.),tm*2.8+drive*.64);}
-            else {body=pan(body,vec2f(0.,-.5),.419*idle);}
-        }
-        body.p.z+=bob;
-        body.p/=span;
     }else{
         let span=select(select(2.,2.12,model==8. || model==12.),2.17,model==13.);
         // Keep the torso upright while the downhill leg extends. The foot
@@ -203,7 +150,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         body.p.z-=squat;
         body.p/=span;
     }
-    if model==5. || model==6. || model==9. || model==10. || model==11. {
+    if model==9. {
         body=followGrade(body,grade);
         if climb>0. {body=nod(body,vec2f(0.,.45),1.02*climb);}
     }
@@ -220,7 +167,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
             body.color+=weld*(.36+.56*drive);
         }
     }
-    body.p.y-=.039*hit;
+    if model==2. || model==3. || model==8. || model>=12. {body.p.y-=.039*hit;}
     return body;
 }
 

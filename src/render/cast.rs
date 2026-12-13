@@ -70,7 +70,99 @@ fn grade_rotation(s: Vec2) -> Quat {
     Quat::from_columns(right, up.cross(right), up)
 }
 
-fn solve(b: &Bot, item: Item, tm: f32, _arrival: f32) -> [Pose; LINKS] {
+// Map one rigid piece from its bind pivot to the live joint. The shortest
+// arc preserves the authored twist of the armour and each hinge cap.
+fn link(at: Vec3, target: Vec3, from: Vec3, to: Vec3) -> Pose {
+    let a = from.normalize_or_zero();
+    let b = to.normalize_or_zero();
+    let axis = a.cross(b);
+    let q = Quat {
+        x: axis.x,
+        y: axis.y,
+        z: axis.z,
+        w: 1. + a.dot(b),
+    }
+    .normalize();
+    place(at, target, q)
+}
+fn place(at: Vec3, target: Vec3, q: Quat) -> Pose {
+    Pose {
+        rotation: q,
+        translation: target - q.rotate(at),
+        ..Pose::IDENTITY
+    }
+}
+
+struct Walk<'a> {
+    b: &'a Bot,
+    stride: f32,
+    pace: f32,
+    slope: Quat,
+    supported: bool,
+}
+
+impl Walk<'_> {
+    fn leg(&self, hip: Vec3, [upper, lower, foot]: [Joint; 3]) -> [Pose; 3] {
+        let b = self.b;
+        let h = b.height();
+        let climb = f32::from(b.climbing());
+        let phase = self.stride + upper.phase;
+        let lift = phase.cos().max(0.);
+        let swing = phase.sin() * self.pace;
+        let distance = match b.kind {
+            5 | 10 => 0.191,
+            6 => 0.165,
+            11 => 0.136,
+            _ => 0.169,
+        };
+        let ankle = foot.at;
+        let mut sole = self.slope.rotate(Vec3::new(
+            ankle.x,
+            ankle.y + distance * swing + 0.12 * climb,
+            0.,
+        ));
+        let mut q = self.slope;
+        if self.supported {
+            // Query each toe independently. Bound the search to this storey
+            // so a foot beneath a bridge never snaps through its deck.
+            let d = Vec2::new(sole.x, sole.y).rotate(-b.yaw) * h;
+            let expected = b.z + sole.z * h;
+            let (z, grade) = contact::surface(b.x + d.x, b.y + d.y, expected + 0.146 * h, h * 0.49);
+            if (z - expected).abs() < 0.146 * h {
+                sole.z = (z - b.z) / h;
+                q = grade_rotation(Vec2::new(grade[0], grade[1]).rotate(b.yaw));
+            }
+        }
+        sole.z += lift * lift * (0.124 + 0.077 * climb) * self.pace;
+        q = q * Quat::from_axis_angle(Vec3::X, -0.273 * lift * self.pace);
+        let target = sole + q.rotate(Vec3::Z * ankle.z);
+        let thigh = lower.at - upper.at;
+        let shin = ankle - lower.at;
+        let a = thigh.length();
+        let b = shin.length();
+        let dir = (target - hip).normalize_or_zero();
+        // At a sheer drop the foot stops at full extension. Keep a slight
+        // bend so the knee cannot flip when it returns to the next stance.
+        let d = (target - hip)
+            .length()
+            .max((a - b).abs() + 0.001)
+            .min(a + b - 0.0001);
+        let along = (a * a - b * b + d * d) / (2. * d);
+        let rest = (ankle - upper.at).normalize_or_zero();
+        let hint = self.slope.rotate(thigh - rest * thigh.dot(rest));
+        let pole = (hint - dir * hint.dot(dir)).normalize_or_zero();
+        let knee =
+            hip + dir * along + pole * exact_game_core::math::sqrt((a * a - along * along).max(0.));
+        let heel = hip + dir * d;
+        [
+            link(upper.at, hip, thigh, knee - hip),
+            link(lower.at, knee, shin, heel - knee),
+            place(foot.at, heel, q),
+        ]
+    }
+}
+
+fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     let mut rows = [Pose::IDENTITY; LINKS];
     let packed = item.0[8] as u32;
     let stride = ((packed >> 8) & 255) as f32 * (std::f32::consts::TAU / 256.);
@@ -83,7 +175,38 @@ fn solve(b: &Bot, item: Item, tm: f32, _arrival: f32) -> [Pose; LINKS] {
     if !b.flies() {
         root.rotation = grade_rotation(grade);
     }
-    for (i, j) in joints(b.kind).enumerate() {
+    let walks = !b.flies() && !matches!(b.kind, 4 | 9);
+    let walk = Walk {
+        b,
+        stride,
+        pace: speed,
+        slope: root.rotation,
+        supported: walks
+            && !b.climbing()
+            && (b.z - contact::surface(b.x, b.y, b.z, b.height()).0).abs() < 0.04,
+    };
+    if walks {
+        let land = 1. - crate::arena::ease(arrival, 12., 24.);
+        root.translation.z = -0.018
+            - 0.016 * (tm * 3.6).sin()
+            - 0.072 * draw
+            - 0.023 * release
+            - speed * (0.029 + 0.034 * stride.sin().abs())
+            - 0.079 * land;
+        if b.climbing() {
+            root.rotation = Quat::from_axis_angle(Vec3::X, 0.861 * speed);
+            root.translation += Vec3::new(0., 0.343, -0.071) * speed;
+        }
+    }
+    let mut links = joints(b.kind).enumerate();
+    while let Some((i, j)) = links.next() {
+        if j.kind == 1 {
+            let (_, shin) = links.next().unwrap();
+            let (_, toe) = links.next().unwrap();
+            let hip = rows[j.parent].transform(j.at);
+            rows[i..i + 3].copy_from_slice(&walk.leg(hip, [j, shin, toe]));
+            continue;
+        }
         let oscillation = (j.hz * tm + j.phase).sin() * (1. - 0.8 * draw);
         let mut a = j.idle * oscillation
             + j.step * ((stride + j.phase).sin() * speed)
@@ -135,7 +258,7 @@ mod tests {
     use crate::landscape;
     #[test]
     fn every_moving_part_has_a_driver_and_hinges_stay_connected() {
-        for kind in [0, 1, 4, 7] {
+        for kind in [0, 1, 4, 5, 6, 7, 10, 11] {
             let mut b = Bot::default();
             b.kind = kind;
             b.hp = 100;
@@ -167,6 +290,63 @@ mod tests {
                 }
             }
             assert!(changed > 0, "frozen actor {kind}");
+        }
+    }
+
+    #[test]
+    fn articulated_feet_plant_on_banks_and_arched_decks_through_charge_and_stride() {
+        use crate::world;
+        let span = world::spans().iter().find(|s| s.arch()).unwrap();
+        let [u, v] = span.axis;
+        let (x, y) = (
+            span.center[0] + u * span.half * 0.53,
+            span.center[1] + v * span.half * 0.53,
+        );
+        let (bx, by) = (-16.80288, 8.869231);
+        for (x, y, z) in [
+            (x, y, span.top_at(x, y).unwrap()),
+            (bx, by, world::ground(bx, by)),
+        ] {
+            for kind in [5, 6, 10, 11] {
+                let mut b = Bot::default();
+                (b.x, b.y, b.z, b.kind, b.yaw) = (x, y, z, kind, 0.81);
+                let links: Vec<_> = joints(kind).collect();
+                let feet = links.iter().filter(|j| j.kind == 3).count();
+                assert!(feet >= 2, "no planted feet on {kind}");
+                for frame in 0..32 {
+                    let mut item = contact::creature(&b, kind as usize);
+                    if frame < 16 {
+                        item.0[9] = frame as f32 / 15.;
+                    } else {
+                        item.0[8] = ((31 << 16) + ((frame - 16) << 12)) as f32;
+                    }
+                    let m = solve(&b, item, frame as f32 / 17., 80.);
+                    let mut planted = 0;
+                    for (i, j) in links.iter().enumerate().skip(1) {
+                        let gap = m[i].transform(j.at) - m[j.parent].transform(j.at);
+                        assert!(
+                            gap.length() < 0.0001,
+                            "knee detached {kind}/{frame}/{i} {gap:?}"
+                        );
+                        if j.kind != 3 {
+                            continue;
+                        }
+                        let sole = m[i].transform(Vec3::new(j.at.x, j.at.y, 0.)) * b.height();
+                        let d = Vec2::new(sole.x, sole.y).rotate(-b.yaw);
+                        let (top, _) =
+                            contact::surface(x + d.x, y + d.y, z + b.height() * 0.34, b.height());
+                        let error = (z + sole.z - top) / b.height();
+                        assert!(error >= -0.008, "buried toe {kind}/{frame}/{i} by {error}");
+                        if error < 0.008 {
+                            planted += 1;
+                        }
+                    }
+                    assert!(
+                        planted >= if frame < 16 { feet } else { feet / 2 },
+                        "floating {kind}:{frame}, {planted}/{feet}"
+                    );
+                }
+            }
         }
     }
 }

@@ -3,7 +3,7 @@
 import bpy
 import frontier as kit
 
-from . import air
+from . import air, swarm
 from .rig import COUNT, STRIDE
 
 
@@ -23,7 +23,16 @@ def bake():
         scene.timeline_markers.new(label, frame=n)
     actors = {}
     actions = [bytes(4 + COUNT * STRIDE)] * 15
-    for construct in (air.bee, air.swallow, air.manta, air.roller):
+    for construct in (
+        air.bee,
+        air.swallow,
+        air.manta,
+        air.roller,
+        swarm.hermit,
+        swarm.hunter,
+        swarm.coil,
+        swarm.heron,
+    ):
         rig = construct()
         actors[rig.kind], actions[rig.kind] = rig.export(scene)
     scene.frame_set(1)
