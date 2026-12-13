@@ -19,3 +19,8 @@ mod tests {
 #[cfg(test)]
 #[path = "tests.rs"]
 mod gestures;
+
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+mod clock;
+#[cfg(any(target_os = "ios", target_os = "android"))]
+mod native;
