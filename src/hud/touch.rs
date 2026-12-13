@@ -167,7 +167,8 @@ impl Hud<'_> {
         for (i, (name, value, min, max, _)) in s.prefs.rows().into_iter().take(7).enumerate() {
             let y = 195. + i as f32 * 80.;
             self.panel([x - 311., y - 36., 622., 70.], Some((6., CYAN)));
-            self.label(x - 265., y - 13., 26., WHITE, name);
+            let size = 26_f32.min(258. / width(1., name));
+            self.label(x - 265., y - size * 0.5, size, WHITE, name);
             let text = match i {
                 0 => format!("{value} DEG"),
                 1 => ["NEAR", "FAR", "ULTRA"][value as usize].to_string(),
@@ -175,7 +176,7 @@ impl Hud<'_> {
                 _ => format!("{value}%"),
             };
             self.meter(
-                [x - 25., y - 6., 166., 12.],
+                [x + 16., y - 6., 125., 12.],
                 (value - min) as f32 / (max - min) as f32,
                 CYAN,
                 0,
