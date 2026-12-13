@@ -349,7 +349,12 @@ impl Scenery {
             // The basalt asset's crown is at 1.02. Keep every landing surface
             // flush with the collision box, even on the tallest needle.
             let high = if id == 21 { h / 1.02 } else { h };
-            self.styled(id, [x, y, b.base], [w, d, high], 0., area as f32, range);
+            let finish = if id == 19 {
+                area as f32 + (i * 37 % 97) as f32 * 0.01
+            } else {
+                area as f32
+            };
+            self.styled(id, [x, y, b.base], [w, d, high], 0., finish, range);
 
             let turn = if w > d { -FRAC_PI_2 } else { 0. };
             let span = w.max(d);

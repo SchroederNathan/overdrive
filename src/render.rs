@@ -347,6 +347,17 @@ impl Producer for Ink {
             [1536, 384],
             include_bytes!("../assets/arsenal.rgba").to_vec(),
         );
+        r.texture(
+            9,
+            [256, 256],
+            include_bytes!("../assets/glaze.rgba").to_vec(),
+        );
+        r.sampler_address(
+            10,
+            Filter::Linear,
+            exact_gpu_device::AddressMode::Repeat,
+            Filter::Nearest,
+        );
         r.shader(concat!(
             include_str!("basin.wgsl"),
             include_str!("abilities.wgsl"),

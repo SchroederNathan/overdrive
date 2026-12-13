@@ -295,7 +295,7 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
 }
 // Four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
 fn paperAt(uv:vec2f)->vec4f {
-    return textureSampleLevel(pigments,linear_sampler,fract(uv),0.)-.502;
+    return textureSampleLevel(pigments,wrap_sampler,uv,0.)-.502;
 }
 fn sunTint(value:f32)->vec3f {
     return mix(vec3f(.435,.496,.737),vec3f(1.),.82*plate(value,.831,.016)+.18*plate(value,.904,.025));
@@ -351,13 +351,13 @@ fn sunlight(uv:vec2f)->vec3f {
         let dry=smoothstep(333.,403.,h);
         let gate=smoothstep(574.,649.,h);
         let lightMap=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.);
-        let patches=noise(uv*.32)*.68+.32*noise(uv*1.61);
-        let flecks=noise(uv*5.8);
+        let patches=inkWash(uv*.32)*.68+.32*inkWash(uv*1.61);
+        let flecks=inkWash(uv*5.8);
         let fine=1.-smoothstep(9.,39.,dist);
         let stamp=paperAt(uv*vec2f(.218,.17));
         let brush=paperAt(uv*.104+vec2f(.28,.33));
         // Wide flowing colour masses stay legible from the cables above.
-        let broad=noise(uv*.036);
+        let broad=inkWash(uv*.036);
         let wash=.46*plate(patches,.38,.035)+.37*plate(patches,.565,.025)+.17*plate(patches,.71,.024);
         let pasture=mix(vec3f(.16,.403,.237),vec3f(.68,.795,.24),.56*wash+.44*broad);
         let alpine=mix(vec3f(.183,.41,.356),vec3f(.779,.813,.476),.42*wash+.58*broad);
@@ -375,10 +375,13 @@ fn sunlight(uv:vec2f)->vec3f {
         let tone=.876+.191*wash+.052*plate(flecks,.74,.025)-.156*rut+(.094*ridge-.30*edge)*fine;
         let surface=stamp.g*.96+stamp.b*.76+brush.g*.78;
         let detail=mix(surface,stamp.a*.67+brush.a*.68,grass);
+        let courses=finishAt(uv*.215).b;
+        let stoneRoad=(1.-grass)*plate(broad+.24*patches,.665,.046);
         let slope=.62*band+.38*plate(l,.786,width);
         let light=mix(vec3f(.461,.496,.676),vec3f(1.235,1.18,1.054),slope);
         let wet=(1.-plate(lightMap.g,.055,.025))*plate(lightMap.g,.001,.001);
-        rgb=mix(earth,turf,grass)*light*(tone+detail*fine)*sunTint(lightMap.r);
+        let road=mix(earth,earth*.72+vec3f(.167,.15,.175),stoneRoad);
+        rgb=mix(road,turf,grass)*light*(tone+detail*fine+courses*1.26*stoneRoad*fine)*sunTint(lightMap.r);
         rgb*=mix(vec3f(.79,.87,1.),vec3f(1.),lightMap.a)*lightMap.a*(1.-.31*wet);
     }else if model>=42. && model<=47. {
         let variation=fract(o.params.x);
@@ -435,39 +438,71 @@ fn sunlight(uv:vec2f)->vec3f {
         }
     }else if model==18. || model==25. || model==26. || model==56. || (model>=48. && model<=51.) || model==24. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
-        let rock=noise(uv*vec2f(.36,.71));
+        let rock=inkWash(uv*vec2f(.36,.71));
         let trace=paperAt(uv*vec2f(.112,.17)+rock*.029);
         let stroke=paperAt(uv*.278);
         let near=1.-smoothstep(18.,69.,dist);
-        let split=fract(pos.z*.53+.31*rock+.021*pos.x+.016*pos.y+.018*stroke.a);
+        let fault=inkWash(uv*vec2f(.068,.154));
+        let split=fract(pos.z*.316+.43*fault+.16*rock+.013*pos.x+.012*pos.y+.024*stroke.a);
         let cut=1.-smoothstep(.012,.039,split);
         let lip=smoothstep(.94,.991,split);
         let slab=model>=48.||model==18.||model==24.;
         if slab {
             let chalk=mix(vec3f(.736,.618,.497),vec3f(.991,.882,.693),smoothstep(.66,.97,c.r));
-            let rust=district(pos.xy).x;
-            let base=mix(chalk,vec3f(.753,.483,.324),rust*.72);
-            rgb=base*mix(vec3f(.354,.312,.453),vec3f(1.123,1.06,.958),band);
+            let belt=district(pos.xy);
+            let height=pos.y+34.*sin(.016*pos.x)+13.*sin(.041*pos.x);
+            let upper=plate(height,147.,36.);
+            let banding=plate(fault+.23*rock,.652,.03);
+            let marl=mix(vec3f(.761,.389,.23),vec3f(.957,.664,.366),banding);
+            let shell=mix(mix(vec3f(.814,.55,.351),chalk,.42+.51*banding),chalk,upper);
+            let crystal=mix(vec3f(.322,.287,.478),vec3f(.642,.517,.658),banding);
+            let base=mix(mix(shell,marl,belt.x),crystal,belt.y);
+            let grainLines=finishAt(uv*vec2f(.071,.181)).r;
+            rgb=base*mix(vec3f(.354,.312,.453),vec3f(1.123,1.06,.958),band)*(1.+grainLines*.23*near);
             rgb*=.897+.096*plate(rock,.338,.024)+.079*plate(rock,.721,.03);
         }
-        let grit=noise(uv*vec2f(2.87,5.13));
+        let grit=inkWash(uv*vec2f(2.87,5.13));
         rgb*=1.+(.155*lip-.52*cut)*(1.-abs(n.z));
         rgb*=1.+.087*(plate(grit,.56,.035)-.5);
         let vein=paperAt(uv*vec2f(.043,.081)+.026*vec2f(rock,grit)).r;
         rgb*=1.+vein*1.23*(1.-smoothstep(39.,108.,dist));
         rgb*=1.+(trace.r*1.39+stroke.b*.87+stroke.a*.17)*near;
-        rgb=mix(rgb,rgb*vec3f(.54,.69,.99),district(pos.xy).y);
+        if !slab {rgb*=mix(vec3f(1.),vec3f(.54,.69,.99),district(pos.xy).y);}
         if slab && model!=24. && model!=56. && pos.y<371. {
-            let moss=plate(o.local.z+.076*(rock-.48)+stroke.a*.156,.957,.007);
+            let tendril=plate(inkWash(vec2f(uv.x*1.23,pos.z*.18)),.626,.069);
+            let moss=plate(o.local.z+.064*(rock-.48)+stroke.a*.153+.116*tendril,.958,.009);
             rgb=mix(rgb,vec3f(.47,.583,.166)*(.47+.51*band+.19*plate(rock,.5,.024)+trace.a),moss*.95);
         }
         if model==24. || model==51. {rgb*=sunlight(pos.xy);}
-    }else if model==19. || model==20. || model==53. || model==54. || model==57. || model==58. {
+    }else if (model>=71. && model<=89.) || model==98. {
+        rgb=metalwork(o,rgb,n,band,dist);
+    }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
         let print=paperAt(uv*vec2f(.309,.286));
         rgb*=1.+(print.b*1.13+print.r*.35)*(1.-smoothstep(9.,40.,dist));
-        let weather=noise(uv*vec2f(3.8,.4));
+        let weather=inkWash(uv*vec2f(3.8,.4));
         let scratches=step(.793,noise(uv*vec2f(2.1,21.)));
+        let platePaint=finishAt(uv*vec2f(.137,.189));
+        let yard=floor(o.params.x);
+        let detail=1.-smoothstep(24.,64.,dist);
+        let wood=model==35. || model==53. || model==54.;
+        let paint=select(platePaint.g,platePaint.r,wood);
+        if model==19. && c.g>.32 && c.b>.45 {
+            let baseColor=array<vec3f,4>(vec3f(.213,.618,.64),vec3f(.222,.397,.641),vec3f(.698,.264,.141),vec3f(.378,.303,.524))[u32(yard)%4u];
+            let patched=fract(o.params.x);
+            let wall=mix(baseColor,vec3f(.893,.769,.547),.076+.61*step(.59,patched));
+            let worn=plate(weather+platePaint.g,.858,.036);
+            let horizontal=abs(o.local.z-.675);
+            let rail=1.-plate(horizontal,.046,.004);
+            let pinstripe=1.-plate(abs(horizontal-.073),.009,.003);
+            let dash=plate(fract((uv.x+uv.y)*.63),.58,.014);
+            let trim=mix(vec3f(.97,.732,.234),vec3f(.089,.126,.213),dash*.78);
+            let enamel=mix(wall,trim,rail*.97+pinstripe*.78);
+            let siding=mix(enamel,vec3f(.67,.486,.365),worn*.52);
+            rgb=siding*mix(vec3f(.525,.509,.697),vec3f(1.1,1.054,.928),band);
+            if c.r<.42 && abs(n.z)<.65 {rgb*=.74;}
+        }
+        rgb*=1.+paint*.81*detail;
         let grime=1.-plate(o.local.z+.13*weather,.246,.029);
         rgb*=.924+.106*plate(weather,.53,.031);
         rgb=mix(rgb,vec3f(.344,.161,.081),grime*.48);
@@ -542,7 +577,7 @@ fn sunlight(uv:vec2f)->vec3f {
     // animated shadow away from the Court and the enemy silhouette colours.
     if game.reserved.w<.5 && (id==0. || (model>=14. && model!=60. && model!=30. && model!=31.)) {
         let projected=(pos.xy-pos.z*vec2f(.78,.54))*.013+vec2f(-.012,.004)*tm;
-        let dapple=plate(noise(projected),.61,.061);
+        let dapple=plate(inkWash(projected),.66,.082);
         rgb*=mix(vec3f(1.025,1.,.979),vec3f(.737,.811,.976),dapple);
     }
     if o.info.z<0. {
