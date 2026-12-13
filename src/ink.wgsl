@@ -20,6 +20,23 @@ struct Vertex {
     @location(2) hull: vec4f,
     @builtin(instance_index) instance: u32,
 }
+// See landscape::model_data. Keep the survey and the original hand rig
+// full precision. The Blender kit shares the pose and shading code below.
+struct KitVertex {
+    @location(0) pos: vec3f,
+    @location(1) face: u32,
+    @location(2) pigment: u32,
+    @location(3) hull: u32,
+    @builtin(instance_index) instance: u32,
+}
+fn decodeKit(v:KitVertex)->Vertex {
+    let held=(v.hull>>24u)!=0u;
+    let id=(1.+f32(v.pigment>>24u))*select(-1.,1.,held);
+    let paint=(v.pigment&255u)*65536u+(v.pigment&65280u)+((v.pigment>>16u)&255u);
+    let line=select(select(1.,-1.,(v.face>>24u)!=0u),.088,held);
+    return Vertex(vec4f(v.pos,id),vec4f(unpack4x8snorm(v.face).xyz,f32(paint)),
+                  vec4f(unpack4x8snorm(v.hull).xyz,line),v.instance);
+}
 struct Painted {
     @builtin(position) clip: vec4f,
     @location(0) normal: vec3f,
@@ -71,6 +88,8 @@ fn shift()->vec3f{
                  .23*cos(tm*1.5),
                  .258*sin(tm*2.31)+.72*cos(2.*step)*walk-1.53*game.motion.y-45.*lower-2.8*speed-114.*fall);
 }
+@vertex fn projectKit(v:KitVertex)->Painted{return transform(decodeKit(v),false);}
+@vertex fn expandKit(v:KitVertex)->Painted{return transform(decodeKit(v),true);}
 @vertex fn project(v:Vertex)->Painted{return transform(v,false);}
 @vertex fn expand(v:Vertex)->Painted{return transform(v,true);}
 fn transform(v:Vertex,line:bool)->Painted{

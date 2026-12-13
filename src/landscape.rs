@@ -143,52 +143,94 @@ fn models<'a>(
     data: impl Iterator<Item = (&'a [u8], &'a [u8])>,
     held: bool,
 ) -> Vec<GeometryId> {
-    let mut kit = Vec::new();
-    for (source, faces) in data {
-        let (n, m) = (source.len() / 16, faces.len() / 10);
-        let mut dst = Vec::with_capacity(m * 144);
-        let sheets = !held && matches!(kit.len(), 23 | 37 | 38 | 42..=45 | 47 | 59 | 88..=97);
-        let borders = sheets.then(|| borders(n, faces));
-        for (i, f) in faces.chunks_exact(10).enumerate() {
-            let tri = corners(f).map(|index| {
-                let p = &source[index * 16..];
-                let at = |j| f32::from_le_bytes(p[j..j + 4].try_into().unwrap());
-                (
-                    Vec3::new(at(0), at(4), at(8)),
-                    [12, 13, 14].map(|j| p[j] as i8 as f32 / 127.),
-                )
-            });
-            let n = (tri[1].0 - tri[0].0)
-                .cross(tri[2].0 - tri[0].0)
-                .normalize_or_zero();
-            let color = u32::from_be_bytes([0, f[6], f[7], f[8]]);
-            let open = borders.as_ref().map_or([false; 3], |edges| edges[i]);
-            for (k, (p, normal)) in tri.into_iter().enumerate() {
-                // Reuse the hull attribute for barycentric distances. A shared
-                // edge stays at one across the triangle and never gets ink.
-                let (hull, line) = if open.contains(&true) {
-                    ([0, 1, 2].map(|j| u8::from(j == k || !open[j]) as f32), -1.)
-                } else {
-                    (normal, 1.)
-                };
-                vertex(
-                    &mut dst,
-                    [p.x, p.y, p.z],
-                    if held {
-                        1. + f[9] as f32
+    data.enumerate()
+        .map(|(id, (source, faces))| {
+            let (vertices, indices) = model_data(source, faces, id, held);
+            r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices))
+        })
+        .collect()
+}
+
+// Store world and alternate rig meshes in 24 bytes per corner. The source
+// index fixes the position and smooth hull, but different links, hard face
+// normals, paint and exposed sheet edges still need independent vertices.
+fn model_data(source: &[u8], faces: &[u8], id: usize, held: bool) -> (Vec<u8>, Vec<u32>) {
+    let (n, m) = (source.len() / 16, faces.len() / 10);
+    let sheets = !held && matches!(id, 23 | 37 | 38 | 42..=45 | 47 | 59 | 88..=97);
+    let borders = sheets.then(|| borders(n, faces));
+    let mut dst = Vec::with_capacity(m * 24 * 2);
+    let mut indices = Vec::with_capacity(m * 3);
+    let mut last = vec![u32::MAX; n];
+    for (i, f) in faces.chunks_exact(10).enumerate() {
+        let corners = corners(f);
+        let [a, b, c] = corners.map(|index| {
+            let p = &source[index * 16..];
+            let at = |j| f32::from_le_bytes(p[j..j + 4].try_into().unwrap());
+            Vec3::new(at(0), at(4), at(8))
+        });
+        let normal = (b - a).cross(c - a).normalize_or_zero();
+        let face = [normal.x, normal.y, normal.z].map(|n| (n * 127.).round() as i8 as u8);
+        let open = borders.as_ref().map_or([false; 3], |edges| edges[i]);
+        let sheet = open.contains(&true);
+        for (k, src) in corners.into_iter().enumerate() {
+            let p = &source[src * 16..];
+            let mut attr = [0u8; 12];
+            attr[..3].copy_from_slice(&face);
+            attr[3] = u8::from(sheet);
+            attr[4..8].copy_from_slice(&f[6..10]);
+            if sheet {
+                attr[8..11].copy_from_slice(&[0, 1, 2].map(|j| {
+                    if j == k || !open[j] {
+                        127
                     } else {
-                        -1. - f[9] as f32
-                    },
-                    [n.x, n.y, n.z],
-                    color,
-                    hull,
-                    if held { 0.088 } else { line },
-                );
+                        0
+                    }
+                }));
+            } else {
+                attr[8..11].copy_from_slice(&p[12..15]);
+            }
+            attr[11] = u8::from(held);
+            // Blender emits the two halves of a quad consecutively. Caching
+            // the last corner avoids a hash table per mesh at web startup.
+            let prev = last[src];
+            if prev != u32::MAX && dst[prev as usize * 24 + 12..prev as usize * 24 + 24] == attr {
+                indices.push(prev);
+                continue;
+            }
+            last[src] = (dst.len() / 24) as u32;
+            indices.push(last[src]);
+            dst.extend_from_slice(&p[..12]);
+            dst.extend_from_slice(&attr);
+        }
+    }
+    (dst, indices)
+}
+
+#[test]
+fn indexed_corners_retain_each_link_and_material() {
+    let mut before = 0;
+    let mut after = 0;
+    let mut drawn = 0;
+    let mut unique = 0;
+    for (id, (source, faces)) in field_parts().enumerate() {
+        let (vertices, indices) = model_data(source, faces, id, false);
+        assert_eq!(indices.len(), faces.len() / 10 * 3);
+        for (tri, f) in indices.chunks_exact(3).zip(faces.chunks_exact(10)) {
+            for (&index, original) in tri.iter().zip(corners(f)) {
+                let v = &vertices[index as usize * 24..][..24];
+                assert_eq!(&v[..12], &source[original * 16..][..12]);
+                assert_eq!(&v[16..20], &f[6..10]);
+                assert_eq!(v[23], 0);
             }
         }
-        kit.push(r.geometry(&LAYOUT, dst, None));
+        drawn += indices.len();
+        unique += vertices.len() / 24;
+        before += indices.len() * 48;
+        after += vertices.len() + 4 * indices.len();
     }
-    kit
+    println!("Basin vertices {drawn} to {unique}, buffers {before} to {after} bytes");
+    assert!(unique * 10 < drawn * 9);
+    assert!(after * 2 < before);
 }
 
 pub fn terrain(r: &mut Registrar<'_>) -> GeometryId {

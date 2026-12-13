@@ -7,6 +7,12 @@ use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
 
 pub(crate) const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
+pub(crate) const KIT_LAYOUT: [VertexFormat; 4] = [
+    VertexFormat::Float32x3,
+    VertexFormat::Uint32,
+    VertexFormat::Uint32,
+    VertexFormat::Uint32,
+];
 const PALETTE: usize = 38 * 48;
 const HEADER: usize = 12 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
@@ -427,8 +433,12 @@ impl Producer for Ink {
         );
         let solid = r.pipeline(Pipeline::new(Role::Color, "project", &LAYOUT).fragment("paint"));
         let ink = r.pipeline(Pipeline::new(Role::Color, "expand", &LAYOUT).fragment("outline"));
+        let field_color =
+            r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("paint"));
+        let field_ink =
+            r.pipeline(Pipeline::new(Role::Color, "expandKit", &KIT_LAYOUT).fragment("outline"));
         let shade = r.pipeline(
-            Pipeline::new(Role::Color, "project", &LAYOUT)
+            Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT)
                 .fragment("shadow")
                 .blend(Blend::Alpha)
                 .depth_write(false),
@@ -447,7 +457,7 @@ impl Producer for Ink {
                 .blend(Blend::Alpha)
                 .depth_write(false),
         );
-        let held = |g| {
+        let held = |g, ink, solid| {
             [
                 Batch::new(ink, g).keys(0..1),
                 Batch::new(solid, g).keys(0..1),
@@ -456,11 +466,20 @@ impl Producer for Ink {
         self.art = Some(Art {
             sky: Batch::new(sky, screen).keys(0..1),
             ground: Batch::new(solid, field).keys(0..1),
-            props: kit.iter().map(|&g| Batch::new(solid, g)).collect(),
-            rims: kit.iter().map(|&g| Batch::new(ink, g)).collect(),
+            props: kit.iter().map(|&g| Batch::new(field_color, g)).collect(),
+            rims: kit.iter().map(|&g| Batch::new(field_ink, g)).collect(),
             shade: Batch::new(shade, kit[30]),
-            arms: held(arms),
-            arsenal: arsenal.map(held).collect(),
+            arms: held(arms, ink, solid),
+            arsenal: arsenal
+                .enumerate()
+                .map(|(index, g)| {
+                    if index == 0 {
+                        held(g, ink, solid)
+                    } else {
+                        held(g, field_ink, field_color)
+                    }
+                })
+                .collect(),
             particles: Batch::new(sparks, shard),
             overlay: Batch::new(overlay, quad),
             screen: Batch::new(hud, screen).keys(0..1),
