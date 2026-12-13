@@ -1,0 +1,27 @@
+[package]
+name = "overslop-mobile"
+edition = "2021"
+version = "0.1.0"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[workspace]
+resolver = "2"
+
+[dependencies]
+game = { package = "rogue-shooter-exact", path = "..", features = ["handheld"] }
+exact-game-session = { path = "../engine/game/session" }
+exact-game-audio = { path = "../engine/game/audio" }
+exact-game-sound = { path = "../engine/game/sound" }
+exact-gpu-device = { path = "../engine/gpu/device" }
+exact-gpu-wgpu = { path = "../engine/gpu/wgpu" }
+raw-window-handle = "0.6.2"
+
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+overflow-checks = true

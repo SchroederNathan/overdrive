@@ -7,6 +7,9 @@ license.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[features]
+handheld = []
+
 [dependencies]
 exact-game-audio = { path = "engine/game/audio" }
 exact-game-input = { path = "engine/game/input" }
@@ -22,7 +25,7 @@ exact-game-web-sound = { path = "engine/game/web/sound" }
 # Exact3 builds its mixer example as a second module from this workspace.
 exact-game-audio-web = { path = "engine/game/audio/web" }
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
 exact-game-native = { path = "engine/game/native" }
 exact-game-native-sound = { path = "engine/game/native/sound" }
 
