@@ -228,8 +228,12 @@ impl State {
     pub fn grapple(&self) -> bool {
         self.body.tether.is_some()
             || (self.body.reach == 0
-                && world::anchor(self.body.x, self.body.y, self.body.eye(), self.direction())
-                    .is_some())
+                && world::anchor_at(
+                    [self.body.x, self.body.y, self.body.eye()],
+                    self.direction(),
+                    self.time,
+                )
+                .is_some())
     }
     fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);
@@ -330,6 +334,7 @@ impl State {
         let prev = self.body;
         let hook = ["next", "hook_z", "hook_h"][self.prefs.hook as usize];
         self.body.step(Control {
+            tick: self.time,
             yaw,
             pitch,
             side,

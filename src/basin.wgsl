@@ -93,10 +93,17 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     let gleam=plate(dot(n,normalize(normalize(eye()-o.world)+vec3f(-.566,-.392,.726))),.961,.011);
     var color=base*(1.+(.57*patina+.68*stain.b+.25*stain.r)*fine);
     color+=tint*gleam*select(.19,.06,wood);
-    if model==74. && q.z> -4.7 {
-        // Stitched gores follow the fabric on the courier's curved envelope.
-        let seam=abs(fract(q.x*.41)-.5);
-        color*=.96+.09*plate(n.z,.1,.041)-.23*(1.-plate(seam,.011,.005));
+    if model==74. && q.z> -4.55 && o.info.x== -1. {
+        // A pair of stitch lines around each lashing and a gently worn
+        // panel down the length of the envelope. Catch the lower bounce.
+        let seam=abs(fract(q.x*.4+.5)-.5);
+        let turn=atan2(q.z,q.y);
+        let cloth=abs(fract(turn*3.183099+.5)-.5);
+        let cross=1.-plate(abs(seam-.064),.012,.009);
+        let tick=plate(fract(turn*17.507),.609,.062);
+        let shade=1.-plate(cloth,.021,.014);
+        color*=.93+.125*plate(n.z,.1,.041)-(.23*cross*(.66+.53*tick)+.145*shade)*fine;
+        color+=vec3f(.093,.042,.017)*(1.-band);
     }
     if model==84. || model==98. {
         let gem=plate(o.color.b,.69,.05);

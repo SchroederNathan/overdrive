@@ -147,10 +147,26 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let spin=tm*select(.54,-.24,model==77.);
                 p=vec3f(rotate(p.xz-hub,spin)+hub,p.y).xzy;
                 n=vec3f(rotate(n.xz,spin),n.y).xzy;
-            }else if model==74. && id== -2. {
-                let hub=vec2f(0.,-6.34);
-                p=vec3f(p.x,rotate(p.yz-hub,tm*9.8)+hub);
-                n=vec3f(n.x,rotate(n.yz,tm*9.8));
+            }else if model==74. {
+                if id<= -2. && id>= -4. {
+                    let hub=vec2f((-id-3.)*2.11,-6.471);
+                    let spin=tm*select(6.2,-7.1,id== -3.);
+                    p=vec3f(rotate(p.xz-hub,spin)+hub,p.y).xzy;
+                    n=vec3f(rotate(n.xz,spin),n.y).xzy;
+                }else if id== -5. {
+                    let loose=max(0.,p.x-(9.36+(p.z+2.)*.93));
+                    p.y+=loose*.176*sin(tm*4.+t.at.y-p.x*1.47);
+                    p.z+=loose*.056*cos(tm*5.7-p.x*2.);
+                }
+                // Both cable ends lie on the same axis through the keel.
+                let anchor=vec2f(0.,-8.52);
+                let sway=t.params.y;
+                p=vec3f(p.x,rotate(p.yz-anchor,sway)+anchor);
+                n=vec3f(n.x,rotate(n.yz,sway));
+                if color.r>.83 && color.g<.26 && color.b<.18 {
+                    if t.params.x==1. {color=vec3f(.071,.587,.571);}
+                    if t.params.x==2. {color=vec3f(.885,.441,.105);}
+                }
             }else if model==75. && id== -2. {
                 let pull=max(0.,p.x-1.36);
                 p.y+=pull*.164*sin(tm*3.9-p.x+t.at.y);

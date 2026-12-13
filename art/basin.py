@@ -300,87 +300,9 @@ def waterworks():
 
 
 def airfield():
-    begin("04   Cloud courier • striped envelope")
-    rings = [
-        (-11, 0.53),
-        (-10, 2.24),
-        (-8.24, 3.4),
-        (-5.0, 4.05),
-        (-1.0, 4.32),
-        (3.0, 4.05),
-        (6.0, 3.4),
-        (8.6, 2.2),
-        (10.3, 1.18),
-        (11, 0.42),
-    ]
+    import skybarge
 
-    def point(x, r, k):
-        a = tau * k / 16
-        return (x, r * sin(a), r * cos(a))
-
-    # Separate ivory gores. The dark narrow strips are sewn cordage.
-    for k in range(16):
-        color = [PEARL, RED, "FFE3A3", "E45329"][k % 4]
-        a = [point(x, r, t) for x, r in rings for t in [k, k + 1]]
-        solid(a, [(i + 2, i + 3, i + 1, i) for i in range(0, len(a) - 2, 2)], color)
-    for i in (1, 3, 5, 7):
-        x, r = rings[i]
-        tube((x - 0.089, 0, 0), (x + 0.089, 0, 0), r + 0.067, BEAM, n=16)
-        for s in (-1, 1):
-            box(x, s * r, 0, 0.39, 0.21, 0.54, BRASS, 0.046)
-            path(
-                [
-                    (x, s * (r + 0.125), 0),
-                    (x * 0.67, s * 2.89, -4.0),
-                    (x * 0.39, s * 0.98, -6.46),
-                ],
-                0.055,
-                BEAM,
-            )
-    for end in (-1, 1):
-        tube((end * 10.8, 0, 0), (end * 11.53, 0, 0), 0.79, BRASS, 0.13, 12)
-    # Canvas tail fins and horizontal stabilizers.
-    for k in range(4):
-        a = k * pi / 2
-
-        def fin(x, r, d, a=a):
-            return x, r * sin(a) + d * cos(a), r * cos(a) - d * sin(a)
-
-        profile = [(6.0, 1.7), (9.7, 4.18), (11.25, 4.08), (10.55, 0.6)]
-        loft([[fin(x, r, d) for x, r in profile] for d in (-0.12, 0.12)], RED)
-        tube(fin(9.72, 4.18, 0), fin(11.25, 4.08, 0), 0.16, PEARL, n=5)
-
-    def outline(w, d, z):
-        return [(w * cos(i * tau / 10), d * sin(i * tau / 10), z) for i in range(10)]
-
-    loft(
-        [
-            outline(2.75, 0.73, -7.26),
-            outline(4.35, 1.29, -6.62),
-            outline(4.36, 1.33, -5.75),
-        ],
-        CEDAR,
-    )
-    loft([outline(4.45, 1.42, -6.01), outline(4.45, 1.43, -5.74)], GOLD)
-    box(0.35, 0, -5.39, 3.3, 1.93, 0.95, SEA, 0.21)
-    box(0.35, 0, -4.83, 3.62, 2.11, 0.21, RED, 0.08)
-    for s in (-1, 1):
-        for j in range(-1, 2):
-            box(0.35 + j, s * 0.977, -5.33, 0.73, 0.056, 0.44, ICE)
-            wheel(j * 1.61, s * 1.267, -6.32, 0.278, 0.14, IRON)
-            wheel(j * 1.61, s * 1.36, -6.32, 0.172, 0.085, ICE)
-    tube((3.38, 0, -6.34), (5.26, 0, -6.34), 0.49, IRON, 0.32)
-    kit.joint = 1
-    for i in range(3):
-        tube(
-            (5.11, 0, -6.34),
-            (5.11, 1.63 * sin(tau * i / 3), 1.63 * cos(tau * i / 3) - 6.34),
-            0.068,
-            BRASS,
-            0.201,
-            6,
-        )
-    finish()
+    skybarge.build()
 
     begin("05   Mooring beacon • semaphore")
     tube((0, 0, -0.27), (0, 0, 7.6), 0.76, BLUE, 0.29, 8)

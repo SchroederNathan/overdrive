@@ -20,6 +20,34 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "the Cloud Reach courier carries a grapple as it rolls on the mooring",
+        |_| {
+            use rogue_shooter_exact::motion::{Control, Motion};
+            let mut p = Motion::default();
+            p.x = -142.82;
+            p.y = 211.87;
+            p.z = 100.38 - (p.eye() - p.z);
+            p.grounded = false;
+            let mut hit = None;
+            for tick in 23..=60 {
+                p.step(Control {
+                    tick,
+                    grapple: true,
+                    yaw: -0.31,
+                    ..Control::default()
+                });
+                if tick == 23 {
+                    hit = p.tether;
+                }
+            }
+            ConditionValue::new(
+                hit.zip(p.tether)
+                    .is_some_and(|(a, b)| (a[1] - b[1]).abs() > 0.008),
+                format!("{hit:?} to {:?}", p.tether),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the canal viaduct carries the grapple just above both banks",
         |_| {
             let hit = rogue_shooter_exact::world::anchor(188.64, 121.09, 55., [0., 0., -1.]);

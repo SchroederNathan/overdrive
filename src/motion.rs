@@ -14,6 +14,8 @@ pub(crate) const REACH_TICKS: u8 = 18;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
+    /// Saved simulation clock, also sampled by the moving scenery.
+    pub tick: u32,
     pub yaw: f32,
     pub pitch: f32,
     pub side: f32,
@@ -41,6 +43,7 @@ pub struct Motion {
     pub grounded: bool,
     pub wet: bool,
     pub tether: Option<[f32; 3]>,
+    riding: Option<world::Riding>,
     pub(crate) reach: u8,
     pub(crate) cast_at: [f32; 3],
     pub dodge_cooldown: u8,
@@ -78,6 +81,7 @@ impl Default for Motion {
             grounded: true,
             wet: false,
             tether: None,
+            riding: None,
             reach: 0,
             cast_at: [0.; 3],
             dodge_cooldown: 0,
@@ -330,7 +334,9 @@ impl Motion {
             return;
         }
         if let Some(hook) = self.tether {
-            if !world::line_clear([self.x, self.y, self.eye()], hook) {
+            let hook = self.riding.map_or(hook, |carrier| carrier.at(control.tick));
+            self.tether = Some(hook);
+            if !world::clear_at([self.x, self.y, self.eye()], hook, control.tick) {
                 self.tether = None;
                 self.detached = true;
             }
@@ -339,7 +345,10 @@ impl Motion {
         let (rise, run) = sin_cos(control.pitch);
         let ray = [forward.x * run, forward.y * run, rise];
         self.missed = false;
-        if let Some(hook) = world::anchor(self.x, self.y, self.eye(), ray) {
+        if let Some((hook, carrier)) =
+            world::anchor_at([self.x, self.y, self.eye()], ray, control.tick)
+        {
+            self.riding = carrier;
             let delta = self.to_hook(hook);
             let pull = delta.normalize_or_zero();
             self.rope = delta.length();
@@ -384,6 +393,9 @@ impl Motion {
     }
 
     fn camera(&mut self, right: Vec2) {
+        if self.tether.is_none() {
+            self.riding = None;
+        }
         // Keep the last attachment through the follow-through. A release,
         // wall obstruction or a jump reverses the gesture from its current pose.
         if let Some(point) = self.tether {
@@ -581,6 +593,7 @@ mod tests {
     }
 
     const RUN: Control = Control {
+        tick: 0,
         forward: 1.0,
         sprint: true,
         tactical: false,
@@ -807,6 +820,59 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_grapple_on_each_airship_follows_the_fabric_and_survives_restore() {
+        let mut tested = 0;
+        for ship in crate::landscape::scenery().iter().filter(|d| d.id == 74) {
+            let (_, [x, y, z], [k, ..], yaw) = ship.item.placement();
+            let (sn, cs) = sin_cos(yaw);
+            for side in [-1., 1.] {
+                let mut p = Motion::default();
+                p.x = x + sn * side * k * 16.;
+                p.y = y + cs * side * k * 16.;
+                p.z = z - p.eye() + p.z;
+                p.grounded = false;
+                let mut shadow = p;
+                let mut first = [0.; 3];
+                for tick in 23..=60 {
+                    let ctl = Control {
+                        tick,
+                        grapple: true,
+                        yaw: if side < 0. { yaw } else { yaw + PI },
+                        ..Control::default()
+                    };
+                    p.step(ctl);
+                    shadow.step(ctl);
+                    assert_eq!(p, shadow, "lost the moving hook on restore");
+                    let hit = p.tether.expect("lost the airship before release");
+                    assert_eq!(hit, p.cast_at);
+                    if tick == 23 {
+                        first = hit;
+                    }
+                    if tick == 39 {
+                        shadow = data::decode(&data::encode(&p)).unwrap();
+                    }
+                    if tick == 60 {
+                        let d = (first[0] - hit[0])
+                            .hypot(first[1] - hit[1])
+                            .hypot(first[2] - hit[2]);
+                        assert!(
+                            d > 0.008 && d < 1.,
+                            "rope slipped on the balloon at {x},{y} ({d}m)"
+                        );
+                    }
+                }
+                p.step(Control {
+                    tick: 61,
+                    ..Control::default()
+                });
+                assert!(p.tether.is_none());
+                tested += 1;
+            }
+        }
+        assert_eq!(tested, 6);
     }
 
     #[test]

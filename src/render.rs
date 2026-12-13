@@ -734,6 +734,9 @@ impl Ink {
                 id => id,
             };
             let mut item = i;
+            if id == 74 {
+                item.0[9] = world::airship_roll(i.0[0], i.0[1], s.time);
+            }
             if !self.opening
                 && reach < 1000.
                 && dist > landscape::FADE_START.powi(2) * reach * reach

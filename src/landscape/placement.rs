@@ -90,6 +90,61 @@ fn route_boards_are_readable_across_the_whole_face() {
     assert_eq!(panels.len(), 4 * count);
 }
 
+#[test]
+fn mooring_lines_reach_both_keel_rings_through_the_entire_roll() {
+    let mut ships = 0;
+    let (points, faces) = field_parts().nth(74).unwrap();
+    for d in scenery().iter().filter(|d| d.id == 74) {
+        let (_, [x, y, z], [k, ..], yaw) = d.item.placement();
+        let (s, c) = sin_cos(yaw);
+        let mut ring = [false; 2];
+        for cable in scenery().iter().filter(|item| item.id == 31) {
+            let (_, [u, v, w], [a, b, h], _) = cable.item.placement();
+            if (a - x).hypot(b - y) > 3. * k {
+                continue;
+            }
+            assert!(
+                scenery().iter().any(|mast| {
+                    let (id, [i, j, t], _, _) = mast.item.placement();
+                    id == 75 && (u - i).hypot(v - j) < 0.01 && (w - t - 9.4).abs() < 0.01
+                }),
+                "orphan cable at {u},{v}"
+            );
+            let local = ((a - x) * c - (b - y) * s) / k;
+            assert!(
+                cable.distance + (x - u).hypot(y - v) < FADE_START * d.distance,
+                "mooring cable outlives the hull"
+            );
+            assert!((local.abs() - 2.2).abs() < 0.001);
+            assert!(((a - x) * s + (b - y) * c).abs() < 0.001);
+            assert!(
+                (z - h - 8.52 * k).abs() < 0.001,
+                "socket must lie on roll axis"
+            );
+            // 14 cm brass fairlead surrounds the attachment point.
+            let close = points
+                .chunks_exact(16)
+                .filter(|p| {
+                    let [i, j, t] =
+                        [0, 4, 8].map(|o| f32::from_le_bytes(p[o..o + 4].try_into().unwrap()));
+                    (i - local).hypot(j).hypot(t + 8.52) < 0.25
+                })
+                .count();
+            assert!(close >= 12, "no fairlead at {local}");
+            ring[usize::from(local > 0.)] = true;
+        }
+        assert_eq!(ring, [true; 2]);
+        ships += 1;
+    }
+    assert_eq!(ships, 3);
+    for group in 1..=4 {
+        assert!(
+            faces.chunks_exact(10).any(|p| p[9] == group),
+            "missing airship joint {group}"
+        );
+    }
+}
+
 // Trace the whole suspended load, including its width and the swing of the
 // wheels. Checking just the centre of the cable missed the eastern intake.
 #[test]

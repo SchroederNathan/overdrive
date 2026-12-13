@@ -1,8 +1,11 @@
-//! Static scenery can carry the rope without turning the gaps between
+//! Mesh surfaces can carry the rope without turning the gaps between
 //! bridge planks, the hollow under an arch or the air around a tree solid.
 use super::{column, row, Block, CELLS};
 use crate::{landscape, meadow, render::Item};
-use exact_game_core::math::{sin_cos, Vec3};
+use exact_game_core::{
+    math::{cos, sin, sin_cos, Vec3},
+    Data,
+};
 use std::sync::OnceLock;
 
 #[derive(Default)]
@@ -59,7 +62,63 @@ struct Placement {
     origin: Vec3,
     axes: [Vec3; 3],
 }
+
+// Ship, cast and reticle all sample this clock. The long axis through
+// the two keel rings is stationary. Rotate the ray into the rest pose,
+// then keep that exact point for subsequent ticks, including restores.
+pub(crate) fn roll(x: f32, y: f32, tick: u32) -> f32 {
+    let time = tick as f32 / 60.;
+    0.047 * sin(time * 0.701 + y) + 0.012 * cos(time * 0.41 + x)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub(crate) struct Keel {
+    pivot: Vec3,
+    transverse: Vec3,
+}
+
+impl Keel {
+    fn turn(self, offset: Vec3, angle: f32) -> Vec3 {
+        let (s, c) = sin_cos(angle);
+        let y = offset.dot(self.transverse);
+        let z = offset.z;
+        offset + self.transverse * ((c - 1.) * y - s * z) + Vec3::Z * (s * y + (c - 1.) * z)
+    }
+
+    fn phase(self, tick: u32) -> f32 {
+        roll(self.pivot.x, self.pivot.y, tick)
+    }
+
+    pub(super) fn catch(self, hit: [f32; 3], tick: u32) -> Riding {
+        let offset = Vec3::new(hit[0], hit[1], hit[2]) - self.pivot;
+        Riding {
+            keel: self,
+            rest: self.turn(offset, -self.phase(tick)),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub(crate) struct Riding {
+    keel: Keel,
+    rest: Vec3,
+}
+
+impl Riding {
+    pub(crate) fn at(self, tick: u32) -> [f32; 3] {
+        let p = self.keel.pivot + self.keel.turn(self.rest, self.keel.phase(tick));
+        [p.x, p.y, p.z]
+    }
+}
+
 impl Placement {
+    fn keel(&self) -> Keel {
+        let scale = 1. / self.axes[2].z;
+        Keel {
+            pivot: self.origin - Vec3::Z * (8.52 * scale),
+            transverse: self.axes[1] * scale,
+        }
+    }
     fn local(&self, v: Vec3) -> Vec3 {
         Vec3::new(
             v.dot(self.axes[0]),
@@ -129,7 +188,12 @@ impl Survey {
             return;
         }
         let (s, c) = sin_cos(yaw);
-        let r = mesh.bounds * Vec3::new(w.abs(), d.abs(), h.abs());
+        let mut r = mesh.bounds * Vec3::new(w.abs(), d.abs(), h.abs());
+        if id == 74 {
+            // Worst case at the envelope crown for |roll| <= .059 radians.
+            r.y += 0.059 * (r.z + 8.52 * h);
+            r.z += 0.059 * r.y + 0.002 * (r.z + 8.52 * h);
+        }
         let hx = r.x * c.abs() + r.y * s.abs();
         let hy = r.x * s.abs() + r.y * c.abs();
         // The shader applies grade in world space after rotation. Enclose both
@@ -167,13 +231,14 @@ impl Survey {
 
 /// First contact as a fraction of a finite segment. Visit each spanned
 /// instance once and allocate nothing on subsequent casts or line checks.
-pub(super) fn contact(a: [f32; 3], b: [f32; 3]) -> Option<f32> {
+pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Option<Keel>)> {
     static DATA: OnceLock<Survey> = OnceLock::new();
     let survey = DATA.get_or_init(Survey::new);
     let delta = std::array::from_fn(|i| b[i] - a[i]);
     let eye = Vec3::new(a[0], a[1], a[2]);
     let ray = Vec3::new(delta[0], delta[1], delta[2]);
     let mut best = 1.;
+    let mut keel = None;
     let x0 = column(a[0].min(b[0]));
     let y0 = row(a[1].min(b[1]));
     for j in y0..=row(a[1].max(b[1])) {
@@ -185,12 +250,26 @@ pub(super) fn contact(a: [f32; 3], b: [f32; 3]) -> Option<f32> {
                     && row(r.y - r.hy).max(y0) == j
                     && r.obstructs(a, delta)
                 {
-                    best = item.trace(&survey.mesh[r.kind as usize], eye, ray, best);
+                    let moving = (r.kind == 74).then(|| item.keel());
+                    let (start, dir) = if let Some(axis) = moving {
+                        let reverse = -axis.phase(tick);
+                        (
+                            axis.pivot + axis.turn(eye - axis.pivot, reverse),
+                            axis.turn(ray, reverse),
+                        )
+                    } else {
+                        (eye, ray)
+                    };
+                    let hit = item.trace(&survey.mesh[r.kind as usize], start, dir, best);
+                    if hit < best {
+                        best = hit;
+                        keel = moving;
+                    }
                 }
             }
         }
     }
-    (best < 1.).then_some(best)
+    (best < 1.).then_some((best, keel))
 }
 
 #[test]

@@ -4,6 +4,7 @@ use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
 mod grips;
+pub(crate) use grips::{roll as airship_roll, Riding};
 mod routes;
 pub(crate) mod wards;
 pub(crate) use routes::landing;
@@ -621,12 +622,20 @@ pub const GRAPPLE_RANGE: f32 = 88.;
 /// Return the first grip on the reticle ray. The near side of the contact
 /// stays visible to the same obstruction check as the line during a swing.
 pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
+    anchor_at([x, y, z], dir, 0).map(|(point, _)| point)
+}
+
+pub(crate) fn anchor_at(
+    eye: [f32; 3],
+    dir: [f32; 3],
+    tick: u32,
+) -> Option<([f32; 3], Option<Riding>)> {
+    let [x, y, z] = eye;
     let [dx, dy, dz] = dir;
     let magnitude = sqrt(dx * dx + dy * dy + dz * dz);
     if magnitude == 0. {
         return None;
     }
-    let eye = [x, y, z];
     let ray = |d: f32| {
         let k = d / magnitude;
         [x + dx * k, y + dy * k, z + dz * k]
@@ -645,17 +654,25 @@ pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
             }
         }
     }
-    if let Some(t) = grips::contact(eye, ray(lo)) {
+    let mut keel = None;
+    if let Some((t, carrier)) = grips::contact(eye, ray(lo), tick) {
         lo *= t;
+        keel = carrier;
     } else if lo == GRAPPLE_RANGE {
         return None;
     }
     let hit = ray(lo - 0.01);
-    (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1])).then_some(hit)
+    (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1]))
+        .then(|| (hit, keel.map(|k| k.catch(hit, tick))))
 }
 
+#[cfg(test)]
 pub(crate) fn line_clear(a: [f32; 3], b: [f32; 3]) -> bool {
-    terrain_clear(a, b) && grips::contact(a, b).is_none()
+    clear_at(a, b, 0)
+}
+
+pub(crate) fn clear_at(a: [f32; 3], b: [f32; 3], tick: u32) -> bool {
+    terrain_clear(a, b) && grips::contact(a, b, tick).is_none()
 }
 
 #[derive(Clone, Copy, Debug)]

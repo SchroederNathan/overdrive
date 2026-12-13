@@ -312,17 +312,17 @@ impl Scenery {
                 b.top + 9. + size * 12.9,
             ];
             self.put(MAST, [x, y, b.top], [1.24; 3], yaw, 526.);
-            self.put(COURIER, balloon, [size; 3], yaw, 505.);
+            self.styled(COURIER, balloon, [size; 3], yaw, i as f32, 505.);
             for side in [-1., 1.] {
                 self.line(
                     [x, y, b.top + 9.4],
                     [
                         balloon[0] + side * cs * size * 2.2,
                         balloon[1] - side * sn * size * 2.2,
-                        balloon[2] - 6.85 * size,
+                        balloon[2] - 8.52 * size,
                     ],
                     0.068,
-                    526.,
+                    410.,
                 );
             }
         }
