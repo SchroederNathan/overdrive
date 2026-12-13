@@ -116,6 +116,17 @@ pub fn drive() -> Scenario {
     .expect(Expect::pin(Pin::default()))
     .step(Step::axis(P, "move", [0.; 2]))
     .step(Step::advance(1500))
+    .expect(Expect::world(Condition::new(
+        "the final hit leads to a settled results screen before the retry",
+        |r| {
+            let s = r.resource::<State>();
+            ConditionValue::new(
+                s.health == 0 && s.hurt == 156 && s.events == 0,
+                format!("HP {}, impact age {}", s.health, s.hurt),
+            )
+        },
+    )))
+    .expect(Expect::pin(Pin::default()))
     .step(Step::press(P, "retry"))
     .step(Step::press(P, "build"))
     .step(Step::press(P, "dodge"))
@@ -447,6 +458,51 @@ fn run_pause_stops_all_motion_and_the_director() {
     assert_eq!(step(&mut sim, 150), stop);
     assert!(!tap(&mut sim, "pause").paused);
     assert!(step(&mut sim, 10).body.y > stop.body.y);
+}
+
+#[test]
+fn a_fatal_hit_plays_once_then_only_the_fall_clock_advances() {
+    use exact_game_audio::{Commands, Mixer, Rendered, SoundId, Stream};
+    use exact_game_core::{Delivery, Policy};
+    let mut sim = game();
+    let mut delivery = Delivery::new(sim.lifetime());
+    for _ in 0..1800 {
+        if sim.world().resource::<State>().health == 0 {
+            break;
+        }
+        sim.deliver(&mut delivery, Policy::Live).unwrap();
+        sim.step(1);
+    }
+    let lost = *sim.world().resource::<State>();
+    assert_eq!((lost.health, lost.hurt), (0, 0));
+    let start = exact_game_core::Tick(sim.tick().0 - 1);
+    let mut expected = lost;
+    expected.events = 0;
+    for age in [12, 51, 52, 96, 156, 210] {
+        let elapsed = sim.tick().0 - start.0 - 1;
+        let got = step(&mut sim, age - elapsed);
+        expected.hurt = age.min(156) as u32;
+        assert_eq!(got.hurt, expected.hurt);
+        assert_eq!(got, expected);
+    }
+    let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
+    let mut stream = Stream::begin(1, start, 48_000, 60);
+    let mut mixer = Mixer::new(48_000, &rogue_shooter_exact::audio::sounds());
+    mixer
+        .push(&stream.batch(Commands::from_delivery(&cues)))
+        .unwrap();
+    let mut mix = Rendered::default();
+    mixer.render(start..sim.tick(), 60, &mut mix).unwrap();
+    let names: Vec<_> = mix.sounds.iter().map(|s| s.sound).collect();
+    assert_eq!(names, [SoundId::named("fall"), SoundId::named("blackout")]);
+    let levels = mix.master();
+    assert!(levels.iter().all(|m| m.clipped == 0));
+    for range in [0..9, 52..62, 82..107] {
+        assert!(levels[range].iter().any(|m| m.rms > 0.012));
+    }
+    assert!(levels[156..].iter().all(|m| m.rms < 0.0001));
+    let fresh = tap(&mut sim, "retry");
+    assert_eq!((fresh.health, fresh.wave, fresh.events), (100, 0, 0));
 }
 
 #[test]

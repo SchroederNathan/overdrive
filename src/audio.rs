@@ -27,7 +27,7 @@ fn sample(wav: &[u8]) -> Source {
             && &wav[36..40] == b"data"
             && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
             && wav.len().is_multiple_of(2),
-        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py and uv run sound/score.py"
+        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py and uv run sound/encounters.py"
     );
     let (frames, _) = wav[44..].as_chunks::<2>();
     // Reserve 2 dB for the music when several effects land on the same beat.
@@ -84,6 +84,8 @@ pub fn sounds() -> Audio {
     let mut bank = Audio::new()
         .sound(SHOT, sample(include_bytes!("../sound/shot.wav")))
         .sound(HIT, sample(include_bytes!("../sound/hit.wav")))
+        .sound("fall", sample(include_bytes!("../sound/fall.wav")))
+        .sound("blackout", sample(include_bytes!("../sound/blackout.wav")))
         .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
     for (name, bytes) in CUES {
         bank = bank.sound(name, sample(bytes));
@@ -93,6 +95,16 @@ pub fn sounds() -> Audio {
 
 pub fn register(reg: Registration) -> Registration {
     reg.list(exact_game_audio::list())
+}
+
+/// Death advances only the fall clock. A quick restart cancels the second impact.
+pub(crate) fn fall(w: &mut World, age: u32) {
+    let name = match age {
+        0 => "fall",
+        crate::sim::FALL_IMPACT => "blackout",
+        _ => return,
+    };
+    play(w, SoundId::named(name));
 }
 
 pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::State) {
@@ -107,8 +119,13 @@ pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::Stat
 
 pub fn present(p: &mut Present, s: &crate::State) {
     p.global(|out| {
+        let wind = if s.health == 0 {
+            1. - s.hurt.min(18) as f32 / 18.
+        } else {
+            1.
+        };
         out.instance(AMBIENT)
-            .look(Voice::new(SoundId::named(AMBIENT)));
+            .look(Voice::new(SoundId::named(AMBIENT)).gain(wind));
         for (name, gain) in score::parts(s) {
             out.instance(name)
                 .look(Voice::new(SoundId::named(name)).gain(gain));

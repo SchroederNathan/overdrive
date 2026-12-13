@@ -13,6 +13,8 @@ use exact_game_input::{AxisConfig, Bindings, Composite, POINTER_MOTION};
 use std::f32::consts::{PI, TAU};
 
 const NEVER: u32 = 999;
+pub(crate) const FALL_IMPACT: u32 = 52;
+pub(crate) const FALL_END: u32 = 156;
 const MAX_PITCH: f32 = 89. * PI / 180.;
 pub use crate::arsenal::NAMES;
 use crate::arsenal::{FANG, STOCK};
@@ -407,6 +409,7 @@ impl State {
         self.preferences_input(input);
         if self.health == 0 {
             self.events = 0;
+            self.hurt = self.hurt.saturating_add(1).min(FALL_END);
             if c.pressed("retry") {
                 let settings = self.prefs;
                 *self = Self::run(self.seed.wrapping_add(1), self.entry.wrapping_add(3));

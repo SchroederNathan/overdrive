@@ -572,11 +572,13 @@ fn a_failed_run_stays_dead_until_retry_and_cannot_skip_the_first_wave() {
         }
         p.frame(&[]);
     }
+    p.record("last-hit");
     let lost = p.state();
     assert_eq!((lost.health, lost.wave, lost.shots), (0, 1, 0));
     assert_eq!(lost.horde.remaining() + lost.kills, 6);
     p.hold(&["MouseLeft", "KeyW", "KeyE"], 12);
     assert_eq!(p.state().time, lost.time);
+    assert_eq!(p.state().hurt, 12);
     p.frame(&["Enter"]);
     let fresh = p.state();
     assert_ne!(fresh.seed, lost.seed);
