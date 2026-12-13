@@ -699,3 +699,27 @@ fn every_board_points_along_the_wall_to_a_real_launch_pad_at_the_printed_distanc
     }
     assert!(directions.into_iter().all(|n| n > 30));
 }
+
+#[test]
+fn backdrop_stays_beyond_the_walkable_rim_even_at_the_foot_of_a_mesa() {
+    let mut checked = 0;
+    for d in scenery().iter().filter(|d| matches!(d.id, MESA | PEAKS)) {
+        let (_, [x, y, _], ..) = d.item.placement();
+        // All three corners of every face must clear the same map edge.
+        let axis = if x.abs() > (y - 360.).abs() {
+            [x.signum(), 0.]
+        } else {
+            [0., (y - 360.).signum()]
+        };
+        for [u, v, _] in vertices(d.item) {
+            let gap = axis[0] * u + axis[1] * (v - 360.) - 500.;
+            assert!(
+                gap > 30.,
+                "skyline mesh {} intrudes on the rim at {u},{v}",
+                d.id
+            );
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 142);
+}

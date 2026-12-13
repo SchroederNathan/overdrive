@@ -987,7 +987,9 @@ impl Scenery {
         for i in 0..142 {
             let a = i as f32 * 2.39996;
             let (s, c) = sin_cos(a);
-            let t = (554. + rand() * 88.) / s.abs().max(c.abs());
+            let edge = s.abs().max(c.abs());
+            let distance = 554. + rand() * 88.;
+            let t = distance / edge;
             let w = 19. + rand() * 43.;
             let (x, y) = (s * t, 360. + c * t);
             let area = sector(x, y);
@@ -998,9 +1000,30 @@ impl Scenery {
                 MESA
             };
             let width = w * if id == MESA { 2.45 } else { 1.86 };
+            // A buttress can extend more than 100 m inward from the
+            // distant origin. Project the rotated footprint onto the
+            // chosen edge and move the entire ridge out along its ray.
+            let inward = field_parts()
+                .nth(id)
+                .unwrap()
+                .0
+                .as_chunks::<16>()
+                .0
+                .iter()
+                .map(|v| {
+                    let u = f32::from_le_bytes(v[..4].try_into().unwrap());
+                    let v = f32::from_le_bytes(v[4..8].try_into().unwrap()) * 1.07;
+                    if s.abs() > c.abs() {
+                        -(u * c + v * s) * s.signum()
+                    } else {
+                        -(v * c - u * s) * c.signum()
+                    }
+                })
+                .fold(0., f32::max);
+            let t = distance.max(536. + inward * width) / edge;
             self.styled(
                 id,
-                [x, y, -18.],
+                [s * t, 360. + c * t, -18.],
                 [width, width * 1.07, h.max(47.)],
                 a,
                 area as f32,
