@@ -1136,7 +1136,8 @@ fn furnishings() -> Vec<Decor> {
         // even beside a sloped road. The plinth reaches the lowest corner.
         let bed = [20, 19, 19, 21][area];
         let draw = [102., 173., 116., 148.][area];
-        put(bed, [x, y, base], [width, depth, top - base], yaw, draw);
+        let rise = (top - base) / if bed == 21 { 1.02 } else { 1. };
+        put(bed, [x, y, base], [width, depth, rise], yaw, draw);
         let id = match (area, i % 5) {
             (0, 0 | 2 | 4) => MARKET,
             (1, 0 | 3) => TENT,
@@ -1145,8 +1146,8 @@ fn furnishings() -> Vec<Decor> {
             _ => 67 + area,
         };
         let size = match id {
-            TENT => 0.71,
-            MARKET => 0.88,
+            TENT => 0.65,
+            MARKET => 0.85,
             _ => 1.,
         };
         put(id, [x, y, top], [size; 3], yaw, draw);
@@ -1155,13 +1156,34 @@ fn furnishings() -> Vec<Decor> {
             let shift = sign * (width * 0.5 + 0.83);
             let u = x + shift * c + 0.64 * s;
             let v = y - shift * s + 0.64 * c;
-            if !verge(u, v, 0.68) {
+            if !verge(u, v, 0.72)
+                || [-0.62, 0.62].iter().any(|du| {
+                    [-0.53, 0.53]
+                        .iter()
+                        .any(|dv| water(u + du, v + dv).is_some())
+                })
+            {
                 continue;
             }
             let z = ground(u, v);
             match area {
-                0 if sign > 0. => put(PUMP, [u, v, z], [0.78, 0.78, 0.71], yaw, 112.),
-                1 if sign < 0. && i % 2 == 0 => put(59, [u, v, z], [0.67; 3], yaw, 112.),
+                0 if sign > 0. => {
+                    // Set the flat pump shoe into the downhill corner.
+                    let mut foot = z;
+                    for a in [-0.54, 0.54] {
+                        for b in [-0.3, 0.3] {
+                            foot = foot.min(ground(u + c * a + s * b, v - s * a + c * b));
+                        }
+                    }
+                    put(PUMP, [u, v, foot], [0.78, 0.78, 0.71], yaw, 112.)
+                }
+                1 if sign < 0. && i % 2 == 0 => put(
+                    59,
+                    [u, v, z - 0.08],
+                    [0.67; 3],
+                    yaw + std::f32::consts::PI,
+                    112.,
+                ),
                 2 => put(AGAVE, [u, v, z - 0.05], [1.12, 1.17, 1.91], yaw, 65.),
                 3 => put(GLASS, [u, v, z - 0.07], [0.42; 3], yaw, 83.),
                 _ => put(23, [u, v, z - 0.09], [2.31, 2.42, 1.63], yaw, 73.),

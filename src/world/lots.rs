@@ -43,7 +43,7 @@ pub(crate) fn lots() -> &'static [Lot] {
                     break;
                 }
                 let tries = if ring == 3 { 1_440 } else { 96 };
-                for j in 0..tries {
+                'site: for j in 0..tries {
                     let angle =
                         ((j * 37 + i * 7 + ring * 13) % 96) as f32 * std::f32::consts::TAU / 96.;
                     let r = if ring == 3 {
@@ -71,10 +71,14 @@ pub(crate) fn lots() -> &'static [Lot] {
                     let depth = 2.63;
                     let mut base = ground(x, y);
                     let mut top = base;
-                    for a in [-0.5, 0., 0.5] {
-                        for b in [-0.5, 0., 0.5] {
+                    // A dry centre can still leave a corner in a pool.
+                    for a in [-0.5, -0.25, 0., 0.25, 0.5] {
+                        for b in [-0.5, -0.25, 0., 0.25, 0.5] {
                             let u = x + a * width * c + b * depth * s;
                             let v = y - a * width * s + b * depth * c;
+                            if water(u, v).is_some() || path(u, v) < 0.08 {
+                                continue 'site;
+                            }
                             let z = ground(u, v);
                             base = base.min(z);
                             top = top.max(z);

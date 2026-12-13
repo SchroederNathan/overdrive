@@ -310,3 +310,36 @@ fn every_launch_pad_is_seated_on_the_terrain() {
         }
     }
 }
+
+#[test]
+fn roadside_stalls_are_dry_with_feet_inside_the_plinth() {
+    for lot in lots() {
+        let (s, c) = sin_cos(lot.yaw);
+        for i in -4..=4 {
+            for j in -4..=4 {
+                let u = i as f32 * lot.width / 8.;
+                let v = j as f32 * lot.depth / 8.;
+                let x = lot.x + c * u + s * v;
+                let y = lot.y - s * u + c * v;
+                assert!(
+                    water(x, y).is_none() && path(x, y) > 0.,
+                    "wet or obstructed lot at {x},{y}"
+                );
+                assert!((lot.base..lot.top).contains(&ground(x, y)));
+            }
+        }
+        let d = scenery()
+            .iter()
+            .find(|d| d.item.placement().1 == [lot.x, lot.y, lot.top])
+            .unwrap();
+        for [x, y, _] in vertices(d.item).filter(|p| p[2] < lot.top + 0.08) {
+            let (u, v) = (x - lot.x, y - lot.y);
+            assert!(
+                (u * c - v * s).abs() < lot.width * 0.5 - 0.04
+                    && (u * s + v * c).abs() < lot.depth * 0.5 - 0.04,
+                "mesh {} overhangs the stall at {x},{y}",
+                d.id
+            );
+        }
+    }
+}
