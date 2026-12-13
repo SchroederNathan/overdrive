@@ -2,6 +2,8 @@
 #[path = "enemies/boss.rs"]
 mod boss;
 mod gait;
+#[cfg(test)]
+mod route_tests;
 pub(crate) use boss::{draw_attacks, draw_strike, warning};
 
 use crate::world;

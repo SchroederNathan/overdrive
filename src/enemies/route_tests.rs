@@ -1,0 +1,97 @@
+//! Probe the actual director and collisions. A stationary player can be
+//! reached with a leap, an attack from a neighbouring roof or a wall climb.
+//! A respawn during the approach is a failure, even behind the camera.
+use super::*;
+
+fn defend(wave: u32, player: [f32; 3], seed: u32, ticks: u32, strikes: u8) {
+    let mut pack = Horde::default();
+    pack.spawn(wave, player, seed);
+    let mut count = [0; CAPACITY];
+    assert!(pack.remaining() > 0);
+    for time in 0..=ticks {
+        let before = pack.bots;
+        pack.tick(player, time);
+        let mut done = true;
+        for (i, b) in pack.bots.iter().enumerate().filter(|(_, b)| b.hp > 0) {
+            let prev = before[i];
+            assert!((b.xy()-prev.xy()).length()<=0.25 && (b.z-prev.z).abs()<=0.49,
+                "jump toward {player:?} in wave {wave}, seed {seed}, tick {time}, slot {i}: {:?} to {:?}",prev.center(),b.center());
+            count[i] += u8::from(b.strike == 9);
+            done &= count[i] >= strikes;
+        }
+        if done {
+            return;
+        }
+    }
+    let i = pack
+        .bots
+        .iter()
+        .enumerate()
+        .position(|(i, b)| b.hp > 0 && count[i] < strikes)
+        .unwrap();
+    panic!("stalled heading to {player:?} in wave {wave} seed {seed}, slot {i}, {} strikes in {ticks} ticks: {:?}",count[i],pack.bots[i]);
+}
+
+fn terrain([x, y]: [f32; 2]) -> [f32; 3] {
+    [x, y, world::floor(x, y)]
+}
+
+#[test]
+fn openings_on_roofs_beside_walls_and_at_the_map_edge() {
+    for wave in 1..=8 {
+        for p in [
+            [36., 72.],
+            world::OUTPOSTS[wave as usize * 2],
+            [0., 0.],
+            [0., 17.],
+            [6., 12.],
+            [-123., 212.],
+            [17., -2.],
+            [-8., 650.],
+            [496., -139.],
+            [-100., 300.],
+        ] {
+            defend(wave, terrain(p), 0xdee_dee, 720, 1);
+        }
+    }
+    // Ledges that used to strand one of the late ranged machines.
+    for p in [[4.18, 12.], [289., 358.53113], [-238.58939, 221.61757]] {
+        defend(21, terrain(p), 0, 1200, 1);
+    }
+}
+
+#[test]
+fn every_crossing_takes_a_second_attack_from_the_entire_pack() {
+    for span in world::spans() {
+        let p = [0., -0.5, 0.5]
+            .into_iter()
+            .find_map(|u| {
+                let x = span.center[0] + span.half * u * span.axis[0];
+                let y = span.center[1] + span.half * u * span.axis[1];
+                let z = span.top_at(x, y)?;
+                world::nearby(x, y, 0.32)
+                    .all(|b| b.top <= z)
+                    .then_some([x, y, z])
+            })
+            .expect("no room for a player on a crossing");
+        defend(21, p, 0, 1500, 2);
+    }
+}
+
+#[test]
+fn valley_entries_and_waterfalls() {
+    for &p in world::STARTS.iter().chain(&world::FALLS) {
+        for seed in 0..4 {
+            defend(21, terrain(p), seed, 1500, 2);
+        }
+    }
+}
+
+#[test]
+fn all_outposts_including_the_raised_freight_decks() {
+    for p in world::OUTPOSTS {
+        for seed in 0..4 {
+            defend(21, terrain(p), seed, 1500, 2);
+        }
+    }
+}
