@@ -62,6 +62,9 @@ impl Item {
         self.0[11] = alpha.clamp(0., 1.) - 1.;
         self
     }
+    pub(crate) fn grade(self) -> [f32; 2] {
+        [self.0[9], self.0[10]]
+    }
     pub(crate) fn slope(mut self, u: f32, v: f32) -> Self {
         self.0[9] = u;
         self.0[10] = v;

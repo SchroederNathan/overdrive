@@ -132,6 +132,10 @@ impl Survey {
         let r = mesh.bounds * Vec3::new(w.abs(), d.abs(), h.abs());
         let hx = r.x * c.abs() + r.y * s.abs();
         let hy = r.x * s.abs() + r.y * c.abs();
+        // The shader applies grade in world space after rotation. Enclose both
+        // ends, then undo the shear before taking the ray into mesh space.
+        let [gx, gy] = if id == 35 { item.grade() } else { [0.; 2] };
+        let hz = r.z + hx * gx.abs() + hy * gy.abs();
         for j in row(y - hy)..=row(y + hy) {
             for i in column(x - hx)..=column(x + hx) {
                 self.cells[j * CELLS + i].push(self.items.len());
@@ -143,15 +147,15 @@ impl Survey {
                 y,
                 hx,
                 hy,
-                base: z - r.z,
-                top: z + r.z,
+                base: z - hz,
+                top: z + hz,
                 kind: id as u8,
             },
             origin: Vec3::new(x, y, z),
             axes: [
                 Vec3::new(c, -s, 0.) / w,
                 Vec3::new(s, c, 0.) / d,
-                Vec3::Z / h,
+                Vec3::new(-gx, -gy, 1.) / h,
             ],
         });
     }
@@ -183,4 +187,31 @@ pub(super) fn contact(a: [f32; 3], b: [f32; 3]) -> Option<f32> {
         }
     }
     (best < 1.).then_some(best)
+}
+
+#[test]
+fn grapple_tracks_the_grade_at_both_ends_of_a_bridge() {
+    // A long span rises by eight metres, farther than the local mesh bound.
+    let mut survey = Survey {
+        mesh: meshes(),
+        items: Vec::new(),
+        cells: vec![Vec::new(); CELLS * CELLS],
+    };
+    let yaw = 0.63;
+    let (s, c) = sin_cos(yaw);
+    survey
+        .add(Item::place(35, [0., 0., 10.], [3., 0.85, 1.12], yaw, 0.).slope(c * 0.12, -s * 0.12));
+    let deck = &survey.items[0];
+    for i in [-10.5, 10.5] {
+        let along = i * 3.;
+        let at = Vec3::new(along * c, -along * s, 10. + along * 0.12);
+        let eye = at + Vec3::Z;
+        let dir = Vec3::Z * -2.;
+        let hit = deck.trace(&survey.mesh[35], eye, dir, 1.);
+        assert!(hit < 1., "grapple missed the sloping bridge at {along}");
+        let z = eye.z + hit * dir.z;
+        assert!((deck.bounds.base..=deck.bounds.top).contains(&z));
+        let expected = at.z + 1.12 * (0.056 + 1.65 * ((i / 12.) * (i / 12.) - 1.));
+        assert!((z - expected).abs() < 0.01);
+    }
 }
