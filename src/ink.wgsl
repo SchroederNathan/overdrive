@@ -14,6 +14,7 @@ struct Item { at:vec4f, size:vec4f, params:vec4f }
 @group(1) @binding(5) var linear_sampler: sampler;
 @group(1) @binding(4) var shade_map: texture_2d<f32>;
 @group(1) @binding(6) var pigments: texture_2d<f32>;
+@group(1) @binding(14) var leaves: texture_2d<f32>;
 struct Vertex {
     @location(0) pos: vec4f,
     @location(1) norm: vec4f,
@@ -194,7 +195,7 @@ fn transform(v:Vertex,line:bool)->Painted{
                     let arc=smoothstep(.72,4.8,p.z);
                     p.x+=.108*arc*gust;
                     p.y+=.035*arc*sin(.83*breeze-.58*p.z);
-                    if id== -3. {p.z+=.029*sin(3.8*breeze+5.7*p.x+3.*p.y);}
+                    if id== -3. || id== -6. {p.z+=.029*sin(3.8*breeze+5.7*p.x+3.*p.y);}
                     if id== -4. {p.x+=.071*sin(.98*breeze+p.x+.74*p.z);}
                 } else if id== -2. {
                     p.x+=.093*gust*max(p.z,0.);
@@ -546,7 +547,7 @@ fn paperAt(uv:vec2f)->vec4f {
         }
     }else if model>=90. && model<=97. {
         let canopy=model<=93.;
-        let leaf=(id<= -2. && id>= -4.) || !canopy;
+        let leaf=(id<= -2. && id>= -4.) || id== -6. || !canopy;
         let brush=paperAt(vec2f(o.local.x+.38*o.local.y,o.local.z+.45*o.local.y)*.49);
         if leaf {
             let height=select(o.local.z*1.45,(o.local.z-1.94)*.451,canopy);
@@ -558,15 +559,25 @@ fn paperAt(uv:vec2f)->vec4f {
             rgb=c*wash*(.949+.142*warm+.41*brush.a+.122*tuft);
             rgb*=vec3f(1.+warm*.21,1.+warm*.09,1.-warm*.256);
             rgb+=vec3f(.073,.052,.018)*plate(height,.94,.058)*lit;
+            if canopy && id== -6. {
+                let rosette=textureSampleLevel(leaves,linear_sampler,o.border.xy,0.);
+                if rosette.a<.49 {discard;}
+                let edge=mix(rosette.r,.69,smoothstep(12.,61.,dist));
+                rgb*=.289+1.13*edge;
+            } else if canopy && id== -2. {
+                let uv=o.local.xy*.754+vec2f(.297,-.654)*o.local.z;
+                let sprays=textureSampleLevel(leaves,wrap_sampler,uv,0.).g;
+                rgb*=1.+(sprays-.542)*(.837-.741*smoothstep(11.,54.,dist));
+            }
             if model==93. && id== -4. {
                 rgb=c*(.86+.34*band)+vec3f(.121,.043,.013);
             }
             if (model==95. && c.g>.61) || (model==91. && c.b>.95) {rgb=c*1.14;}
         }else{
             let rings=vec2f((o.local.x+.926*o.local.y)*2.12,o.local.z*.468);
-            let bark=paperAt(rings+brush.rr*.37);
-            let vein=plate(bark.r+.56*bark.b,.113,.021);
-            rgb*=.84+.22*plate(o.local.z,.46,.124)+.48*brush.r+.41*bark.g-.21*vein;
+            let bark=textureSampleLevel(leaves,wrap_sampler,rings*vec2f(.353,.56)+brush.rr*.14,0.).b;
+            let vein=plate(bark,.62,.021);
+            rgb*=.86+.22*plate(o.local.z,.46,.124)+.48*brush.r+(1.16*(bark-.5)+.088*vein)*(1.-smoothstep(13.,45.,dist));
             if model==93. && o.local.z<.67 {rgb=mix(rgb,vec3f(.208,.317,.087),.582*plate(brush.a+.28*n.z,.191,.034));}
         }
     }else if model>=61. && model<=66. {

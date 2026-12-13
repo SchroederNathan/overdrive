@@ -125,7 +125,7 @@ def arc(x, y, z, r, w, c, n=16, horizontal=False):
         tube(at(tau * i / n), at(tau * (i + 1) / n), w, c, n=5)
 
 
-def finish(height=None):
+def finish(height=None, *, uvs=None):
     mesh = bpy.data.meshes.new(title)
     if height:
         base = min(p[2] for p in points)
@@ -137,6 +137,12 @@ def finish(height=None):
         mesh.materials.append(material(c))
     mesh.polygons.foreach_set("material_index", surfaces)
     mesh.attributes.new("joint", "INT", "FACE").data.foreach_set("value", joints)
+    if uvs:
+        layer = mesh.uv_layers.new(name="Leaf brush")
+        for loop in mesh.loops:
+            if loop.vertex_index in uvs:
+                u, v = uvs[loop.vertex_index]
+                layer.uv[loop.index].vector = (u, 1 - v)
     assert not mesh.validate(), title
     obj = bpy.data.objects.new(title, mesh)
     objects.append((title, obj))
@@ -147,7 +153,11 @@ def finish(height=None):
     # Vertex identifiers are local to each model. Face normals are recovered by the importer.
     data = bytearray(struct.pack("<II", len(mesh.vertices), len(mesh.loop_triangles)))
     for v in mesh.vertices:
-        data.extend(struct.pack("<3f3bx", *v.co, *(round(q * 127) for q in v.normal)))
+        # Leaf patches carry paint coordinates in the three bytes that
+        # normally hold a smoothed ink-hull direction. The renderer gets
+        # the normal for light from the three actual positions.
+        normal = v.normal if not uvs or v.index not in uvs else (*uvs[v.index], 0)
+        data.extend(struct.pack("<3f3bx", *v.co, *(round(q * 127) for q in normal)))
     for tri in mesh.loop_triangles:
         data.extend(
             struct.pack(

@@ -199,7 +199,10 @@ fn model_data(source: &[u8], faces: &[u8], id: usize, held: bool) -> (Vec<u8>, V
         let normal = (b - a).cross(c - a).normalize_or_zero();
         let face = [normal.x, normal.y, normal.z].map(|n| (n * 127.).round() as i8 as u8);
         let open = borders.as_ref().map_or([false; 3], |edges| edges[i]);
-        let sheet = open.contains(&true);
+        // The last group of each crown has UVs in the normal slot. Its
+        // outline comes from the leaves, never the outside of the quad.
+        let leaf_patch = (90..=93).contains(&id) && f[9] == 5;
+        let sheet = open.contains(&true) && !leaf_patch;
         for (k, src) in corners.into_iter().enumerate() {
             let p = &source[src * 16..];
             let mut attr = [0u8; 12];
@@ -248,6 +251,10 @@ fn indexed_corners_retain_each_link_and_material() {
                 let v = &vertices[index as usize * 24..][..24];
                 assert_eq!(&v[..12], &source[original * 16..][..12]);
                 assert_eq!(&v[16..20], &f[6..10]);
+                if (90..=93).contains(&id) && f[9] == 5 {
+                    assert_eq!(&v[20..23], &source[original * 16 + 12..original * 16 + 15]);
+                    assert_eq!(v[15], 0, "leaf brush re-inked around its quad");
+                }
                 assert_eq!(v[23], 0);
             }
         }

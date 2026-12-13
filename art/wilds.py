@@ -7,6 +7,7 @@ fruit and surface roots follow independently in groups 2 to 4.
 from math import cos, sin, tau
 from random import Random
 
+import bpy
 import frontier as kit
 from mathutils import Vector as V
 
@@ -144,7 +145,68 @@ def trunk(rng, species):
     return centers
 
 
-def crown(rng, p, radius, depth, hues, phase, fringe=True):
+def rosette(uvs, center, side, up, color):
+    # Fold across both diagonals to follow the bubble of the crown.
+    kit.joint = 5
+    start = len(kit.points)
+    petals = [
+        center + side * i + up * j for i, j in [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    ]
+    petals.append(center + side.cross(up).normalized() * 0.245 * side.length)
+    kit.solid(petals, [(i, (i + 1) % 4, 4) for i in range(4)], color)
+    for i, pair in enumerate([(0, 1), (1, 1), (1, 0), (0, 0), (0.5, 0.5)]):
+        uvs[start + i] = pair
+
+
+def preview_brush(mesh):
+    """Keep alpha and tint on the folded leaves when opened in Blender."""
+    name = "Overslop • rosette"
+    image = bpy.data.images.get(name)
+    if image is None:
+        image = bpy.data.images.new(name, width=256, height=256, alpha=True)
+        buf = (kit.OUT / "leaves.rgba").read_bytes()
+        image.colorspace_settings.name = "Non-Color"
+        image.pixels.foreach_set(
+            [
+                buf[(row * 256 + x) * 4 + c] / 255
+                for row in range(255, -1, -1)
+                for x in range(256)
+                for c in (0, 0, 0, 3)
+            ]
+        )
+        image.pack()
+    layers = {}
+    for face in mesh.polygons:
+        if mesh.attributes["joint"].data[face.index].value != 5:
+            continue
+        slot = face.material_index
+        if slot not in layers:
+            base = mesh.materials[slot]
+            label = base.name + " • rosette"
+            material = bpy.data.materials.get(label)
+            if material is None:
+                material = base.copy()
+                material.name = label
+                material.use_nodes = True
+                tree = material.node_tree
+                brush = tree.nodes.new("ShaderNodeTexImage")
+                brush.image = image
+                brush.location = (-720, 60)
+                mix = tree.nodes.new("ShaderNodeMixRGB")
+                mix.blend_type = "MULTIPLY"
+                mix.location = (-365, 210)
+                mix.inputs[0].default_value = 0.76
+                mix.inputs[1].default_value = base.diffuse_color
+                surface = tree.nodes.get("Principled BSDF")
+                tree.links.new(brush.outputs["Color"], mix.inputs[2])
+                tree.links.new(mix.outputs[0], surface.inputs["Base Color"])
+                tree.links.new(brush.outputs["Alpha"], surface.inputs["Alpha"])
+            layers[slot] = len(mesh.materials)
+            mesh.materials.append(material)
+        face.material_index = layers[slot]
+
+
+def crown(rng, p, radius, depth, hues, phase, uvs, fringe=True):
     # Alternating notches and overlapping fans make a scalloped outline.
     # Two stepped bands define shadow and reflected light on the underside.
     kit.joint = 1
@@ -176,10 +238,35 @@ def crown(rng, p, radius, depth, hues, phase, fringe=True):
             [t[::-1] for t in face] if lower else face,
             [hues[band] for _ in edge],
         )
+    # The understory sees these fans from below. Tilt successive rows
+    # outward and keep a small overlap around the shoulders of each lobe.
+    for k, (count, spread, z, slope) in enumerate(
+        [(8, 0.774, -0.13, -0.4), (7, 0.666, 0.46, 0.54), (4, 0.296, 0.76, 1.17)]
+    ):
+        if not fringe and k > 0:
+            break
+        for i in range(count):
+            a = phase + 0.41 * k + i * tau / count
+            d = direction(a)
+            side = UP.cross(d)
+            here = (
+                p
+                + V((d.x, d.y * 0.844, 0)) * (radius * spread)
+                + UP * depth * (z + 0.074 * sin(a * 3.0))
+            )
+            size = radius * (0.51 + 0.069 * cos(i * 5.0 + phase))
+            rise = UP * cos(slope) - d * sin(slope)
+            rosette(
+                uvs,
+                here,
+                side * size,
+                rise * (size * 0.835),
+                hues[1 + k + ((i + 1) % 2)],
+            )
     if not fringe:
         return
     kit.joint = 2
-    for j in range(8):
+    for j in range(5):
         a = phase + j * 2.39996
         normal = direction(a)
         node = (
@@ -248,6 +335,7 @@ def canopy(rng, species):
         "Oasis • lantern fig",
     ][species]
     kit.begin(name)
+    uvs = {}
     wood_color = GRAIN[species]
     path = trunk(rng, species)
     height = [0.67, 0.73, 0.428, 0.782][species]
@@ -293,7 +381,7 @@ def canopy(rng, species):
             wood_color,
         )
         r = rng.uniform(0.81, 1.121)
-        crown(rng, tip, r, height, bright, a)
+        crown(rng, tip, r, height, bright, a, uvs)
         if j < 7:
             crown(
                 rng,
@@ -302,6 +390,7 @@ def canopy(rng, species):
                 height * 0.61,
                 bright[:4] + bright[3:5],
                 a + 1.62,
+                uvs,
                 False,
             )
         if species == FIG and j % 2 == 0:
@@ -327,7 +416,8 @@ def canopy(rng, species):
                 petals(
                     n + UP * 0.139, h, 0.107, ["AC441E", "E87A28", "FFDF78", "E77926"]
                 )
-    kit.finish()
+    kit.finish(uvs=uvs)
+    preview_brush(kit.objects[-1][1].data)
 
 
 def blade(root, mid, tip, width, colors):

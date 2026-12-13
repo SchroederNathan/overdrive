@@ -392,6 +392,11 @@ impl Producer for Ink {
             [256, 256],
             include_bytes!("../assets/glaze.rgba").to_vec(),
         );
+        r.texture(
+            14,
+            [256, 256],
+            include_bytes!("../assets/leaves.rgba").to_vec(),
+        );
         r.sampler_address(
             10,
             Filter::Linear,
