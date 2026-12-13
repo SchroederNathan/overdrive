@@ -62,6 +62,7 @@ impl Scenery {
         self.moorings();
         self.cuttings();
         self.sanctuaries();
+        self.lookouts();
         for (i, &[x, y]) in OUTPOSTS.iter().enumerate().skip(2) {
             let z = floor(x, y);
             let yaw = if x < 0. { 0.16 } else { -0.16 };
@@ -100,6 +101,49 @@ impl Scenery {
             distance: 340.,
             radius,
         });
+    }
+
+    // Stand the signal on the side furthest from both legs of the running
+    // line. The lane continues across the roof, even at a tight hairpin.
+    fn lookouts(&mut self) {
+        for b in blocks()
+            .iter()
+            .filter(|b| b.hx.min(b.hy) >= 4.5 && landing(b.x, b.y))
+        {
+            let mut corners = [(1., 1.), (1., -1.), (-1., 1.), (-1., -1.)]
+                .map(|(u, v)| (u * (b.hx - 2.1), v * (b.hy - 2.1), f32::INFINITY));
+            for span in spans().iter().filter(|s| s.crossing >= crossings().len()) {
+                for [x, y, z] in span.ends {
+                    if (x - b.x).abs() > b.hx || (y - b.y).abs() > b.hy || (z - b.top).abs() > 0.01
+                    {
+                        continue;
+                    }
+                    let dx = x - b.x;
+                    let dy = y - b.y;
+                    for (u, v, d) in &mut corners {
+                        let f = ((*u * dx + *v * dy) / (dx * dx + dy * dy).max(0.001)).max(0.);
+                        *d = d.min((*u - f * dx).powi(2) + (*v - f * dy).powi(2));
+                    }
+                }
+            }
+            corners.sort_by(|a, b| b.2.total_cmp(&a.2));
+            if !corners[0].2.is_finite() {
+                continue;
+            }
+            let area = sector(b.x, b.y);
+            for (i, (u, v, d)) in corners.into_iter().take(2).enumerate() {
+                if d < 8. {
+                    continue;
+                }
+                let (id, k) = if i == 0 {
+                    [(PUMP, 1.13), (MAST, 0.91), (BOILER, 0.97), (SHRINE, 1.01)][area]
+                } else {
+                    [(93, 1.15), (90, 1.12), (AGAVE, 1.48), (GLASS, 0.89)][area]
+                };
+                let yaw = atan2(u, v);
+                self.put(id, [b.x + u, b.y + v, b.top], [k; 3], yaw, 225.);
+            }
+        }
     }
 
     fn intakes(&mut self) {
@@ -282,4 +326,29 @@ impl Scenery {
             self.put(TANK, [x, y, h], [0.93; 3], yaw, 213.);
         }
     }
+}
+
+#[test]
+fn the_high_road_has_a_signal_at_each_large_landing() {
+    let mut visited = 0;
+    for s in spans().iter().filter(|s| s.crossing >= crossings().len()) {
+        for [x, y, _] in s.ends {
+            let b = nearby(x, y, 0.).next().unwrap();
+            if b.hx.min(b.hy) < 4.5 {
+                continue;
+            }
+            visited += 1;
+            assert!(
+                scenery().iter().any(|d| {
+                    let (id, [u, v, z], _, _) = d.item.placement();
+                    matches!(id, 73 | 75 | 78 | 83)
+                        && (z - b.top).abs() < 0.1
+                        && (b.x - u).abs() < b.hx
+                        && (b.y - v).abs() < b.hy
+                }),
+                "missing signal at {x}, {y}"
+            );
+        }
+    }
+    assert!(visited >= 30);
 }
