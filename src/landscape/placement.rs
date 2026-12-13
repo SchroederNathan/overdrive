@@ -723,3 +723,42 @@ fn backdrop_stays_beyond_the_walkable_rim_even_at_the_foot_of_a_mesa() {
     }
     assert_eq!(checked, 142);
 }
+
+#[test]
+fn every_edge_of_the_basin_continues_down_to_the_distant_valley() {
+    let (v, indices) = terrain_data();
+    let point = |i: u32| {
+        let start = i as usize * 48;
+        [0, 4, 8].map(|off| {
+            let k = start + off;
+            f32::from_le_bytes(v[k..k + 4].try_into().unwrap())
+        })
+    };
+    let grid = 251 * 251;
+    assert!(v.len() / 48 > grid as usize, "bare map edge above the sky");
+    let mut seams = 0;
+    let mut reach = 0.;
+    for face in indices.as_chunks::<3>().0 {
+        if face.iter().all(|&i| i < grid) {
+            continue;
+        }
+        let [a, b, c] = face.map(point);
+        let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+        assert!(area > 0., "folded cliff at {a:?}");
+        let mut rim = 0;
+        for [x, y, z] in [a, b, c] {
+            let extent = x.abs().max((y - 360.).abs());
+            assert!(extent >= 500. && z > -18.);
+            if extent == 500. {
+                assert_eq!(z, ground(x, y));
+                rim += 1;
+            }
+            if extent > reach {
+                reach = extent;
+            }
+        }
+        seams += usize::from(rim == 2);
+    }
+    assert_eq!(seams, 4 * 250);
+    assert!(reach > 1100.);
+}

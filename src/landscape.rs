@@ -192,8 +192,13 @@ fn models<'a>(
 }
 
 pub fn terrain(r: &mut Registrar<'_>) -> GeometryId {
-    let mut verts = Vec::with_capacity(251 * 251 * 48);
-    let mut indices = Vec::with_capacity(250 * 250 * 6);
+    let (verts, indices) = terrain_data();
+    r.geometry(&LAYOUT, verts, Some(indices))
+}
+
+fn terrain_data() -> (Vec<u8>, Vec<u32>) {
+    let mut verts = Vec::with_capacity((251 * 251 + 6_000) * 48);
+    let mut indices = Vec::with_capacity((250 * 250 + 6_000) * 6);
     for j in 0..=250 {
         for i in 0..=250 {
             let x = i as f32 * 4. - 500.;
@@ -224,7 +229,78 @@ pub fn terrain(r: &mut Registrar<'_>) -> GeometryId {
             }
         }
     }
-    r.geometry(&LAYOUT, verts, Some(indices))
+    valley(&mut verts, &mut indices);
+    (verts, indices)
+}
+
+// Beyond the last collision sample the land falls away into the gorge.
+// Share the outermost edges of the ground mesh so even a look straight down
+// from a grapple can't reveal the sky between the floor and the backdrop.
+fn valley(verts: &mut Vec<u8>, indices: &mut Vec<u32>) {
+    use exact_game_core::math::sin;
+    const LOOP: usize = 1000;
+    let edge = |i: usize| {
+        let t = i % 250;
+        match i / 250 {
+            0 => (t, 0),
+            1 => (250, t),
+            2 => (250 - t, 250),
+            _ => (0, 250 - t),
+        }
+    };
+    let mut strip = Vec::with_capacity(LOOP);
+    for i in 0..LOOP {
+        let (u, v) = edge(i);
+        let x = u as f32 * 4. - 500.;
+        let y = v as f32 * 4. - 140.;
+        let z = ground(x, y);
+        let crag = sin(0.31 * x + 0.17 * y) * sin(0.43 * x - 0.55 * y);
+        let ridge = sin(0.071 * x - 0.046 * y) * sin(0.038 * x + 0.085 * y);
+        // Concentric squares give the corners the same join as a side.
+        strip.push(
+            [
+                (0., z),
+                (2.7 + 1.2 * crag, z - 2.1 + crag),
+                (14. + 3.7 * ridge, 0.32 * z - 4. + 2.9 * crag),
+                (31. + 5.9 * crag, -4.4 + 5.3 * ridge),
+                (89. + 17. * ridge, 2. + 8.1 * ridge),
+                (221. + 31. * ridge, -2. + 6. * crag),
+                (810., -14.),
+            ]
+            .map(|(r, h)| Vec3::new(x + x * r / 500., y + (y - 360.) * r / 500., h)),
+        );
+    }
+    let base = (verts.len() / 48) as u32;
+    let index = |i: usize, j: usize| {
+        if j == 0 {
+            let (x, y) = edge(i);
+            (x + y * 251) as u32
+        } else {
+            base + (i * 6 + j - 1) as u32
+        }
+    };
+    for (i, row) in strip.iter().enumerate() {
+        let next = (i + 1) % LOOP;
+        let prev = (i + LOOP - 1) % LOOP;
+        for j in 1..=6 {
+            let p = row[j];
+            let n = (p - row[j - 1])
+                .cross(strip[next][j] - strip[prev][j])
+                .normalize_or_zero();
+            vertex(
+                verts,
+                [p.x, p.y, p.z],
+                0.,
+                [n.x, n.y, n.z],
+                0xeab174,
+                [0.; 3],
+                0.,
+            );
+            let (a, b) = (index(i, j - 1), index(next, j - 1));
+            let (c, d) = (index(i, j), index(next, j));
+            indices.extend_from_slice(&[a, c, d, a, d, b]);
+        }
+    }
 }
 
 pub struct Decor {

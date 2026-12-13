@@ -382,7 +382,9 @@ fn sunlight(uv:vec2f)->vec3f {
     }
     let dist=length(pos-eye());
     rgb=c*mix(vec3f(.43,.387,.559),vec3f(1.16,1.09,.988),band)+vec3f(.021,.029,.069)*(1.-band);
-    if id==0. && inCourt(pos.xy) {
+    if model==99. || model==100. || (id==0. && max(abs(pos.x),abs(pos.y-360.))>500.) {
+        rgb=valleyPaint(o,n,band,dist);
+    }else if id==0. && inCourt(pos.xy) {
         rgb=courtFloor(pos.xy);
     }else if id==0. {
         let uv=pos.xy;

@@ -26,6 +26,43 @@ fn finishAt(uv:vec2f)->vec4f{
 fn inkWash(p:vec2f)->f32{
     return textureSampleLevel(glaze,wrap_sampler,p*(1./16.),0.).a;
 }
+// Broad strata for the far sandstone and longer vertical fissures on
+// granite. Fade the pen work first so it never shimmers on the skyline.
+fn valleyPaint(o:Painted,n:vec3f,band:f32,dist:f32)->vec3f{
+    let p=o.world;
+    let ground=o.info.x==0.;
+    let granite=o.info.y==100.;
+    let wall=1.-plate(abs(n.z),.72,.13);
+    let uv=select(p.xy,vec2f(select(p.x,p.y,abs(n.x)>.73),p.z),wall>.5);
+    let dusk=smoothstep(430.,656.,p.y);
+    let shade=vec3f(.446,.384,.542);
+    let sunlight=vec3f(1.16,1.083,.964);
+    var color=o.color;
+    if ground {
+        let stone=mix(vec3f(.802,.437,.259),vec3f(.43,.314,.527),dusk);
+        color=mix(stone,vec3f(.976,.738,.485),.55*plate(n.z,.82,.054));
+    }
+    let relief=1.-smoothstep(155.,375.,dist);
+    if relief>0. {
+        let warp=inkWash(uv*.065);
+        let fault=inkWash(uv*vec2f(.78,.117));
+        let strata=fract(.142*p.z+.58*warp+.19*fault);
+        let edge=1.-plate(strata,.052,.035);
+        let lip=plate(strata,.936,.036);
+        let split=1.-plate(abs(fault-.482),.018,.015);
+        let shine=plate(fault,.565,.025);
+        let grain=finishAt(uv*vec2f(.041,.069)+.06*warp).r;
+        let scratches=paperAt(uv*.049);
+        let wash=plate(warp+.18*fault,.654,.031)-.5;
+        let bedding=wall*select(1.,.34,granite)*(.172*lip-.48*edge);
+        let seam=wall*select(.53,.94,granite)*(.092*shine-.41*split);
+        let hatch=grain*.57+scratches.b*.72+scratches.r*.76;
+        color*=1.+relief*(bedding+seam+.194*wash+hatch*(1.-smoothstep(90.,220.,dist)));
+    }
+    let base=1.-smoothstep(-13.,21.,p.z);
+    let mist=mix(vec3f(.831,.717,.665),vec3f(.709,.414,.593),dusk);
+    return mix(color*mix(shade,sunlight,band),mist,.63*base);
+}
 fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     let model=o.info.y;
     let q=o.local;
