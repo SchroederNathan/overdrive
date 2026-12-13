@@ -1,0 +1,209 @@
+use exact_game_session::core::{InputEvent, Player, Sim};
+use game::handheld::{Controls, Phase::*};
+
+struct Run {
+    sim: Sim,
+    pad: Controls,
+}
+
+impl Run {
+    fn new() -> Self {
+        let mut r = Self {
+            sim: Sim::new::<game::TheGame>(game::Args::default(), game::SEED, game::IDENTITY)
+                .unwrap(),
+            pad: Controls::new(),
+        };
+        r.pad.resize(1800., 900., [0.; 4]);
+        r.tap(900., 645.);
+        assert!(r.pad.started());
+        r
+    }
+
+    fn state(&self) -> game::State {
+        *self.sim.world().resource::<game::State>()
+    }
+
+    fn touch(&mut self, id: u64, phase: game::handheld::Phase, x: f32, y: f32) {
+        self.pad.touch(&self.state(), id, phase, [x, y]);
+    }
+
+    fn tap(&mut self, x: f32, y: f32) {
+        self.touch(7, Down, x, y);
+        self.touch(7, Up, x, y);
+        self.run(1);
+    }
+
+    fn run(&mut self, n: u64) -> game::State {
+        for _ in 0..n {
+            for kind in self.pad.inputs(&self.state()) {
+                self.sim
+                    .input(InputEvent {
+                        at: self.sim.tick(),
+                        player: Player(0),
+                        kind,
+                    })
+                    .unwrap();
+            }
+            self.sim.step(1);
+        }
+        self.state()
+    }
+}
+
+#[test]
+fn two_thumbs_can_sprint_aim_and_fire_then_release_in_either_order() {
+    for first in [1, 2] {
+        let mut r = Run::new();
+        r.touch(1, Down, 220., 520.);
+        r.touch(1, Move, 220., 361.);
+        r.touch(2, Down, 1572., 525.);
+        r.touch(2, Move, 1616., 555.);
+        let s = r.run(18);
+        assert!(s.shots >= 3 && s.yaw > 0.1 && s.pitch < 0.);
+        assert!(s.body.speed() > 12.);
+        r.touch(first, Up, 0., 0.);
+        let stop = r.run(24);
+        assert_eq!(stop.yaw, s.yaw);
+        assert_eq!(stop.shots > s.shots, first == 1);
+        assert_eq!(stop.body.speed() > 9., first == 2);
+        r.touch(3 - first, Up, 0., 0.);
+        let idle = r.run(30);
+        assert!(idle.body.speed() < 0.1);
+        assert_eq!(idle.shots, stop.shots);
+    }
+}
+
+#[test]
+fn build_touches_buy_from_all_three_tabs_and_never_bleed_into_play() {
+    let mut r = Run::new();
+    r.touch(1, Down, 1572., 525.);
+    r.tap(180., 137.);
+    assert!(r.state().choosing);
+    let frozen = r.state().time;
+    r.tap(900., 187.);
+    assert_eq!(r.state().shop.tab, 1);
+    r.tap(410., 350.);
+    assert_eq!(r.state().weapon, 1);
+    r.tap(1270., 187.);
+    assert_eq!(r.state().shop.tab, 2);
+    r.tap(430., 187.);
+    assert_eq!(r.state().shop.tab, 0);
+    r.tap(1394., 81.);
+    assert!(!r.state().choosing);
+    assert_eq!(r.state().time, frozen);
+    assert_eq!(r.run(6).shots, 0);
+    r.touch(1, Up, 1572., 525.);
+    r.tap(1572., 525.);
+    assert_eq!(r.state().shots, 1);
+    let mut r = Run::new();
+    r.tap(180., 137.);
+    r.tap(900., 297.);
+    assert!(r.state().credits < 100);
+    assert!(r.state().choosing);
+}
+
+#[test]
+fn background_cancels_a_held_trigger_and_a_new_life_needs_its_own_tap() {
+    let mut r = Run::new();
+    r.touch(3, Down, 1572., 525.);
+    let s = r.run(12);
+    assert!(s.shots > 0);
+    r.pad.suspend(&s);
+    assert!(r.run(1).paused);
+    assert_eq!(r.run(60).time, s.time);
+    r.tap(900., 565.);
+    assert!(!r.state().paused);
+    assert_eq!(r.run(60).shots, s.shots);
+    let lost = r.run(1500);
+    assert_eq!(lost.health, 0);
+    r.tap(900., 660.);
+    assert_eq!(r.state().health, 100);
+    assert_eq!(r.state().shots, 0);
+}
+
+#[test]
+fn cancellation_orientation_changes_and_settings_are_safe() {
+    let mut r = Run::new();
+    r.touch(44, Down, 1572., 525.);
+    r.touch(44, Cancel, 1572., 525.);
+    assert_eq!(r.run(1).shots, 0);
+    r.tap(1500., 58.);
+    assert!(r.state().paused);
+    r.tap(900., 645.);
+    assert!(r.state().options.open);
+    for (i, value) in [80, 2, 0, 90, 105, 1, 95].into_iter().enumerate() {
+        let less = matches!(i, 2 | 3 | 6);
+        r.tap(if less { 580. } else { 1220. }, 195. + i as f32 * 80.);
+        let p = r.state().prefs;
+        assert_eq!(
+            [
+                p.fov,
+                p.detail,
+                p.shadows,
+                p.motion,
+                p.sensitivity,
+                p.invert,
+                p.music
+            ][i],
+            value
+        );
+    }
+    r.tap(900., 795.);
+    assert_eq!(r.state().prefs, Default::default());
+    r.tap(1210., 795.);
+    assert!(!r.state().paused);
+    r.tap(1690., 103.);
+    assert!(r.state().map);
+    r.pad.back(&r.state());
+    assert!(!r.run(1).map);
+    r.touch(13, Down, 1572., 525.);
+    r.run(6);
+    let shots = r.state().shots;
+    r.pad.resize(844., 390., [47., 0., 47., 21.]);
+    assert_eq!(r.run(12).shots, shots);
+    r.tap(108., 60.);
+    assert!(r.state().choosing);
+    // Buy shield at the right of the first row on an inset screen.
+    r.tap(590., 126.);
+    assert!(r.state().credits < 100);
+}
+
+#[test]
+fn a_quick_jump_and_slide_land_even_between_display_refreshes() {
+    let mut r = Run::new();
+    r.touch(1, Down, 245., 560.);
+    r.touch(1, Move, 245., 384.);
+    r.run(15);
+    r.tap(1715., 403.);
+    assert!(r.state().body.vz > 1.);
+    r.touch(3, Down, 1689., 681.);
+    let mut slide = false;
+    for _ in 0..72 {
+        if r.run(1).body.mode() == "SLIDE" {
+            slide = true;
+            break;
+        }
+    }
+    assert!(slide);
+    r.touch(3, Up, 1689., 681.);
+    r.tap(1720., 543.);
+    assert!(r.state().body.dodging());
+    r.touch(1, Up, 0., 0.);
+}
+
+#[test]
+fn the_hook_button_aims_and_grips_a_real_cliff() {
+    let mut r = Run::new();
+    let yaw = (-13f32).atan2(30.);
+    let pitch = (14. - r.state().body.eye()).atan2(13f32.hypot(30.));
+    r.touch(9, Down, 1566., 326.);
+    r.touch(9, Move, 1566. + yaw / 0.0036, 326. - pitch / 0.0036);
+    let aimed = r.run(1);
+    let anchor = aimed.body.tether.expect("cliff grip");
+    for (got, expected) in anchor.into_iter().zip([-13., 30., 14.]) {
+        assert!((got - expected).abs() < 0.35);
+    }
+    r.touch(9, Up, 1566., 326.);
+    r.run(30);
+    assert!(r.state().body.tether.is_none());
+}

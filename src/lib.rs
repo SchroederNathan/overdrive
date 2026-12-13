@@ -8,6 +8,8 @@ mod court;
 pub mod drive;
 pub mod enemies;
 mod grapple;
+#[cfg(feature = "handheld")]
+pub mod handheld;
 mod hud;
 mod landscape;
 mod meadow;

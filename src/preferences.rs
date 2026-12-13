@@ -46,7 +46,7 @@ impl Preferences {
         ]
     }
 
-    fn adjust(&mut self, row: usize, sign: i16) {
+    pub(crate) fn adjust(&mut self, row: usize, sign: i16) {
         let (_, value, min, max, step) = self.rows()[row];
         let field = match row {
             0 => &mut self.fov,
