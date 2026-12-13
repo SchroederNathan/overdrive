@@ -1,10 +1,16 @@
 # Aftershock
 
-**[Watch Aftershock · 1080p60](../OVERSLOP-Aftershock.mp4)** · [Play OVERSLOP](https://overslop.nathanschroeder.dev) · [Build the mobile apps](../../mobile/README.md) · [Previous film](../slipstream/README.md)
+**[Watch Aftershock](https://overslop.nathanschroeder.dev/trailer/)** · [1080p60 master](../OVERSLOP-Aftershock.mp4) · [Play OVERSLOP](https://overslop.nathanschroeder.dev) · [Build the mobile apps](../../mobile/README.md) · [Previous film](../slipstream/README.md)
 
 The first shot flies under the airships at Cloud-Reach. The camera pulls back through a monitor, follows a phone across the desk and dives into the player's swing at Oasis Falls. The same wall kick, grapple and landing run on two sets of controls.
 
 The film runs **31.5 seconds at 60 fps**. Its 18 desktop takes use the game's renderer with the HUD hidden. The aerial shots and boss portraits use a [camera rail](camera.rs) in a separate capture build. The handheld displays use the [native touch controls](../../mobile/examples/take.rs), rendered offscreen on the host. Blender supplies the devices, light, camera and reflections. These shots show the app layout and gameplay, without measuring device performance.
+
+## Publish the stream
+
+From the repository root, run `python3 video/aftershock/stream.py` with Python 3.11+ and FFmpeg with libx264, libsvtav1 and ffprobe. The [encoder](stream.py) reads the committed master, so publishing requires no Blender files or replay captures.
+
+Copy `target/relay/site/trailer/` to `trailer/` beside the game’s `index.html` in the staging directory. Keep the [player](index.html), both MP4s, poster and [captions](sound.vtt) together. Serve the movies as `video/mp4` with range requests and the captions as `text/vtt`. The browser selects 1080p AV1 or 720p H.264. Both versions preserve the original stereo AAC track and fit under the 25 MiB Pages file limit.
 
 ## Where to edit
 
