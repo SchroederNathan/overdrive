@@ -373,19 +373,61 @@ impl Scenery {
         let (s, c) = sin_cos(yaw);
         let at = |u: f32, v: f32, h: f32| [x + c * u + s * v, y - s * u + c * v, z + h];
 
-        // Face the route number toward the nearer track. Reserve the middle
-        // bay for it even on low buildings, with a clear gap to both awnings.
-        let reach = depth + 4.;
-        let front = path(x - s * reach, y - c * reach) <= path(x + s * reach, y + c * reach);
-        let sign = if front { -1. } else { 1. };
-        let face = yaw + if front { 0. } else { PI };
         let ribs = depth * 1.026;
-        let below = ((z - b.base) * 0.45).min(4.1);
         let along = len * 0.68;
+        // A slope can bury the bottom of a long board, and a cargo stack
+        // can hide the entire face. Survey the apron on both sides and
+        // shift within the middle bay before making the sign smaller.
+        let exposed = |side: f32, u: f32, half: f32, distances: &[f32]| {
+            let steps = (half * 6.).ceil() as i32;
+            let mut drop = z - b.base;
+            for i in 0..=steps {
+                let t = u + half * (i as f32 * 2. / steps as f32 - 1.);
+                for &offset in distances {
+                    let [a, b, _] = at(t, side * (ribs + offset), 0.);
+                    drop = drop.min(z - floor(a, b));
+                }
+            }
+            drop
+        };
+        let bay = along - 2.46;
+        let mut best = f32::NEG_INFINITY;
+        let mut panel = (0., 0., 0., 0.);
+        for side in [-1., 1.] {
+            let [a, b, _] = at(0., side * (depth + 4.), 0.);
+            let track = path(a, b).clamp(0., 16.);
+            'fit: for fraction in [1., 0.80, 0.62, 0.51] {
+                let half = bay.min(5.85) * fraction;
+                for offset in [0., -1., 1.] {
+                    let shift = (bay - half) * offset;
+                    let drop = exposed(
+                        side,
+                        shift,
+                        half + 0.14,
+                        &[0.05, 0.42, 0.9, 1.44, 2., 2.7, 3.6, 4.4, 5.2, 6.],
+                    );
+                    let score =
+                        drop.min(4.2) + fraction * 1.55 - track * 0.023 - 0.08 * shift.abs();
+                    if score > best {
+                        best = score;
+                        panel = (side, shift, half, drop);
+                    }
+                    if drop >= 4.2 && offset == 0. {
+                        break 'fit;
+                    }
+                }
+            }
+        }
+        let (sign, shift, half, drop) = panel;
+        let face = yaw + if sign < 0. { 0. } else { PI };
+        let height = ((drop - 1.16) / 2.18).clamp(0.48, 1.08).min(half * 0.44);
+        let below = ((z - b.base) * 0.45)
+            .min(4.1)
+            .min(drop - 1.09 * height - 0.64);
         self.put(
             36,
-            at(0., sign * (ribs + 0.035), -below),
-            [0.84, ((along - 2.46) / 3.25).min(1.8), 1.08],
+            at(shift, sign * (ribs + 0.035), -below),
+            [0.84, half / 3.25, height],
             face - FRAC_PI_2,
             109.,
         );
@@ -398,18 +440,21 @@ impl Scenery {
         );
         for side in [-1., 1.] {
             let industrial = district == 2 || (index % 3 == 0 && side > 0.);
-            let (id, scale, mount) = if industrial {
-                (VENT, [1.15, 0.41, 1.15], 2.15)
-            } else {
-                (SHUTTERS, [0.91, 0.19, 0.91], 2.85)
-            };
-            // The windbreak projects less than the player's wall clearance.
-            let above = ((z - b.base) * 0.145).clamp(0.78, 1.85);
             for u in [-along, along] {
+                // Use a short louver instead of an awning where the uphill
+                // wall has little room between the eaves and the ground.
+                let drop = exposed(side, u, 2.19, &[0., 0.16, 0.33]);
+                let (id, width, reach, height, mount) = if industrial || drop < 3.45 {
+                    (VENT, 1.15, 0.41, 1.15, 2.15)
+                } else {
+                    (SHUTTERS, 0.91, 0.19, 0.91, 2.85)
+                };
+                let above = ((z - b.base) * 0.145).clamp(0.78, 1.85).min(drop * 0.21);
+                let k = ((drop - above - 0.31) / mount).clamp(0.23, 1.);
                 self.put(
                     id,
-                    at(u, side * (ribs - 0.014), -above - mount),
-                    scale,
+                    at(u, side * (ribs - 0.014), -above - mount * k),
+                    [width * k.max(0.65), reach, height * k],
                     yaw + if side < 0. { 0. } else { PI },
                     137.,
                 );

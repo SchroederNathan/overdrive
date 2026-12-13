@@ -557,3 +557,35 @@ fn trailing_vines_have_seven_buried_roots_on_the_actual_rock_crown() {
     }
     assert!(patches > 1500);
 }
+
+#[test]
+fn all_depot_signs_and_window_sills_are_above_the_hillside() {
+    let mut count = 0;
+    for d in scenery().iter().filter(|d| matches!(d.id, 36 | 85 | 86)) {
+        let (id, [x, y, z], [_, w, h], yaw) = d.item.placement();
+        for [u, v, t] in vertices(d.item) {
+            assert!(
+                t > ground(u, v) + 0.10,
+                "mesh {id} on {x},{y} meets terrain at {u},{v},{t}"
+            );
+        }
+        if id == 36 {
+            // Leave viewing room along the whole sign, even at the lower
+            // corners and on the uphill side of a road cut.
+            let (s, c) = sin_cos(yaw);
+            for i in -16..=16 {
+                let edge = i as f32 * 3.25 * w / 16.;
+                for step in 1..=16 {
+                    let offset = step as f32 * 0.16;
+                    let (u, v) = (x + edge * s - offset * c, y + edge * c + offset * s);
+                    assert!(
+                        z - 1.09 * h > floor(u, v) + 0.23,
+                        "blocked sign at {x},{y} from {u},{v}"
+                    );
+                }
+            }
+            count += 1;
+        }
+    }
+    assert_eq!(count, blocks().iter().filter(|b| b.kind == 1).count());
+}
