@@ -145,7 +145,9 @@ impl Bot {
             s.stance.y *= limit / extent;
         }
         let twist = (0.165 / pivot).min(0.647);
-        s.stance.z = s.stance.z.clamp(-twist, twist);
+        // Limit magnitude directly. A clamp with runtime bounds pulls
+        // floating-point panic formatting into the WebAssembly delivery.
+        s.stance.z = s.stance.z.abs().min(twist).copysign(s.stance.z);
     }
 
     /// Return the local translation and yaw for the two groups. The stance
