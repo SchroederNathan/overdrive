@@ -376,12 +376,6 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
 fn paperAt(uv:vec2f)->vec4f {
     return textureSampleLevel(pigments,wrap_sampler,uv,0.)-.502;
 }
-fn sunTint(value:f32)->vec3f {
-    return mix(vec3f(.435,.496,.737),vec3f(1.),.82*plate(value,.831,.016)+.18*plate(value,.904,.025));
-}
-fn sunlight(uv:vec2f)->vec3f {
-    return sunTint(textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.).r);
-}
 @fragment fn paint(o:Painted)->@location(0) vec4f{
     var n=normalize(o.normal);
     let c=o.color;let id=o.info.x;let model=o.info.y;
@@ -448,7 +442,10 @@ fn sunlight(uv:vec2f)->vec3f {
         let earth=mix(mix(vec3f(.895,.641,.398),vec3f(.737,.352,.18),dry),vec3f(.513,.411,.505),gate);
         let trailEdge=trail(o.border.xy);
         let border=trailEdge+1.2*(patches-.5)+.34*(flecks-.5)+stamp.a*.7;
-        let grass=plate(border,.045,.112)*plate(patches+.31*broad,.22+dry*.28,.055);
+        let paving=1.-lightMap.r;
+        let street=plate(paving+.29*(patches-.5)+stamp.b,.32,.123);
+        let court=plate(paving+.18*(patches-.5),.756,.069);
+        let grass=(1.-street)*plate(border,.045,.112)*plate(patches+.31*broad,.22+dry*.28,.055);
         let tracks=abs(trailEdge+.81+.23*(patches-.5));
         let rut=(1.-plate(tracks,.119,.045))*plate(flecks,.205,.094);
         let ridge=1.-plate(abs(tracks-.167),.041,.017);
@@ -457,12 +454,18 @@ fn sunlight(uv:vec2f)->vec3f {
         let surface=stamp.g*.96+stamp.b*.76+brush.g*.78;
         let detail=mix(surface,stamp.a*.67+brush.a*.68,grass);
         let courses=finishAt(uv*.215).b;
-        let stoneRoad=(1.-grass)*plate(broad+.24*patches,.665,.046);
+        let stoneRoad=max(court,(1.-grass)*plate(broad+.24*patches,.665,.046));
         let slope=.62*band+.38*plate(l,.786,width);
         let light=mix(vec3f(.461,.496,.676),vec3f(1.235,1.18,1.054),slope);
         let wet=(1.-plate(lightMap.g,.055,.025))*plate(lightMap.g,.001,.001);
-        let road=mix(earth,earth*.72+vec3f(.167,.15,.175),stoneRoad);
-        rgb=mix(road,turf,grass)*light*(tone+detail*fine+courses*1.26*stoneRoad*fine)*sunTint(lightMap.r);
+        let blocks=mix(mix(vec3f(.733,.598,.463),vec3f(.58,.476,.417),dry),vec3f(.424,.361,.521),gate);
+        let road=mix(earth,mix(earth*.72+vec3f(.167,.15,.175),blocks,court),stoneRoad);
+        let tiles=uv*vec2f(.64,1.36)+stamp.a*.043+patches*.031;
+        let grout=abs(fract(tiles+vec2f(floor(tiles.y)*.5,0.))-.5);
+        let mortar=plate(max(grout.x,grout.y),.457,.027);
+        let paver=hash(floor(tiles+vec2f(floor(tiles.y)*.5,0.)))-.5;
+        let stones=(paver*.144-.288*mortar+.079*plate(grout.y,.37,.018))*court*fine;
+        rgb=mix(road,turf,grass)*light*(tone+detail*fine+courses*1.26*stoneRoad*fine+stones);
         rgb*=mix(vec3f(.79,.87,1.),vec3f(1.),lightMap.a)*lightMap.a*(1.-.31*wet);
     }else if model==36. {
         if id== -25. {
@@ -496,7 +499,6 @@ fn sunlight(uv:vec2f)->vec3f {
         } else {
             rgb*=.94+paperAt(vec2f(o.local.x+o.local.y,o.local.z*.28)*.36).r*1.32;
         }
-        rgb*=mix(sunlight(pos.xy),vec3f(1.),select(0.,.62,tree));
     }else if model>=90. && model<=97. {
         let canopy=model<=93.;
         let leaf=id== -2. || !canopy;
@@ -511,7 +513,6 @@ fn sunlight(uv:vec2f)->vec3f {
         }else{
             rgb*=.78+.25*plate(o.local.z,.46,.124)+.53*brush.r;
         }
-        rgb*=mix(sunlight(pos.xy),vec3f(1.),select(.08,.66,canopy));
     }else if model>=61. && model<=66. {
         rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
@@ -585,7 +586,6 @@ fn sunlight(uv:vec2f)->vec3f {
             let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
             rgb=mix(rgb,color*leaf,moss*.95);
         }
-        if model==24. || model==51. {rgb*=sunlight(pos.xy);}
     }else if model>=102. && model<=117. {
         rgb=facade(o,n,band,dist);
     }else if model==101. && id== -2. {
@@ -652,7 +652,6 @@ fn sunlight(uv:vec2f)->vec3f {
             rgb=mix(vec3f(.024,.31,.502),vec3f(.028,.565,.69),plate(chop,.37,blur));
             rgb=mix(rgb,vec3f(.063,.724,.764),plate(chop,.598,blur));
             rgb=mix(rgb,vec3f(.24,.854,.749),shallow*.82);
-            rgb*=mix(sunTint(bath.r),vec3f(1.),.48);
             let moving=length(eye().xy-uv);
             let ripple=sin(moving*13.-tm*7.5+u*1.15);
             let wake=game.status.w*(1.-smoothstep(1.,2.9,moving))*plate(ripple,.86,.038);
@@ -691,6 +690,7 @@ fn sunlight(uv:vec2f)->vec3f {
         rgb=c;
     }
     let deck=(model>=102. && model<=117.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);
     }
@@ -700,17 +700,6 @@ fn sunlight(uv:vec2f)->vec3f {
         }else if model>=14. && model!=30. && model!=31. && model!=60. {
             rgb=fieldLight(o,rgb);
         }
-    }
-    // A wind-driven cloud bank travels across the whole scene. Keep the
-    // animated shadow away from the Court and the enemy silhouette colours.
-    if game.reserved.w<.5 && (id==0. || (model>=14. && model!=60. && model!=30. && model!=31.)) {
-        let projected=(pos.xy-pos.z*vec2f(.78,.54))*.013+vec2f(-.012,.004)*tm;
-        let dapple=plate(inkWash(projected),.66,.082);
-        rgb*=mix(vec3f(1.025,1.,.979),vec3f(.737,.811,.976),dapple);
-    }
-    if id<=0. && game.reserved.w<.5 && (id==0. || (model>=14. && model!=60.)) {
-        let dusk=smoothstep(422.,678.,game.eye.y);
-        rgb*=mix(vec3f(1.),mix(vec3f(.746,.769,1.13),vec3f(1.132,.873,.817),band),dusk);
     }
     if o.info.z<0. {
         // Only exposed edges approach zero. Cap the stroke to a fraction of

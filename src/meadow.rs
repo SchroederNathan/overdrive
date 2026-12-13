@@ -89,6 +89,11 @@ fn planted_over_fixture([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> b
                 }
             }
         };
+        for walk in crate::landscape::streets::paving() {
+            let [x, y] = walk.center;
+            let [w, d] = walk.half;
+            reserve(x, y, walk.yaw, w, d, Clearance::Bed);
+        }
         for lot in world::lots() {
             reserve(
                 lot.x,
@@ -189,7 +194,7 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
         patch
     };
     let density = match id {
-        TREE => [0.86, 0.71, 0.36, 0.59][sector],
+        TREE => [1.16, 1.08, 0.56, 0.91][sector],
         STONE => {
             if cliff || wet {
                 0.95

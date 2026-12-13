@@ -7,7 +7,9 @@ use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
 mod districts;
+pub(crate) mod light;
 mod roads;
+pub(crate) mod streets;
 use roads::Strip;
 #[cfg(test)]
 mod placement;
@@ -1260,7 +1262,7 @@ pub(crate) fn beside_stall(x: f32, y: f32) -> bool {
         .any(|p| (p.x - x).abs() < 3.4 && (p.y - y).abs() < 3.4)
 }
 
-// Sun visibility projected on the basin floor, independent of camera distance.
+// Ground atlas. Paving, basin depth, churn and contact occlusion.
 pub fn shade() -> Vec<u8> {
     const SIDE: i32 = 1536;
     let mut rgba = vec![255u8; (SIDE * SIDE * 4) as usize];
@@ -1270,15 +1272,11 @@ pub fn shade() -> Vec<u8> {
         let coord = |x: f32| (x * scale).round() as i32;
         let x = b.x + 500.;
         let y = b.y + 140.;
-        for j in coord(y - b.hy - 4.).max(0)..coord(y + b.hy + h * 0.54 + 4.).min(SIDE) {
-            for i in coord(x - b.hx - 4.).max(0)..coord(x + b.hx + h * 0.78 + 4.).min(SIDE) {
-                let u = i as f32 / scale - x;
-                let v = j as f32 / scale - y;
-                let enter = ((u - b.hx) / 0.78).max((v - b.hy) / 0.54).max(0.);
-                let exit = ((u + b.hx) / 0.78).min((v + b.hy) / 0.54).min(h);
-                let occlusion = (exit - enter + 0.5).clamp(0., 1.);
+        for j in coord(y - b.hy - 4.).max(0)..coord(y + b.hy + 4.).min(SIDE) {
+            for i in coord(x - b.hx - 4.).max(0)..coord(x + b.hx + 4.).min(SIDE) {
+                let u = (i as f32 + 0.5) / scale - x;
+                let v = (j as f32 + 0.5) / scale - y;
                 let k = ((i + j * SIDE) * 4) as usize;
-                rgba[k] = rgba[k].min((255. - occlusion * 80.) as u8);
                 let dx = (u.abs() - b.hx).max(0.);
                 let dy = (v.abs() - b.hy).max(0.);
                 let falloff = 1. / (1. + (dx * dx + dy * dy) * 0.73);
@@ -1287,45 +1285,8 @@ pub fn shade() -> Vec<u8> {
             }
         }
     }
-    // Bake the cross-valley shadows once. Sample along the real deck,
-    // so even the high crossings visibly connect their supporting cliffs.
-    let mut dab = |x: f32, y: f32, r: f32, value: u8| {
-        let cx = (x + 500.) * 1.536;
-        let cy = (y + 140.) * 1.536;
-        let radius = 1.536 * r;
-        for j in ((cy - radius) as i32).max(0)..((cy + radius).ceil() as i32).min(SIDE) {
-            for i in ((cx - radius) as i32).max(0)..((cx + radius).ceil() as i32).min(SIDE) {
-                let dx = i as f32 + 0.5 - cx;
-                let dy = j as f32 + 0.5 - cy;
-                if dx * dx + dy * dy < radius * radius {
-                    let k = ((j * SIDE + i) * 4) as usize;
-                    rgba[k] = rgba[k].min(value);
-                }
-            }
-        }
-    };
-    for span in spans() {
-        let [u, v] = span.axis;
-        let [a, b, _] = span.center;
-        let n = (span.half * 3.).ceil() as usize;
-        for i in 0..=n {
-            let t = span.half * (i as f32 * 2. / n as f32 - 1.);
-            let (x, y) = (a + t * u, b + t * v);
-            if let Some(z) = span.top_at(x, y) {
-                let h = (z - ground(x, y)).max(0.);
-                let r = if span.arch() {
-                    span.depth * 0.127
-                } else {
-                    0.86
-                };
-                dab(x + h * 0.78, y + h * 0.54, r, 182);
-            }
-        }
-    }
-    for lot in lots() {
-        dab(lot.x + 1.15, lot.y + 0.72, lot.width * 0.57 + 0.55, 191);
-    }
-    // Store depth and churn in the unused channels of the same atlas.
+    streets::imprint(&mut rgba, SIDE);
+    // Store depth and churn in the same atlas.
     let scale = SIDE as f32 / 1000.;
     for (index, [x, y]) in FALLS.into_iter().enumerate() {
         let level = pool(index).level;

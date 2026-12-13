@@ -359,6 +359,11 @@ impl Producer for Ink {
         r.sampler(5, Filter::Linear);
         r.texture(4, [1536, 1536], landscape::shade());
         r.texture(
+            12,
+            [landscape::light::SIDE as u32; 2],
+            landscape::light::texture(),
+        );
+        r.texture(
             6,
             [512, 512],
             include_bytes!("../assets/surfaces.rgba").to_vec(),
@@ -386,6 +391,7 @@ impl Producer for Ink {
         );
         let shader = concat!(
             include_str!("basin.wgsl"),
+            include_str!("light.wgsl"),
             include_str!("abilities.wgsl"),
             include_str!("titan.wgsl"),
             include_str!("creatures.wgsl"),

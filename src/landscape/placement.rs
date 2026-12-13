@@ -843,3 +843,17 @@ fn ward_landings_match_the_baked_roofs_and_the_sails_clear_their_neighbours() {
         blocks().iter().filter(|b| b.kind >= wards::FIRST).count()
     );
 }
+
+#[test]
+fn there_is_paving_in_front_of_every_house() {
+    let data = shade();
+    for b in blocks().iter().filter(|b| b.kind >= wards::FIRST) {
+        let (_, q, _) = wards::plan(b);
+        let (s, c) = sin_cos(f32::from(q) * std::f32::consts::FRAC_PI_2);
+        let x = b.x - (b.hx + 1.25) * s;
+        let y = b.y - (b.hy + 1.25) * c;
+        let i = ((x + 500.) * 1.536) as usize;
+        let j = ((y + 140.) * 1.536) as usize;
+        assert!(data[(i + j * 1536) * 4] < 50, "no street under {b:?}");
+    }
+}
