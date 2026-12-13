@@ -21,10 +21,14 @@
       {
         "bytes": 22362,
         "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
+      },
+      {
+        "bytes": 682337,
+        "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
       }
     ],
     "tierAllowance": {
-      "bytes": 4780032,
+      "bytes": 5463040,
       "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
     }
   },
@@ -70,10 +74,14 @@
       {
         "bytes": 30157,
         "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
+      },
+      {
+        "bytes": 689876,
+        "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
       }
     ],
     "tierAllowance": {
-      "bytes": 4745216,
+      "bytes": 5435392,
       "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
     }
   }
