@@ -762,8 +762,8 @@ impl Ink {
             sorted[bucket].push(item);
         }
         crate::court::fill(&s, sorted);
-        for (id, bucket) in sorted.iter_mut().enumerate().take(66).skip(61) {
-            bucket.retain(|t| visible(*t, landscape::radius(id, t.placement().2)));
+        for id in (61..=65).chain([128, 129]) {
+            sorted[id].retain(|t| visible(*t, landscape::radius(id, t.placement().2)));
         }
         if !court {
             crate::meadow::fill(&p, s.prefs.detail, sorted);
@@ -841,7 +841,7 @@ impl Ink {
                 items.extend(bucket.iter().filter(|t| !near(t)));
             } else {
                 items.extend_from_slice(bucket);
-                if matches!(id, 0..=13 | 60..=65) {
+                if matches!(id, 0..=13 | 60..=65 | 128..=129) {
                     append(batches, &art.rims[id], start, items.len());
                 }
             }

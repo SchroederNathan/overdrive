@@ -101,6 +101,23 @@ fn enamel(o:Painted,base:vec3f)->vec3f{
         if eye<3.4 && c.r>.97 && c.g>.79 {ink=mix(flame,vec3f(1.,.97,.704),pulse);}
         ink+=vec3f(1.,.18,.037)*(1.-smoothstep(0.,1.44,o.local.x))*pulse;
     }
+    if model==128. {
+        // The two offerings wake up just ahead of the latch. Leave the
+        // recessed hoods dark so the eye and fingers read at speed.
+        let arm=smoothstep(31.,78.,t)*(1.-smoothstep(123.,172.,t));
+        let light=vec3f(.11,.833,1.);
+        let dist=length(o.local-vec3f(0.,-3.31,17.75));
+        let spill=1.-smoothstep(.3,5.66,dist);
+        let rate=.55+.13*sin(tm*3.6)+.51*arm;
+        ink+=light*(spill*spill*rate);
+        if o.info.x< -1. {ink=c*(.98+.24*rate)+.31*arm;}
+        if c.b>.68 && c.g>.53 && c.r<.46 {ink=mix(light,vec3f(.84,1.,1.),arm*.87);}
+    }
+    if model==129. {
+        let shine=dot(normalize(o.normal),normalize(normalize(eye()-pos)+vec3f(-.566,-.392,.726)));
+        ink+=vec3f(1.,.65,.22)*.34*plate(shine,.955,.013);
+        ink+=vec3f(.51,.17,.072)*pulse;
+    }
     if model==66. {ink=mix(flame,vec3f(1.,.904,.465),step(0.,o.local.z));}
     return ink;
 }

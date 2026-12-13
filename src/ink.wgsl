@@ -128,7 +128,7 @@ fn transform(v:Vertex,line:bool)->Painted{
                 // the gaps in small, distant fittings and cables.
                 let stroke=select(.0029,.0021,model>=14.);
                 let thickness=clamp(length(t.at.xyz-eye())*stroke,.006,.115);
-                let fullInk=creature || (model>=61. && model<=65.);
+                let fullInk=creature || (model>=61. && model<=65.) || model==128. || model==129.;
                 let weight=select(1.-smoothstep(84.,112.,length(t.at.xy-game.eye.xy)),1.,fullInk);
                 p+=v.hull.xyz*thickness*weight/max(scale,vec3f(.01));
             }
@@ -171,6 +171,12 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let pull=max(0.,p.x-1.36);
                 p.y+=pull*.164*sin(tm*3.9-p.x+t.at.y);
                 p.z+=pull*.093*sin(tm*5.1-p.x*1.7+t.at.y);
+            }else if model==128. && id< -1. {
+                let angle=tm*select(.26,-.43,id== -3.);
+                let heart=vec2f(0.,17.752);
+                p=vec3f(rotate(p.xz-heart,angle)+heart,p.y).xzy;
+                n=vec3f(rotate(n.xz,angle),n.y).xzy;
+                p.z+=.27*sin(tm*1.8+t.at.x);
             }else if model==80. {
                 // Interpolate both horizontal and vertical cable distances.
                 let run=sin(tm*.19+t.at.x*.063);
@@ -611,7 +617,7 @@ fn paperAt(uv:vec2f)->vec4f {
             rgb*=.86+.22*plate(o.local.z,.46,.124)+.48*brush.r+(1.16*(bark-.5)+.088*vein)*(1.-smoothstep(13.,45.,dist));
             if model==93. && o.local.z<.67 {rgb=mix(rgb,vec3f(.208,.317,.087),.582*plate(brush.a+.28*n.z,.191,.034));}
         }
-    }else if model>=61. && model<=66. {
+    }else if (model>=61. && model<=66.) || model==128. || model==129. {
         rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
         rgb=c*1.13;

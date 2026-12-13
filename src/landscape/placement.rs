@@ -91,6 +91,33 @@ fn route_boards_are_readable_across_the_whole_face() {
 }
 
 #[test]
+fn recessed_guardians_stay_behind_the_playable_floor_and_the_gate_aperture() {
+    let mut bays = 0;
+    crate::court::walls(0., |id, item| {
+        if id != 128 {
+            return;
+        }
+        let (_, [x, y, _], ..) = item.placement();
+        let [lo, hi] = bounds(item);
+        assert!(
+            lo[1] >= y - 4.19 && hi[1] <= y + 4.19,
+            "statue touches a wall runner at {x} {y}"
+        );
+        assert!(hi[2] < 62., "lost the clear route over the parapet");
+        if y == 690. {
+            assert!(lo[0] >= 15.8 || hi[0] <= -15.8, "blocked the door");
+            let hit = anchor(x, 659., 33., [0., 1., 0.]).unwrap();
+            assert!(
+                (685.5..686.2).contains(&hit[1]),
+                "no grapple on the rim at {hit:?}"
+            );
+        }
+        bays += 1;
+    });
+    assert_eq!(bays, 4);
+}
+
+#[test]
 fn mooring_lines_reach_both_keel_rings_through_the_entire_roll() {
     let mut ships = 0;
     let (points, faces) = field_parts().nth(74).unwrap();

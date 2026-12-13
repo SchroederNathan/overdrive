@@ -10,15 +10,18 @@ pub(crate) fn walls(aperture: f32, mut add: impl FnMut(usize, Item)) {
         add(id, Item::place(id, at, scale, yaw, 0.));
     };
     for offset in [-46.5, -15.5, 15.5, 46.5] {
-        put(62, [offset, 814., 18.], [1.; 3], 0.);
+        if offset == 46.5 || offset == -46.5 {
+            put(128, [offset, 814., 18.], [31. / 23., 1., 1.], 0.);
+        } else {
+            put(62, [offset, 814., 18.], [1.; 3], 0.);
+        }
         for x in [-62., 62.] {
             put(62, [x, 752. + offset, 18.], [1.; 3], FRAC_PI_2);
         }
     }
     for side in [-1., 1.] {
-        for x in [27.5, 50.5] {
-            put(62, [side * x, 690., 18.], [23. / 31., 1., 1.], 0.);
-        }
+        put(128, [side * 27.5, 690., 18.], [1.; 3], 0.);
+        put(62, [side * 50.5, 690., 18.], [23. / 31., 1., 1.], 0.);
         for y in [690., 752., 814.] {
             put(63, [side * 62., y, 18.], [1.; 3], 0.);
         }
@@ -30,6 +33,7 @@ pub(crate) fn walls(aperture: f32, mut add: impl FnMut(usize, Item)) {
             if side > 0. { 0. } else { PI },
         );
     }
+    put(129, [0., 690., 59.8], [1.; 3], 0.);
     // A stepped lintel over the two leaves, with its own fixed crown.
     for i in 0..3 {
         let k = i as f32;
@@ -93,6 +97,35 @@ pub(crate) fn fill(s: &State, meshes: &mut [Vec<Item>]) {
     }
     if !s.in_court() && gate < 22. {
         return;
+    }
+    if (49. ..105.).contains(&gate) {
+        // A single comet from each bowl meets the eye just as the first
+        // catch releases. Sweep in front of the projecting gate piers.
+        let progress = arena::ease(gate, 49., 91.);
+        let heat = arena::ease(gate, 49., 64.) * (1. - arena::ease(gate, 88., 105.));
+        for side in [-1., 1.] {
+            let path = |t: f32| {
+                let arc = (t * PI).sin();
+                [
+                    27.5 * side * (1. - t),
+                    686.64 - 4.5 * arc,
+                    35.752 - 2.752 * t + 6.34 * arc,
+                ]
+            };
+            for i in 0..13 {
+                let r = i as f32 / 13.;
+                let t = progress - 0.038 * i as f32;
+                if t <= 0. {
+                    break;
+                }
+                meshes[31].push(Item::line(
+                    path(t),
+                    path((t - 0.038).max(0.)),
+                    heat * 0.279 * (1. - r),
+                    if i < 4 { 0xe5ffff } else { 0x4cddff },
+                ));
+            }
+        }
     }
     if (77. ..155.).contains(&gate) {
         // The paired contacts arc across the widening gap, twice with
@@ -172,13 +205,14 @@ pub(crate) fn camera(s: &mut State) {
     let blend = |rail: f32, player: f32| rail + (player - rail) * back;
     // Descend to the latch, skim under the lintel, then bank left to
     // separate the crown from the stationary rings in the background.
-    let x = 4.2 * align - 7. * arc;
-    let y = 654. - 2. * align + 80. * ease(t, 117., 306.);
-    let lift = 3.4 * align + 6.4 * rise;
+    let court = 1. - ease(t, 40., 115.);
+    let x = 4.2 * align - 7. * arc + 5.2 * court;
+    let y = 654. - 2. * align + 80. * ease(t, 117., 306.) - 49. * court;
+    let lift = 3.4 * align + 6.4 * rise + 31. * court;
     let aim_y = 690. + 67. * through;
     // Dip toward the summoning circle before the first prongs emerge.
     let dip = ease(t, 207., 254.) * (1. - ease(t, 271., 299.));
-    let aim_z = 33.2 - 6. * through - 5.6 * dip + 9.1 * rise;
+    let aim_z = 33.2 - 6. * through - 5.6 * dip + 9.1 * rise + 18.5 * court;
     let p = &mut s.body;
     let distance = x.hypot(aim_y - y);
     s.yaw = blend((-x).atan2(aim_y - y), s.yaw);
@@ -187,7 +221,7 @@ pub(crate) fn camera(s: &mut State) {
     p.y = blend(y, p.y);
     p.z += lift * (1. - back);
     p.roll += (0.078 * arc - 0.06 * align) * (1. - back);
-    p.fov = blend(-0.255 + 0.13 * through - 0.22 * rise, p.fov);
+    p.fov = blend(-0.255 + 0.13 * through - 0.22 * rise + 0.191 * court, p.fov);
 }
 
 #[cfg(test)]
@@ -214,6 +248,19 @@ mod tests {
                 continue;
             }
             let p = frame.body;
+            if frame.gate == 53 {
+                // The blackout has cleared. Include both crescents and the
+                // threshold inside the 74-pixel cinematic bars.
+                let mut lens = frame;
+                lens.body.fov += 1.166 - f32::from(lens.prefs.fov).to_radians();
+                for at in [[-11., 690., 87.4], [11., 690., 87.4], [0., 686., 18.]] {
+                    let pixel = crate::render::project(&lens, 16. / 9., at).unwrap();
+                    assert!(
+                        (74. ..826.).contains(&pixel[1]),
+                        "clipped eclipse or threshold at {pixel:?}"
+                    );
+                }
+            }
             if (p.y - 690.).abs() < 3. {
                 passed = true;
                 assert!(arena::aperture(frame.gate as f32) > 0.90);

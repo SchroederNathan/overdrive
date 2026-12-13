@@ -48,6 +48,19 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the recessed Court attendants take a line at both offering bowls",
+        |_| {
+            let hands = [-27.5, 27.5]
+                .map(|x| rogue_shooter_exact::world::anchor(x, 659., 33., [0., 1., 0.]));
+            ConditionValue::new(
+                hands
+                    .iter()
+                    .all(|h| h.is_some_and(|p| (685.5..686.2).contains(&p[1]))),
+                format!("{hands:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the canal viaduct carries the grapple just above both banks",
         |_| {
             let hit = rogue_shooter_exact::world::anchor(188.64, 121.09, 55., [0., 0., -1.]);
