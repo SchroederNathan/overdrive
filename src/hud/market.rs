@@ -1,23 +1,55 @@
 //! One shared sheet drives both pointer picking and drawing. Mouse movement is
 //! measured in sheet units, independent of the display resolution.
-use crate::build::{card_count, ShopAction, ShopAction::*};
+use crate::build::{card_count, ShopAction, ShopAction::*, REPAIR, RESERVE};
 type Rect = [f32; 4];
 
 const CLOSE: Rect = [1050., 48., 179., 65.];
-const REROLL: Rect = [954., 728., 277., 60.];
+fn reroll(narrow: bool) -> Rect {
+    if narrow {
+        [460., 1024., 275., 60.]
+    } else {
+        [850., 684., 378., 59.]
+    }
+}
+
+fn supply_button(i: usize, narrow: bool) -> Rect {
+    if narrow {
+        [402., 858. + i as f32 * 76., 337., 66.]
+    } else {
+        [52. + i as f32 * 399., 684., 378., 59.]
+    }
+}
+
+fn mod_card(i: usize, narrow: bool) -> Rect {
+    if narrow {
+        [
+            51. + (i % 2) as f32 * 351.,
+            238. + (i / 2) as f32 * 155.,
+            337.,
+            142.,
+        ]
+    } else {
+        [
+            52. + (i % 3) as f32 * 399.,
+            237. + (i / 3) as f32 * 147.,
+            378.,
+            134.,
+        ]
+    }
+}
 
 fn tab(i: usize, narrow: bool) -> Rect {
     if narrow {
-        [51. + 175. * i as f32, 151., 163., 67.]
+        [51. + 234. * i as f32, 151., 220., 67.]
     } else {
-        [52. + 298. * i as f32, 153., 282., 65.]
+        [52. + 399. * i as f32, 153., 378., 65.]
     }
 }
 fn card(i: usize) -> Rect {
     [52. + 399. * i as f32, 245., 378., 454.]
 }
 
-// Arsenal and Defense each show all eight cards at once.
+// Arsenal shows all eight cards at once.
 fn grid_card(i: usize, narrow: bool) -> Rect {
     if narrow {
         [
@@ -36,28 +68,45 @@ fn grid_card(i: usize, narrow: bool) -> Rect {
     }
 }
 
-pub(crate) fn shop_hit([x, y]: [f32; 2], page: u8) -> Option<ShopAction> {
+fn product_rect(tab: u8, i: usize, narrow: bool) -> Rect {
+    match tab {
+        0 => mod_card(i, narrow),
+        1 => grid_card(i, narrow),
+        _ if narrow => [51., 244. + 255. * i as f32, 688., 236.],
+        _ => card(i),
+    }
+}
+fn close(narrow: bool) -> Rect {
+    if narrow {
+        [565., 48., 177., 65.]
+    } else {
+        CLOSE
+    }
+}
+
+pub(crate) fn shop_hit(pos: [f32; 2], page: u8) -> Option<ShopAction> {
+    pick(pos, page, false)
+}
+
+fn pick([x, y]: [f32; 2], page: u8, narrow: bool) -> Option<ShopAction> {
     let hit = |[u, v, w, h]: Rect| x >= u && x <= u + w && y >= v && y <= v + h;
-    if let Some(i) = (0..4).find(|&i| hit(tab(i, false))) {
+    if let Some(i) = (0..3).find(|&i| hit(tab(i, narrow))) {
         return Some(Tab(i as u8));
     }
-    let count = card_count(page);
-    if let Some(i) = (0..count).find(|&i| {
-        hit(if count == 8 {
-            grid_card(i, false)
-        } else {
-            card(i)
-        })
-    }) {
+    if let Some(i) = (0..card_count(page)).find(|&i| hit(product_rect(page, i, narrow))) {
         return Some(Pick(i));
     }
-    if hit(REROLL) && page == 0 {
-        Some(Reroll)
-    } else if hit(CLOSE) {
-        Some(Close)
-    } else {
-        None
+    if page == 0 {
+        if hit(reroll(narrow)) {
+            return Some(Reroll);
+        }
+        for i in 0..2 {
+            if hit(supply_button(i, narrow)) {
+                return Some(Pick(REPAIR + i));
+            }
+        }
     }
+    hit(close(narrow)).then_some(Close)
 }
 
 #[cfg(test)]
@@ -65,14 +114,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_arsenal_and_defense_card_is_clickable_and_the_gaps_are_inert() {
-        for tab in [1, 3] {
-            for i in 0..8 {
-                let [x, y, w, h] = grid_card(i, false);
+    fn each_arsenal_and_mod_card_is_clickable_and_the_gaps_are_inert() {
+        for tab in [0, 1] {
+            for i in 0..card_count(tab) {
+                let [x, y, w, h] = if tab == 1 {
+                    grid_card(i, false)
+                } else {
+                    [
+                        52. + (i % 3) as f32 * 399.,
+                        237. + (i / 3) as f32 * 147.,
+                        378.,
+                        134.,
+                    ]
+                };
                 assert_eq!(shop_hit([x + w / 2., y + h - 8.], tab), Some(Pick(i)));
                 assert_eq!(shop_hit([x + w + 6., y + 20.], tab), None);
             }
-            assert_eq!(shop_hit([1080., 755.], tab), None);
+            assert_eq!(shop_hit([1080., 716.], tab), (tab == 0).then_some(Reroll));
         }
     }
 
@@ -81,12 +139,13 @@ mod tests {
         for (point, action) in [
             ([200., 187.], Tab(0)),
             ([575., 187.], Tab(1)),
-            ([800., 187.], Tab(2)),
-            ([1080., 187.], Tab(3)),
-            ([205., 455.], Pick(0)),
-            ([643., 540.], Pick(1)),
-            ([1010., 571.], Pick(2)),
-            ([1080., 755.], Reroll),
+            ([1080., 187.], Tab(2)),
+            ([205., 455.], Pick(3)),
+            ([643., 540.], Pick(7)),
+            ([1010., 571.], Pick(8)),
+            ([199., 716.], Pick(9)),
+            ([611., 716.], Pick(10)),
+            ([1080., 716.], Reroll),
             ([1150., 85.], Close),
         ] {
             assert_eq!(
@@ -98,10 +157,10 @@ mod tests {
         for point in [
             [2., 2.],
             [640., 120.],
-            [640., 187.],
+            [439., 187.],
             [900., 230.],
             [640., 895.],
-            [60., 735.],
+            [60., 758.],
         ] {
             assert_eq!(shop_hit(point, 0), None);
         }
@@ -187,24 +246,12 @@ impl Hud<'_> {
                 ),
             );
         }
-        let [bx, by, bw, bh] = if narrow {
-            [565., 48., 177., 65.]
-        } else {
-            CLOSE
-        };
+        let [bx, by, bw, bh] = close(narrow);
         self.action([bx, by, bw, bh], "B    RESUME", hover == Some(Close), COOL);
         let wallet = format!("{} CR", s.credits);
         self.fit(bx - 139., 57., 44., 222., GOLD, &wallet);
 
-        for (i, title) in [
-            if supply { "SERVICES" } else { "MODS" },
-            "ARSENAL",
-            "POWERS",
-            "DEFENSE",
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (i, title) in ["MODS", "ARSENAL", "POWERS"].iter().enumerate() {
             let [x, y, width, height] = tab(i, narrow);
             let active = i == index;
             let face = Slab::within([x, y, width, height]);
@@ -231,87 +278,98 @@ impl Hud<'_> {
                 color,
                 title,
             );
-            if !narrow && (i + index) % 2 == 1 {
-                let left = (i + 1) % 4 == index;
+            if !narrow && i != index {
+                let left = (i + 1) % 3 == index;
                 let x = if left { x + 34. } else { x + width - 40. };
                 self.slab(x - 14., y + 16., 32., 32., INK);
                 self.centered(x + 2., y + 23., 18., WHITE, if left { "Q" } else { "E" });
             }
         }
         for i in 0..card_count(s.shop.tab) {
-            if index == 3 {
-                self.defense_card(s, i, grid_card(i, narrow), hover == Some(Pick(i)), narrow);
-                continue;
+            let rect = product_rect(s.shop.tab, i, narrow);
+            let hot = hover == Some(Pick(i));
+            match index {
+                0 => self.mod_offer(s, i, rect, hot, narrow),
+                1 => self.arsenal_card(s, i, narrow, hot),
+                _ => self.product(s, i, rect, hot, age, narrow),
             }
-            if index == 1 {
-                self.arsenal_card(s, i, narrow, hover == Some(Pick(i)));
-                continue;
-            }
-            let rect = if narrow {
-                [51., 244. + 255. * i as f32, 688., 236.]
-            } else {
-                card(i)
-            };
-            self.product(s, i, rect, hover == Some(Pick(i)), age, narrow);
         }
 
-        let foot = if narrow { 1024. } else { 728. };
-        let mods = if index == 3 {
-            format!("{} / 2 DEFENSE", s.defense.count())
+        let mods = index == 0;
+        let foot = if narrow {
+            1024.
+        } else if mods {
+            755.
         } else {
-            format!("{n} / 8 MODS")
+            728.
         };
-        self.label(57., foot + 3., 22., WHITE, &mods);
-        let defense = index == 3;
-        let pitch = if defense { 96. } else { 24. };
-        for i in 0..if defense { 2 } else { 8 } {
-            self.slab(
-                57. + pitch * i as f32,
-                foot + 39.,
-                pitch - 4.,
-                12.,
-                if defense {
-                    if i < s.defense.count() {
-                        CYAN
+        if mods {
+            for (i, slot) in [REPAIR, RESERVE].into_iter().enumerate() {
+                let rect = supply_button(i, narrow);
+                let item = s.offer(slot);
+                let [x, y, w, h] = rect;
+                let (key, benefit, tint) = if i == 0 {
+                    ("F", "+25 HP", GREEN)
+                } else {
+                    ("G", "FILL TO 30", CYAN)
+                };
+                let available = item.status == "BUY" && item.price <= s.credits;
+                let active = hover == Some(Pick(slot));
+                let face = self.panel(rect, Some((7., tint)));
+                if active {
+                    self.paint(face, STEEL, 1.);
+                }
+                self.slab(x + 24., y + (h - 31.) * 0.5, 34., 31., tint);
+                self.centered(x + 41., y + (h - 20.) * 0.5, 20., INK, key);
+                let caption = format!("{}   /   {}", item.name, benefit);
+                self.fit(x + w * 0.54 + 12., y + 8., 19., w - 100., WHITE, &caption);
+                let price = if item.status == "BUY" {
+                    format!("{} CR", item.price)
+                } else {
+                    item.status.into()
+                };
+                self.fit(
+                    x + w * 0.54 + 12.,
+                    y + h - 27.,
+                    17.,
+                    w - 100.,
+                    if available { GOLD } else { COOL },
+                    &price,
+                );
+            }
+            if !supply {
+                self.action(
+                    reroll(narrow),
+                    &format!("R    REROLL   {} CR", s.reroll_price()),
+                    hover == Some(Reroll),
+                    if s.reroll_price() > s.credits {
+                        COOL
                     } else {
-                        STEEL
-                    }
-                } else if i < n {
-                    GOLD
-                } else {
-                    STEEL
-                },
-            );
-        }
-        let reroll = index == 0 && !supply;
-        if reroll {
-            let rect = if narrow {
-                [460., foot, 275., 60.]
+                        GOLD
+                    },
+                );
             } else {
-                REROLL
-            };
-            self.action(
-                rect,
-                &format!("R    REROLL   {} CR", s.reroll_price()),
-                hover == Some(Reroll),
-                if s.reroll_price() > s.credits {
-                    COOL
-                } else {
-                    GOLD
-                },
-            );
+                let [x, y, w, _] = reroll(narrow);
+                self.fit(x + w * 0.5, y + 15., 23., w - 16., GOLD, "MOD SLOTS FULL");
+            }
         }
+        let n_def = s.defense.count();
+        let counter = format!("{n}/8 MODS    {n_def}/2 DEFENSE");
+        self.fit(
+            if narrow { 233. } else { 213. },
+            foot + if narrow { 17. } else { 7. },
+            21.,
+            316.,
+            WHITE,
+            &counter,
+        );
         let message = s.shop.message();
         let tip = match index {
             0 if supply => "SERVICES RESTOCK EACH ROUND",
-            0 => "FRESH MODS AFTER EACH ROUND",
+            0 if n_def == 2 => "UPGRADE INSTALLED DEFENSES TO RANK II",
+            0 => "REROLL CHANGES CARDS 1, 5 AND 9",
             1 => "SELECT AN EQUIPPED WEAPON TO UPGRADE",
-            2 => "T   CAST EQUIPPED POWER",
-            3 if s.defense.count() == 2 && !s.defense.rank.contains(&1) => {
-                "MAX RANK    /    SERVICES RESTOCK EACH ROUND"
-            }
-            3 if s.defense.count() == 2 => "SLOTS FULL    /    UPGRADE OR BUY SUPPLIES",
-            _ => "PICK TWO FOR THIS RUN    /    30 SHIELD CAP",
+            _ => "T   CAST EQUIPPED POWER",
         };
         let feedback = if message.is_empty() { tip } else { message };
         let color = match message {
@@ -320,16 +378,16 @@ impl Hud<'_> {
             | "NEW OFFERS" => GREEN,
             _ => GOLD,
         };
-        let row = if narrow { foot + 83. } else { foot + 17. };
-        if defense {
+        let row = if narrow { foot + 83. } else { foot + 6. };
+        if !narrow {
             let hp = format!("{} HP    /    {} SHIELD", s.health, s.stored_shield());
-            self.fit(w - 181., foot + 14., 24., 247., CYAN, &hp);
+            self.fit(w - 181., row, 21., 247., CYAN, &hp);
         }
         self.fit(
             w * 0.5,
             row,
-            23.,
-            if narrow { w - 130. } else { 593. },
+            21.,
+            if narrow { w - 130. } else { 504. },
             color,
             feedback,
         );
@@ -366,8 +424,8 @@ impl Hud<'_> {
                 17.,
                 930.,
                 COOL,
-                if index == 3 {
-                    "Q / E   BROWSE       1 - 8   INSTALL OR UPGRADE       B   RESUME"
+                if mods {
+                    "Q / E   BROWSE       1 - 9   INSTALL OR UPGRADE       B   RESUME"
                 } else if index == 1 {
                     "Q / E   BROWSE       1 - 8   BUY OR EQUIP       B   RESUME"
                 } else {
@@ -486,12 +544,8 @@ impl Hud<'_> {
 
     fn product(&mut self, s: &State, i: usize, rect: Rect, hover: bool, age: f32, narrow: bool) {
         let item = s.offer(i);
-        let rank = match s.shop.tab {
-            2 => s.power_tier[item.id],
-            _ => 0,
-        };
+        let rank = s.power_tier[item.id];
         let tint = accent(s.shop.tab, item.id);
-        let unavailable = s.shop.tab == 0 && item.status != "BUY";
         let ready = s.credits >= item.price;
         let active = matches!(item.status, "UPGRADE" | "EQUIPPED");
         let [x, y, w, h] = rect;
@@ -513,12 +567,7 @@ impl Hud<'_> {
         let art = [x, y, art_w, art_h];
         self.shape(art, tint, 1., 7, 0.);
         let birth = crate::arena::ease(s.shop.age as f32, 1. + i as f32 * 2., 15. + i as f32 * 2.);
-        let lift = if s.shop.tab == 0 {
-            4. + (1. - birth) * 6.
-        } else {
-            // Keep the tallest model below the number and category ribbons.
-            15. + (1. - birth) * 3.
-        };
+        let lift = 15. + (1. - birth) * 3.;
         self.illustration(
             s.shop.tab,
             item.id,
@@ -566,41 +615,16 @@ impl Hud<'_> {
         }
         let note = if item.status == "UPGRADE" {
             format!("MK {}    /    +20% BASE DAMAGE", rank + 1)
-        } else if s.shop.tab == 2 {
+        } else {
             let mut power = *s;
             power.power = item.id as u32;
             let ticks = crate::powers::cooldown(&power);
             let cents = ["", ".25", ".5", ".75"][((ticks % 60) / 15) as usize];
             format!("{}{}S COOLDOWN", ticks / 60, cents)
-        } else if item.id < PERKS.len() {
-            const PARTNER: [usize; 18] = [5, 2, 1, 7, 3, 0, 13, 4, 10, 8, 9, 10, 5, 6, 13, 3, 1, 4];
-            let pair = PARTNER[item.id];
-            let label = if s.has(pair) {
-                "PAIRS WITH"
-            } else {
-                "PAIR WITH"
-            };
-            if item.id == 14 && s.inventory == 1 {
-                "NEEDS TWO WEAPONS".to_owned()
-            } else if (8..=11).contains(&item.id) && s.power == 0 {
-                "NEEDS A POWER".to_owned()
-            } else {
-                format!("{}   {}", label, PERKS[pair].0)
-            }
-        } else {
-            match item.id {
-                18 => format!("{} / {} HP", s.health, s.max_health()),
-                19 => format!("{} SHIELD", s.barrier),
-                _ if s.power == 0 => "NEEDS A POWER".to_owned(),
-                _ if s.overclock == 1 => "1 CHARGE LEFT".to_owned(),
-                _ => format!("{} CHARGES LEFT", s.overclock),
-            }
         };
         self.fit(mid, y + h - 113., 16., room - 48., tint, &note);
         let label = if item.status == "SOLD" || item.price == 0 {
             item.status.to_owned()
-        } else if unavailable {
-            format!("{}    /    {} CR", item.status, item.price)
         } else if ready {
             format!("{}    {} CR", item.status, item.price)
         } else {
@@ -610,7 +634,7 @@ impl Hud<'_> {
                 item.price - s.credits
             )
         };
-        let fill = if unavailable || !ready {
+        let fill = if !ready {
             STEEL
         } else if item.price == 0 {
             tint
@@ -618,10 +642,7 @@ impl Hud<'_> {
             GOLD
         };
         let button = [left + 22., y + h - 78., room - 44., 59.];
-        if unavailable {
-            self.shape(art, INK, 0.66, 0, 0.);
-        }
-        if unavailable || !ready {
+        if !ready {
             let [u, v, width, height] = button;
             self.slab(u, v, width, height, fill);
             self.fit(

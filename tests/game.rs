@@ -129,15 +129,14 @@ pub fn drive() -> Scenario {
     .expect(Expect::pin(Pin::default()))
     .step(Step::press(P, "retry"))
     .step(Step::press(P, "build"))
-    .step(Step::press(P, "dodge"))
-    .step(Step::press(P, "five"))
+    .step(Step::press(P, "three"))
     .expect(Expect::world(Condition::new(
         "a fresh run can spend its opening credits on Dynamo before the wave",
         |read| {
             let s = read.resource::<State>();
             ConditionValue::new(
                 s.choosing
-                    && s.shop.tab == 3
+                    && s.shop.tab == 0
                     && s.credits == 0
                     && s.barrier == 18
                     && s.perks == 0
@@ -600,10 +599,10 @@ fn reroll_costs_increase_and_a_declined_purchase_preserves_the_offer() {
     assert_eq!((rolled.credits, rolled.reroll_price()), (80, 30));
     let next = tap(&mut sim, "reload");
     assert_eq!((next.credits, next.reroll_price()), (50, 40));
-    let denied = tap(&mut sim, "three");
+    let denied = tap(&mut sim, "nine");
     assert_eq!(denied.credits, next.credits);
     assert_eq!(denied.shop.sold, 0);
-    assert_eq!(denied.offer(2).id, next.offer(2).id);
+    assert_eq!(denied.offer(8).id, next.offer(8).id);
     assert_eq!(denied.shop.message(), "NOT ENOUGH CR");
 }
 
@@ -715,18 +714,23 @@ fn fang_gauge_follows_the_shared_recovery_when_swapping() {
 }
 
 #[test]
-fn defense_is_one_step_left_of_mods_and_purchases_do_not_unpause() {
+fn defenses_are_mixed_into_mods_and_purchases_do_not_unpause() {
     for (key, price, name) in [
-        ("one", 85, "MEND"),
-        ("two", 90, "PACEMAKER"),
-        ("three", 95, "SIPHON"),
-        ("five", 100, "DYNAMO"),
+        ("two", 85, "MEND"),
+        ("four", 90, "PACEMAKER"),
+        ("eight", 95, "SIPHON"),
+        ("three", 100, "DYNAMO"),
         ("seven", 95, "FAILSAFE"),
     ] {
         let mut sim = game();
-        tap(&mut sim, "build");
-        let page = tap(&mut sim, "dodge");
-        assert_eq!(page.shop.tab, 3);
+        let page = tap(&mut sim, "build");
+        assert_eq!(page.shop.tab, 0);
+        assert_eq!(page.offer(1).name, "MEND");
+        assert_eq!(page.offer(2).name, "DYNAMO");
+        assert_eq!(page.offer(5).name, "BACKFEED");
+        for i in [0, 4, 8] {
+            assert_eq!(page.offer(i).status, "BUY");
+        }
         let bought = tap(&mut sim, key);
         assert_eq!(
             (bought.defense.count(), bought.credits, bought.perks),
@@ -739,10 +743,10 @@ fn defense_is_one_step_left_of_mods_and_purchases_do_not_unpause() {
         assert_eq!(denied.credits, bought.credits);
         assert_eq!(denied.defense, bought.defense);
         assert_eq!(step(&mut sim, 100).wait, 60);
+        assert_eq!(tap(&mut sim, "dodge").shop.tab, 2);
         assert_eq!(tap(&mut sim, "next").shop.tab, 0);
         assert_eq!(tap(&mut sim, "cycle").shop.tab, 2);
-        assert_eq!(tap(&mut sim, "next").shop.tab, 3);
-        assert_eq!(tap(&mut sim, "cycle").shop.tab, 1);
+        assert_eq!(tap(&mut sim, "dodge").shop.tab, 1);
         assert_eq!(tap(&mut sim, "dodge").shop.tab, 0);
         let resumed = tap(&mut sim, "build");
         assert_eq!(
@@ -756,12 +760,10 @@ fn defense_is_one_step_left_of_mods_and_purchases_do_not_unpause() {
 fn captured_mouse_can_install_dynamo_and_leave_without_a_shot() {
     let mut sim = game();
     tap(&mut sim, "build");
-    input(&mut sim, InputKind::Axis("look".into(), [1., 0.6]));
-    assert_eq!(tap(&mut sim, "fire").shop.tab, 3);
-    input(&mut sim, InputKind::Axis("look".into(), [-2., -0.9]));
+    input(&mut sim, InputKind::Axis("look".into(), [0.9, 0.35]));
     let bought = tap(&mut sim, "fire");
     assert_eq!((bought.credits, bought.barrier), (0, 18));
-    input(&mut sim, InputKind::Axis("look".into(), [2.1, 1.12]));
+    input(&mut sim, InputKind::Axis("look".into(), [0.2, 0.47]));
     let resumed = tap(&mut sim, "fire");
     assert!(!resumed.choosing);
     assert_eq!((resumed.shots, resumed.time), (0, 0));

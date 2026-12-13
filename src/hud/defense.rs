@@ -1,5 +1,4 @@
-//! Defense uses paired health and shield rows, with one service on each.
-//! At rank I, keep the current benefit visible alongside the upgrade preview.
+//! Fixed defensive modules and rotating offers share the same Mods grid.
 use super::*;
 use crate::build::defense::*;
 
@@ -104,7 +103,7 @@ impl Hud<'_> {
         }
     }
 
-    pub(super) fn defense_card(
+    pub(super) fn mod_offer(
         &mut self,
         s: &State,
         slot: usize,
@@ -113,11 +112,14 @@ impl Hud<'_> {
         narrow: bool,
     ) {
         let card = s.offer(slot);
-        let service = card.tag == "SERVICE";
-        let hp = slot < 4;
-        let tint = if hp { GREEN } else { CYAN };
-        let rank = if service { 0 } else { s.defense.rank[card.id] };
-        let available = matches!(card.status, "INSTALL" | "BUY" | "UPGRADE");
+        let module = crate::build::module_at(slot);
+        let rank = module.map_or(0, |id| s.defense.rank[id]);
+        let tint = match module {
+            Some(id) if id < DYNAMO => GREEN,
+            Some(_) => CYAN,
+            None => illustration::accent(0, card.id),
+        };
+        let available = matches!(card.status, "INSTALL" | "UPGRADE" | "BUY");
         let edge = if hover {
             WHITE
         } else if rank > 0 {
@@ -125,119 +127,116 @@ impl Hud<'_> {
         } else {
             STEEL
         };
-        let border = if hover || rank > 0 { 3. } else { 2. };
-        let mid = x + w * 0.5;
-        let top = if narrow { 59. } else { 80. };
-        let fill = if service { GOLD } else { tint };
-        self.shape([x + 4., y + 6., w, h], INK, 1., 0, 0.);
-        self.shape(
-            [x - border, y - border, w + 2. * border, h + 2. * border],
-            edge,
-            1.,
-            0,
-            0.,
-        );
+        let b = if hover || rank > 0 { 3. } else { 2. };
+        self.shape([x + 4., y + 5., w, h], INK, 1., 0, 0.);
+        self.shape([x - b, y - b, w + 2. * b, h + 2. * b], edge, 1., 0, 0.);
         self.shape([x, y, w, h], NAVY, 1., 0, 0.);
+        let art = if narrow { 77. } else { 89. };
+        let cx = x + art * 0.5;
+        let cy = y + h * 0.52;
         self.shape(
-            [x, y, w, top],
-            fill,
-            if !available && rank == 0 { 0.43 } else { 0.89 },
+            [x, y, art, h],
+            tint,
+            if available || rank > 0 { 0.98 } else { 0.38 },
             7,
             0.,
         );
-        self.slab(x + 5., y + 5., 27., 25., INK);
-        self.centered(x + 18., y + 8., 18., WHITE, &(slot + 1).to_string());
-        let (pulse, _) = sin_cos(s.shop.age as f32 * 0.067 + slot as f32);
-        self.defense_badge(
-            slot,
-            x + 66.,
-            y + 0.5 * top,
-            if narrow { 0.73 } else { 1. },
-            fill,
-            pulse,
-        );
-        let title = x + (w + 92.) * 0.5;
-        self.fit(
-            title,
-            y + if narrow { 6. } else { 12. },
-            26.,
-            w - 123.,
-            WHITE,
-            card.name,
-        );
-        let category = match (service, rank, hp) {
-            (true, ..) => "SERVICE",
-            (_, 1, _) => "RANK I",
-            (_, 2, _) => "RANK II",
-            (_, _, true) => "HEALING",
-            _ => "SHIELD",
+        if let Some(id) = module {
+            let (pulse, _) = sin_cos(s.shop.age as f32 * 0.067 + slot as f32);
+            self.defense_badge(id, cx, cy, if narrow { 0.90 } else { 1. }, tint, pulse);
+        } else {
+            let scale = self.scale;
+            self.scale *= 0.46;
+            self.illustration(0, card.id, cx / 0.46, cy / 0.46, s.shop.age as f32, narrow);
+            self.scale = scale;
+        }
+        self.slab(x + 5., y + 4., 30., 24., INK);
+        self.centered(x + 20., y + 7., 17., WHITE, &(slot + 1).to_string());
+        let tag = match module {
+            Some(_) if rank == 2 => "RANK II",
+            Some(_) if rank == 1 => "RANK I",
+            Some(id) if id < DYNAMO => "HEAL",
+            Some(_) => "SHIELD",
+            None => card.tag,
         };
-        let label_y = y + top - if narrow { 25. } else { 34. };
-        self.slab(title - 56., label_y, 112., 22., INK);
-        self.fit(title, label_y + 3., 16., 97., fill, category);
+        self.slab(x + 3., y + h - 25., art - 6., 22., INK);
+        self.fit(cx, y + h - 21., 14., art - 15., tint, tag);
 
-        let line = if narrow { 23. } else { 26. };
-        let first = y + top + if narrow { 7. } else { 12. };
-        let trigger = if service {
-            "Once per round"
-        } else if card.id == DYNAMO && rank == 0 {
-            "Start at 18. Avoid hits for 3s"
+        let mid = x + (w + art) * 0.5;
+        let room = w - art - 18.;
+        self.fit(mid, y + 7., 25., room, WHITE, card.name);
+        let (first, second) = if let Some(id) = module {
+            let trigger = if id == DYNAMO && rank == 0 {
+                "Start at 18. Avoid hits for 3s"
+            } else {
+                card.tag
+            };
+            let effect = if rank == 1 {
+                format!("II   {}", card.detail)
+            } else {
+                card.detail.to_owned()
+            };
+            (trigger, effect)
+        } else if card.id < PERKS.len() {
+            const PARTNER: [usize; 18] = [5, 2, 1, 7, 3, 0, 13, 4, 10, 8, 9, 10, 5, 6, 13, 3, 1, 4];
+            let pair = PARTNER[card.id];
+            let note = if card.id == 14 && s.inventory == 1 {
+                "NEEDS TWO WEAPONS".to_owned()
+            } else if (8..=11).contains(&card.id) && s.power == 0 {
+                "NEEDS A POWER".to_owned()
+            } else {
+                format!(
+                    "{}   {}",
+                    if s.has(pair) {
+                        "PAIRS WITH"
+                    } else {
+                        "PAIR WITH"
+                    },
+                    PERKS[pair].0
+                )
+            };
+            (card.detail, note)
         } else {
-            card.tag
+            (card.detail, "ONCE PER ROUND".into())
         };
-        let effect = if rank == 1 {
-            MODULES[card.id].effect[0]
-        } else {
-            card.detail
-        };
-        let upgradable = rank == 1;
-        let offset = if upgradable { 0. } else { line * 0.36 };
-        self.fit(mid, first + offset, 19., w - 23., COOL, trigger);
+        let row = y + 39. + if narrow { 4. } else { 0. };
+        self.fit(mid, row, 18., room, COOL, first);
         self.fit(
             mid,
-            first + line + offset,
-            20.,
-            w - 22.,
-            if available || rank > 0 { WHITE } else { COOL },
-            effect,
+            row + 24.,
+            18.,
+            room,
+            if module.is_some() && rank != 1 {
+                WHITE
+            } else {
+                tint
+            },
+            &second,
         );
-        if upgradable {
-            self.fit(
-                mid,
-                first + line * 2.,
-                17.,
-                w - 19.,
-                tint,
-                &format!("II   {}", card.detail),
-            );
-        }
-        let action = if card.price > 0 && card.status != "SOLD" {
+        let label = if card.price > 0 && available {
             format!("{}    {} CR", card.status, card.price)
         } else {
-            card.status.to_string()
+            card.status.into()
         };
-        let color = if !available {
+        let fill = if !available {
             INK
         } else if hover {
             WHITE
         } else if card.price > s.credits {
             STEEL
-        } else if rank != 0 {
+        } else if rank == 1 {
             tint
         } else {
             GOLD
         };
-        let ink = if color == INK && rank > 0 {
-            tint
-        } else if color == INK {
-            COOL
-        } else if color == STEEL {
-            WHITE
-        } else {
-            INK
+        let ink = match fill {
+            INK if rank > 0 => tint,
+            INK => COOL,
+            STEEL => WHITE,
+            _ => INK,
         };
-        self.slab(x + 12., y + h - 43., w - 24., 34., color);
-        self.fit(mid, y + h - 35., 18., w - 54., ink, &action);
+        self.slab(x + art + 9., y + h - 42., room, 34., fill);
+        self.fit(mid, y + h - 35., 19., room - 28., ink, &label);
     }
 
     fn defense_badge(&mut self, slot: usize, x: f32, y: f32, k: f32, tint: u32, pulse: f32) {
@@ -286,39 +285,29 @@ impl Hud<'_> {
                     );
                 }
             }
-            3 => {
-                self.shape([x - 16. * k, y - 9. * k, 32. * k, 20. * k], tint, 1., 0, 0.);
-                self.shape([x - 8. * k, y - 13. * k, 16. * k, 4. * k], WHITE, 1., 0, 0.);
-                stroke(self, [-7., 1.], [7., 1.], 5., INK);
-                stroke(self, [0., -6.], [0., 8.], 5., INK);
-            }
-            4 => {
+            DYNAMO => {
                 self.mark(x, y, 32. * k, tint, 4);
                 self.bolt(x, y, WHITE, 0.33 * k);
                 for side in [-1., 1.] {
                     self.mark(x + side * (20. + pulse) * k, y, 7. * k, WHITE, 2);
                 }
             }
-            5 => {
+            BACKFEED => {
                 self.bolt(x, y, WHITE, k * 0.55);
                 for side in [-1., 1.] {
                     stroke(self, [side * 18., -6.], [side * 13., 1.], 4., tint);
                     stroke(self, [side * 13., -1.], [side * 18., 6.], 4., tint);
                 }
             }
-            6 | 7 => {
+            FAILSAFE => {
                 for sign in [-1., 1.] {
                     let path = [[0., -16.], [sign * 14., -9.], [sign * 11., 5.], [0., 17.]];
                     for (i, w) in path.windows(2).enumerate() {
                         stroke(self, w[0], w[1], 4.6, if i == 2 { tint } else { WHITE });
                     }
                 }
-                if slot == 6 {
-                    stroke(self, [0., -8.], [0., 1.], 4., tint);
-                    self.mark(x, y + 6. * k, 4.8 * k, tint, 1);
-                } else {
-                    self.mark(x, y, 13. * k, CYAN, 2);
-                }
+                stroke(self, [0., -8.], [0., 1.], 4., tint);
+                self.mark(x, y + 6. * k, 4.8 * k, tint, 1);
             }
             _ => unreachable!(),
         }

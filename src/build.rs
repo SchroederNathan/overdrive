@@ -1,4 +1,4 @@
-//! Run currency, equipment and the rotating three-slot mod counter.
+//! Run currency, equipment and one shared counter for all mods.
 use crate::{
     arsenal::{CARDS, KEYS, NAMES, PRICES, TRAITS},
     State,
@@ -35,11 +35,22 @@ pub(crate) enum ShopAction {
     Close,
 }
 
+/// One rotating offer in each row. The other two stay put so players can
+/// save for a particular trigger, or upgrade it after the next round.
+pub const ROLLING: [usize; 3] = [0, 4, 8];
+pub const MODULE_CARDS: [usize; 6] = [1, 3, 7, 2, 5, 6];
+pub const REPAIR: usize = 9;
+pub const RESERVE: usize = 10;
+
+pub(crate) fn module_at(slot: usize) -> Option<usize> {
+    MODULE_CARDS.iter().position(|&card| slot == card)
+}
+
 pub(crate) fn card_count(tab: u8) -> usize {
-    if matches!(tab, 1 | 3) {
-        8
-    } else {
-        3
+    match tab {
+        0 => 9,
+        1 => 8,
+        _ => 3,
     }
 }
 
@@ -139,10 +150,14 @@ impl State {
     }
 
     pub fn offer(&self, i: usize) -> Offer {
-        if self.shop.tab == 3 {
-            return self.defense_offer(i);
-        }
         if self.shop.tab == 0 {
+            if let Some(id) = module_at(i) {
+                return self.defense_offer(id);
+            }
+            if i >= REPAIR {
+                return self.service(i - REPAIR);
+            }
+            let i = i / 4;
             if self.perks.count_ones() >= 8 {
                 return self.service(i);
             }
@@ -270,11 +285,11 @@ impl State {
     fn buy(&mut self, i: usize) {
         let item = self.offer(i);
         let id = item.id;
-        if self.shop.tab == 3 && id < PERKS.len() {
+        if self.shop.tab == 0 && module_at(i).is_some() {
             self.install_defense(item);
             return;
         }
-        if matches!(self.shop.tab, 0 | 3) {
+        if self.shop.tab == 0 {
             if item.status != "BUY" {
                 self.shop.notify(if item.status == "SOLD" { 9 } else { 8 });
                 return;
@@ -292,7 +307,7 @@ impl State {
                 }
                 self.shop.notify(7);
             } else {
-                self.shop.sold |= 1 << i;
+                self.shop.sold |= 1 << (i / 4);
                 self.perks |= 1 << id;
                 if id == 8 {
                     self.deploy = self.deploy * 3 / 4;
@@ -359,18 +374,23 @@ impl State {
         }
         use ShopAction::*;
         let action = if c.pressed("next") {
-            Some(Tab((self.shop.tab + 1) % 4))
+            Some(Tab((self.shop.tab + 1) % 3))
         } else if c.pressed("dodge") {
-            Some(Tab((self.shop.tab + 3) % 4))
+            Some(Tab((self.shop.tab + 2) % 3))
         } else if c.pressed("cycle") {
-            // A single touch on the opposite tab must also be one edge.
-            Some(Tab((self.shop.tab + 2) % 4))
+            Some(Tab(if self.shop.tab == 0 { 2 } else { 0 }))
+        } else if self.shop.tab == 0 && c.pressed("inspect") {
+            Some(Pick(REPAIR))
+        } else if self.shop.tab == 0 && c.pressed("gloves") {
+            Some(Pick(RESERVE))
+        } else if self.shop.tab == 0 && c.pressed("nine") {
+            Some(Pick(8))
         } else if c.pressed("reload") {
             Some(Reroll)
         } else if c.pressed("fire") && self.shop.pointer {
             crate::hud::shop_hit(self.shop.cursor, self.shop.tab)
         } else {
-            KEYS[..card_count(self.shop.tab)]
+            KEYS[..card_count(self.shop.tab).min(KEYS.len())]
                 .iter()
                 .position(|key| c.pressed(key))
                 .map(Pick)
@@ -404,9 +424,9 @@ mod tests {
         s.perks = 0xff;
         s.credits = 500;
         s.barrier = 30;
-        for (i, status) in ["FULL HEALTH", "FULL SHIELD", "EQUIP A POWER"]
+        for (i, status) in ROLLING
             .into_iter()
-            .enumerate()
+            .zip(["FULL HEALTH", "FULL SHIELD", "EQUIP A POWER"])
         {
             assert_eq!(s.offer(i).status, status);
             s.buy(i);
@@ -415,7 +435,7 @@ mod tests {
         s.health = 85;
         s.barrier = 10;
         s.power = 2;
-        for i in 0..3 {
+        for i in ROLLING {
             assert_eq!(s.offer(i).status, "BUY");
             s.buy(i);
             assert_eq!(s.offer(i).status, "SOLD");
@@ -425,8 +445,8 @@ mod tests {
             (100, 30, 3, 185)
         );
         s.restock();
-        assert_eq!(s.offer(2).status, "ALREADY ACTIVE");
-        s.buy(2);
+        assert_eq!(s.offer(8).status, "ALREADY ACTIVE");
+        s.buy(8);
         assert_eq!(s.credits, 185);
     }
 
@@ -479,7 +499,7 @@ mod tests {
             s.buy(0);
             s.buy(0);
             assert_eq!(s.health, 95);
-            s.buy(1);
+            s.buy(4);
             assert_eq!(s.barrier, 30);
         }
     }

@@ -45,8 +45,8 @@ mod tests {
         s.events = 2;
         s.apply_mods(false);
         assert_eq!(s.barrier, 32);
-        assert_eq!(s.offer(1).status, "BUY");
-        s.buy(1);
+        assert_eq!(s.offer(4).status, "BUY");
+        s.buy(4);
         assert_eq!((s.barrier, s.credits), (38, 390));
         s.events = 0;
         for _ in 0..60 {

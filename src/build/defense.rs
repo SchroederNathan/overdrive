@@ -105,15 +105,7 @@ impl Defense {
 }
 
 impl State {
-    pub(super) fn defense_offer(&self, slot: usize) -> Offer {
-        // One row for health, one for shield. The last card in each
-        // row shares stock with the late-game service desk.
-        let id = match slot {
-            3 => return self.service(0),
-            7 => return self.service(1),
-            0..=2 => slot,
-            _ => slot - 1,
-        };
+    pub(super) fn defense_offer(&self, id: usize) -> Offer {
         let module = &MODULES[id];
         let rank = self.defense.rank[id];
         let (status, price) = match rank {

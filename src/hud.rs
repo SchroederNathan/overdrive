@@ -983,7 +983,7 @@ mod tests {
                     s.perks = (1 << mods) - 1;
                     s.weapon = equipped;
                     s.power = equipped;
-                    for tab in 0..4 {
+                    for tab in 0..3 {
                         s.shop.tab = tab;
                         items.clear();
                         compose(&s, aspect, s.grapple(), &mut items);
@@ -1075,7 +1075,7 @@ mod tests {
                 }
                 check(&s);
                 s.choosing = true;
-                for tab in 0..4 {
+                for tab in 0..3 {
                     s.shop.tab = tab;
                     check(&s);
                 }

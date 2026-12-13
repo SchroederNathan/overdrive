@@ -1,10 +1,10 @@
 use super::*;
+use crate::build::{MODULE_CARDS, REPAIR, RESERVE};
 use exact_game_core::Input;
 
 fn run() -> State {
     let mut s = State::run(7, 0);
     s.wait = 60_000;
-    s.shop.tab = 3;
     s.credits = 2000;
     s
 }
@@ -18,7 +18,7 @@ fn advance(s: &mut State, ticks: u32) {
 #[test]
 fn mend_waits_for_a_clean_interval_even_if_the_hit_was_shielded() {
     let mut s = run();
-    s.buy(0);
+    s.buy(1);
     s.health = 60;
     s.barrier = 9;
     advance(&mut s, 250);
@@ -30,7 +30,7 @@ fn mend_waits_for_a_clean_interval_even_if_the_hit_was_shielded() {
     assert_eq!(s.health, 61);
     advance(&mut s, 1200);
     assert_eq!(s.health, 70);
-    s.buy(0);
+    s.buy(1);
     advance(&mut s, 60);
     assert_eq!(s.health, 75);
     advance(&mut s, 600);
@@ -40,7 +40,7 @@ fn mend_waits_for_a_clean_interval_even_if_the_hit_was_shielded() {
 #[test]
 fn dynamo_refills_only_the_missing_shield_and_never_spends_a_reserve() {
     let mut s = run();
-    s.buy(4);
+    s.buy(2);
     assert_eq!(s.barrier, 18);
     s.take_damage(14);
     advance(&mut s, 194);
@@ -49,12 +49,12 @@ fn dynamo_refills_only_the_missing_shield_and_never_spends_a_reserve() {
     assert_eq!(s.barrier, 5);
     advance(&mut s, 400);
     assert_eq!(s.barrier, 18);
-    s.buy(4);
+    s.buy(2);
     advance(&mut s, 60);
     assert_eq!(s.barrier, 24);
     advance(&mut s, 60);
     assert_eq!(s.barrier, 26);
-    s.buy(7);
+    s.buy(RESERVE);
     advance(&mut s, 900);
     assert_eq!(s.barrier, 30);
 }
@@ -90,49 +90,47 @@ fn failsafe_only_triggers_on_surviving_health_damage_and_has_a_real_cooldown() {
 fn defense_slots_and_services_have_separate_stock_and_prices() {
     let mut s = run();
     let c = s.credits;
-    s.buy(0);
-    assert_eq!(s.offer(0).name, "MEND");
-    assert_eq!(s.offer(0).status, "UPGRADE");
-    assert_eq!(s.credits, c - 85);
-    s.buy(4);
-    assert_eq!(s.perks, 0);
-    assert_eq!(s.offer(1).status, "SLOTS FULL");
-    let cost = s.offer(4).price;
-    s.buy(4);
-    assert_eq!(s.credits, c - 185 - cost);
-    assert_eq!(s.offer(4).status, "MAX RANK");
-    let left = s.credits;
-    s.buy(4);
     s.buy(1);
+    assert_eq!(s.offer(1).name, "MEND");
+    assert_eq!(s.offer(1).status, "UPGRADE");
+    assert_eq!(s.credits, c - 85);
+    s.buy(2);
+    assert_eq!(s.perks, 0);
+    assert_eq!(s.offer(3).status, "SLOTS FULL");
+    let cost = s.offer(2).price;
+    s.buy(2);
+    assert_eq!(s.credits, c - 185 - cost);
+    assert_eq!(s.offer(2).status, "MAX RANK");
+    let left = s.credits;
+    s.buy(2);
     s.buy(3);
+    s.buy(REPAIR);
     assert_eq!(s.credits, left);
     s.health = 53;
-    s.buy(3);
-    s.buy(7);
+    s.buy(REPAIR);
+    s.buy(RESERVE);
     assert_eq!((s.health, s.barrier, s.credits), (78, 30, left - 185));
-    s.shop.tab = 0;
     s.perks = 0x7f;
     s.shop.rolls += 1;
     s.deal();
     s.buy(0);
     assert_eq!(s.perks.count_ones(), 8);
-    for i in 0..2 {
+    for i in [0, 4] {
         assert_eq!(s.offer(i).status, "SOLD");
     }
     s.barrier = 0;
     s.restock();
-    s.buy(1);
+    s.buy(4);
     assert_eq!(s.barrier, 30);
-    s.shop.tab = 3;
-    assert_eq!(s.offer(7).status, "SOLD");
-    assert_eq!(s.offer(3).status, "BUY");
-    assert_eq!(s.offer(4).status, "MAX RANK");
+    assert_eq!(s.offer(RESERVE).status, "SOLD");
+    assert_eq!(s.offer(REPAIR).status, "BUY");
+    assert_eq!(s.offer(2).status, "MAX RANK");
 }
 
 #[test]
 fn three_distinct_kills_pay_one_siphon_even_in_a_cascade() {
     let mut s = run();
-    s.buy(2);
+    s.buy(7);
     s.credits = 0;
     s.health = 72;
     for b in &mut s.horde.bots[..3] {
@@ -153,7 +151,7 @@ fn three_distinct_kills_pay_one_siphon_even_in_a_cascade() {
 #[test]
 fn pacemaker_counts_horizontal_speed_not_intent_or_teleports() {
     let mut s = run();
-    s.buy(1);
+    s.buy(3);
     s.health = 45;
     s.body.vx = 36.;
     let [x, y, _] = s.eye();
@@ -169,7 +167,7 @@ fn pacemaker_counts_horizontal_speed_not_intent_or_teleports() {
     assert_eq!(s.health, 45);
     s.advance_defense([x, y - 0.5]);
     assert_eq!((s.health, s.defense.distance), (48, 0.25));
-    s.buy(1);
+    s.buy(3);
     for _ in 0..119 {
         s.advance_defense([x - 0.25, y]);
     }
@@ -204,7 +202,7 @@ fn backfeed_rewards_only_accepted_casts_and_respects_the_cap() {
 #[test]
 fn recovery_and_cooldowns_stop_in_every_noncombat_mode() {
     let mut s = run();
-    s.buy(0);
+    s.buy(1);
     s.buy(6);
     s.health = 49;
     s.take_damage(15);
@@ -246,8 +244,8 @@ fn upgraded_failsafe_never_triggers_on_a_shield_only_hit() {
 fn a_ko_cannot_revive_a_dead_player_or_farm_a_heal_above_max_hp() {
     for (hp, expect) in [(0, 0), (95, 100), (50, 59)] {
         let mut s = run();
-        s.buy(2);
-        s.buy(2);
+        s.buy(7);
+        s.buy(7);
         s.health = hp;
         s.defense.kills = 2;
         s.siphon();
@@ -257,8 +255,8 @@ fn a_ko_cannot_revive_a_dead_player_or_farm_a_heal_above_max_hp() {
 
 #[test]
 fn every_pair_has_two_upgrades_and_neither_mod_rerolls_nor_max_rank_refund_a_service() {
-    for i in [0, 1, 2, 4, 5, 6] {
-        for j in [0, 1, 2, 4, 5, 6] {
+    for i in MODULE_CARDS {
+        for j in MODULE_CARDS {
             if i == j {
                 continue;
             }
@@ -266,7 +264,7 @@ fn every_pair_has_two_upgrades_and_neither_mod_rerolls_nor_max_rank_refund_a_ser
             s.power = 2;
             let start = s.level();
             s.health = 20;
-            s.buy(3);
+            s.buy(REPAIR);
             for slot in [i, j, i, j] {
                 let expected = s.credits - s.offer(slot).price;
                 s.buy(slot);
@@ -275,10 +273,8 @@ fn every_pair_has_two_upgrades_and_neither_mod_rerolls_nor_max_rank_refund_a_ser
             assert_eq!((s.level(), s.defense.count()), (start + 4, 2));
             let stock = s.credits;
             let installed = s.defense;
-            s.shop.tab = 0;
             s.deal();
-            s.shop.tab = 3;
-            for slot in 0..7 {
+            for slot in MODULE_CARDS.into_iter().chain([REPAIR]) {
                 s.buy(slot);
             }
             assert_eq!((s.health, s.credits, s.defense), (45, stock, installed));

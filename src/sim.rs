@@ -618,6 +618,7 @@ pub fn bindings() -> Bindings {
         ("six", "Digit6"),
         ("seven", "Digit7"),
         ("eight", "Digit8"),
+        ("nine", "Digit9"),
         ("deploy", "KeyT"),
         ("pause", "KeyP"),
         ("options", "KeyO"),

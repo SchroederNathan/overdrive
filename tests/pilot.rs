@@ -5,7 +5,11 @@
 
 use exact_game_core::math::{atan2, round, sin_cos, sqrt};
 use exact_game_native::{held, Start, World, VIEW};
-use rogue_shooter_exact::{bindings, world, Args, State, TheGame, IDENTITY, SEED};
+use rogue_shooter_exact::{
+    bindings,
+    build::{REPAIR, ROLLING},
+    world, Args, State, TheGame, IDENTITY, SEED,
+};
 use std::f32::consts::{PI, TAU};
 
 fn host(seed: u64) -> World {
@@ -159,10 +163,9 @@ impl Pilot {
             self.frame(&["KeyB"]);
             assert!(self.state().choosing);
         }
-        match (4 + tab - self.state().shop.tab) % 4 {
+        match (3 + tab - self.state().shop.tab) % 3 {
             1 => self.frame(&["KeyE"]),
-            2 => self.frame(&["KeyX"]),
-            3 => self.frame(&["KeyQ"]),
+            2 => self.frame(&["KeyQ"]),
             _ => (),
         }
         assert_eq!(self.state().shop.tab, tab);
@@ -175,6 +178,7 @@ impl Pilot {
         assert!(before.choosing && offer.price > 0 && before.credits >= offer.price);
         self.frame(&[[
             "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8",
+            "Digit9", "KeyF", "KeyG",
         ][slot]]);
         let after = self.state();
         assert_eq!(
@@ -202,7 +206,7 @@ impl Pilot {
                 && s.tier[build.weapon] == 3
                 && s.defense.rank.contains(&1);
             if s.wave == 0 || (count == 1 && s.power != 0) || upgrade {
-                self.tab(3);
+                self.tab(0);
                 let slot =
                     if count == 0 || (upgrade && self.state().offer(first).status == "UPGRADE") {
                         first
@@ -240,7 +244,8 @@ impl Pilot {
             self.tab(0);
             let s = self.state();
             if s.perks.count_ones() < 8 {
-                let slot = (0..3)
+                let slot = ROLLING
+                    .into_iter()
                     .min_by_key(|&i| {
                         let id = s.offer(i).id;
                         assert!(!s.has(id));
@@ -256,9 +261,10 @@ impl Pilot {
                     self.buy(slot);
                 }
             } else {
-                for (slot, needed) in [s.health <= 75, s.barrier == 0, s.overclock == 0]
-                    .into_iter()
-                    .enumerate()
+                for (slot, needed) in
+                    ROLLING
+                        .into_iter()
+                        .zip([s.health <= 75, s.barrier == 0, s.overclock == 0])
                 {
                     if needed && self.state().credits >= s.offer(slot).price {
                         self.buy(slot);
@@ -507,7 +513,7 @@ fn automatic_rounds_beat_the_king_and_resume_in_the_basin() {
         (
             SEED,
             Build {
-                defense: Some([4, 1]),
+                defense: Some([2, 3]),
                 ..ARC
             },
             30,
@@ -525,7 +531,7 @@ fn automatic_rounds_beat_the_king_and_resume_in_the_basin() {
 #[test]
 fn survival_builds_pay_for_all_six_modules_and_return_from_the_court() {
     let mut maxed = [false; 6];
-    for (seed, loadout, defense) in [(11, FIRE, [0, 5]), (23, FROST, [6, 2]), (37, ARC, [4, 1])] {
+    for (seed, loadout, defense) in [(11, FIRE, [1, 5]), (23, FROST, [6, 7]), (37, ARC, [2, 3])] {
         let s = complete(
             seed,
             Build {
@@ -761,7 +767,9 @@ fn shop_freezes_the_countdown_until_the_player_closes_it() {
     assert_eq!((p.state().credits, p.state().perks), (s.credits, 0));
     p.frame(&["KeyR"]);
     assert_eq!(p.state().credits, s.credits - s.reroll_price());
-    assert!((0..3).all(|i| (0..3).all(|j| p.state().offer(i).id != s.offer(j).id)));
+    assert!(ROLLING.into_iter().all(|i| ROLLING
+        .into_iter()
+        .all(|j| p.state().offer(i).id != s.offer(j).id)));
     p.frame(&["KeyB"]);
     p.hold(&[], s.wait as usize - 1);
     assert_eq!(p.state().wave, 1);
@@ -900,7 +908,7 @@ fn trailer_routes_chain_into_overslop_during_play() {
 fn wounded(slot: Option<usize>) -> Pilot {
     let mut p = Pilot::start();
     if let Some(slot) = slot {
-        p.tab(3);
+        p.tab(0);
         p.buy(slot);
         p.frame(&["KeyB"]);
     }
@@ -920,10 +928,10 @@ fn wounded(slot: Option<usize>) -> Pilot {
 fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() {
     for (name, slot, wounded_hp, three_seconds, recovered, shield) in [
         ("retreat-none", None, 42, 42, 42, 0),
-        ("retreat-mend", Some(0), 42, 42, 57, 0),
-        ("retreat-pacemaker", Some(1), 42, 45, 51, 0),
+        ("retreat-mend", Some(1), 42, 42, 57, 0),
+        ("retreat-pacemaker", Some(3), 42, 45, 51, 0),
         // Dynamo absorbs a hit on the way in.
-        ("retreat-dynamo", Some(4), 44, 44, 44, 18),
+        ("retreat-dynamo", Some(2), 44, 44, 44, 18),
     ] {
         let mut p = wounded(slot);
         assert_eq!(p.state().health, wounded_hp);
@@ -941,14 +949,14 @@ fn retreat_at_low_health_distinguishes_speed_healing_rest_and_shield_recharge() 
 #[test]
 fn an_early_repair_is_available_once_even_after_a_reroll() {
     let mut p = wounded(None);
-    p.tab(3);
-    p.buy(3);
+    p.tab(0);
+    p.buy(REPAIR);
     assert_eq!((p.state().health, p.state().credits), (67, 25));
     p.tab(0);
     p.frame(&["KeyR"]);
-    p.tab(3);
-    assert_eq!(p.state().offer(3).status, "SOLD");
-    p.frame(&["Digit4"]);
+    p.tab(0);
+    assert_eq!(p.state().offer(REPAIR).status, "SOLD");
+    p.frame(&["KeyF"]);
     let s = p.state();
     assert_eq!((s.health, s.credits, s.defense.count()), (67, 5, 0));
     assert_eq!(s.shop.message(), "SOLD OUT");
