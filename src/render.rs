@@ -1,4 +1,5 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
+mod air;
 mod contact;
 mod fall;
 mod reactions;
@@ -300,6 +301,7 @@ struct Art {
     arms: [Batch; 2],
     arsenal: Vec<[Batch; 2]>,
     particles: Batch,
+    air: Batch,
     overlay: Batch,
     screen: Batch,
     shade: Batch,
@@ -312,6 +314,7 @@ struct Ink {
     opening: bool,
     art: Option<Art>,
     scenery: &'static [landscape::Decor],
+    sources: Vec<air::Source>,
     slots: bool,
     batches: Vec<Batch>,
     sorted: Vec<Vec<Item>>,
@@ -405,6 +408,7 @@ impl Producer for Ink {
             include_str!("grapple.wgsl"),
             include_str!("court.wgsl"),
             include_str!("ink.wgsl"),
+            include_str!("air.wgsl"),
             include_str!("effects.wgsl")
         );
         #[cfg(feature = "handheld")]
@@ -429,6 +433,7 @@ impl Producer for Ink {
         let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
         let kit = landscape::kit(r);
         self.scenery = landscape::scenery();
+        self.sources = air::survey();
         self.sorted = (0..kit.len()).map(|_| Vec::new()).collect();
         const UV: [VertexFormat; 1] = [VertexFormat::Float32x2];
         let geom = |r: &mut Registrar<'_>, v: &[f32]| {
@@ -458,6 +463,12 @@ impl Producer for Ink {
         );
         let sky = r.pipeline(Pipeline::new(Role::Color, "fullscreen", &UV).fragment("sky"));
         let sparks = r.pipeline(Pipeline::new(Role::Color, "sparks", &UV).fragment("fleck"));
+        let air = r.pipeline(
+            Pipeline::new(Role::Color, "plume", &UV)
+                .fragment("vapor")
+                .blend(Blend::Alpha)
+                .depth_write(false),
+        );
         let hud = r.pipeline(
             Pipeline::new(Role::Color, "foreground", &UV)
                 .fragment("hud")
@@ -494,6 +505,7 @@ impl Producer for Ink {
                 })
                 .collect(),
             particles: Batch::new(sparks, shard),
+            air: Batch::new(air, quad),
             overlay: Batch::new(overlay, quad),
             screen: Batch::new(hud, screen).keys(0..1),
         });
@@ -868,6 +880,11 @@ impl Ink {
             }
         }
         append(batches, &art.shade, start, items.len());
+        if !court {
+            let start = items.len();
+            air::fill(&self.sources, [p.x, p.y, p.eye()], visible, items);
+            append(batches, &art.air, start, items.len());
+        }
         let start = items.len();
         for e in &s.effects {
             if e.age < 34 {
