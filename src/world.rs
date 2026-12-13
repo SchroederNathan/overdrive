@@ -302,11 +302,11 @@ pub fn water(x: f32, y: f32) -> Option<f32> {
 }
 
 const CELL: f32 = 32.;
-const CELLS: usize = 32;
-fn column(x: f32) -> usize {
+pub(crate) const CELLS: usize = 32;
+pub(crate) fn column(x: f32) -> usize {
     (((x - WEST) / CELL) as usize).min(CELLS - 1)
 }
-fn row(y: f32) -> usize {
+pub(crate) fn row(y: f32) -> usize {
     (((y - SOUTH) / CELL) as usize).min(CELLS - 1)
 }
 

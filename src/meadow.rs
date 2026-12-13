@@ -47,6 +47,107 @@ fn shoreline(x: f32, y: f32) -> bool {
             .any(|(dx, dy)| world::water(x + dx, y + dy).is_some())
 }
 
+// The tile cache can be visited in any order. Index the fixed footprints
+// once, independently of which plants the camera has already seen.
+fn planted_over_fixture([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> bool {
+    use world::{column, row, CELLS};
+    #[derive(Clone, Copy)]
+    enum Clearance {
+        Bed,
+        Trunk,
+        Crown(f32),
+    }
+    #[derive(Clone, Copy)]
+    struct Plot {
+        x: f32,
+        y: f32,
+        half: f32,
+        depth: f32,
+        c: f32,
+        s: f32,
+        keep: Clearance,
+    }
+    static PLOTS: std::sync::OnceLock<Vec<Vec<Plot>>> = std::sync::OnceLock::new();
+    let plots = PLOTS.get_or_init(|| {
+        let mut plots = vec![Vec::new(); CELLS * CELLS];
+        let mut reserve = |x: f32, y: f32, yaw, half: f32, depth: f32, keep| {
+            let (s, c) = exact_game_core::math::sin_cos(yaw);
+            // Include the largest possible tree even across a cell edge.
+            let dx = half * c.abs() + depth * s.abs() + 8.6;
+            let dy = half * s.abs() + depth * c.abs() + 8.6;
+            for j in row(y - dy)..=row(y + dy) {
+                for i in column(x - dx)..=column(x + dx) {
+                    plots[j * CELLS + i].push(Plot {
+                        x,
+                        y,
+                        half,
+                        depth,
+                        c,
+                        s,
+                        keep,
+                    });
+                }
+            }
+        };
+        for lot in world::lots() {
+            reserve(
+                lot.x,
+                lot.y,
+                lot.yaw,
+                lot.width * 0.5 + 0.17,
+                lot.depth * 0.5 + 0.17,
+                Clearance::Bed,
+            );
+        }
+        // Use the baked dimensions, including hanging pipes and protruding
+        // awnings. Trees below a high deck can still grow underneath it.
+        let bounds: Vec<_> = crate::landscape::field_parts()
+            .map(|(points, _)| {
+                let mut bound = [0f32; 3];
+                for p in points.chunks_exact(16) {
+                    let [u, v, h] =
+                        [0, 4, 8].map(|i| f32::from_le_bytes(p[i..i + 4].try_into().unwrap()));
+                    bound[0] = bound[0].max(u.abs());
+                    bound[1] = bound[1].max(v.abs());
+                    bound[2] = bound[2].min(h);
+                }
+                bound
+            })
+            .collect();
+        for d in crate::landscape::scenery() {
+            let (id, [x, y, z], [w, depth, h], yaw) = d.item.placement();
+            match id {
+                15 => reserve(x, y, 0., 1.59, 1.59, Clearance::Bed),
+                52 => reserve(x, y, yaw, 8.64 * w, 0.6, Clearance::Crown(z - 8.)),
+                29 | 36 | 39 | 53 | 54 | 58 | 78 | 85 | 86 => {
+                    let [u, v, t] = bounds[id];
+                    reserve(x, y, yaw, u * w, v * depth, Clearance::Crown(z + t * h));
+                }
+                73 | 84 | 94 if (world::ground(x, y) - z).abs() < 0.55 => {
+                    reserve(x, y, yaw, 0.6, 0.55, Clearance::Bed)
+                }
+                90..=93 if (world::ground(x, y) - z).abs() < 0.4 => {
+                    reserve(x, y, yaw, 1.12 * w, 1.12 * w, Clearance::Trunk)
+                }
+                _ => {}
+            }
+        }
+        plots
+    });
+    plots[row(y) * CELLS + column(x)].iter().any(|p| {
+        let margin = match (tree, p.keep) {
+            (true, Clearance::Trunk) => 0.64 * size,
+            (true, Clearance::Crown(bottom)) if z + 4.7 * size < bottom => return false,
+            (true, _) => 2.63 * size,
+            (false, Clearance::Bed) => r * 0.92,
+            _ => return false,
+        };
+        let (dx, dy) = (x - p.x, y - p.y);
+        (dx * p.c - dy * p.s).abs() < p.half + margin
+            && (dx * p.s + dy * p.c).abs() < p.depth + margin
+    })
+}
+
 fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut seed: Seeds) {
     let edge = world::path(x, y);
     let tree = id == TREE;
@@ -116,6 +217,9 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
     };
     let size = size.min((edge + 0.32) / radius);
     let r = (size * radius).max(0.2);
+    if planted_over_fixture([x, y, z], tree, size, r) {
+        return;
+    }
     let dx = world::ground(x + r, y);
     let nx = world::ground(x - r, y);
     let dy = world::ground(x, y + r);
@@ -443,5 +547,92 @@ mod tests {
         }
         assert!(peak < 7200, "budget exhausted at {peak}");
         assert_eq!(plants(0., 0.), start);
+    }
+
+    #[test]
+    fn trees_clear_lamps_rails_and_gantries() {
+        use exact_game_core::math::sin_cos;
+        let fixtures: Vec<_> = crate::landscape::scenery()
+            .iter()
+            .filter(|d| matches!(d.id, 52 | 53) || (d.id == 54 && d.item.placement().2[0] > 1.6))
+            .map(|d| d.item.placement())
+            .collect();
+        let mut count = 0;
+        trees(|tree| {
+            count += 1;
+            let (_, [x, y, _], [k, _, _], ..) = tree.placement();
+            for &(id, [u, v, _], [w, _, _], a) in &fixtures {
+                if (x - u).abs() > 21. || (y - v).abs() > 21. {
+                    continue;
+                }
+                let (s, c) = sin_cos(a);
+                let (dx, dy) = (x - u, y - v);
+                let (reach, half, depth) = match id {
+                    52 => (2.4 * k, 8.64 * w, 0.45),
+                    53 => (0.54 * k, 2.16, 0.12),
+                    _ => (2.4 * k, 4. * w, 2.16),
+                };
+                assert!(
+                    (dx * c - dy * s).abs() > half + reach
+                        || (dx * s + dy * c).abs() > depth + reach,
+                    "tree through fixture {id} at {x},{y}"
+                );
+            }
+        });
+        assert!(count > 1700, "too few trees left, {count}");
+    }
+
+    #[test]
+    fn no_understory_grows_inside_the_stall_foundations() {
+        use exact_game_core::math::sin_cos;
+        let mut plants = Vec::new();
+        for lot in world::lots() {
+            let (s, c) = sin_cos(lot.yaw);
+            for i in -1..=1 {
+                for j in -1..=1 {
+                    for layer in 0..=1 {
+                        grow(
+                            &mut plants,
+                            layer,
+                            i + floor(lot.x / 6.) as i32,
+                            j + floor(lot.y / 6.) as i32,
+                            6.,
+                        );
+                    }
+                }
+            }
+            for p in plants.drain(..) {
+                let dx = p.at[0] - lot.x;
+                let dy = p.at[1] - lot.y;
+                assert!(
+                    (dx * c - dy * s).abs() > lot.width * 0.5 + 0.1
+                        || (dx * s + dy * c).abs() > lot.depth * 0.5 + 0.1,
+                    "sprout inside stall at {},{}",
+                    lot.x,
+                    lot.y
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn trees_no_longer_bury_the_vent_route_board_or_camp() {
+        // The walls themselves were clear, but the branches went straight
+        // through the projecting signs, vents and the canopy of a camp.
+        let targets = [
+            [21.49, 259.24],
+            [482.01, 616.68],
+            [-341.48, 650.77],
+            [379.15, 657.21],
+        ];
+        trees(|tree| {
+            let [x, y, _] = tree.placement().1;
+            assert!(
+                !targets
+                    .iter()
+                    .any(|[u, v]| (x - u).abs() < 0.02 && (y - v).abs() < 0.02),
+                "tree buried a fixture at {x},{y}"
+            );
+        });
     }
 }
