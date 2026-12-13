@@ -94,9 +94,9 @@ fn main() -> Result<(), String> {
         }
         if (frame - first) % step == 0 {
             let state = play.state();
-            eprintln!("{frame}  tick {}  {:.2} {:.2} {:.2}  yaw {:.3} pitch {:.3}  HP {} kit {}/{} shots {}",
+            eprintln!("{frame}  tick {}  {:.2} {:.2} {:.2}  yaw {:.3} pitch {:.3}  HP {} kit {}/{} shots {} round {} kills {}",
                 state.time, state.body.x,state.body.y,state.body.z,state.yaw,state.pitch,
-                state.health,state.weapon,state.power,state.shots);
+                state.health,state.weapon,state.power,state.shots,state.wave,state.kills);
             rgba.write_all(&screen.read(play.frame()?)?)
                 .map_err(error)?;
         }
