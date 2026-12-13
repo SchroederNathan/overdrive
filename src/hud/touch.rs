@@ -318,17 +318,19 @@ impl Hud<'_> {
             use Button::*;
             let [u, v, r] = pad.layout.button(button);
             let (label, tint, ready) = match button {
-                Fire => ("FIRE", GOLD, !s.low_ammo() || s.reload == 0),
+                Fire => ("FIRE", GOLD, s.reload == 0),
                 Jump => ("JUMP", WHITE, true),
                 Dodge => ("DODGE", CYAN, s.body.dodge_cooldown == 0),
                 Slide => ("SLIDE", WHITE, true),
                 Hook => ("GRAPPLE", CYAN, reachable),
+                Power if s.power == 0 => ("POWERS", GOLD, true),
                 Power => (
                     "POWER",
                     illustration::accent(2, s.power as usize),
                     s.power != 0 && s.deploy == 0,
                 ),
-                Swap => ("SWAP", WHITE, s.inventory.count_ones() > 1),
+                Swap if s.inventory.count_ones() == 1 => ("ARSENAL", GOLD, true),
+                Swap => ("SWAP", WHITE, true),
             };
             let on = pad.active(button);
             let tint = if ready { tint } else { COOL };
@@ -357,7 +359,11 @@ impl Hud<'_> {
             } else {
                 None
             };
-            if time.is_some() || s.time < 330 || (button == Power && s.power == 0) {
+            if time.is_some()
+                || s.time < 330
+                || (button == Power && s.power == 0)
+                || (button == Swap && s.inventory.count_ones() == 1)
+            {
                 let caption = time.as_deref().unwrap_or(label);
                 let w = width(18., caption) + 25.;
                 self.slab(u - w * 0.5, v + r - 16., w, 27., INK);

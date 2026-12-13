@@ -378,6 +378,7 @@ impl Hud<'_> {
             0 if n_def == 2 => "UPGRADE INSTALLED DEFENSES TO RANK II",
             0 => "REROLL CHANGES CARDS 1, 5 AND 9",
             1 => "SELECT AN EQUIPPED WEAPON TO UPGRADE",
+            _ if TOUCH => "TAP THE BOLT TO CAST",
             _ => "T   CAST EQUIPPED POWER",
         };
         let feedback = if message.is_empty() { tip } else { message };

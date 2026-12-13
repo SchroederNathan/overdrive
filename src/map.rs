@@ -358,7 +358,11 @@ impl Hud<'_> {
                 16.,
                 col - 35.,
                 CYAN,
-                "HOLD E TO GRAPPLE A SURFACE.",
+                if TOUCH {
+                    "HOLD GRAPPLE TO SWING."
+                } else {
+                    "HOLD E TO GRAPPLE A SURFACE."
+                },
             );
         }
         if empty {
@@ -368,7 +372,11 @@ impl Hud<'_> {
                 17.,
                 col - 36.,
                 COOL,
-                "B   BUILD MODS AND DEFENSE",
+                if TOUCH {
+                    "TAP BUILD TO INSTALL MODS"
+                } else {
+                    "B   BUILD MODS AND DEFENSE"
+                },
             );
         }
         let step = if compact {
@@ -416,7 +424,11 @@ impl Hud<'_> {
                 16.,
                 w - 34.,
                 COOL,
-                "B   BUY GEAR BETWEEN FIGHTS.",
+                if TOUCH {
+                    "TAP BUILD TO BUY GEAR."
+                } else {
+                    "B   BUY GEAR BETWEEN FIGHTS."
+                },
             );
             self.fit(
                 x + w * 0.5,

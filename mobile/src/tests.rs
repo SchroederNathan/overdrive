@@ -207,3 +207,25 @@ fn the_hook_button_aims_and_grips_a_real_cliff() {
     r.run(30);
     assert!(r.state().body.tether.is_none());
 }
+
+#[test]
+fn empty_gesture_slots_open_the_right_store_and_switch_to_the_purchased_action() {
+    for (x, y, tab) in [(1429., 673., 2), (1372., 819., 1)] {
+        let mut r = Run::new();
+        r.tap(x, y);
+        let store = r.run(1);
+        assert!(store.choosing);
+        assert_eq!(store.shop.tab, tab);
+        r.tap(422., 355.);
+        r.tap(1394., 81.);
+        assert!(!r.state().choosing);
+        r.tap(x, y);
+        let s = r.run(1);
+        assert!(!s.choosing);
+        if tab == 2 {
+            assert!(s.deploy > 0 || s.cast.age > 0);
+        } else {
+            assert_eq!(s.weapon, 0);
+        }
+    }
+}

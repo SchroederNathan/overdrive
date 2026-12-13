@@ -110,6 +110,7 @@ impl Overlay {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tap {
     Start,
+    Store(u8),
     Key(&'static str),
     Set(usize, i16),
 }
@@ -143,6 +144,7 @@ pub struct Controls {
     look: [f32; 2],
     axes: [[f32; 2]; 2],
     tap: Option<Tap>,
+    browse: Option<u8>,
     settings: Option<Preferences>,
 }
 
@@ -178,6 +180,7 @@ impl Controls {
             look: [0.; 2],
             axes: [[0.; 2]; 2],
             tap: None,
+            browse: None,
             settings: None,
         }
     }
@@ -223,6 +226,7 @@ impl Controls {
         self.down = 0;
         self.look = [0.; 2];
         self.tap = None;
+        self.browse = None;
         self.overlay.held = 0;
         self.overlay.stick = self.overlay.layout.stick();
         self.overlay.travel = [0.; 2];
@@ -350,7 +354,13 @@ impl Controls {
                 for button in BUTTONS {
                     let [u, v, r] = layout.button(button);
                     if (x - u).hypot(y - v) <= r + 5. {
-                        return Some(Role::Aim(Some(button)));
+                        return Some(match button {
+                            Button::Power if s.power == 0 => Role::Tap(Tap::Store(2)),
+                            Button::Swap if s.inventory.count_ones() == 1 => {
+                                Role::Tap(Tap::Store(1))
+                            }
+                            _ => Role::Aim(Some(button)),
+                        });
                     }
                 }
                 if x < layout.width * 0.42
@@ -422,7 +432,17 @@ impl Controls {
     }
 
     pub fn inputs(&mut self, s: &State) -> Vec<InputKind> {
+        let browse = self.browse.take();
         self.screen(s);
+        if let (Some(tab), Panel::Build(active)) = (browse, self.panel) {
+            if active != tab {
+                self.tap = Some(Tap::Key(if (active + 1) % 3 == tab {
+                    "next"
+                } else {
+                    "dodge"
+                }));
+            }
+        }
         let mut out = Vec::new();
         let mut held = 0;
         let mut travel = [0.; 2];
@@ -470,6 +490,10 @@ impl Controls {
                 out.push(InputKind::Axis(name.into(), axis));
                 self.axes[i] = axis;
             }
+        }
+        if let Some(Tap::Store(tab)) = self.tap {
+            self.browse = Some(tab);
+            self.tap = Some(Tap::Key("build"));
         }
         match self.tap.take() {
             Some(Tap::Key(name)) => {
