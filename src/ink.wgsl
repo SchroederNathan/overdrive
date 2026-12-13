@@ -188,6 +188,29 @@ fn transform(v:Vertex,line:bool)->Painted{
             if model==37.&&id== -4. {
                 p=vec3f(rotate(p.xz-vec2f(0.,13.),tm*.74)+vec2f(0.,13.),p.y).xzy;
             }
+            if model==36. && id< -1. {
+                // The switchboard uses one instance for the case, letters,
+                // arrow and up to three seven-segment digits (art/frontier.py).
+                let part=u32(-id-1.);
+                if part<=21u {
+                    let m=u32(abs(t.params.x));
+                    let place=(part-1u)/7u;
+                    let digit=(m/array<u32,3>(1u,10u,100u)[place])%10u;
+                    let mask=array<u32,10>(63u,6u,91u,79u,102u,109u,125u,7u,127u,111u)[digit];
+                    if (mask & (1u<<((part-1u)%7u)))==0u {color=vec3f(.153,.198,.26);}
+                    if m<100u {
+                        if place==2u {p.x=0.;}else{p.y=p.y*1.36+.333;}
+                    }
+                }else if part==22u && t.params.x<0. {
+                    p=vec3f(p.x,-4.47-p.y,-p.z);
+                    n=vec3f(n.x,-n.y,-n.z);
+                }else if part==24u {
+                    let h=t.at.y+34.*sin(.016*t.at.x)+13.*sin(.041*t.at.x);
+                    if h<150. {color=vec3f(.119,.71,.706);}
+                    if h>=378. {color=vec3f(.871,.325,.114);}
+                    if h>=612. {color=vec3f(.489,.373,.82);}
+                }
+            }
             if model==38. {
                 // The stems sit across the rock bevel. Only the hanging
                 // tips can sway, even on a deep, wide shelf.
@@ -394,6 +417,13 @@ fn sunlight(uv:vec2f)->vec3f {
         let road=mix(earth,earth*.72+vec3f(.167,.15,.175),stoneRoad);
         rgb=mix(road,turf,grass)*light*(tone+detail*fine+courses*1.26*stoneRoad*fine)*sunTint(lightMap.r);
         rgb*=mix(vec3f(.79,.87,1.),vec3f(1.),lightMap.a)*lightMap.a*(1.-.31*wet);
+    }else if model==36. {
+        if id== -25. {
+            let chip=finishAt(o.local.yz*vec2f(.32,.46)).g;
+            rgb=rgb*(1.+chip*.61);
+        }else if id< -1. && o.local.x< -.176 {
+            rgb=c;
+        }
     }else if model==38. && c.g>c.r {
         // Translucent leaves catch sun on both sides of the fold. Grade
         // towards the tips in shade below the shelf.

@@ -65,6 +65,10 @@ impl Item {
         self.0[11] = alpha.clamp(0., 1.) - 1.;
         self
     }
+    #[cfg(test)]
+    pub(crate) fn style(self) -> f32 {
+        self.0[8]
+    }
     pub(crate) fn grade(self) -> [f32; 2] {
         [self.0[9], self.0[10]]
     }

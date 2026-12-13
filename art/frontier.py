@@ -1385,6 +1385,162 @@ def equipment():
         finish()
 
 
+def launch_sign():
+    """Roadside springboard directions, drawn left to right as seen from the lane."""
+    global joint
+    begin("OVERSLOP switchboard")
+
+    def face(outline, front, paint, back=None):
+        area = sum(
+            a * d - b * c for (a, b), (c, d) in zip(outline, outline[1:] + outline[:1])
+        )
+        if area > 0:
+            outline = outline[::-1]
+        if back is None:
+            solid(
+                [(front, y, z) for y, z in outline],
+                [tuple(range(len(outline)))],
+                paint,
+            )
+        else:
+            loft([[(x, y, z) for y, z in outline] for x in [back, front]], paint)
+
+    def rim(w, h, bevel, x, paint, back):
+        face(
+            [
+                (w - bevel, h),
+                (w, h - bevel),
+                (w, bevel - h),
+                (w - bevel, -h),
+                (bevel - w, -h),
+                (-w, bevel - h),
+                (-w, h - bevel),
+                (bevel - w, h),
+            ],
+            x,
+            paint,
+            back,
+        )
+
+    rim(3.25, 1.085, 0.15, -0.085, INK, 0.075)
+    rim(3.19, 1.025, 0.13, -0.096, STEEL, -0.08)
+    joint = 24  # district enamel
+    rim(3.09, 0.925, 0.13, -0.128, "F49A35", -0.094)
+    joint = 0
+    for s in [-1, 1]:
+        for t in [-1, 1]:
+            bracket = [
+                (2.69, 1.07),
+                (3.07, 1.07),
+                (3.235, 0.92),
+                (3.235, 0.56),
+                (3.05, 0.56),
+                (2.96, 0.79),
+                (2.69, 0.86),
+            ]
+            face([(s * y, t * z) for y, z in bracket], -0.166, ALLOY, -0.074)
+            for x, r, paint in [(-0.18, 0.111, INK), (-0.205, 0.077, STEEL)]:
+                tube(
+                    (x, s * 3.042, t * 0.897),
+                    (-0.16, s * 3.042, t * 0.897),
+                    r,
+                    paint,
+                    n=6,
+                )
+    rim(1.529, 0.788, 0.09, -0.151, ALLOY, -0.126)
+    rim(1.482, 0.742, 0.076, -0.167, "101B2D", -0.15)
+
+    # Electrical segments A through G, in groups from units to hundreds.
+    # The shader lights the ones needed for this specific crossing.
+    for digit in range(3):
+        y = 0.32 - 0.678 * digit
+        for i, (u, v) in enumerate(
+            [(0, 2), (1, 1), (1, -1), (0, -2), (-1, -1), (-1, 1), (0, 0)]
+        ):
+            joint = 1 + digit * 7 + i
+            width = 0.209 if not u else 0.241
+            segment = [
+                (-width, 0),
+                (0.069 - width, 0.074),
+                (width - 0.069, 0.074),
+                (width, 0),
+                (width - 0.069, -0.074),
+                (0.069 - width, -0.074),
+            ]
+            face(
+                [
+                    (y + 0.231 * u + (b if u else a), 0.268 * v + (a if u else b))
+                    for a, b in segment
+                ],
+                -0.182,
+                WHITE,
+            )
+
+    joint = 23
+    for s in [-1, 1]:
+        face(
+            [
+                (1.009 + s * a, b)
+                for a, b in [
+                    (0, -0.018),
+                    (0.12, 0.189),
+                    (0.12, -0.51),
+                    (0.252, -0.51),
+                    (0.252, 0.395),
+                    (0.114, 0.395),
+                    (0, 0.173),
+                ]
+            ],
+            -0.182,
+            WHITE,
+        )
+    # Raised launch chevrons above a sprung yellow deck.
+    for z in [0.202, 0.676]:
+        for x, h, paint in [(-0.172, -0.055, INK), (-0.203, 0, "C7FA38")]:
+            face(
+                [
+                    (-2.255 + y, z + d + h)
+                    for y, d in [
+                        (-0.574, -0.428),
+                        (0, 0.044),
+                        (0.574, -0.428),
+                        (0.432, -0.554),
+                        (0, -0.206),
+                        (-0.432, -0.554),
+                    ]
+                ],
+                x,
+                paint,
+                x + 0.047,
+            )
+    box(-0.157, -2.255, -0.635, 0.06, 1.185, 0.245, INK)
+    box(-0.191, -2.255, -0.617, 0.042, 1.091, 0.157, SUN)
+
+    joint = 22  # turn the two arrows together, keeping type upright
+    for center in (1.945, 2.525):
+        for x, k, paint in [(-0.17, 1.104, INK), (-0.201, 1, WHITE)]:
+            face(
+                [
+                    (center + y * k, z * k)
+                    for y, z in [
+                        (-0.361, 0.608),
+                        (-0.039, 0.608),
+                        (0.354, 0),
+                        (-0.039, -0.608),
+                        (-0.361, -0.608),
+                        (0.02, 0),
+                    ]
+                ],
+                x,
+                paint,
+                x + 0.046,
+            )
+    # Seen from the west lane, the positive Y axis reads right to left.
+    points[:] = [(x, -y, z) for x, y, z in points]
+    faces[:] = [tuple(reversed(face)) for face in faces]
+    finish()
+
+
 def landmarks():
     global joint
     begin("Spire cable bridge")
@@ -1417,39 +1573,7 @@ def landmarks():
                 )
     finish()
 
-    begin("OVERSLOP switchboard")
-    # West-facing wall, oriented toward the starting lane.
-    box(0, 0, 0, 0.15, 6.5, 2.17, INK, 0.02)
-    box(-0.083, 0, 0, 0.04, 6.31, 1.98, "E56929")
-    box(-0.112, 0.05, 0.05, 0.04, 6.15, 1.65, "EB812D")
-    for j in (-1, 0, 1):
-        y = 1.03 + j * 1.16
-        for s in (-1, 1):
-            for shift, paint in [(0, COAL), (0.026, HONEY)]:
-                solid(
-                    [
-                        (-0.139 - shift, y - 0.46, 0.72 * s),
-                        (-0.139 - shift, y + 0.14, 0.72 * s),
-                        (-0.139 - shift, y + 0.68, 0),
-                        (-0.139 - shift, y + 0.08, 0),
-                    ],
-                    [(0, 1, 2, 3)],
-                    paint,
-                )
-    box(-0.14, -1.77, 0, 0.035, 2.48, 1.95, INK)
-    for y in (-2.64, -1.96):
-        box(-0.18, y, 0, 0.041, 0.235, 1.44, WHITE)
-    for z in (-0.63, 0.63):
-        box(-0.18, -2.3, z, 0.041, 0.91, 0.21, WHITE)
-    box(-0.18, -1.2, 0.63, 0.041, 0.91, 0.21, WHITE)
-    tube((-0.18, -0.89, 0.64), (-0.18, -1.46, -0.729), 0.124, WHITE, n=5)
-    for y in (-3.08, 3.08):
-        for z in (-0.91, 0.91):
-            tube((-0.2, y, z), (0, y, z), 0.055, STEEL, n=6)
-    # Seen from the west lane, the positive Y axis reads right to left.
-    points[:] = [(x, -y, z) for x, y, z in points]
-    faces[:] = [tuple(reversed(face)) for face in faces]
-    finish()
+    launch_sign()
 
     begin("Wind harvest tower")
     tube((0, 0, -0.21), (0, 0, 13), 0.49, WHITE, 0.22)

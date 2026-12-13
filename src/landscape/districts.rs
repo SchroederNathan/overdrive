@@ -1,6 +1,7 @@
 //! The old pressure network, from the southern intakes to the King's orreries.
 //! The work sites use surveyed ledges. The smaller pieces follow their hosts.
 use super::*;
+use exact_game_core::math::{ceil, round, sqrt};
 use std::f32::consts::{FRAC_PI_2, PI};
 
 // The second Blender library follows the 71 original field meshes.
@@ -72,6 +73,42 @@ pub(super) fn sanctuary(b: &Block) -> bool {
         (b.x == x && b.y == y + 6.)
             || ((b.x - f32::from(u)).abs() <= b.hx && (b.y - f32::from(v)).abs() <= b.hy)
     })
+}
+
+// From in front of a board, +X in the depot frame points right. Choose
+// a real launch along the street, ignoring pads directly behind the wall
+// and those almost straight ahead of the viewer. A negative range turns
+// the chevrons left without mirroring the lettering.
+fn launch_range([x, y, z]: [f32; 3], face: f32, half: f32) -> f32 {
+    let (s, c) = sin_cos(face);
+    let blocked = [-1., 1.].map(|side| {
+        (0..=8).any(|n| {
+            let u = side * (half + n as f32 * 0.56);
+            let v = floor(x + c * u - 2.5 * s, y - s * u - 2.5 * c);
+            v > z - 0.8
+        })
+    });
+    let mut best = f32::INFINITY;
+    let mut range = 0.;
+    for &[u, v, _] in pads() {
+        let (a, b) = (u - x, v - y);
+        let d = sqrt(a * a + b * b);
+        let right = a * c - b * s;
+        let front = -a * s - b * c;
+        if right.abs() < d * 0.35 || front < -d * 0.39 {
+            continue;
+        }
+        let cost = if blocked[usize::from(right > 0.)] {
+            d + 200.
+        } else {
+            d
+        };
+        if cost < best {
+            best = cost;
+            range = round(d).copysign(right);
+        }
+    }
+    range
 }
 
 impl Scenery {
@@ -379,7 +416,7 @@ impl Scenery {
         // can hide the entire face. Survey the apron on both sides and
         // shift within the middle bay before making the sign smaller.
         let exposed = |side: f32, u: f32, half: f32, distances: &[f32]| {
-            let steps = (half * 6.).ceil() as i32;
+            let steps = ceil(half * 6.) as i32;
             let mut drop = z - b.base;
             for i in 0..=steps {
                 let t = u + half * (i as f32 * 2. / steps as f32 - 1.);
@@ -420,16 +457,21 @@ impl Scenery {
         }
         let (sign, shift, half, drop) = panel;
         let face = yaw + if sign < 0. { 0. } else { PI };
-        let height = ((drop - 1.16) / 2.18).clamp(0.48, 1.08).min(half * 0.44);
+        // Preserve the proportions of the digital type on short walls.
+        // Fit inside the clear rectangle, even on the smallest bays.
+        let height = ((drop - 1.16) / 2.18).clamp(0.48, 1.08).min(half * 0.35);
+        let half = half.min(height * 4.);
         let below = ((z - b.base) * 0.45)
             .min(4.1)
             .min(drop - 1.09 * height - 0.64);
-        self.put(
+        let board = at(shift, sign * (ribs + 0.035), -below);
+        self.styled(
             36,
-            at(shift, sign * (ribs + 0.035), -below),
+            board,
             [0.84, half / 3.25, height],
             face - FRAC_PI_2,
-            109.,
+            launch_range(board, face, half),
+            136.,
         );
         self.put(
             40,

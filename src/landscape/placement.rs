@@ -570,6 +570,10 @@ fn all_depot_signs_and_window_sills_are_above_the_hillside() {
             );
         }
         if id == 36 {
+            assert!(
+                (0.86..=1.25).contains(&(w / h)),
+                "distorted lettering at {x},{y} with scale {w}/{h}"
+            );
             // Leave viewing room along the whole sign, even at the lower
             // corners and on the uphill side of a road cut.
             let (s, c) = sin_cos(yaw);
@@ -588,4 +592,32 @@ fn all_depot_signs_and_window_sills_are_above_the_hillside() {
         }
     }
     assert_eq!(count, blocks().iter().filter(|b| b.kind == 1).count());
+}
+
+#[test]
+fn every_board_points_along_the_wall_to_a_real_launch_pad_at_the_printed_distance() {
+    let mut directions = [0; 2];
+    for d in scenery().iter().filter(|d| d.id == 36) {
+        let (_, [x, y, _], _, yaw) = d.item.placement();
+        let (s, c) = sin_cos(yaw);
+        let signed = d.item.style();
+        assert!(
+            (1.0..=999.).contains(&signed.abs()),
+            "missing distance at {x},{y}"
+        );
+        directions[usize::from(signed > 0.)] += 1;
+        assert!(
+            pads().iter().any(|&[u, v, _]| {
+                let (dx, dy) = (u - x, v - y);
+                let dist = exact_game_core::math::sqrt(dx * dx + dy * dy);
+                let right = -dx * s - dy * c;
+                let out = -dx * c + dy * s;
+                (dist - signed.abs()).abs() <= 0.5
+                    && right * signed.signum() >= dist * 0.35
+                    && out >= -dist * 0.4
+            }),
+            "incorrect arrow at {x},{y} for {signed}"
+        );
+    }
+    assert!(directions.into_iter().all(|n| n > 30));
 }
