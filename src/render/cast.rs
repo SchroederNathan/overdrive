@@ -258,7 +258,7 @@ mod tests {
     use crate::landscape;
     #[test]
     fn every_moving_part_has_a_driver_and_hinges_stay_connected() {
-        for kind in [0, 1, 4, 5, 6, 7, 10, 11] {
+        for kind in [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11] {
             let mut b = Bot::default();
             b.kind = kind;
             b.hp = 100;
@@ -307,7 +307,7 @@ mod tests {
             (x, y, span.top_at(x, y).unwrap()),
             (bx, by, world::ground(bx, by)),
         ] {
-            for kind in [5, 6, 10, 11] {
+            for kind in [2, 3, 5, 6, 8, 10, 11] {
                 let mut b = Bot::default();
                 (b.x, b.y, b.z, b.kind, b.yaw) = (x, y, z, kind, 0.81);
                 let links: Vec<_> = joints(kind).collect();

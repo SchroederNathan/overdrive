@@ -109,7 +109,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
         }
         body.p.z+=.124*idle+.386*brace-.216*recoil;
         body.p*=.25;
-    }else if model==0. || model==1. || (model>=4. && model<=7.) || model==10. || model==11. {
+    }else if model<12. && model!=9. {
         body=linkedPose(pos,normal,pigment,t,j);
     }else if model==9. {
         if j==9u {
@@ -167,7 +167,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
             body.color+=weld*(.36+.56*drive);
         }
     }
-    if model==2. || model==3. || model==8. || model>=12. {body.p.y-=.039*hit;}
+    if model>=12. {body.p.y-=.039*hit;}
     return body;
 }
 
