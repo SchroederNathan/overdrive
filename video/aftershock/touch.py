@@ -3,10 +3,11 @@
 Run from the repo root after compiling the native take example. Inputs go
 through the app's actual gesture recognizer, including the shop hit targets.
 """
+
 import math
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 OUT = Path("target/relay/screens")
 SOURCE = Path("video/slipstream")
@@ -31,6 +32,7 @@ def gestures(path, screen, end):
         "KeyE": (7, right - 234, 316),
     }
     lines = []
+
     def event(finger, phase, x, y):
         assert 0 <= x <= width and 0 <= y <= 900, (frame, x, y)
         lines.append(f"{frame} {finger} {phase} {x:.6f} {y:.6f}\n")
@@ -44,7 +46,7 @@ def gestures(path, screen, end):
 
     frame = 0
     tap(width / 2, 632)
-    stick = (edge + 195, 545 - bottom * .55)
+    stick = (edge + 195, 545 - bottom * 0.55)
     held = set()
     moving = False
     tab = None
@@ -57,12 +59,12 @@ def gestures(path, screen, end):
         if kind == "lock":
             continue
         if kind == "motion":
-            dx, dy = (float(n) * .0025 / .0036 for n in args)
+            dx, dy = (float(n) * 0.0025 / 0.0036 for n in args)
             if aim and not (edge + 32 < aim[0] + dx < right - 32 and 40 < aim[1] + dy < 860):
                 event(8, "up", *aim)
                 aim = None
             if aim is None:
-                aim = (min(right - 334, max(width * .56, edge + 38 - dx)), 409)
+                aim = (min(right - 334, max(width * 0.56, edge + 38 - dx)), 409)
                 event(8, "down", *aim)
             aim = (aim[0] + dx, aim[1] + dy)
             event(8, "move", *aim)
@@ -122,13 +124,41 @@ def take(name, device, route, entry, start, stop, step=1):
     touch.write_text(gestures(SOURCE / (route + ".script"), device, stop))
     size = SCREENS[device]
     with (folder / "state.log").open("w") as log:
-        args = ["mobile/target/debug/examples/take", *size, entry, start, stop, step, touch, folder / "sound.f32"]
+        args = [
+            "mobile/target/debug/examples/take",
+            *size,
+            entry,
+            start,
+            stop,
+            step,
+            touch,
+            folder / "sound.f32",
+        ]
         job = subprocess.Popen(list(map(str, args)), stdout=subprocess.PIPE, stderr=log)
-        convert = subprocess.Popen([
-            "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgba",
-            "-video_size", f"{size[0]}x{size[1]}", "-framerate", "60", "-i", "pipe:0",
-            "-threads", "4", "-compression_level", "1", str(folder / "%04d.png"),
-        ], stdin=job.stdout)
+        convert = subprocess.Popen(
+            [
+                "ffmpeg",
+                "-v",
+                "error",
+                "-y",
+                "-f",
+                "rawvideo",
+                "-pixel_format",
+                "rgba",
+                "-video_size",
+                f"{size[0]}x{size[1]}",
+                "-framerate",
+                "60",
+                "-i",
+                "pipe:0",
+                "-threads",
+                "4",
+                "-compression_level",
+                "1",
+                str(folder / "%04d.png"),
+            ],
+            stdin=job.stdout,
+        )
         job.stdout.close()
         if convert.wait() or job.wait():
             raise SystemExit(f"Take {name} failed. fix: check {log.name}")
