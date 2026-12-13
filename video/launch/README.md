@@ -1,6 +1,6 @@
-# Overdrive launch trailer
+# OVERSLOP launch trailer
 
-The [30-second cut](../Overdrive-Launch.mp4) mixes first-person gameplay with choreographed camera moves and an original score. It hides the HUD. The replays below use the normal game camera, HUD and adaptive music. The original cut used the 60 Hz simulation at game revision `129c2b2`. Cloud Run and Oasis swing now aim at surfaces with the free grapple. For the original grapple inputs and exact boss timings below, use the game and replay files together at revision `65486cb`. The current pilot writes a fresh run with its own timing.
+The [30-second cut](../OVERSLOP-Launch.mp4) mixes first-person gameplay with choreographed camera moves and an original score. It hides the HUD. The replays below use the normal game camera, HUD and adaptive music. The original cut used the 60 Hz simulation at game revision `129c2b2`. Cloud Run and Oasis swing now aim at surfaces with the free grapple. For the original grapple inputs and exact boss timings below, use the game and replay files together at revision `65486cb`. The current pilot writes a fresh run with its own timing.
 
 ## Movement and powers
 
@@ -33,7 +33,7 @@ For another take, use its entry, tick count and input file. Set `start_frame` to
 Each encounter starts at entry 0 and follows the [pilot](../../tests/pilot.rs) until the first tick in its `.tail` file. Generate the pilot run once, then replace the inputs from that tick onward. The final take holds the last movement inputs through the explosion so the pilot never opens Build during the shot.
 
 ```sh
-OVERDRIVE_RECORD=1 cargo test --locked --test pilot automatic_rounds_beat_the_king_and_resume_in_the_basin
+OVERSLOP_RECORD=1 cargo test --locked --test pilot automatic_rounds_beat_the_king_and_resume_in_the_basin
 for take in goliath world-breaker crown-sweep; do
   tail_file="video/launch/$take.tail"
   first=$(awk 'NR == 1 { print $1; exit }' "$tail_file")

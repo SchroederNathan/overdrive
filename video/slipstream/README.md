@@ -1,8 +1,8 @@
 # Slipstream
 
-[Watch the 30-second showcase](../Overdrive-Slipstream.mp4) · [Play Overdrive](https://overdrive.nathanschroeder.dev)
+[Watch the 30-second showcase](../OVERSLOP-Slipstream.mp4) · [Play OVERSLOP](https://overslop.nathanschroeder.dev)
 
-The two long traversal shots use uninterrupted first-person input from Overdrive at game revision `6a0994c`. The edit hides the HUD, switches to a choreographed camera for the aerial sweep and boss portraits, and adds speed lines, a brief freeze on the violet vortex and a new [160 BPM score](score.py). Run `uv run video/slipstream/score.py` to render the music alone to `target/slipstream.wav`.
+The two long traversal shots use uninterrupted first-person input from game revision `6a0994c`. The edit hides the HUD, switches to a choreographed camera for the aerial sweep and boss portraits, and adds speed lines, a brief freeze on the violet vortex and a new [160 BPM score](score.py). Run `uv run video/slipstream/score.py` to render the music alone to `target/slipstream.wav`.
 
 ## Replay a route
 
@@ -37,7 +37,7 @@ Flyby matches four recordings of the same camera and movement. Start with the li
 Generate the entry 0 [pilot](../../tests/pilot.rs) once. The [grapple take](king.tail) branches at tick 14417. The closing shot returns to the original run. End the capture at 15146 ticks to hold the last frame with the King still standing.
 
 ```sh
-OVERDRIVE_RECORD=1 cargo test --locked --test pilot automatic_rounds_beat_the_king_and_resume_in_the_basin
+OVERSLOP_RECORD=1 cargo test --locked --test pilot automatic_rounds_beat_the_king_and_resume_in_the_basin
 awk '$1 < 14417' target/pilot/victory.script > target/pilot/king.script
 cat video/slipstream/king.tail >> target/pilot/king.script
 awk '$1 < 15146' target/pilot/victory.script > target/pilot/vortex.script
@@ -54,4 +54,4 @@ awk '$1 < 15146' target/pilot/victory.script > target/pilot/vortex.script
 
 The final camera move begins at 27 seconds. The edit holds frame 15145 for ten extra frames in purple ink, then cuts to the title. The normal replay keeps the first-person view and plays at a constant 60 Hz.
 
-[Original launch trailer](../Overdrive-Launch.mp4) · [Launch replays](../launch/README.md)
+[Original launch trailer](../OVERSLOP-Launch.mp4) · [Launch replays](../launch/README.md)

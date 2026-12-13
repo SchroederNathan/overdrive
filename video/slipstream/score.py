@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy==2.5.5", "scipy==1.18.1"]
 # ///
-"""Render Slipstream, the 160 BPM cue for the Overdrive showcase.
+"""Render Slipstream, the 160 BPM cue for the OVERSLOP showcase.
 
 Run uv run video/slipstream/score.py from the repository root. The output
 in target/slipstream.wav is the stereo music stem before game sounds and Foley.

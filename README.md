@@ -1,10 +1,10 @@
-# Overdrive
+# OVERSLOP
 
-**[Play Overdrive](https://overdrive.nathanschroeder.dev)** · [Watch Slipstream · 30 seconds](video/Overdrive-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
+**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [Cloudflare mirror](https://range-07.pages.dev) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
 
-The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. Overdrive is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
+The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
-[![The Hollow King rising as the gate opens in round 30](docs/overdrive.jpg)](https://overdrive.nathanschroeder.dev)
+[![OVERSLOP — Watch the Slipstream trailer](docs/overslop.jpg)](video/OVERSLOP-Slipstream.mp4)
 
 ## Your first run
 
@@ -16,11 +16,11 @@ Your grapple works from the first jump. Aim at a surface more than 2 m away and 
 
 Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
 
-### Trigger Overdrive
+### Trigger OVERSLOP
 
 Sprint forward, **slide (C)**, **jump (Space)** while you still have speed, then **dodge (Q)** in midair. The three marks above your health fill as you link different moves. Each new move gives you two seconds to add the next one. Repeating a move leaves the timer running.
 
-Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges and launch pads all count. Link any three to trigger **four seconds of Overdrive**. During that window, defeating a machine releases an electric blast that deals 26 damage to enemies within 6 m of it. Cover blocks the blast, and it can trigger once every half-second.
+Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges and launch pads all count. Link any three to trigger **four seconds of OVERSLOP**. During that window, defeating a machine releases an electric blast that deals 26 damage to enemies within 6 m of it. Cover blocks the blast, and it can trigger once every half-second.
 
 ## Build your run
 
@@ -79,6 +79,8 @@ Bosses alternate between two attacks and speed up at half health. The warning na
 
 The World-Breaker replaces Goliath every 20 rounds. The Court takes priority over both, including on round 60. When the seal opens, it carries you into the Hollow Court. Defeat the King and his guard to return to your previous location with your build intact. The run continues until you fall.
 
+![The Hollow King rising as the gate opens in round 30](docs/hollow-king.jpg)
+
 ## Controls
 
 | Input | Action |
@@ -123,8 +125,8 @@ Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](http
 Clone the game and engine into sibling directories. The game uses the Exact3 revision pinned in [Cargo.toml](Cargo.toml).
 
 ```sh
-git clone https://github.com/SchroederNathan/overdrive.git
-cd overdrive
+git clone https://github.com/SchroederNathan/overslop.git
+cd overslop
 git clone https://github.com/expo/exact3.git ../exact3
 git -C ../exact3 checkout --detach e0ab6290b55d9ac5a8e320a0e186b8e9d5104dc2
 (cd ../exact3 && bun install --frozen-lockfile)
@@ -167,7 +169,7 @@ Separate scenarios cover the eight entries, traversal, shop pauses, rejected pur
 For the page lifecycle check, build the unbundled development page first. The input and replay checks also work with the optimized release. Generate fresh input recordings from the same checkout, then run the web checks.
 
 ```sh
-OVERDRIVE_RECORD=1 cargo test --locked --test pilot -- --nocapture
+OVERSLOP_RECORD=1 cargo test --locked --test pilot -- --nocapture
 bun web/check-inputs.mjs
 bun web/check-shell.mjs
 bun web/replay.mjs
@@ -196,7 +198,7 @@ frames=$(cut -d ' ' -f 1 target/pilot/victory.hash)
 cargo run --locked --example capture -- 1280 720 "$frames" target/pilot/victory.script target/game.wav |
   ffmpeg -y -f rawvideo -framerate 60 -pixel_format rgba -video_size 1280x720 -i pipe:0 \
     -vf format=yuv420p -c:v libx264 -crf 17 -preset fast target/game.mp4
-ffmpeg -y -i target/game.mp4 -i target/game.wav -c:v copy -c:a aac -b:a 192k -movflags +faststart target/overdrive.mp4
+ffmpeg -y -i target/game.mp4 -i target/game.wav -c:v copy -c:a aac -b:a 192k -movflags +faststart target/overslop.mp4
 ```
 
 To measure native offscreen rendering on a segment of that run, pass the width, height, starting tick, number of frames and script to the [benchmark](examples/benchmark.rs).
@@ -207,7 +209,7 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 
 ## Art and sound
 
-Overdrive uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then adds painted cracks and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed mesh edges so the ink follows the animation. The [sky shader](src/effects.wgsl) combines four moving cloud layers into sunlit crowns and blue undersides.
+OVERSLOP uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then adds painted cracks and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed mesh edges so the ink follows the animation. The [sky shader](src/effects.wgsl) combines four moving cloud layers into sunlit crowns and blue undersides.
 
 The [power effects](src/powers/visual.rs) and [ability shader](src/abilities.wgsl) follow the [saved cast](src/powers.rs) from the glove to the impact point. They draw the gravity vortex, ground fire and linked lightning. [Enemy strikes](src/enemies/strikes.rs) and [boss warnings](src/enemies/telegraphs.rs) use the attack clocks and target positions from the simulation.
 
@@ -237,6 +239,6 @@ uv run sound/arsenal.py
 uv run sound/score.py
 ```
 
-The [interactive score](src/audio/score.rs) arranges the [launch trailer](video/Overdrive-Launch.mp4) theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during Overdrive and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the Overdrive activation cue.
+The [interactive score](src/audio/score.rs) arranges the [launch trailer](video/OVERSLOP-Launch.mp4) theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during OVERSLOP and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the OVERSLOP activation cue.
 
-The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. Overdrive activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The [Arsenal generator](sound/arsenal.py) adds 24 cues at 12 kHz for the new equipment and titan entrances. The Yellowjacket reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).
+The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. OVERSLOP activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The [Arsenal generator](sound/arsenal.py) adds 24 cues at 12 kHz for the new equipment and titan entrances. The Yellowjacket reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).

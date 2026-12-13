@@ -1,6 +1,6 @@
 # This game
 
-Overdrive is an open-world first-person roguelike built as an external game for Expo Exact3.
+OVERSLOP is an open-world first-person roguelike built as an external game for Expo Exact3.
 See README.md for the endless arena, controls, asset generation and replay capture.
 The native and web entry points are `src/main.rs` and `web/index.html`. The 60 Hz simulation in
 `src/sim.rs` uses `src/motion.rs` for traversal and `src/world.rs` for the basin.
@@ -45,7 +45,7 @@ exposure and motion in the offscreen screenshots and lighting diagnostics in `ta
 
 The pilot in `tests/pilot.rs` drives native keyboard and mouse events through three builds,
 including the first and second visits to the Court. Run
-`OVERDRIVE_RECORD=1 cargo test --locked --test pilot -- --nocapture` to write replay scripts
+`OVERSLOP_RECORD=1 cargo test --locked --test pilot -- --nocapture` to write replay scripts
 under `target/pilot/`. The default victory recording reaches round 31. With a fresh unbundled
 development page, `bun web/check-inputs.mjs` checks WebAssembly input, `bun web/check-shell.mjs`
 checks the page lifecycle and touch controls, and `bun web/replay.mjs` compares the recorded
