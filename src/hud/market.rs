@@ -305,8 +305,11 @@ impl Hud<'_> {
         let tip = match index {
             0 if supply => "SERVICES RESTOCK EACH ROUND",
             0 => "FRESH MODS AFTER EACH ROUND",
-            1 => "X   SWAP    /    SELECT EQUIPPED TO UPGRADE",
+            1 => "SELECT AN EQUIPPED WEAPON TO UPGRADE",
             2 => "T   CAST EQUIPPED POWER",
+            3 if s.defense.count() == 2 && !s.defense.rank.contains(&1) => {
+                "MAX RANK    /    SERVICES RESTOCK EACH ROUND"
+            }
             3 if s.defense.count() == 2 => "SLOTS FULL    /    UPGRADE OR BUY SUPPLIES",
             _ => "PICK TWO FOR THIS RUN    /    30 SHIELD CAP",
         };

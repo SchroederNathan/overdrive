@@ -1,5 +1,5 @@
 //! Defense uses paired health and shield rows, with one service on each.
-//! At rank I, keep today's benefit visible alongside the upgrade preview.
+//! At rank I, keep the current benefit visible alongside the upgrade preview.
 use super::*;
 use crate::build::defense::*;
 
@@ -211,7 +211,7 @@ impl Hud<'_> {
                 &format!("II   {}", card.detail),
             );
         }
-        let action = if available {
+        let action = if card.price > 0 && card.status != "SOLD" {
             format!("{}    {} CR", card.status, card.price)
         } else {
             card.status.to_string()

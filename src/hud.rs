@@ -939,11 +939,11 @@ mod tests {
 
     #[test]
     fn map_fits_all_boss_rounds_and_full_inventory() {
-        let mut s = State::default();
-        s.map = true;
         let mut items = Vec::new();
         for aspect in [16. / 9., 4. / 3., 980. / 900., 1., 9. / 16.] {
             for mask in [0, 0b1010_1001, u32::MAX] {
+                let mut s = State::default();
+                s.map = true;
                 for wave in [0, 1, 4, 5, 10, 20, 30, 101] {
                     s.wave = wave;
                     s.horde.spawn(wave, [0.; 3], 74);
