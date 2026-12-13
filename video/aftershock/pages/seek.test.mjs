@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import worker from './_worker.js';
+import { trailer } from './ranges.mjs';
 
 // Workerd attaches a known byte count to a stream. Check that contract in Node.
 globalThis.FixedLengthStream = class extends TransformStream {
@@ -19,7 +19,8 @@ globalThis.FixedLengthStream = class extends TransformStream {
 
 const movie = 'https://overslop.nathanschroeder.dev/trailer/aftershock.mp4';
 const data = Uint8Array.from({ length: 160 }, (_, i) => i);
-function serve(range, { method = 'GET', match, type = 'video/mp4', status = 200 } = {}) {
+const worker = trailer({ [new URL(movie).pathname]: data.length });
+function serve(range, { method = 'GET', match, type = 'video/mp4', status = 200, noLength = false } = {}) {
   const headers = new Headers();
   if (range) headers.set('Range', range);
   if (match) headers.set('If-Range', match);
@@ -30,6 +31,7 @@ function serve(range, { method = 'GET', match, type = 'video/mp4', status = 200 
       controller.close();
     },
   }), { status, headers: { 'Content-Type': type, 'Content-Length': String(data.length), ETag: '"cut"' } });
+  if (noLength) asset.headers.delete('Content-Length');
   return worker.fetch(request, { ASSETS: { fetch: async () => asset } });
 }
 
@@ -37,6 +39,13 @@ test('only the two MP4s invoke the Pages function', () => {
   const routes = JSON.parse(readFileSync(new URL('_routes.json', import.meta.url)));
   assert.deepEqual(routes.include, ['/trailer/aftershock.mp4', '/trailer/aftershock-av1.mp4']);
   assert.deepEqual(routes.exclude, []);
+});
+
+test('Pages can omit Content-Length on an ASSETS read', async () => {
+  const res = await serve('bytes=0-1', { noLength: true });
+  assert.equal(res.status, 206);
+  assert.equal(res.headers.get('Content-Range'), 'bytes 0-1/160');
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()), data.slice(0, 2));
 });
 
 test('two-byte media probes, open ends, suffixes and seeks across chunk boundaries', async () => {

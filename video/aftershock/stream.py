@@ -43,6 +43,21 @@ def validate(path, codec, height):
     print(path.name, size, "bytes")
 
 
+def pages():
+    """Publish the player and pin both movie sizes for seeking on Pages."""
+    shutil.copyfile(ROOT / "docs/aftershock.jpg", OUT / "poster.jpg")
+    for name in ("index.html", "sound.vtt"):
+        shutil.copyfile(Path(__file__).with_name(name), OUT / name)
+    source = Path(__file__).with_name("pages")
+    routes = source / "_routes.json"
+    shutil.copyfile(routes, OUT.parent / routes.name)
+    paths = json.loads(routes.read_text())["include"]
+    sizes = {url: (OUT.parent / url.lstrip("/")).stat().st_size for url in paths}
+    worker = (source / "ranges.mjs").read_text() + f"\nexport default trailer({json.dumps(sizes)});\n"
+    (OUT.parent / "_worker.js").write_text(worker)
+    print(OUT.parent)
+
+
 def build():
     OUT.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
@@ -74,10 +89,7 @@ def build():
         validate(av1, "av1", 1080)
         for movie in (avc, av1):
             movie.replace(OUT / movie.name)
-    shutil.copyfile(ROOT / "docs/aftershock.jpg", OUT / "poster.jpg")
-    for name in ("index.html", "sound.vtt"):
-        shutil.copyfile(Path(__file__).with_name(name), OUT / name)
-    print(OUT)
+    pages()
 
 
 if __name__ == "__main__":
