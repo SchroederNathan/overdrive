@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0d1d">
+  <title>Aftershock — OVERSLOP launch trailer</title>
+  <meta name="description" content="Ride the wall at Oasis Falls, vault Rust Ridge and face the Hollow King. Watch the OVERSLOP launch trailer on web, iOS and Android.">
+  <link rel="canonical" href="https://overslop.nathanschroeder.dev/trailer/">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
+  <meta property="og:type" content="video.other">
+  <meta property="og:site_name" content="OVERSLOP">
+  <meta property="og:title" content="Aftershock — OVERSLOP launch trailer">
+  <meta property="og:description" content="From the airships of Cloud-Reach to the gates of the Hollow Court. Watch the 31.5-second trailer.">
+  <meta property="og:url" content="https://overslop.nathanschroeder.dev/trailer/">
+  <meta property="og:image" content="https://overslop.nathanschroeder.dev/trailer/poster.jpg">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="OVERSLOP on a desktop monitor and two phones under a violet eclipse">
+  <meta property="og:video" content="https://overslop.nathanschroeder.dev/trailer/aftershock.mp4">
+  <meta property="og:video:type" content="video/mp4">
+  <meta property="og:video:width" content="1280">
+  <meta property="og:video:height" content="720">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://overslop.nathanschroeder.dev/trailer/poster.jpg">
+  <style>
+    :root { color-scheme: dark; --paper: #fff7dc; --gold: #ffce35; --ink: #080a14; --ice: #5ee9fe; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+               max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      color: var(--paper);
+      background: radial-gradient(#07081888 1.1px, transparent 1.3px) 0 0 / 5px 5px,
+        linear-gradient(113deg, transparent 10%, #28e2ff14 10% 10.2%, transparent 10.2% 11%, #16456138 11% 17%, transparent 17%),
+        radial-gradient(ellipse at 88% 15%, #462252, transparent 66%),
+        radial-gradient(ellipse at 10% 93%, #0b3951, transparent 60%), #0b0d1d;
+      font: 700 15px/1.4 system-ui, sans-serif;
+    }
+    main { width: min(100%, 1440px, max(600px, (100svh - 180px) * 16 / 9)); min-width: 0; }
+    header, footer, h1, a { display: flex; align-items: center; }
+    header, footer { justify-content: space-between; gap: 12px; }
+    header { padding: 0 5px 18px 0; }
+    h1, .play { font: 1000 italic clamp(26px, 5vw, 52px)/.97 Impact, "Arial Narrow", system-ui, sans-serif;
+      letter-spacing: .005em; word-spacing: .11em; margin: 0; text-transform: uppercase; }
+    h1 { gap: .34em; text-shadow: 2px 3px var(--ink); }
+    h1 img { width: 1.3em; height: 1.3em; border-radius: .2em; }
+    small { color: var(--gold); display: block; font: 850 .31em/1.55 system-ui, sans-serif; letter-spacing: .15em; }
+    a { color: inherit; text-decoration: none; min-height: 44px; gap: .5em; }
+    a:hover, a:focus-visible { color: var(--ice); }
+    a:focus-visible, video:focus-visible { outline: 3px solid var(--ice); outline-offset: 5px; }
+    .play { padding: .64em 1.15em; font-size: clamp(15px, 2.1vw, 24px); background: var(--gold);
+      color: var(--ink); transform: skewX(-13deg); box-shadow: 4px 4px var(--ink); }
+    .play > span { transform: skewX(13deg); white-space: nowrap; }
+    .play:hover, .play:focus-visible { color: var(--ink); background: var(--ice); }
+    .play::after { content: ""; width: .8em; height: .84em; background: repeating-linear-gradient(90deg, currentColor 0 24%, transparent 24% 38%); }
+    video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; background: var(--ink);
+      box-shadow: 0 0 0 4px var(--ink), 0 -7px var(--gold), 0 7px #9941cc, 0 15px 40px #0406126b; }
+    footer { margin-top: 12px; flex-wrap: wrap; gap: 0 16px; font-size: clamp(12px, 1.65vw, 15px); }
+    footer svg { width: 1.25em; height: 1.25em; color: var(--gold); }
+    @media (max-width: 540px) {
+      body { padding-inline: max(12px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-right)); }
+      header { padding-bottom: 22px; }
+      h1 { font-size: clamp(21px, 6vw, 29px); }
+      h1 img { display: none; }
+      small { font-size: 9px; }
+      .play { padding-inline: .84em; font-size: 14px; }
+      .long { display: none; }
+    }
+    @media (max-width: 360px) {
+      small { letter-spacing: .08em; }
+      footer { gap: 0 6px; }
+      footer svg { display: none; }
+    }
+    @media (orientation: landscape) and (max-height: 520px) {
+      body { padding-block: 6px; }
+      main { width: min(100%, (100svh - 122px) * 16 / 9); }
+      header { padding-bottom: 12px; }
+      h1 { font-size: 24px; }
+      .play { font-size: 15px; }
+      footer { margin-top: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1><img src="/web/icon.svg" alt=""><span><small>OVERSLOP &nbsp;/&nbsp; Launch trailer</small>Aftershock</span></h1>
+      <a class="play" href="/" aria-label="Play OVERSLOP"><span>Play<span class="long"> OVERSLOP</span></span></a>
+    </header>
+    <video controls playsinline preload="metadata" width="1920" height="1080"
+           aria-label="Aftershock, the OVERSLOP launch trailer" poster="poster.jpg">
+      <source src="aftershock-av1.mp4" type='video/mp4; codecs="av01.0.09M.08, mp4a.40.2"'>
+      <source src="aftershock.mp4" type="video/mp4">
+      <track kind="captions" src="sound.vtt" srclang="en" label="English sound cues">
+      <a href="aftershock.mp4">Watch the MP4</a>
+    </video>
+    <footer>
+      <a href="https://raw.githubusercontent.com/SchroederNathan/overslop/main/video/OVERSLOP-Aftershock.mp4">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M12 2v13m-6-6 6 6 6-6M3 16v5h18v-5"/></svg>
+        Download 1080p
+      </a>
+      <a href="https://github.com/SchroederNathan/overslop/tree/main/video/aftershock">Making of
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg>
+      </a>
+    </footer>
+  </main>
+</body>
+</html>
