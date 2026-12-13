@@ -18,6 +18,19 @@ assert.match(html, /<canvas[^>]+aria-label="OVERSLOP\./);
 assert.doesNotMatch(html, /open cache|near a cache|deploy field/i);
 assert.match(html, /data-key="KeyB">Build</);
 assert.match(html, /data-key="KeyT">Power</);
+// Social crawlers read the original head without executing the game.
+const site = 'https://overslop.nathanschroeder.dev/';
+const social = tag => html.match(new RegExp(`(?:name|property)="${tag}" content="([^"]+)"`))?.[1];
+assert.equal(social('og:url'), site);
+assert.equal(social('og:title'), page.title);
+assert.equal(social('og:image'), site + 'web/overslop.jpg');
+assert.equal(social('twitter:image'), social('og:image'));
+assert.equal(social('twitter:card'), 'summary_large_image');
+assert.deepEqual([social('og:image:width'), social('og:image:height')], ['1200', '630']);
+for (const path of ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/overslop.jpg']) {
+  assert.ok(page.files.includes(path) && html.includes('/' + path));
+  assert.deepEqual(readFileSync(new URL('dist/' + path, import.meta.url)), readFileSync(new URL('../' + path, import.meta.url)));
+}
 const { encode, decode, encodedSize } = await import('./dist/wire.mjs');
 const { actions, publications, messagesIn } = await import('./dist/schema.mjs');
 assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab');
