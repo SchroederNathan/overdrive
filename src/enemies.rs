@@ -56,6 +56,30 @@ pub struct Horde {
     hazard: Option<boss::Hazard>,
 }
 
+// The round-robin order is already the tiebreaker. Only insert live
+// machines, at most 24, and preserve that order within each sequence.
+fn attack_order<'a>(
+    pack: &[Bot; CAPACITY],
+    first: usize,
+    turn: bool,
+    order: &'a mut [usize; CAPACITY],
+) -> &'a [usize] {
+    let mut count = 0;
+    for i in (first..CAPACITY).chain(0..first) {
+        if pack[i].hp == 0 {
+            continue;
+        }
+        let mut at = count;
+        while turn && at > 0 && pack[order[at - 1]].sequence > pack[i].sequence {
+            order[at] = order[at - 1];
+            at -= 1;
+        }
+        order[at] = i;
+        count += 1;
+    }
+    &order[..count]
+}
+
 /// Keep the simulation independent of screen size. Protect the entire
 /// forward half-space, including the crown of a tall bot behind cover.
 #[derive(Clone, Copy)]
@@ -529,20 +553,13 @@ impl Horde {
             .iter()
             .filter(|b| b.hp > 0 && (b.kind >= 12 || b.charge > 1))
             .count();
-        let first = usize::from(self.next);
+        let first = usize::from(self.next) % CAPACITY;
         let pressure = pack.iter().find(|b| b.hp > 0).map_or(0, |b| b.pressure);
         let mut turn = reserved < 3 + (pressure / 10).min(3) as usize;
-        let mut order: [usize; CAPACITY] = std::array::from_fn(|i| (first + i) % CAPACITY);
         // A slow climber gets priority over a skirmisher already on its
         // third pass. Break ties in the saved round-robin order.
-        if turn {
-            order.sort_unstable_by_key(|&i| (pack[i].sequence, (CAPACITY + i - first) % CAPACITY));
-        }
-        for i in order {
+        for &i in attack_order(&pack, first, turn, &mut [0; CAPACITY]) {
             let b = &mut self.bots[i];
-            if b.hp == 0 {
-                continue;
-            }
             b.flash = b.flash.saturating_sub(1);
             b.strike = b.strike.saturating_sub(1);
             b.freeze = b.freeze.saturating_sub(1);
@@ -1299,6 +1316,37 @@ mod tests {
         h.bots[0] = unit(2, 0., 12.);
         h.bots[1] = unit(2, 0., 6.);
         h
+    }
+
+    #[test]
+    fn attack_order_matches_sequence_then_rotating_slot() {
+        let mut pack = [Bot::default(); CAPACITY];
+        for seed in 0..48u32 {
+            for (i, b) in pack.iter_mut().enumerate() {
+                let x = draw(seed * 31 + i as u32);
+                b.hp = u32::from(seed > 0 && (seed <= 2 || !x.is_multiple_of(3)));
+                b.sequence = match seed {
+                    1 => u32::MAX,
+                    2 => (CAPACITY - i) as u32,
+                    _ => (x >> 8) % 5,
+                };
+            }
+            for first in 0..CAPACITY {
+                let mut expected: Vec<_> = (first..CAPACITY)
+                    .chain(0..first)
+                    .filter(|&i| pack[i].hp > 0)
+                    .collect();
+                for turn in [false, true] {
+                    if turn {
+                        expected.sort_by_key(|&i| pack[i].sequence);
+                    }
+                    assert_eq!(
+                        attack_order(&pack, first, turn, &mut [0; CAPACITY]),
+                        expected
+                    );
+                }
+            }
+        }
     }
 
     #[test]
