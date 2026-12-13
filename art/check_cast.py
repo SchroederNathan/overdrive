@@ -49,6 +49,43 @@ for actor in actors:
     assert all(
         len(v.groups) == 1 and v.groups[0].weight == 1 for v in mesh.data.vertices
     )
+    # A stray fitting can be perfectly weighted to the wrong side. Check
+    # the mirrored groups and make sure every shoe owns only parts of a foot.
+    spans = {group.name: [] for group in mesh.vertex_groups}
+    for point in mesh.data.vertices:
+        spans[mesh.vertex_groups[point.groups[0].group].name].append(point.co)
+    for name, pts in spans.items():
+        if name.startswith(("Boot.", "Paw.")):
+            assert max(p.z for p in pts) < 0.19, (
+                actor.name,
+                name,
+                "high fitting on a shoe",
+            )
+        if name.startswith(
+            (
+                "Hook.",
+                "Antenna.",
+                "Fang.",
+                "Eye.",
+                "Calf.",
+                "Thigh.",
+                "Boot.",
+                "Wrist.",
+                "Fingers.",
+            )
+        ):
+            peer = name.split(".")[0] + ".1"
+            assert len(pts) == len(spans[peer]), (
+                actor.name,
+                name,
+                "asymmetric attachment",
+            )
+            sign = int(name.split(".")[1])
+            assert all(p.x * sign >= -0.001 for p in pts), (
+                actor.name,
+                name,
+                "crossed attachment",
+            )
 before = {}
 for frame in (1, 48, 115, 160, 174, 207):
     scene.frame_set(frame)

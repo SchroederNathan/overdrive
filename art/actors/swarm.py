@@ -159,6 +159,7 @@ def leg(r, s, slot, hip, knee, ankle, w, coating, edge, phase, dir=(0, 1, 0)):
         coating if r.kind == 5 else STEEL,
         PEARL if r.kind != 5 else COPPER,
     )
+    r.use()
 
 
 def hermit():
@@ -650,6 +651,7 @@ def coil():
     )
     ball((0, 0.304, 0.381), (0.154, 0.13, 0.127), BLUE, 10, 5)
     for s in SIDES:
+        r.use(head)
         for j in range(3):
             lamp(
                 (
