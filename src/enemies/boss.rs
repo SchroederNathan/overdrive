@@ -38,7 +38,7 @@ fn direction(angle: f32) -> Vec2 {
 
 impl Hazard {
     fn lock(b: &Bot) -> Self {
-        let second = b.sequence.is_multiple_of(2);
+        let second = b.alternate();
         let pattern = match (b.kind, second) {
             (12, false) => Pattern::Quake,
             (12, true) => Pattern::Fault,

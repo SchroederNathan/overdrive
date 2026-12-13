@@ -154,6 +154,11 @@ impl Bot {
         }
     }
 
+    /// Both the windup pose and the floor hazard read this same selection.
+    pub(crate) fn alternate(&self) -> bool {
+        self.kind >= 12 && self.sequence.is_multiple_of(2)
+    }
+
     pub fn animation(&self) -> [f32; 4] {
         // The first atlas float stores exact integers. Keep charge, freeze and
         // burn separate: the fragment pass uses these for its status effects.

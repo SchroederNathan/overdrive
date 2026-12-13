@@ -820,17 +820,20 @@ pub(crate) fn span_below(x: f32, y: f32, high: f32) -> Option<(&'static Span, f3
 }
 
 impl Span {
+    pub(crate) fn half_width(&self) -> f32 {
+        if self.arch() {
+            0.115 * self.depth
+        } else {
+            0.83
+        }
+    }
+
     pub(crate) fn top_at(&self, x: f32, y: f32) -> Option<f32> {
         let [cx, cy, z] = self.center;
         let [u, v] = self.axis;
         let (dx, dy) = (x - cx, y - cy);
         let across = dy * u - dx * v;
-        let half_width = if self.arch() {
-            0.115 * self.depth
-        } else {
-            0.83
-        };
-        if across.abs() > half_width {
+        if across.abs() > self.half_width() {
             return None;
         }
         let t = (dx * u + dy * v) / self.half;

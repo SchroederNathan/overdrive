@@ -6,7 +6,7 @@ use crate::{enemies::Bot, State};
 use exact_game_core::math::{Pose, Quat, Vec2, Vec3};
 
 const LINKS: usize = 32;
-const JOINT: usize = 84;
+const JOINT: usize = 120;
 const RIG: usize = 4 + LINKS * JOINT;
 const ROWS: usize = 3 * 16;
 pub(super) const BUDGET: u64 = (32 * LINKS * ROWS) as u64;
@@ -30,6 +30,9 @@ struct Joint {
     draw: Vec3,
     release: Vec3,
     spin: Vec3,
+    second: Vec3,
+    follow: Vec3,
+    entry: Vec3,
     hz: f32,
     phase: f32,
 }
@@ -48,6 +51,9 @@ impl Joint {
             spin: p(64),
             hz: f(76),
             phase: f(80),
+            second: p(84),
+            follow: p(96),
+            entry: p(108),
         }
     }
 }
@@ -99,6 +105,7 @@ struct Walk<'a> {
     pace: f32,
     slope: Quat,
     supported: bool,
+    deck: Option<&'static crate::world::Span>,
 }
 
 impl Walk<'_> {
@@ -125,8 +132,23 @@ impl Walk<'_> {
         if self.supported {
             // Query each toe independently. Bound the search to this storey
             // so a foot beneath a bridge never snaps through its deck.
-            let d = Vec2::new(sole.x, sole.y).rotate(-b.yaw) * h;
-            let expected = b.z + sole.z * h;
+            let mut d = Vec2::new(sole.x, sole.y).rotate(-b.yaw) * h;
+            let mut expected = b.z + sole.z * h;
+            if let Some(span) = self.deck {
+                // Pull a wide stance inboard on cable decks, keeping the
+                // travel along the span. A titan's base stance can be wider
+                // than an entire stone bridge.
+                let [x, y, _] = span.center;
+                let axis = Vec2::new(span.axis[0], span.axis[1]);
+                let normal = Vec2::new(-axis.y, axis.x);
+                let p = Vec2::new(b.x - x, b.y - y) + d;
+                let across = p.dot(normal);
+                let limit = (span.half_width() - h * 0.045).max(span.half_width() * 0.56);
+                d += normal * (across.max(-limit).min(limit) - across);
+                let local = d.rotate(b.yaw) / h;
+                (sole.x, sole.y) = (local.x, local.y);
+                expected = span.top_at(b.x + d.x, b.y + d.y).unwrap_or(expected);
+            }
             let (z, grade) = contact::surface(b.x + d.x, b.y + d.y, expected + 0.146 * h, h * 0.49);
             if (z - expected).abs() < 0.146 * h {
                 sole.z = (z - b.z) / h;
@@ -180,8 +202,18 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
     let packed = item.0[8] as u32;
     let stride = ((packed >> 8) & 255) as f32 * (std::f32::consts::TAU / 256.);
     let speed = ((packed >> 16) & 31) as f32 / 31.;
-    let draw = crate::arena::ease(item.0[9], 0.04, 0.96);
-    let release = b.strike as f32 / 9.;
+    use crate::arena::ease;
+    // Uncoil just before contact, then let the saved recovery clock
+    // return the limb to rest. Both sides of the impact join at 1.0.
+    let windup = item.0[9];
+    let uncoil = ease(windup, 0.82, 1.);
+    let draw = ease(windup, 0.025, 0.676) * (1. - uncoil);
+    let release = uncoil.max(ease(b.strike as f32, 0., 9.));
+    let entry = if b.kind == 14 {
+        1. - ease(arrival, 29., 102.)
+    } else {
+        1. - ease(arrival, 12., 42.)
+    };
     let impact = b.flash as f32 / 6.;
     let grade = Vec2::new(item.0[5], item.0[6]).rotate(b.yaw);
     let mut root = Pose::IDENTITY;
@@ -194,6 +226,12 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
         stride,
         pace: speed,
         slope: root.rotation,
+        deck: if walks {
+            crate::world::span_below(b.x, b.y, b.z + 0.04)
+                .and_then(|(span, z)| ((b.z - z).abs() < 0.04).then_some(span))
+        } else {
+            None
+        },
         supported: walks
             && !b.climbing()
             && (b.z - contact::surface(b.x, b.y, b.z, b.height()).0).abs() < 0.04,
@@ -227,10 +265,16 @@ fn solve(b: &Bot, item: Item, tm: f32, arrival: f32) -> [Pose; LINKS] {
             continue;
         }
         let oscillation = (j.hz * tm + j.phase).sin() * (1. - 0.8 * draw);
+        let (ready, finish) = if b.alternate() {
+            (j.second, j.follow)
+        } else {
+            (j.draw, j.release)
+        };
         let mut a = j.idle * oscillation
             + j.step * ((stride + j.phase).sin() * speed)
-            + j.draw * draw
-            + j.release * release
+            + ready * draw
+            + finish * release
+            + j.entry * entry
             + j.spin * tm;
         if i == 0 && b.kind != 9 {
             a.x += 0.146 * impact;
@@ -261,7 +305,18 @@ pub(super) fn record(s: &State, slot: usize, b: &Bot, id: usize, buf: &mut Vec<u
         return item;
     }
     let tm = (s.time as f32 + fall::elapsed(s)) / 60. + slot as f32 * 0.529;
-    let rows = solve(b, item, tm, s.round_age as f32);
+    // The Court already rose during the rail shot. Do not replay the
+    // entrance when round_age starts after the camera hands back.
+    let age = if b.kind == 14 {
+        if s.gate == 0 {
+            crate::arena::HANDOFF
+        } else {
+            s.gate.saturating_sub(crate::arena::REVEAL)
+        }
+    } else {
+        s.round_age
+    };
+    let rows = solve(b, item, tm, age as f32);
     item.0[5] = (buf.len() / 16) as f32;
     for pose in &rows[..n] {
         let t = pose.translation;
@@ -279,7 +334,7 @@ mod tests {
     use crate::landscape;
     #[test]
     fn every_moving_part_has_a_driver_and_hinges_stay_connected() {
-        for kind in 0..12 {
+        for kind in 0..14 {
             let mut b = Bot::default();
             b.kind = kind;
             b.hp = 100;
@@ -323,12 +378,15 @@ mod tests {
             span.center[0] + u * span.half * 0.53,
             span.center[1] + v * span.half * 0.53,
         );
+        let plank = world::spans().iter().find(|s| !s.arch()).unwrap();
+        let [cx, cy, _] = plank.center;
         let (bx, by) = (-16.80288, 8.869231);
         for (x, y, z) in [
             (x, y, span.top_at(x, y).unwrap()),
+            (cx, cy, plank.top_at(cx, cy).unwrap()),
             (bx, by, world::ground(bx, by)),
         ] {
-            for kind in [2, 3, 5, 6, 8, 10, 11] {
+            for kind in [2, 3, 5, 6, 8, 10, 11, 12, 13] {
                 let mut b = Bot::default();
                 (b.x, b.y, b.z, b.kind, b.yaw) = (x, y, z, kind, 0.81);
                 let links: Vec<_> = joints(kind).collect();
@@ -406,6 +464,60 @@ mod tests {
             }
             assert!(down >= 5);
             prev = live;
+        }
+    }
+    #[test]
+    fn each_titan_signals_two_distinct_attacks_then_returns_to_idle() {
+        for kind in 12..14 {
+            let mut h = crate::enemies::Horde::default();
+            let b = &mut h.bots[0];
+            b.kind = kind;
+            b.hp = 100;
+            b.max_hp = 100;
+            let pos = [0., 7., 0.];
+            let mut first = None;
+            let mut second = None;
+            for time in 0..500 {
+                h.tick(pos, time);
+                let b = &h.bots[0];
+                let id = if kind == 14 { 60 } else { kind as usize };
+                let item = contact::creature(b, id);
+                if item.0[9] < 0.67 || item.0[9] > 0.78 {
+                    continue;
+                }
+                let poses = solve(b, item, 0., 120.);
+                if first.is_none() {
+                    first = Some(poses);
+                } else if b.alternate() {
+                    second = Some(poses);
+                    break;
+                }
+            }
+            let a = first.expect("first pattern");
+            let c = second.expect("second pattern");
+            let mut arms = 0;
+            for (i, j) in joints(kind).enumerate() {
+                if j.at.z < 0.28 || j.at.x.abs() < 0.144 {
+                    continue;
+                }
+                if (a[i].transform(j.at) - c[i].transform(j.at)).length() > 0.065 {
+                    arms += 1;
+                }
+            }
+            assert!(
+                arms >= 2,
+                "unreadable pair {kind}, only {arms} distinct limb pivots"
+            );
+            let b = &h.bots[0];
+            let mut item = contact::creature(b, kind as usize);
+            item.0[9] = 0.;
+            let land = solve(b, item, 0., 0.);
+            let idle = solve(b, item, 0., 90.);
+            let entry = land
+                .iter()
+                .zip(idle)
+                .any(|(left, right)| left.rotation.dot(right.rotation).abs() < 0.97);
+            assert!(entry, "frozen entrance on {kind}");
         }
     }
 }

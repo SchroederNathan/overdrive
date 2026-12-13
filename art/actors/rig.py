@@ -15,8 +15,8 @@ from mathutils import Vector as V
 
 ZERO = (0.0, 0.0, 0.0)
 COUNT = 32
-# kind, parent, two reserved bytes, six vectors and two clock parameters.
-STRIDE = 84
+# kind, parent, two reserved bytes, six vectors, two clock parameters, three pose overrides.
+STRIDE = 120
 HEIGHTS = [
     1.0,
     0.95,
@@ -80,6 +80,9 @@ class Link:
         draw=ZERO,
         release=ZERO,
         spin=ZERO,
+        second=None,
+        follow=None,
+        entry=ZERO,
         hz=2.6,
         phase=0.0,
     ):
@@ -90,12 +93,15 @@ class Link:
         self.idle, self.step, self.draw, self.release, self.spin = map(
             V, (idle, step, draw, release, spin)
         )
+        self.second = V(draw if second is None else second)
+        self.follow = V(release if follow is None else follow)
+        self.entry = V(entry)
         self.hz = hz
         self.phase = phase
 
     def encode(self):
         return pack(
-            "<BBxx20f",
+            "<BBxx29f",
             self.kind,
             self.parent,
             *self.at,
@@ -106,6 +112,9 @@ class Link:
             *self.spin,
             self.hz,
             self.phase,
+            *self.second,
+            *self.follow,
+            *self.entry,
         )
 
     def rotation(self, t):
@@ -114,8 +123,14 @@ class Link:
         pace = min(1, max(0, (t - 0.43) * 4), max(0, (2.13 - t) * 5))
         ready = min(1, max(0, (t - 1.84) * 1.11), max(0, (2.92 - t) * 9))
         follow = min(1, max(0, (t - 2.81) * 10), max(0, (3.33 - t) * 2.33))
+        alternate = min(1, max(0, (t - 3.64) * 1.16), max(0, (4.72 - t) * 9))
+        finish = min(1, max(0, (t - 4.61) * 10), max(0, (5.13 - t) * 2.33))
+        enter = min(1, max(0, (t - 5.33) * 6), max(0, (6.54 - t) * 1.21))
         a = (
-            self.idle * sin(t * self.hz + self.phase)
+            self.second * alternate
+            + self.follow * finish
+            + self.entry * enter
+            + self.idle * sin(t * self.hz + self.phase)
             + self.step * (sin(t * 7.9 + self.phase) * pace)
             + self.draw * ready
             + self.release * follow
@@ -222,7 +237,7 @@ class Rig:
             rest = pb.bone.matrix_local.to_quaternion()
             previous = None
             step = 1 if bone.spin.length > 10 or bone.kind in (TREAD, ROLLER) else 4
-            for frame in range(1, 217 + 1, step):
+            for frame in range(1, (401 if self.kind >= 12 else 217) + 1, step):
                 q = rest.inverted() @ bone.rotation((frame - 1) / 60) @ rest
                 if previous is not None and q.dot(previous) < 0:
                     q.negate()

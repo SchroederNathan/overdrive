@@ -3,7 +3,7 @@
 import bpy
 import frontier as kit
 
-from . import air, carrier, crew, swarm
+from . import air, carrier, crew, swarm, titans
 from .rig import COUNT, STRIDE
 
 
@@ -12,13 +12,16 @@ def bake():
     scene.display.shading.color_type = "MATERIAL"
     scene.render.fps = 60
     scene.frame_start = 1
-    scene.frame_end = 217
+    scene.frame_end = 401
     for n, label in [
         (1, "Idle"),
         (31, "Pursue"),
         (111, "Tell"),
         (169, "Strike"),
         (201, "Recover"),
+        (220, "Titans • second tell"),
+        (278, "Titans • second release"),
+        (321, "Titans • arrival"),
     ]:
         scene.timeline_markers.new(label, frame=n)
     actors = {}
@@ -36,6 +39,8 @@ def bake():
         crew.warden,
         crew.hare,
         carrier.kiln,
+        titans.goliath,
+        titans.breaker,
     ):
         rig = construct()
         actors[rig.kind], actions[rig.kind] = rig.export(scene)
