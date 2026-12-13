@@ -341,7 +341,9 @@ pub(super) fn furnishings() -> Vec<Decor> {
                 ),
                 2 => put(AGAVE, [u, v, z - 0.05], [1.12, 1.17, 1.91], yaw, 65.),
                 3 => put(GLASS, [u, v, z - 0.07], [0.42; 3], yaw, 83.),
-                _ => put(23, [u, v, z - 0.09], [2.31, 2.42, 1.63], yaw, 73.),
+                // The longest blade reaches 0.46 along the planted row.
+                // Leave room for it to sway within the 0.83 m setback.
+                _ => put(23, [u, v, z - 0.09], [1.58, 1.68, 1.63], yaw, 73.),
             }
         }
     }

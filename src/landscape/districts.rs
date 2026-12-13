@@ -239,13 +239,25 @@ impl Scenery {
                 let v = y - p.length * (0.56 + ca * 0.36);
                 if let Some(level) = water(u, v) {
                     if j % 3 == 0 && district < 2 && (level - ground(u, v)) > 0.18 {
-                        self.put(
-                            LILY,
-                            [u, v, level + 0.039],
-                            [0.82 + 0.28 * sa; 3],
-                            sa * 3.,
-                            74.,
-                        );
+                        // Each cluster has six leaves. Move the whole flower
+                        // toward open water when the outer leaves hit a bank.
+                        let k = 0.82 + 0.28 * sa;
+                        for step in 0..=4 {
+                            let t = 0.045 * step as f32;
+                            let a = u + (x - u) * t;
+                            let b = v + (y - p.length * 0.5 - v) * t;
+                            if water(a, b) == Some(level)
+                                && (0..8).all(|i| {
+                                    let (s, c) = sin_cos(i as f32 * FRAC_PI_2 * 0.5);
+                                    let (x, y) = (a + 0.78 * k * s, b + 0.78 * k * c);
+                                    water(x, y) == Some(level) && level - ground(x, y) > 0.025
+                                })
+                            {
+                                // The blossom in wilds.py starts at local z=0.013.
+                                self.put(LILY, [a, b, level - 0.011 * k], [k; 3], sa * 3., 74.);
+                                break;
+                            }
+                        }
                     } else if level - ground(u, v) < 0.37 && district != 3 {
                         self.put(REEDS, [u, v, ground(u, v) - 0.05], [1.14; 3], sa * 4., 91.);
                     }

@@ -345,6 +345,51 @@ fn roadside_stalls_are_dry_with_feet_inside_the_plinth() {
 }
 
 #[test]
+fn roadside_leaf_tips_stay_outside_the_plinth_even_in_the_wind() {
+    let mut shrubs = 0;
+    for d in roads::furnishings().iter().filter(|d| d.id == 23) {
+        let (_, [x, y, z], [w, _, h], _) = d.item.placement();
+        let lot = lots()
+            .iter()
+            .find(|lot| (lot.x - x).abs() < 3. && (lot.y - y).abs() < 3.)
+            .unwrap();
+        let (s, c) = sin_cos(lot.yaw);
+        for [u, v, t] in vertices(d.item) {
+            // ink.wgsl bends a blade in its local X before scaling it.
+            let reach = (t - z) * 0.035 * w / h;
+            let side = (u - lot.x) * c - (v - lot.y) * s;
+            assert!(
+                side.abs() - reach > lot.width * 0.5 + 0.035,
+                "leaf crosses the stall at {x},{y}"
+            );
+        }
+        shrubs += 1;
+    }
+    assert!(shrubs > 135);
+}
+
+#[test]
+fn floating_sunbursts_touch_the_water_across_the_whole_cluster() {
+    let mut patches = 0;
+    for d in scenery().iter().filter(|d| d.id == 97) {
+        let (_, [x, y, _], ..) = d.item.placement();
+        let level = water(x, y).unwrap();
+        let mut low = f32::INFINITY;
+        for [u, v, z] in vertices(d.item) {
+            assert_eq!(water(u, v), Some(level), "stranded leaf at {u},{v}");
+            low = low.min(z);
+        }
+        assert!(
+            (level..=level + 0.004).contains(&low),
+            "unsupported flower at {x},{y} sits {} m above the water",
+            low - level
+        );
+        patches += 1;
+    }
+    assert_eq!(patches, 44);
+}
+
+#[test]
 fn lamps_and_pennants_have_headroom_from_post_to_post() {
     let mut flags = 0;
     for d in scenery().iter().filter(|d| matches!(d.id, 52 | 88)) {
