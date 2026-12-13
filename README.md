@@ -1,6 +1,6 @@
 # OVERSLOP
 
-**[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · [Cloudflare mirror](https://range-07.pages.dev) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
+**[Play OVERSLOP](https://range-07.pages.dev)** · [Fly over the basin · 18 seconds](video/OVERSLOP-Basin.mp4) · [Watch Slipstream · 30 seconds](video/OVERSLOP-Slipstream.mp4) · [Replay the new routes](video/slipstream/README.md)
 
 The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
 
@@ -15,6 +15,19 @@ The first six machines arrive after one second of play. The next wave finds you 
 Your grapple works from the first jump. Aim at a surface more than 2 m away and within **88 m**. When the center dot turns cyan, hold **E** to swing. Try a bridge deck, tree trunk or the top of a wall. Steer through the swing and release to keep your speed, or jump to launch. A miss reels the line back into your glove.
 
 Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
+
+### Find your bearings
+
+[![Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate, captured in the game](docs/basin.jpg)](video/OVERSLOP-Basin.mp4)
+
+Follow the old pressure network from the southern waterworks to the Hollow Court, or cut across it anywhere. Nine elevated routes connect 33 ledges. Open the map with **M** to see all 38 bridges, including the 24 sloping spans. The ground routes stay open underneath.
+
+| District | What to look for | Where to go |
+| --- | --- | --- |
+| Oasis Falls | Copper waterwheels, floating markets and palms | Cross the shallows or swing from the sluice to the intake ridge. |
+| Cloud-Reach | Striped airships above pink canopies | Use the mooring masts to reach the high bridges over the falls. |
+| Rust Ridge | Bucket wheels and moving ore hoppers | Follow the cableway between the quarry and the transfer station. The fixed towers support the grapple. |
+| Titan Gate | Violet willows and rotating brass orreries | Climb the ridges on either side of the Court for a view of the seal under the eclipse. |
 
 ### Trigger OVERSLOP
 
@@ -217,6 +230,8 @@ Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Y
 
 [Frontier.blend](assets/Frontier.blend) contains 71 editable meshes in seven collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
 
+[Basin.blend](assets/Basin.blend) adds 30 editable models. [The district bake](art/basin.py) loads [the vegetation and geology kit](art/wilds.py) and exports `assets/basin.bin`. Each model keeps its mounting point as the origin. The animated parts carry joint IDs for the [vertex shader](src/ink.wgsl). [District placements](src/landscape/districts.rs) use the same shelves and water levels as the game. [High routes](src/world/routes.rs) join pairs of shelves and their slopes also drive the grapple and bridge rendering.
+
 [Arsenal.blend](assets/Arsenal.blend) contains seven additional articulated models. The [Arsenal bake](art/arsenal.py) exports their meshes and the eight shop portraits. The [animation bake](art/arsenal_motion.py) creates the hand and item tracks used by [the runtime](src/grapple/arsenal.rs). The [Store library](assets/Store.blend) and [store bake](art/store.py) provide the original miniatures and Powers illustrations.
 
 Save manual edits separately before rebuilding. The [rig bake](art/bake.py) rewrites the Blender scene, glTF export, meshes and joint poses. The [frontier bake](art/frontier.py) builds the robots, equipment and landmarks, calls [biome.py](art/biome.py) for vegetation and scenery and [arena.py](art/arena.py) for the Court and district props, then writes `assets/frontier.bin` and the Blender library.
@@ -226,13 +241,15 @@ blender -b --factory-startup --python-exit-code 1 -P art/bake.py
 blender -b --factory-startup --python-exit-code 1 -P art/arsenal.py
 blender -b --factory-startup --python-exit-code 1 -P art/arsenal_motion.py
 blender -b --factory-startup --python-exit-code 1 -P art/frontier.py
+blender -b --factory-startup --python-exit-code 1 -P art/basin.py
 blender -b --factory-startup --python-exit-code 1 -P art/store.py
 ```
 
-On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
+On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [grain, enamel, stone and cloud masks](art/glaze.py) in `assets/glaze.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
 
 ```sh
 uv run --with pillow python art/surfaces.py
+uv run --with pillow python art/glaze.py
 uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.ttf
 uv run sound/synthesize.py
 uv run sound/arsenal.py
