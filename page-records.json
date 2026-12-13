@@ -17,10 +17,14 @@
       {
         "bytes": 221457,
         "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
+      },
+      {
+        "bytes": 22362,
+        "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
       }
     ],
     "tierAllowance": {
-      "bytes": 4757504,
+      "bytes": 4780032,
       "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
     }
   },
@@ -62,10 +66,14 @@
       {
         "bytes": 222205,
         "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
+      },
+      {
+        "bytes": 30157,
+        "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
       }
     ],
     "tierAllowance": {
-      "bytes": 4715520,
+      "bytes": 4745216,
       "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
     }
   }
