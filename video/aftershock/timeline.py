@@ -43,7 +43,8 @@ CUTS = [
     Cut(1326, "royal", 14395, -22.5),
     Cut(1440, "spin", 14490, -24),
     Cut(1530, "leap", 14558, -22),
-    Cut(1608, "finish", 14772, -22),
+    Cut(1575, "crown", 14685, -28),
+    Cut(1620, "finish", 14772, -22),
     Cut(1660, "finale", 14812, -24),
 ]
 
@@ -69,7 +70,7 @@ def check():
                     assert plates.frame("monitor", f) == ("skimmer", offset)
     # Avoid a jump when the shot crosses the glass or switches equipment.
     for left, right in pairwise(CUTS):
-        if right.at in (270, 480, 675, 720, 1095):
+        if right.at in (270, 480, 675, 720, 1095, 1660):
             assert right.first - left.first == right.at - left.at, right
     assert CUTS[-1].first + HOLD - CUTS[-1].at == 14854
 

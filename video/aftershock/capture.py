@@ -117,6 +117,20 @@ def coronation(t):
     )
 
 
+def crown(t):
+    # Travel up past the chest as the eclipse clears the King's crown.
+    p = 0.91 * t + 0.09 * t * t
+    c = np.array([5.60252, 732.836, 19.8625])
+    a = 0.224 - 0.701 * p
+    r = 20.1 - 10.01 * p
+    return cam(
+        c + [r * sin(a), -r * cos(a), 7.3 + 12.9 * p],
+        c + [-1.13, -2.7, 16.86 + 3.12 * p],
+        -0.167 + 0.291 * p,
+        1.004 - 0.176 * p,
+    )
+
+
 def finale(t):
     p = t**1.83
     c = np.array([11.33, 734.05, 35.6])
@@ -148,6 +162,7 @@ TAKES = {
     "royal": (14391, 14531, None),
     "spin": (14490, 14580, spin),
     "leap": (14544, 14664, None),
+    "crown": (14685, 14734, crown),
     "finish": (14754, 14854, None),
     "finale": (14812, 14854, finale),
 }
