@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill-rule="evenodd">
+  <defs>
+    <linearGradient id="sun" x2=".12" y2="1">
+      <stop stop-color="#fffac1"/><stop offset=".20" stop-color="#ffe74a"/>
+      <stop offset=".48" stop-color="#ffcf1f"/><stop offset=".49" stop-color="#ffaf0d"/>
+      <stop offset="1" stop-color="#ff6216"/>
+    </linearGradient>
+    <linearGradient id="sky" x1=".25" y1="0" x2=".72" y2="1">
+      <stop stop-color="#173550"/><stop offset=".6" stop-color="#091b30"/><stop offset="1" stop-color="#110f25"/>
+    </linearGradient>
+    <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(20)">
+      <circle cx="2" cy="2" r=".84"/>
+    </pattern>
+    <path id="ring" d="M42 36 59 19H96L109 32 94 91 77 108H40L27 95ZM62 43 53 81 57 86H68L74 80 83 42 79 38H68Z"/>
+  </defs>
+  <g id="field">
+    <path fill="url(#sky)" d="M0 0H128V128H0Z"/>
+    <path fill="#2484ab" opacity=".45" d="M0 95 53 68 0 112ZM0 26 50 45 0 17ZM107 0 69 47 120 0ZM128 65 83 75 128 74ZM10 128 63 74 24 128ZM128 116 75 74 128 127Z"/>
+    <path fill="url(#dots)" opacity=".42" d="M0 0H128V7L0 62ZM128 66V128H0V122Z"/>
+  </g>
+  <g id="badge" transform="rotate(-5 64 64)" stroke-linejoin="round">
+    <use href="#ring" y="5" stroke="#20d6f4" stroke-width="8"/>
+    <use href="#ring" y="4" stroke="#0a0d19" stroke-width="6"/>
+    <use href="#ring" stroke="#0a0d19" stroke-width="7"/>
+    <path fill="#0a0d19" d="M5 34 59 26 33 93 2 88 34 69 1 57 38 51Z"/>
+    <path fill="#ffce17" d="M9 34 51 32 40 42ZM1 58 38 54 34 64ZM8 84 31 76 29 84Z"/>
+    <use href="#ring" fill="url(#sun)"/>
+    <use href="#ring" fill="url(#dots)" opacity=".14"/>
+    <path fill="#fff8cc" d="M42 36 59 19H96L77 22H60L46 36 36 59ZM55 83 58 85H68L74 80 84 43 76 81 69 88H57Z"/>
+    <path fill="#e6410d" d="M33 92 43 104H76L91 90 98 73 94 91 77 108H40L27 95ZM96 67 103 56 101 64Z"/>
+  </g>
+</svg>

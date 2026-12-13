@@ -5,6 +5,7 @@ export default {
   tier: 'whole',
   devices: true,
   html: 'web/index.html',
+  files: ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png'],
   seed: 1,
   shaders: 'Ink contours, cel-shaded terrain, animated combatants and first-person effects',
   // Exact checks the precise list of sidecar names still held by each compiler.
