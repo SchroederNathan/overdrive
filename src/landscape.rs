@@ -7,6 +7,8 @@ use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
 mod districts;
+#[cfg(test)]
+mod placement;
 use districts::*;
 
 fn vertex(
@@ -356,52 +358,9 @@ impl Scenery {
             };
             self.styled(id, [x, y, b.base], [w, d, high], 0., finish, range);
 
-            let turn = if w > d { -FRAC_PI_2 } else { 0. };
-            let span = w.max(d);
             let side = if i % 2 == 0 { 1. } else { -1. };
-            if id == 19 && b.kind == 1 {
-                // Face the chevrons along the longest wall-run surface.
-                let (sn, cs) = sin_cos(turn);
-                let inset = 0.514 * w.min(d);
-                let reach = inset + 4.;
-                let west = path(x - reach * cs, y + reach * sn);
-                let east = path(x + reach * cs, y - reach * sn);
-                let sign = turn + if west < east { 0. } else { PI };
-                let (sn, cs) = sin_cos(sign);
-                self.put(
-                    36,
-                    [x - inset * cs, y + inset * sn, z - h * 0.45],
-                    [1., (span / 11.).min(1.8), 1.08],
-                    sign,
-                    109.,
-                );
-                self.put(40, [x, y, b.base], [w, d, h], 0., 136.);
-                self.facade(b, i, area);
-                if i % 4 != 0 && !landing(x, y) && area != 2 {
-                    let k = 0.77 + rand() * 0.33;
-                    self.put(29, [x, y, z], [k; 3], turn + FRAC_PI_2, 212.);
-                }
-                for offset in [-0.37, 0.37] {
-                    let u = x + offset * w;
-                    let v = y + offset * d;
-                    if landing(x, y) {
-                        continue;
-                    }
-                    if area == 2 && offset < 0. && i % 3 == 1 {
-                        let k = 0.56 + rand() * 0.25;
-                        self.put(28, [u, v, z], [k, k, k * (1. + rand())], 0., 275.);
-                    } else if offset > 0. && area == 2 {
-                        self.put(BOILER, [u, v, z], [0.89; 3], turn, 158.);
-                    } else if offset > 0. && area != 2 {
-                        self.put(
-                            59,
-                            [u, v, z],
-                            [0.76, 0.81, 0.74 + rand() * 0.46],
-                            turn,
-                            165.,
-                        );
-                    }
-                }
+            if b.kind == 1 {
+                self.depot(b, i, area, rand);
             }
             if id == 21 {
                 // Bronze collars and inset ribs wrap the tall pylons. The same

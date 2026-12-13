@@ -297,34 +297,112 @@ impl Scenery {
         }
     }
 
-    pub(super) fn facade(&mut self, b: &Block, index: usize, district: usize) {
-        let (x, y, h) = (b.x, b.y, b.top);
-        // Panel rails are mounted below the coping. Both ends of the
-        // wall-run surface remain clear, including a full-height exit.
+    pub(super) fn depot(
+        &mut self,
+        b: &Block,
+        index: usize,
+        district: usize,
+        rand: &mut impl FnMut() -> f32,
+    ) {
+        let (x, y, z) = (b.x, b.y, b.top);
         let yaw = if b.hx > b.hy { 0. } else { FRAC_PI_2 };
-        let len = b.hx.max(b.hy);
-        for side in [0., PI] {
-            let a = yaw + side;
-            let (s, c) = sin_cos(a);
-            let out = b.hx.min(b.hy) + 0.047;
-            let id = if district == 2 || (index % 3 == 0 && side > 0.) {
-                VENT
+        let (len, depth) = (b.hx.max(b.hy), b.hx.min(b.hy));
+        let (s, c) = sin_cos(yaw);
+        let at = |u: f32, v: f32, h: f32| [x + c * u + s * v, y - s * u + c * v, z + h];
+
+        // Face the route number toward the nearer track. Reserve the middle
+        // bay for it even on low buildings, with a clear gap to both awnings.
+        let reach = depth + 4.;
+        let front = path(x - s * reach, y - c * reach) <= path(x + s * reach, y + c * reach);
+        let sign = if front { -1. } else { 1. };
+        let face = yaw + if front { 0. } else { PI };
+        let ribs = depth * 1.026;
+        let below = ((z - b.base) * 0.45).min(4.1);
+        let along = len * 0.68;
+        self.put(
+            36,
+            at(0., sign * (ribs + 0.035), -below),
+            [0.84, ((along - 2.46) / 3.25).min(1.8), 1.08],
+            face - FRAC_PI_2,
+            109.,
+        );
+        self.put(
+            40,
+            at(0., sign * (ribs - depth - 0.007), b.base - z),
+            [len * 0.70, depth * 2., z - b.base],
+            face,
+            136.,
+        );
+        for side in [-1., 1.] {
+            let industrial = district == 2 || (index % 3 == 0 && side > 0.);
+            let (id, scale, mount) = if industrial {
+                (VENT, [1.15, 0.41, 1.15], 2.15)
             } else {
-                SHUTTERS
+                (SHUTTERS, [0.91, 0.19, 0.91], 2.85)
             };
-            let scale = if id == VENT { 1.15 } else { 0.91 };
-            for j in [-1., 1.] {
-                let along = len * 0.49 * j;
-                let pos = [x + c * along - s * out, y - s * along - c * out, h - 3.36];
-                self.put(id, pos, [scale; 3], a, 137.);
+            // The windbreak projects less than the player's wall clearance.
+            let above = ((z - b.base) * 0.145).clamp(0.78, 1.85);
+            for u in [-along, along] {
+                self.put(
+                    id,
+                    at(u, side * (ribs - 0.014), -above - mount),
+                    scale,
+                    yaw + if side < 0. { 0. } else { PI },
+                    137.,
+                );
             }
         }
+
         if landing(x, y) {
             return;
         }
-        if index % 3 == 1 && district != 2 && b.hx.min(b.hy) > 1.76 {
-            self.put(TANK, [x, y, h], [0.93; 3], yaw, 213.);
+        // Keep the equipment on the spine of the roof. A setback measured
+        // along both world axes put the feet off the short side of the depot.
+        if district == 2 {
+            if index % 3 == 1 {
+                let k = (0.56 + rand() * 0.25).min((depth - 0.17) / 2.45);
+                self.put(
+                    28,
+                    at(-len * 0.54, 0., 0.),
+                    [k, k, k * (1. + rand())],
+                    0.,
+                    275.,
+                );
+            }
+            self.put(BOILER, at(len * 0.55, 0., 0.), [0.89; 3], face, 158.);
+            return;
         }
+        let tank = index % 3 == 1 && depth > 1.76;
+        if index % 4 != 0 {
+            let k = 0.77 + rand() * 0.33;
+            // Leave room for the cistern's flared cap, including when
+            // the shortest building also draws the longest cabin.
+            let length = if tank {
+                k.min((len * 0.75 - 2.25) / 4.15)
+            } else {
+                k
+            };
+            let width = k.min((depth - 0.12) / 3.2);
+            let center = if tank { -0.32 } else { -0.19 };
+            self.put(
+                29,
+                at(len * center, 0., 0.),
+                [length, width, k.min(0.56 + 0.54 * width)],
+                face,
+                212.,
+            );
+        }
+        if tank {
+            let k = 0.93_f32.min((depth - 0.13) / 1.97);
+            self.put(TANK, at(len * 0.43, 0., 0.), [k; 3], face, 213.);
+        }
+        self.put(
+            59,
+            at(len - 1.14, 0., 0.),
+            [0.76, 0.81, 0.74 + rand() * 0.46],
+            yaw,
+            165.,
+        );
     }
 }
 
