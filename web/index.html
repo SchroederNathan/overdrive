@@ -354,13 +354,13 @@
   <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
     <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
-    <p>Open Defense to install two modules for healing or shields. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
+    <p>Choose up to two healing or shield modules alongside regular Mods. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
     <p>Chain three different moves to trigger OVERSLOP. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
     <p>Grapple from the first jump. Aim at a surface within 88 m and hold the key to swing. Misses reel back in.</p>
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
       <p>Hold Jump toward a ledge to climb. Hold Slide before landing to slide on impact. Point at a surface and hold Hook to swing. Release to coast or jump to launch.</p>
-      <p>Tap Build, then Mods, Arsenal, Powers or Defense. Tap a card to buy, equip or upgrade it. Reroll costs credits. Tap Resume to return.</p>
+      <p>Tap Build, then Mods, Arsenal or Powers. Tap a card to buy, equip or upgrade it. Reroll costs credits. Tap Resume to return.</p>
       <p>Tap Power to cast and Swap to switch weapons. Map pauses the run. Retry starts a new run after defeat.</p>
     </div>
     <div class="bindings">
@@ -387,9 +387,10 @@
         <dt>Build &amp; run</dt>
         <dd><kbd>B</kbd>Build / resume</dd>
         <dd><kbd>Q / E</kbd>Change tab</dd>
-        <dd><kbd>X</kbd>Skip a tab</dd>
-        <dd><kbd>1–3</kbd>Mods / Powers</dd>
-        <dd><kbd>1–8</kbd>Arsenal / Defense</dd>
+        <dd><kbd>1–9</kbd>Mods</dd>
+        <dd><kbd>F / G</kbd>Repair / shield</dd>
+        <dd><kbd>1–8</kbd>Arsenal</dd>
+        <dd><kbd>1–3</kbd>Powers</dd>
         <dd><kbd>R</kbd>Reroll mods</dd>
         <dd><kbd>M</kbd>Open / close map</dd>
         <dd><kbd>Esc / P</kbd>Pause</dd>
@@ -416,7 +417,7 @@ if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right 
 
 // Only the touch surface owns contacts. Keep them separate so a second
 // thumb can aim or use an ability without cancelling movement or firing.
-const panelActions = { KeyM: 'map', Digit1: 'one', Digit2: 'two', Digit3: 'three', Digit4: 'four', Digit5: 'five', Digit6: 'six', Digit7: 'seven', Digit8: 'eight', Enter: 'retry' };
+const panelActions = { KeyM: 'map', Digit1: 'one', Digit2: 'two', Digit3: 'three', Digit4: 'four', Digit5: 'five', Digit6: 'six', Digit7: 'seven', Digit8: 'eight', Digit9: 'nine', Enter: 'retry' };
 function setKey(code, down) {
   if (held.has(code) === down) return;
   if (down) held.add(code); else held.delete(code);
@@ -479,21 +480,26 @@ function shopKey(clientX, clientY) {
   const y = (clientY - innerHeight / 2) / scale + h / 2;
   const hit = (u, v, width, height) => x >= u && x <= u + width && y >= v && y <= v + height;
   if (narrow ? hit(565, 48, 177, 65) : hit(1050, 48, 179, 65)) return 'KeyB';
-  for (let i = 0; i < 4; i++) {
-    if (narrow ? hit(51 + 175*i, 151, 163, 67) : hit(52 + 298*i, 153, 282, 65)) {
-      // One key edge also reaches the opposite page without racing the
-      // next tab publication or sending two presses on the same tick.
-      return [undefined, 'KeyE', 'KeyX', 'KeyQ'][(4 + i - shopTab) % 4];
+  for (let i = 0; i < 3; i++) {
+    if (narrow ? hit(51 + 234*i, 151, 220, 67) : hit(52 + 399*i, 153, 378, 65)) {
+      return [undefined, 'KeyE', 'KeyQ'][(3 + i - shopTab) % 3];
     }
   }
-  if (shopTab === 0 && (narrow ? hit(460, 1024, 275, 60) : hit(954, 728, 277, 60))) return 'KeyR';
-  const grid = shopTab === 1 || shopTab === 3;
-  for (let i = 0; i < (grid ? 8 : 3); i++) {
-    const card = grid
-      ? (narrow ? [51 + 351*(i%2), 242 + 194*Math.floor(i/2), 337, 180]
-        : [52 + 298*(i%4), 240 + 238*Math.floor(i/4), 282, 222])
-      : (narrow ? [51, 244 + 255*i, 688, 236] : [52 + 399*i, 245, 378, 454]);
-    if (hit(...card)) return 'Digit' + (i + 1);
+  if (shopTab === 0) {
+    if (narrow ? hit(460, 1024, 275, 60) : hit(850, 684, 378, 59)) return 'KeyR';
+    for (const [i, key] of ['KeyF', 'KeyG'].entries()) {
+      if (narrow ? hit(402, 858 + i*76, 337, 66) : hit(52 + i*399, 684, 378, 59)) return key;
+    }
+  }
+  for (let i = 0; i < [9, 8, 3][shopTab]; i++) {
+    const cards = narrow
+      ? [[51 + 351*(i%2), 238 + 155*Math.floor(i/2), 337, 142],
+         [51 + 351*(i%2), 242 + 194*Math.floor(i/2), 337, 180],
+         [51, 244 + 255*i, 688, 236]]
+      : [[52 + 399*(i%3), 237 + 147*Math.floor(i/3), 378, 134],
+         [52 + 298*(i%4), 240 + 238*Math.floor(i/4), 282, 222],
+         [52 + 399*i, 245, 378, 454]];
+    if (hit(...cards[shopTab])) return 'Digit' + (i + 1);
   }
 }
 

@@ -31,7 +31,7 @@ fn main() {
     let (name, shape) = rogue_shooter_exact::preferences::OPTIONS.shape();
     println!("export const messagesIn = {{{name:?}:{}}};", wire(&shape));
     println!("export const messagesOut = {{}};");
-    println!("export const actions = ['map','one','two','three','four','five','six','seven','eight','retry'];");
+    println!("export const actions = ['map','one','two','three','four','five','six','seven','eight','nine','retry'];");
     println!(
         "export const bridgeWire = {};",
         wire(&Vec::<exact_game_web::HostRecord>::shape())

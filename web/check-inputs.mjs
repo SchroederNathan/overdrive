@@ -137,13 +137,13 @@ for (const [width, height, ratio] of sizes) {
     }
   };
   tap('KeyB', 2, 0);
-  tap('KeyQ', 2, 3);
-  tap('Digit4', 2, 3); // Full health, no charge.
-  tap('Digit6', 2, 3); // No power installed.
-  tap('Digit8', 2, 3); // Reserve costs more than the opening wallet.
-  tap('KeyX', 2, 1);
-  tap('KeyX', 2, 3);
+  tap('KeyF', 2, 0); // Full health, no charge.
+  tap('Digit6', 2, 0); // No power installed.
+  tap('KeyG', 2, 0); // Reserve costs more than the opening wallet.
+  tap('KeyQ', 2, 2);
   tap('KeyE', 2, 0);
+  tap('KeyX', 2, 2);
+  tap('KeyX', 2, 0);
   tap('KeyE', 2, 1);
   tap('Digit1', 2, 1);
   tap('KeyE', 2, 2);
