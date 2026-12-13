@@ -288,8 +288,9 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
         let haze=mix(vec3f(.554,.182,.185),vec3f(.25,.27,.469),smoothstep(15.,68.,pos.z));
         return mix(col,haze,air*.77);
     }
-    let dusk=smoothstep(515.,720.,game.eye.y);
-    let haze=mix(horizon,vec3f(.708,.56,.834),dusk*.53);
+    let dusk=smoothstep(422.,678.,game.eye.y);
+    let sunset=mix(vec3f(.981,.617,.429),vec3f(.558,.412,.76),smoothstep(24.,127.,pos.z));
+    let haze=mix(horizon,sunset,dusk*.84);
     let bank=smoothstep(55.,160.,dist)*(1.-smoothstep(6.,50.,pos.z));
     return mix(col,haze,min(.954,air*.965+.082*bank));
 }
@@ -579,6 +580,10 @@ fn sunlight(uv:vec2f)->vec3f {
         let projected=(pos.xy-pos.z*vec2f(.78,.54))*.013+vec2f(-.012,.004)*tm;
         let dapple=plate(inkWash(projected),.66,.082);
         rgb*=mix(vec3f(1.025,1.,.979),vec3f(.737,.811,.976),dapple);
+    }
+    if id<=0. && game.reserved.w<.5 && (id==0. || (model>=14. && model!=60.)) {
+        let dusk=smoothstep(422.,678.,game.eye.y);
+        rgb*=mix(vec3f(1.),mix(vec3f(.746,.769,1.13),vec3f(1.132,.873,.817),band),dusk);
     }
     if o.info.z<0. {
         // Only exposed edges approach zero. Cap the stroke to a fraction of

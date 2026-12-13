@@ -1,17 +1,45 @@
 @vertex fn fullscreen(@location(0) p:vec2f)->@builtin(position) vec4f { return vec4f(p,0.,1.); }
 @vertex fn foreground(@location(0) p:vec2f)->@builtin(position) vec4f { return vec4f(p,1.,1.); }
 
+// Orient the disc in sky space so banking through the northern routes
+// turns the rings with the mountains. Only the near arc crosses the disc.
+fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
+    let centre=normalize(vec3f(-.18,1.,.545));
+    let right=normalize(cross(centre,vec3f(0.,0.,1.)));
+    let up=cross(right,centre);
+    let point=rotate(vec2f(dot(ray,right),dot(ray,up)),-.26);
+    let dist=length(ray-centre);
+    let width=max(.0006,fwidth(dist)*.78);
+    let r=length(point*vec2f(1.,5.3));
+    let dr=clamp(fwidth(r),.00045,.007);
+    let arc=1.-smoothstep(.002,.002+dr,min(abs(r-.235),abs(r-.178)));
+    let belt=(1.-smoothstep(.009,.009+dr,abs(r-.206)))*.64;
+    let gold=vec3f(1.,.797,.418);
+    let line=gold*(arc+belt)*(1.-smoothstep(.28,.36,dist));
+    let corona=exp(-abs(dist-.126)*15.);
+    let disk=vec3f(.108,.069,.22)+vec3f(.205,.081,.079)*smoothstep(-.06,.136,-point.y);
+    let rim=1.-smoothstep(.002,.002+width,abs(dist-.126));
+    let horizon=skyColor+vec3f(.588,.291,.083)*corona;
+    var color=mix(disk,horizon,smoothstep(.126-width,.126+width,dist));
+    color+=gold*rim+line*select(.0,.93,point.y<0. || dist>.126);
+    return mix(skyColor,color,night);
+}
+
 @fragment fn sky(@builtin(position) p:vec4f)->@location(0) vec4f{
     let uv=p.xy/exact_globals.viewport;
     let xz=rotate(vec2f((uv.x-.5)*aspect(),.5-uv.y),-game.lens.y);
     let yz=rotate(vec2f(game.lens.z*.5,xz.y),game.eye.w);
     let ray=normalize(vec3f(rotate(vec2f(xz.x,yz.x),-game.eye.z),yz.y));
     let h=clamp(ray.z*1.35,0.,1.);
-    var color=mix(vec3f(.988,.855,.69),vec3f(.088,.565,.887),pow(h,.56));
+    let night=smoothstep(422.,678.,eye().y);
+    let horizon=mix(vec3f(1.,.864,.694),vec3f(1.,.638,.408),night);
+    let zenith=mix(vec3f(.038,.47,.858),vec3f(.206,.154,.433),night);
+    var color=mix(horizon,zenith,pow(h,.682));
     let sun=dot(ray,normalize(vec3f(-.78,-.54,1.)));
     let glare=pow(max(sun,0.),8.);
     color=mix(color,vec3f(1.,.947,.751),.19*glare+.20*smoothstep(.981,.982,sun));
     color=mix(color,vec3f(1.,.985,.821),smoothstep(.995,.9954,sun));
+    color=eclipse(ray,color,night);
     // Trace the silhouette across all four drifting slices. Only the lower
     // slices cast the blue shadow, so the high edges catch the afternoon sun.
     var cover=0.;
@@ -22,7 +50,7 @@
             let z=f32(i);
             let xy=(eye().xy+ray.xy*(178.+z*17.-eye().z)/ray.z)*.006+wind;
             let q=vec2f(dot(xy,vec2f(.75,.65)),dot(xy,vec2f(-.65,.75)));
-            let d=noise(xy)+.35*noise(q*3.7+z*vec2f(.46,.67))+.148*noise(xy*10.+z*.62)-.025*abs(z-1.2);
+            let d=inkWash(xy)+.33*inkWash(q*3.9+z*vec2f(.33,.49))+.143*inkWash(xy*11.+z*.54)-.039*abs(z-1.2);
             cover=max(cover,d);
             base=max(base,d-.12*z);
         }
@@ -30,11 +58,17 @@
     let edge=clamp(.65*fwidth(cover),.002,.065);
     let band=clamp(.65*fwidth(base),.003,.075);
     let shadow=smoothstep(.90-band,.90+band,base);
-    var cloud=mix(vec3f(1.,.979,.881),vec3f(.746,.862,.962),shadow);
+    let ridge=1.-smoothstep(.02,.194,cover-.864);
+    var cloud=mix(vec3f(1.,.976,.872),vec3f(.709,.815,.962),shadow);
     cloud=mix(cloud,vec3f(.563,.721,.894),smoothstep(1.06-band,1.06+band,base));
     let ink=(1.-smoothstep(.874-edge,.874+edge,cover))*smoothstep(.72,.859,base);
     cloud=mix(cloud,vec3f(.45,.616,.814),ink);
-    color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z));
+    let embers=mix(vec3f(1.,.709,.428),vec3f(.446,.348,.587),shadow);
+    cloud=mix(cloud,embers,night);
+    cloud+=vec3f(.136,.085,.059)*ridge;
+    let window=smoothstep(.108,.36,length(ray-normalize(vec3f(-.18,1.,.545))));
+    let veil=mix(1.,window,night);
+    color=mix(color,cloud+vec3f(.17,.072,.016)*glare,smoothstep(.864-edge,.864+edge,cover)*smoothstep(.04,.24,ray.z)*veil);
     if game.reserved.w>.5 {color=courtSky(ray,cover,edge,shadow);}
     return vec4f(printColor(color)+.012*(hash(p.xy)-.5),1.);
 }
