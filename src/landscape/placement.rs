@@ -89,3 +89,61 @@ fn route_boards_are_readable_across_the_whole_face() {
     assert_eq!(count, blocks().iter().filter(|b| b.kind == 1).count());
     assert_eq!(panels.len(), 4 * count);
 }
+
+// Trace the whole suspended load, including its width and the swing of the
+// wheels. Checking just the centre of the cable missed the eastern intake.
+#[test]
+fn ore_carts_clear_the_machinery_along_both_lines() {
+    let mut lines = 0;
+    for d in scenery().iter().filter(|d| d.id == 31) {
+        let (_, a, b, _) = d.item.placement();
+        // Mooring ropes share the line mesh.
+        if a[1] < 400. {
+            continue;
+        }
+        lines += 1;
+        let delta = Vec3::new(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        let len = (delta.x * delta.x + delta.y * delta.y).sqrt();
+        for p in scenery()
+            .iter()
+            .filter(|p| matches!(p.id, 27 | 28 | 29 | 37 | 54 | 58 | 77 | 90..=93))
+        {
+            let (id, [x, y, z], scale, yaw) = p.item.placement();
+            if (x - a[0]).abs().max((y - a[1]).abs()) > len + 26. {
+                continue;
+            }
+            let (s, c) = sin_cos(yaw);
+            // Use each mesh's actual asymmetric bounds. Account for
+            // the full sweep of the animated excavator teeth.
+            let [mut lo, mut hi] = bounds(Item::place(id, [0.; 3], scale, 0., 0.));
+            if id == 77 {
+                lo[0] = -9.4 * scale[0];
+                hi[0] = 9.4 * scale[0];
+                hi[2] = 18.81 * scale[2];
+            }
+            for j in 0..=120 {
+                let t = 0.056 + 0.888 * j as f32 / 120.;
+                let u = a[0] + delta.x * t;
+                let v = a[1] + delta.y * t;
+                let h = a[2] + delta.z * t;
+                assert!(
+                    h - floor(u, v) > 4.2,
+                    "ore hopper strikes ground at {u},{v}"
+                );
+                let dx = (u - x) * c - (v - y) * s;
+                let dy = (u - x) * s + (v - y) * c;
+                let dz = h - z;
+                assert!(
+                    dx < lo[0] - 2.15
+                        || dx > hi[0] + 2.15
+                        || dy < lo[1] - 2.15
+                        || dy > hi[1] + 2.15
+                        || dz > hi[2] + 4.1
+                        || dz < lo[2] - 0.8,
+                    "cart at {u},{v},{h} intersects mesh {id} at {x},{y},{z}"
+                );
+            }
+        }
+    }
+    assert_eq!(lines, 4);
+}

@@ -136,6 +136,9 @@ fn transform(v:Vertex,line:bool)->Painted{
             }else if model==80. {
                 // Interpolate both horizontal and vertical cable distances.
                 let run=sin(tm*.19+t.at.x*.063);
+                // Seat both roller wheels on the sloping line, leaving
+                // the hanging basket upright between its two hangers.
+                p.z+=p.x*(t.params.y/t.params.x)*smoothstep(-1.54,-.37,p.z);
                 p.x+=run*t.params.x/scale.x;
                 p.z+=run*t.params.y/scale.z;
             }else if model==82. && id< -1. {

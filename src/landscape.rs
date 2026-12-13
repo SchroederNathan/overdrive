@@ -642,7 +642,7 @@ impl Scenery {
                         }
                         self.put(
                             28,
-                            [u, y + 1.43, lip],
+                            [x + sign * 3.98, y + 3.47, lip],
                             [0.54, 0.54, 0.47 + side as f32 * 0.19],
                             0.,
                             245.,

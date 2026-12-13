@@ -36,9 +36,10 @@ type Mark = [i16; 2];
 const PORTS: [Mark; 3] = [[-157, 233], [297, 331], [-218, 333]];
 const PITS: [Mark; 3] = [[-302, 509], [147, 548], [416, 570]];
 const TEMPLES: [Mark; 4] = [[-290, 807], [222, 727], [151, 649], [-348, 695]];
+const LOADING_DOCK: Mark = [134, 548];
 const LIFTS: [[Mark; 3]; 2] = [
     [[-339, 548], [-264, 551], [-155, 467]],
-    [[134, 548], [233, 543], [280, 528]],
+    [[144, 560], [233, 543], [280, 528]],
 ];
 
 fn shelf([x, y]: Mark) -> &'static Block {
@@ -51,6 +52,7 @@ pub(super) fn site(b: &Block) -> bool {
     PORTS
         .iter()
         .chain(&PITS)
+        .chain([&LOADING_DOCK])
         .chain(&TEMPLES)
         .chain(LIFTS.iter().flatten())
         .any(|&[x, y]| (f32::from(x) - b.x).abs() <= b.hx && (f32::from(y) - b.y).abs() <= b.hy)
@@ -241,16 +243,41 @@ impl Scenery {
     fn cuttings(&mut self) {
         for (i, m) in PITS.into_iter().enumerate() {
             let b = shelf(m);
-            let yaw = [0.41, -0.29, 0.57][i];
-            let size = [1.89, 1.75, 1.36][i];
+            let yaw = [0.41, 0.22, 0.57][i];
+            let size = [1.80, 1.45, 1.36][i];
             self.put(EXCAVATOR, [b.x, b.y, b.top], [size; 3], yaw, 358.);
         }
-        for line in LIFTS {
+        let dock = shelf(LOADING_DOCK);
+        self.put(
+            69,
+            [dock.x + 0.65, dock.y - 0.93, dock.top],
+            [1.16; 3],
+            0.13,
+            150.,
+        );
+        self.put(
+            BOILER,
+            [dock.x - 1.74, dock.y + 1.53, dock.top],
+            [1.03; 3],
+            -0.23,
+            150.,
+        );
+
+        // Keep the eastern line north of the rotating buckets and carry
+        // full hoppers over the intake stacks and the western tree canopy.
+        let heights = [[18.5, 23., 21.5], [22., 31., 23.]];
+        for (line, heights) in LIFTS.into_iter().zip(heights) {
             let mut previous: Option<[f32; 3]> = None;
-            for mark in line {
+            for (mark, height) in line.into_iter().zip(heights) {
                 let b = shelf(mark);
-                let top = b.top + 17.5;
-                self.put(TRESTLE, [b.x, b.y, b.top], [1., 1., 17.5 / 10.58], 0., 287.);
+                let top = b.top + height;
+                self.put(
+                    TRESTLE,
+                    [b.x, b.y, b.top],
+                    [1., 1., height / 10.58],
+                    0.,
+                    287.,
+                );
                 let end = [b.x, b.y, top];
                 if let Some([x, y, z]) = previous {
                     let dx = b.x - x;
@@ -259,14 +286,15 @@ impl Scenery {
                     let yaw = atan2(-dy, dx);
                     self.line([x, y, z], end, 0.093);
                     // At the turnaround the rollers remain short of the pier.
+                    let travel = (length * 0.444).min(length * 0.5 - 4.4);
                     let item = Item::place(
                         HOPPER,
-                        [(x + b.x) * 0.5, (y + b.y) * 0.5, (z + top) * 0.5],
+                        [(x + b.x) * 0.5, (y + b.y) * 0.5, (z + top) * 0.5 + 0.32],
                         [1.12; 3],
                         yaw,
-                        length * 0.444,
+                        travel,
                     )
-                    .slope((top - z) * 0.444, 0.);
+                    .slope((top - z) * (travel / length), 0.);
                     self.0.push(Decor {
                         id: HOPPER,
                         item,
