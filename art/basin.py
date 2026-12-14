@@ -14,6 +14,7 @@ import itertools
 import bpy
 import frontier as kit
 import relay
+import thermal
 from frontier import begin, box, finish, loft, solid, tube, wheel
 
 IRON, INK, RIM, SILVER = "35435A", "172035", "6A7D8A", "C4C7BA"
@@ -732,40 +733,7 @@ def housing():
     )
     finish()
 
-    begin("19   Basin ibis")
-    tube((0, -0.59, 0), (0, 0.36, 0), 0.092, PEARL, 0.142, 5)
-    path([(0, 0.29, 0), (0, 0.59, 0.16), (0, 0.83, 0.11)], 0.047, PEARL)
-    tube((0, 0.82, 0.11), (0, 1.07, 0.05), 0.055, ORANGE, 0.006, 5)
-    kit.joint = 1
-    for s in (-1, 1):
-        solid(
-            [
-                (s * x, y, z)
-                for x, y, z in [
-                    (0, 0.21, 0.028),
-                    (0.71, 0.32, 0.21),
-                    (0.89, 0.18, 0.18),
-                    (1.39, -0.24, 0.119),
-                    (0.73, -0.217, 0.168),
-                    (0, -0.22, 0.03),
-                ]
-            ],
-            [(0, 1, 4, 5), (1, 2, 4), (2, 3, 4)],
-            PEARL,
-        )
-        solid(
-            [
-                (s * x, y, z)
-                for x, y, z in [
-                    (0.87, 0.16, 0.168),
-                    (1.52, -0.29, 0.079),
-                    (0.75, -0.33, 0.142),
-                ]
-            ],
-            [(0, 1, 2)],
-            INK,
-        )
-    finish()
+    thermal.swift()
 
 
 def punt():

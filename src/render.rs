@@ -768,6 +768,8 @@ impl Ink {
         }
         if !court {
             crate::meadow::fill(&p, s.prefs.detail, sorted);
+            let time = (s.time as f32 + fall::elapsed(&s)) / 60.;
+            landscape::swifts::fill(&s, time, &mut sorted[landscape::SWIFT], &visible);
         }
         // The vertical planes are invariant across viewport widths. Include
         // the full crown of each tree and allow for slope and wind deformation.

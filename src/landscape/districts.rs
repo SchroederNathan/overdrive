@@ -23,7 +23,6 @@ const SHUTTERS: usize = 85;
 const VENT: usize = 86;
 const TANK: usize = 87;
 pub(super) const FLAGS: usize = 88;
-pub(super) const IBIS: usize = 89;
 pub(super) const AGAVE: usize = 94;
 const REEDS: usize = 96;
 const LILY: usize = 97;
@@ -286,22 +285,6 @@ impl Scenery {
                 let deck = [x + across, y - down, p.level + 0.23 * k];
                 for id in [PUNT, MARKET] {
                     self.put(id, deck, [k; 3], yaw, 186.);
-                }
-            }
-            if district <= 1 && i % 2 == 0 {
-                for j in 0..5 {
-                    self.styled(
-                        IBIS,
-                        [
-                            x + j as f32 * 1.88 - 4.,
-                            y - 17. + (j as f32 - 2.).abs() * 2.2,
-                            p.level + 16.4 + j as f32 * 0.53,
-                        ],
-                        [0.78; 3],
-                        i as f32 + 0.4,
-                        i as f32,
-                        246.,
-                    );
                 }
             }
         }

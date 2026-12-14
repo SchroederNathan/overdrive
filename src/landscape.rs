@@ -17,11 +17,14 @@ mod roads;
 mod skyline;
 mod strand;
 pub(crate) mod streets;
+pub(crate) mod swifts;
 mod trail;
 use roads::Strip;
 #[cfg(test)]
 mod placement;
 use districts::*;
+
+pub(crate) const SWIFT: usize = 89;
 
 fn vertex(
     bytes: &mut Vec<u8>,
@@ -438,7 +441,6 @@ pub(crate) fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
     let extra = match id {
         37 => 2.,
         55 => 3.,
-        IBIS => 11.,
         ORRERY => 1.,
         _ => 0.5,
     };

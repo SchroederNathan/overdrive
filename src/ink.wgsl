@@ -217,15 +217,43 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let hem=max(0.,-p.z-1.53*(1.-p.x*p.x/30.25));
                 p.y+=.42*hem*sin(tm*4.2-p.x*1.4+t.at.x);
             }else if model==89. {
-                let phase=tm*.41+t.params.x;
-                if id== -2. {
-                    let flap=sin(tm*7.2+t.at.x)*.38+.17;
-                    p.z+=flap*abs(p.x);
-                    p.x*=1.-.43*flap*flap;
+                // The CPU supplies the actual tangent and roll of this bird.
+                // Short volleys on the climb, long glides on the descent.
+                let beat=tm*21.6+t.params.x;
+                let lift=smoothstep(-.22,.29,t.params.z);
+                let effort=smoothstep(.28,1.04,sin(tm*2.13+t.params.x)+.72*lift);
+                let side=sign(p.x);
+                if id== -2. || id== -3. {
+                    if id== -3. {
+                        // The outer feathers trail the wrist on the recovery
+                        // stroke. Leave the common edge fixed at the fold.
+                        let flex=smoothstep(.395,.52,abs(p.x));
+                        let lag=-side*flex*(.19+effort*(.14+.42*cos(beat)));
+                        let wrist=vec3f(.39*side,.063,.057);
+                        let sweep=-side*flex*effort*(.107+.105*cos(beat));
+                        let q=p-wrist;
+                        p=vec3f(rotate(q.xz,lag),q.y).xzy;
+                        p=vec3f(rotate(p.xy,sweep),p.z)+wrist;
+                        n=vec3f(rotate(n.xz,lag),n.y).xzy;
+                        n=vec3f(rotate(n.xy,sweep),n.z);
+                    }
+                    let swing=side*(.121+.037*sin(beat*.29)+effort*(.083+.753*sin(beat)));
+                    let root=vec2f(.05*side,.023);
+                    p=vec3f(rotate(p.xz-root,swing)+root,p.y).xzy;
+                    n=vec3f(rotate(n.xz,swing),n.y).xzy;
+                }else if id== -4. {
+                    let flare=side*(.175*abs(t.params.y)-.073*lift);
+                    let droop=.198*t.params.z+.052*sin(beat*.41);
+                    let tail=vec3f(0.,-.174,.006);
+                    p=vec3f(rotate(p.xy-tail.xy,flare),p.z-tail.z);
+                    p=vec3f(p.x,rotate(p.yz,droop))+tail;
+                    n=vec3f(rotate(n.xy,flare),n.z);
+                    n=vec3f(n.x,rotate(n.yz,droop));
                 }
-                let flight=vec2f(cos(phase),sin(phase));
-                p=vec3f(rotate(p.xy,phase)+flight*9.3,p.z+1.74*flight.y);
-                n=vec3f(rotate(n.xy,phase),n.z);
+                p=vec3f(rotate(p.xz,t.params.y),p.y).xzy;
+                n=vec3f(rotate(n.xz,t.params.y),n.y).xzy;
+                p=vec3f(p.x,rotate(p.yz,t.params.z));
+                n=vec3f(n.x,rotate(n.yz,t.params.z));
             }else if model>=90. && model<=97. {
                 let tree=model<=93.;
                 let breeze=tm*1.77+t.at.y*.29+t.at.x*.14;
@@ -974,7 +1002,13 @@ fn paperAt(uv:vec2f)->vec4f {
         let weave=paperAt(o.local.xz*vec2f(.53,.782));
         let fold=.728+.274*plate(abs(l),.427,.046)+.104*plate(abs(l),.77,.027);
         rgb=c*(fold+.632*weave.b)+vec3f(.081,.042,.02);
-    }else if model==59. || (model>=71. && model<=89.) || model==98. || model==101. || model==130. || model==131. {
+    }else if model==89. {
+        // Sky fill through the thin, pale undersides of the flight feathers.
+        let vane=select(0.,1.,id< -1.);
+        let light=plate(l,.045,.042);
+        rgb=c*mix(vec3f(.634,.679,.817),vec3f(1.19,1.087,.968),light);
+        rgb+=vane*vec3f(.048,.072,.133)*(1.-light);
+    }else if model==59. || (model>=71. && model<=88.) || model==98. || model==101. || model==130. || model==131. {
         rgb=metalwork(o,rgb,n,band,dist);
     }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
         let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);

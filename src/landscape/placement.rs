@@ -2098,3 +2098,124 @@ fn light_runs_clear_sails_cranes_trees_and_street_signs() {
     }
     assert!(overlaps.is_empty(), "obstructed lamp runs {overlaps:?}");
 }
+
+#[test]
+fn a_swift_has_two_wrist_joints_and_a_forked_tail_inside_its_culling_sphere() {
+    assert_eq!(SWIFT, 89); // Blender model_id and vertex shader branch
+    let (points, faces) = field_parts()
+        .nth(SWIFT)
+        .expect("missing swift; fix: bake art/thermal.py");
+    let mut tips = [0.0f32; 2];
+    let mut primaries = [0.0f32; 2];
+    let mut groups = [0; 4];
+    for f in faces.chunks_exact(10) {
+        let joint = f[9] as usize;
+        groups[joint] += 1;
+        for i in corners(f) {
+            let p = &points[16 * i..];
+            let [x, y, z] = [0, 4, 8].map(|k| f32::from_le_bytes(p[k..k + 4].try_into().unwrap()));
+            let side = usize::from(x > 0.);
+            assert!(x * x + y * y + z * z < 1.05 * 1.05);
+            match joint {
+                1 => assert!(x.abs() <= 0.43),
+                2 => {
+                    assert!(x.abs() >= 0.36);
+                    primaries[side] = primaries[side].max(x.abs());
+                }
+                3 if y < -0.49 => {
+                    assert!(x.abs() > 0.094, "split tail closed up");
+                    tips[side] = tips[side].max(-y);
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(groups.iter().all(|&n| n > 8));
+    assert!(primaries[0] > 0.81 && primaries[0] == primaries[1]);
+    assert!(tips[0] > 0.68 && tips[0] == tips[1]);
+    assert!(faces.len() / 10 < 700, "too many triangles for a flock");
+}
+
+#[test]
+fn flocks_clear_the_water_rooftops_and_moving_cable_cars() {
+    let mut sites = Vec::new();
+    let mut include = |item: Item| {
+        let (id, a, size, yaw) = item.placement();
+        let [rise, sag] = item.grade();
+        // Cables store their far endpoint in the scale vector. Mural
+        // indices and motion amplitudes are not ground gradients.
+        let [mut lo, mut hi] = match id {
+            31 => [
+                std::array::from_fn(|j| a[j].min(size[j])),
+                std::array::from_fn(|j| a[j].max(size[j])),
+            ],
+            35 | 51..=53 | 88 | 118..=121 | 152..=156 => bounds(item),
+            _ => bounds(item.slope(0., 0.)),
+        };
+        match id {
+            80 => {
+                let (s, c) = sin_cos(yaw);
+                for (j, r) in [item.style() * c, item.style() * s, rise]
+                    .into_iter()
+                    .enumerate()
+                {
+                    lo[j] -= r.abs();
+                    hi[j] += r.abs();
+                }
+            }
+            108 => hi[2] = hi[2].max(a[2] + 27.4),
+            161 => {
+                lo[2] -= rise.abs() * 0.5 + sag * 1.17;
+                hi[2] += rise.abs() * 0.5;
+            }
+            _ => {}
+        }
+        let margin = match id {
+            74 => 6.,
+            27 | 35 | 59 | 75 => 1.3,
+            90..=93 | 162 | 163 => 0.4,
+            _ => 0.,
+        };
+        sites.push((id, lo.map(|v| v - margin), hi.map(|v| v + margin)));
+    };
+    for d in scenery().iter().filter(|d| !matches!(d.id, 24 | 30)) {
+        include(d.item);
+    }
+    crate::meadow::trees(include);
+    for (i, route) in swifts::ROUTES.iter().enumerate() {
+        let [x, y, z, rx, ry] = route.map(f32::from);
+        let near: Vec<_> = sites
+            .iter()
+            .filter(|(_, lo, hi)| {
+                x + rx + 3. >= lo[0]
+                    && x - rx - 3. <= hi[0]
+                    && y + ry + 3. >= lo[1]
+                    && y - ry - 3. <= hi[1]
+            })
+            .collect();
+        for j in 0..512 {
+            let (s, c) = sin_cos(j as f32 * std::f32::consts::TAU / 512.);
+            let (u, v, h) = (x + c * rx, y + s * ry, z + 0.3 * ry * s);
+            // Include every phase of radial drift (0.87), the wings (1.1)
+            // and up to half a sample interval (0.27). The last bird can
+            // be another 5 x 0.43 m above the lead.
+            for &(id, lo, hi) in &near {
+                if u + 2.3 >= lo[0] && u - 2.3 <= hi[0] && v + 2.3 >= lo[1] && v - 2.3 <= hi[1] {
+                    assert!(
+                        h - 1.65 > hi[2] || h + 3.8 < lo[2],
+                        "route {i} at {u} {v} {h} meets {id} {lo:?}..{hi:?}"
+                    );
+                }
+            }
+            for a in [u - 1.9, u, u + 1.9] {
+                for b in [v - 1.9, v, v + 1.9] {
+                    let base = ground(a, b).max(water(a, b).unwrap_or(f32::NEG_INFINITY));
+                    assert!(
+                        h - 1.65 > base,
+                        "route {i} dips to {h} above {base} at {a} {b}"
+                    );
+                }
+            }
+        }
+    }
+}
