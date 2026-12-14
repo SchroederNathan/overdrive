@@ -26,7 +26,8 @@ pub(crate) fn kit(r: &mut Registrar<'_>) -> Vec<Mesh> {
         let count = indices.len() as u32;
         let slot = add_indices(id, &faces, &mut indices);
         let extra = indices.len() as u32 - count;
-        let geometry = r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices));
+        let geometry =
+            crate::render::ink_geometry(r, &crate::render::KIT_LAYOUT, vertices, indices);
         meshes.push(Mesh {
             geometry,
             first: 0,

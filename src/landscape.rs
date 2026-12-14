@@ -112,7 +112,7 @@ pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
         .enumerate()
         .map(|(id, model)| {
             let (vertices, indices) = model_data(&model.points(), &model.faces(), id, true);
-            r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices))
+            crate::render::ink_geometry(r, &crate::render::KIT_LAYOUT, vertices, indices)
         })
         .collect();
     assert_eq!(kit.len(), 7, "incomplete arsenal; fix: bake art/arsenal.py");

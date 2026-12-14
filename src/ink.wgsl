@@ -561,8 +561,8 @@ fn faded(o:Painted)->bool {
     let dither=fract(52.9829189*fract(dot(floor(o.clip.xy),vec2f(.06711056,.00583715))));
     return dither < fade;
 }
-@fragment fn outline(o:Painted,@builtin(front_facing) face:bool)->@location(0) vec4f{
-    if face||o.info.z<=0.||faded(o) {discard;}
+@fragment fn outline(o:Painted)->@location(0) vec4f{
+    if o.info.z<=0.||faded(o) {discard;}
     if game.action.z<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}

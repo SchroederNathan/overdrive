@@ -16,7 +16,18 @@ export async function offscreen(worker, module, inspectPasses = false) {
   const errors = [];
   const width = 1600, height = 900;
   const passes = [];
+  const inkPipelines = new Set();
   if (inspectPasses) {
+    for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
+      const createPipeline = raw[name].bind(raw);
+      raw[name] = descriptor => {
+        if (descriptor.fragment?.entryPoint === 'outline') {
+          assert.equal(descriptor.primitive?.cullMode, 'back', 'reject the inside of the ink hull before shading');
+          inkPipelines.add(descriptor.vertex.entryPoint);
+        }
+        return createPipeline(descriptor);
+      };
+    }
     // A previously full-size depth buffer can stay cached while the scene
     // shrinks. Check what is bound for each draw, not what was allocated.
     const views = new WeakMap();
@@ -108,6 +119,7 @@ export async function offscreen(worker, module, inspectPasses = false) {
     before = performance.now();
   }
   async function close() {
+    if (inspectPasses) assert.deepEqual(inkPipelines, new Set(['expand', 'expandKit']));
     const last = await sample();
     assert(last.colors > 24 && last.fingerprint !== first.fingerprint, 'blank or frozen last frame. fix: check GPU submissions');
     times.sort((a, b) => a - b);

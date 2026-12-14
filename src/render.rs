@@ -21,6 +21,21 @@ pub(crate) const KIT_LAYOUT: [VertexFormat; 4] = [
     VertexFormat::Uint32,
     VertexFormat::Uint32,
 ];
+
+/// Paint is two-sided. The expanded outline only needs the original backs.
+/// Exact3 currently exposes back culling, so reverse the shared indices once
+/// after computing normals. Preserve the first corner for flat attributes.
+pub(crate) fn ink_geometry(
+    r: &mut Registrar<'_>,
+    layout: &[VertexFormat],
+    vertices: Vec<u8>,
+    mut indices: Vec<u32>,
+) -> GeometryId {
+    for face in indices.as_chunks_mut::<3>().0 {
+        face.swap(1, 2);
+    }
+    r.geometry(layout, vertices, Some(indices))
+}
 const PALETTE: usize = 38 * 48;
 const HEADER: usize = 12 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
@@ -452,15 +467,22 @@ impl Producer for Ink {
         );
         let solid =
             r.pipeline(Pipeline::new(Role::Color, "project", &LAYOUT).fragment("paintSurvey"));
-        let ink = r.pipeline(Pipeline::new(Role::Color, "expand", &LAYOUT).fragment("outline"));
+        let ink = r.pipeline(
+            Pipeline::new(Role::Color, "expand", &LAYOUT)
+                .fragment("outline")
+                .cull_back(),
+        );
         let field_color =
             r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("paint"));
         let field_mask =
             r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("cutout"));
         let plants = r.pipeline(Pipeline::new(Role::Color, "grow", &KIT_LAYOUT).fragment("garden"));
         let fronds = r.pipeline(Pipeline::new(Role::Color, "grow", &KIT_LAYOUT).fragment("fronds"));
-        let field_ink =
-            r.pipeline(Pipeline::new(Role::Color, "expandKit", &KIT_LAYOUT).fragment("outline"));
+        let field_ink = r.pipeline(
+            Pipeline::new(Role::Color, "expandKit", &KIT_LAYOUT)
+                .fragment("outline")
+                .cull_back(),
+        );
         let shade = r.pipeline(
             Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT)
                 .fragment("shadow")

@@ -49,7 +49,7 @@ fn decode(data: &[u8]) -> [(Vec<u8>, Vec<u32>); 2] {
 }
 
 pub(super) fn meshes(r: &mut Registrar<'_>) -> [GeometryId; 2] {
-    decode(DATA).map(|(v, i)| r.geometry(&LAYOUT, v, Some(i)))
+    decode(DATA).map(|(v, i)| super::ink_geometry(r, &LAYOUT, v, i))
 }
 
 #[cfg(test)]
