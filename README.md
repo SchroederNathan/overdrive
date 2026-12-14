@@ -175,13 +175,13 @@ On the web, choose **Settings** on the title screen or press **Esc** or **P** du
 
 Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`.
 
-Clone the game and fetch its pinned Exact3 revision into a sibling directory. This revision includes [independent world and HUD resolution](https://github.com/expo/exact3/pull/1320). Use the full commit ID from [Cargo.toml](Cargo.toml) to include changes still under review.
+Clone the game and fetch the pinned [Exact3 integration revision](https://github.com/SchroederNathan/exact3/commit/8decf75959134e2bd57e6c8626d5c07812b9c980) into a sibling directory. The public fork combines compact GPU frame storage, [independent world and HUD resolution](https://github.com/expo/exact3/pull/1320) and volume control for audio already in the queue. Use the full commit ID from [Cargo.toml](Cargo.toml).
 
 ```sh
 git clone https://github.com/SchroederNathan/overslop.git
 cd overslop
 git init ../exact3
-git -C ../exact3 remote add origin https://github.com/expo/exact3.git
+git -C ../exact3 remote add origin https://github.com/SchroederNathan/exact3.git
 pin=$(sed -n 's/^engine = "\([0-9a-f]*\)"$/\1/p' Cargo.toml)
 git -C ../exact3 fetch --depth=1 --no-tags origin "$pin"
 git -C ../exact3 checkout --detach "$pin"
