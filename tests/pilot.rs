@@ -938,6 +938,44 @@ fn trailer_routes_chain_into_overslop_during_play() {
     }
 }
 
+#[test]
+fn slide_onto_the_turbine_and_grapple_across_the_falls() {
+    let script = include_str!("../video/daybreak/headgate.script");
+    let mut events = held::script(script).unwrap().into_iter().peekable();
+    let mut run = host(SEED);
+    let mut lift = 0;
+    let mut latch = 0;
+    let mut landed = false;
+    for tick in 0..590 {
+        while let Some((_, held::Line::Event(e))) = events.next_if(|(t, _)| *t == tick) {
+            run.apply(e).unwrap();
+        }
+        let before = run.sim().world().resource::<State>().body.mode();
+        run.session.advance(1).unwrap();
+        let s = run.sim().world().resource::<State>();
+        let p = s.body;
+        if p.mode() == "UPDRAFT" {
+            if lift == 0 {
+                assert_eq!(before, "SLIDE");
+            }
+            assert!(p.vz > 0. && p.speed() > 14.);
+            lift += 1;
+        }
+        if p.tether.is_some() {
+            assert!(lift >= 35 && s.drive.active > 0 && p.z > 21.);
+            latch += 1;
+        }
+        if latch > 0 && p.grounded && !landed {
+            assert_eq!(p.mode(), "SLIDE");
+            assert!(p.y < -5. && p.z > 22. && p.speed() >= 31.);
+            landed = true;
+        }
+    }
+    let s = run.sim().world().resource::<State>();
+    assert!(events.next().is_none() && latch >= 30 && landed);
+    assert!(!s.body.grounded && s.body.y < -25. && s.body.speed() > 29.);
+}
+
 // Take actual first-wave hits before attempting to recover. The opening
 // purchases pause the clock, so each run faces the same attack sequence.
 fn wounded(slot: Option<usize>) -> Pilot {
