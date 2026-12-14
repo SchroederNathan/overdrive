@@ -571,7 +571,7 @@ impl Scenery {
                     }
                 }
                 (if waymark { 12. } else { 4. }) + f32::from(pumps) + patina
-            } else if id == 19 {
+            } else if matches!(id, 19 | 48..=50) {
                 area as f32 + (i * 37 % 97) as f32 * 0.01
             } else {
                 area as f32

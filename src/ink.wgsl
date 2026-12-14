@@ -409,6 +409,9 @@ fn transform(v:Vertex,line:bool)->Painted{
                     if h>=612. {color=vec3f(.489,.373,.82);}
                 }
             }
+            if model==18. || (model>=48. && model<=50.) {
+                o.params.y=scale.z;
+            }
             if model==21. {
                 // Physical panel width and height keep circles round even on
                 // very tall landings and very shallow Court lintels.
@@ -847,17 +850,7 @@ fn paperAt(uv:vec2f)->vec4f {
             rgb=base*mix(vec3f(.354,.312,.453),vec3f(1.123,1.06,.958),band)*(1.+grainLines*.23*near);
             rgb*=.897+.096*plate(rock,.338,.024)+.079*plate(rock,.721,.03);
             if model>=48. && model<=50. {
-                // The cut stone has three distinct finishes. Narrow seams
-                // retreat into the hillside, bright oxidised lips face up,
-                // and streaks descend from the exposed rim of each bed.
-                let dark=1.-smoothstep(.32,.74,c.r);
-                let wash=inkWash(uv*vec2f(1.06,.108)+vec2f(.06*rock,0.));
-                let stain=plate(wash+.095*trace.r,.695,.06)*(1.-abs(n.z));
-                let bounce=vec3f(.061,.053,.067)*(1.-band);
-                let staining=mix(vec3f(.791,.762,.677),vec3f(.624,.47,.544),belt.x);
-                let value=mix(.834,1.14,smoothstep(.61,.99,c.r));
-                rgb=rgb*value*mix(vec3f(1.),staining,stain*.64)+bounce;
-                rgb=mix(rgb,vec3f(.095,.079,.135)+base*(.054+.12*band),dark*.923);
+                rgb=reefFace(o,n,band,dist,uv,rock,trace,belt,rgb,base);
             }
         }
         let grit=inkWash(uv*vec2f(2.87,5.13));
@@ -868,7 +861,9 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb*=1.+vein*1.23*(1.-smoothstep(39.,108.,dist));
         rgb*=1.+(trace.r*1.39+stroke.b*.87+stroke.a*.17)*near;
         if !slab {rgb*=mix(vec3f(1.),vec3f(.54,.69,.99),district(pos.xy).y);}
-        if slab && model!=24. && model!=56. && pos.y<371. {
+        if model==18. || (model>=48. && model<=50.) {
+            rgb=reefCap(o,n,band,dist,uv,rock,stroke,rgb);
+        }else if model==51. && pos.y<371. {
             let tendril=plate(inkWash(vec2f(uv.x*1.23,pos.z*.18)),.626,.069);
             let bank=o.local.z+.069*(rock-.48)+stroke.a*.153+.14*tendril;
             let moss=plate(bank,.923,.009);

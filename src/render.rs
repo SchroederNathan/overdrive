@@ -368,6 +368,11 @@ impl Producer for Ink {
             [256, 256],
             include_bytes!("../assets/leaves.rgba").to_vec(),
         );
+        r.texture(
+            16,
+            [256, 128],
+            include_bytes!("../assets/reef.rgba").to_vec(),
+        );
         r.sampler_address(
             10,
             Filter::Linear,
@@ -377,6 +382,7 @@ impl Producer for Ink {
         let shader = concat!(
             include_str!("basin.wgsl"),
             include_str!("meridian.wgsl"),
+            include_str!("reef.wgsl"),
             include_str!("light.wgsl"),
             include_str!("water.wgsl"),
             include_str!("abilities.wgsl"),
