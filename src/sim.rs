@@ -57,8 +57,10 @@ pub struct State {
     pub reload: u32,
     pub inspect: u32,
     pub gloves: u32,
+    pub punch: u8,
+    pub(crate) punch_buffer: u8,
     pub recovery: u32,
-    queued_reload: bool,
+    pub(crate) queued_reload: bool,
     pub hits: u32,
     pub hit_age: u32,
     pub health: u32,
@@ -128,6 +130,8 @@ impl Default for State {
             reload: 0,
             inspect: 0,
             gloves: 0,
+            punch: 0,
+            punch_buffer: 0,
             recovery: 0,
             queued_reload: false,
             hits: 0,
@@ -494,11 +498,7 @@ impl State {
             self.events |= 8192;
         }
         self.take_damage(damage);
-        let fire = if self.health > 0 {
-            self.animate(input)
-        } else {
-            false
-        };
+        let fire = self.health > 0 && self.animate(input);
         let hit = fire && self.attack();
         if self.health > 0 && self.horde.alert(&self.body) {
             self.events |= 1 << 31;
@@ -513,9 +513,20 @@ impl State {
     }
     fn animate(&mut self, input: &Input) -> bool {
         let controls = input.player(Player(0));
+        // Keep a reload exactly where the glove left it, on either side
+        // of the refill. A reload tap during a punch is owed on return.
+        if self.punch_tick(controls.pressed("punch")) {
+            self.queued_reload |=
+                controls.pressed("reload") && self.reload == 0 && self.ammo < self.capacity();
+            return false;
+        }
         let melee = self.weapon as usize == FANG;
         let mut fire = !self.shop.block_fire && (controls.pressed("fire") || controls.held("fire"));
         let mut reload = controls.pressed("reload") && self.ammo < self.capacity();
+        if self.recovery == 0 && self.queued_reload {
+            reload = self.ammo < self.capacity();
+            self.queued_reload = false;
+        }
         if self.reload == 104 {
             self.reload = 0;
         }
@@ -612,6 +623,8 @@ pub fn bindings() -> Bindings {
     for (action, key) in [
         ("fire", "MouseLeft"),
         ("fire", "KeyJ"),
+        ("punch", "MouseRight"),
+        ("punch", "KeyY"),
         ("grapple", "KeyK"),
         ("hook_z", "KeyZ"),
         ("hook_h", "KeyH"),

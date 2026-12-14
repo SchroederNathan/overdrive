@@ -10,7 +10,7 @@ const movement = options.includes('--movement'), defense = options.includes('--d
 assert([smoke, movement, defense].filter(Boolean).length <= 1 && !(smoke && options.includes('--gpu')),
   'conflicting replay modes. fix: choose one of --gpu-smoke, --defense or --movement');
 const useGpu = smoke || options.includes('--gpu');
-const recordings = smoke ? ['startup'] : movement ? ['assist', 'climb', 'circuit'] : defense ? [
+const recordings = smoke ? ['startup'] : movement ? ['assist', 'climb', 'circuit', 'punch'] : defense ? [
   'retreat-none', 'retreat-mend', 'retreat-pacemaker', 'retreat-dynamo',
   'early-repair', 'failsafe-retry', 'survival-11', 'survival-23', 'survival-37',
 ] : ['victory'];

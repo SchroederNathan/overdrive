@@ -79,6 +79,9 @@ impl State {
             self.reload = 0;
             self.inspect = 0;
             self.gloves = 0;
+            self.punch = 0;
+            self.punch_buffer = 0;
+            self.queued_reload = false;
             self.ammo = self.capacity();
             self.recovery = 0;
             self.events |= 1 << 18;

@@ -16,7 +16,7 @@ fn start() -> Start {
 /// The portable drive used by `./game prove` includes a save point mid-animation.
 pub fn drive() -> Scenario {
     Scenario::new(
-        "enter the arena, reload, jump, retry and install a shield",
+        "enter the arena, reload, jump, retry, install a shield and punch",
         start(),
     )
     .expect(Expect::world(Condition::new(
@@ -599,7 +599,12 @@ pub fn drive() -> Scenario {
     )))
     .expect(Expect::pin(Pin::default()))
     .step(Step::press(P, "build"))
-    .step(Step::advance(345))
+    .step(Step::press(P, "punch"))
+    .step(Step::advance(5))
+    .expect(Expect::pin(Pin::default()))
+    .step(Step::press(P, "fire"))
+    .expect(free_hand())
+    .step(Step::advance(338))
     .expect(Expect::pin(Pin::default()))
 }
 
@@ -760,6 +765,33 @@ fn turning_across_the_wrap_keeps_sway_in_the_direction_of_motion() {
         assert!((s.yaw + direction * (PI - 0.01)).abs() < 0.0001);
         assert!(s.sway_x * direction > 0.0);
     }
+}
+
+fn free_hand() -> Expect {
+    Expect::world(Condition::new(
+        "the left glove owns this beat, with no shot or ammunition spent",
+        |read| {
+            let s = read.resource::<State>();
+            ConditionValue::new(
+                s.shots == 0 && s.ammo == s.capacity() && s.punch == 7,
+                format!("shots {}, ammo {}, tick {}", s.shots, s.ammo, s.time),
+            )
+        },
+    ))
+}
+
+fn punch_trial(first: &str) -> Scenario {
+    Scenario::new("one free punch before the first wave", start())
+        .step(Step::press(P, first))
+        .step(Step::advance(5))
+        .step(Step::press(P, "fire"))
+        .expect(free_hand())
+}
+
+#[test]
+fn punch_takes_the_glove_and_rejects_a_seeded_missed_input() {
+    assert!(!punch_trial("jump").run::<TheGame>().passed());
+    punch_trial("punch").run::<TheGame>().assert();
 }
 
 fn movement_trial(forward: f32) -> Scenario {
@@ -1265,4 +1297,56 @@ fn captured_mouse_can_install_dynamo_and_leave_without_a_shot() {
     let resumed = tap(&mut sim, "fire");
     assert!(!resumed.choosing);
     assert_eq!((resumed.shots, resumed.time), (0, 0));
+}
+
+#[test]
+fn punch_is_available_in_every_slot_and_hands_back_the_same_loadout() {
+    for (id, key) in [
+        "eight", "one", "two", "three", "four", "five", "six", "seven",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut sim = game();
+        for action in ["build", "next", key, "build"] {
+            tap(&mut sim, action);
+        }
+        let windup = tap(&mut sim, "punch");
+        assert_eq!((windup.weapon as usize, windup.punch), (id, 1));
+        let held = step(&mut sim, 8);
+        assert_eq!((held.punch, held.shots), (9, 0));
+        let pause = tap(&mut sim, "pause");
+        assert_eq!(step(&mut sim, 10), pause);
+        tap(&mut sim, "pause");
+        let ready = step(&mut sim, 15);
+        assert_eq!(
+            (ready.punch, ready.weapon, ready.ammo, ready.reload),
+            (0, id as u32, windup.ammo, 0)
+        );
+        assert_eq!(tap(&mut sim, "fire").shots, 1);
+    }
+}
+
+#[test]
+fn punch_pauses_an_empty_reload_either_side_of_refill_and_remembers_a_reload_tap() {
+    for start in [25, 72, 92] {
+        let mut sim = game();
+        input(&mut sim, InputKind::Pressed("fire".into()));
+        let empty = step(&mut sim, 162);
+        assert_eq!(empty.ammo, 0);
+        input(&mut sim, InputKind::Released("fire".into()));
+        let before = step(&mut sim, 6 + start);
+        assert_eq!(before.reload, start as u32);
+        tap(&mut sim, "punch");
+        let held = step(&mut sim, 23);
+        assert_eq!((held.reload, held.ammo), (before.reload, before.ammo));
+        assert_eq!(step(&mut sim, 1).reload, before.reload + 1);
+        let done = step(&mut sim, 104 - start);
+        assert_eq!((done.shots, done.ammo, done.reload), (24, 24, 0));
+    }
+    let mut sim = game();
+    tap(&mut sim, "fire");
+    tap(&mut sim, "punch");
+    tap(&mut sim, "reload");
+    assert_eq!(step(&mut sim, 23).reload, 1);
 }

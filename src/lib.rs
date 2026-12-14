@@ -16,6 +16,7 @@ mod meadow;
 pub mod motion;
 pub mod powers;
 pub mod preferences;
+mod punch;
 mod render;
 mod sim;
 pub mod world;
@@ -25,7 +26,7 @@ pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0022,
+    logic: 0xd7d1_011e_ad05_0023,
     content: 0,
 };
 

@@ -1154,3 +1154,24 @@ fn failsafe_absorbs_followup_damage_but_a_retry_starts_clean() {
     p.check_replay();
     p.record_replay("failsafe-retry");
 }
+
+#[test]
+fn mouse_and_key_punch_once_per_press_during_a_run_and_reload() {
+    let mut p = Pilot::start();
+    p.frame(&["MouseLeft", "KeyW"]);
+    p.hold(&["KeyW", "KeyR"], 24);
+    let before = p.state();
+    p.hold(&["KeyW", "MouseRight"], 9);
+    let strike = p.state();
+    assert!(strike.body.y > before.body.y && strike.body.tether.is_none());
+    assert_eq!((strike.punch, strike.reload), (9, before.reload));
+    p.hold(&["KeyW", "MouseRight"], 24);
+    assert_eq!((p.state().punch, p.state().reload), (0, before.reload + 9));
+    p.hold(&[], 76);
+    p.hold(&["KeyY", "MouseLeft"], 9);
+    assert_eq!((p.state().punch, p.state().shots), (9, 1));
+    p.hold(&["MouseLeft"], 16);
+    assert_eq!((p.state().punch, p.state().shots), (0, 2));
+    p.check_replay();
+    p.record_replay("punch");
+}
