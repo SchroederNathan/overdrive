@@ -24,6 +24,7 @@ fn main() {
                 "sluices",
                 "borough",
                 "strand",
+                "mains",
             ][..],
         ),
         ("loadouts", &["arsenal"][..]),

@@ -1933,3 +1933,168 @@ fn district_murals_clear_the_tinwork_and_loading_lanes() {
         "missing district livery {seen:?}"
     );
 }
+
+#[test]
+fn street_lights_hang_from_the_roofs_and_leave_the_crossings_open() {
+    let spans: Vec<_> = scenery().iter().filter(|d| d.id == 161).collect();
+    let mut seen = [0; 4];
+    let mut ends = 0;
+    let mut drops = 0;
+    for d in scenery().iter().filter(|d| matches!(d.id, 160 | 162 | 163)) {
+        let (id, [x, y, z], _, yaw) = d.item.placement();
+        if id == 160 {
+            ends += 1;
+            let b = nearby(x, y, 0.).find(|b| b.kind >= wards::FIRST).unwrap();
+            assert_eq!(z, b.top);
+            assert!(
+                (x - b.x).hypot(y - b.y) > 2.75,
+                "blocks roof landing {x} {y}"
+            );
+            let feet: Vec<_> = vertices(d.item).filter(|p| p[2] < z + 0.008).collect();
+            // Two octagonal shoes and the collar at the foot of the lead.
+            assert_eq!(feet.len(), 24);
+            for [a, b_y, h] in feet {
+                assert!(
+                    (a - b.x).abs() < b.hx - 0.3
+                        && (b_y - b.y).abs() < b.hy - 0.3
+                        && (h - z).abs() < 0.002,
+                    "overhanging bracket at {a} {b_y} {h}"
+                );
+            }
+        } else {
+            drops += 1;
+        }
+        let mut fitted = 0;
+        for span in &spans {
+            let (_, [u, v, h], [w, _, _], angle) = span.item.placement();
+            if yaw != angle {
+                continue;
+            }
+            let [rise, sag] = span.item.grade();
+            let (s, c) = sin_cos(yaw);
+            let t = ((x - u) * c - (y - v) * s) / w + 0.5;
+            let across = (x - u) * s + (y - v) * c;
+            if !(-0.001..=1.001).contains(&t) {
+                continue;
+            }
+            let center = h + rise * (t - 0.5);
+            if id == 160 {
+                if (t * (1. - t)).abs() < 0.001
+                    && across.abs() < 0.001
+                    && (center - z - 1.44).abs() < 0.001
+                {
+                    fitted += 1;
+                    assert!(d.distance * FADE_START > span.distance + w * 0.5);
+                }
+            } else {
+                let offset = if id == 162 { -0.402 } else { 0.402 };
+                let hang = if id == 162 { sag } else { sag * 1.17 };
+                let pin = center - 4. * t * (1. - t) * hang;
+                if (across - offset).abs() < 0.001 && (pin - z).abs() < 0.001 {
+                    fitted += 1;
+                    assert!(
+                        (t * 32. - (t * 32.).round()).abs() < 0.001,
+                        "clamp between samples"
+                    );
+                    assert!(z - floor(x, y) > 4.2, "low light at {x} {y}");
+                    assert!(span.distance * FADE_START > d.distance + (t - 0.5).abs() * w);
+                }
+            }
+        }
+        assert_eq!(fitted, 1, "detached {id} at {x} {y}");
+    }
+    for span in &spans {
+        let (_, [x, y, z], [len, _, _], yaw) = span.item.placement();
+        seen[sector(x, y)] += 1;
+        let [rise, sag] = span.item.grade();
+        let (s, c) = sin_cos(yaw);
+        for i in 0..=128 {
+            let t = i as f32 / 128.;
+            let a = x + c * len * (t - 0.5);
+            let b = y - s * len * (t - 0.5);
+            let h = z + rise * (t - 0.5) - 4. * t * (1. - t) * 1.17 * sag;
+            // On an angled crossing the wire can run along the eave
+            // before leaving its host. Allow only the two mounting roofs.
+            let end = if t < 0.5 { -0.5 } else { 0.5 };
+            let above_mount = t.min(1. - t) * len < 2.5
+                && nearby(a, b, 0.).any(|roof| {
+                    roof.kind >= wards::FIRST
+                        && (roof.x - x - c * len * end).abs() < roof.hx
+                        && (roof.y - y + s * len * end).abs() < roof.hy
+                });
+            let margin = if above_mount { 0.52 } else { 2.9 };
+            assert!(
+                h - floor(a, b) > margin,
+                "line meets a crossing at {a} {b} {h}"
+            );
+        }
+    }
+    assert_eq!(ends, 2 * spans.len());
+    assert!(drops >= spans.len() * 3);
+    assert!(seen.into_iter().all(|n| n >= 3), "missing lights {seen:?}");
+}
+
+#[test]
+fn light_runs_clear_sails_cranes_trees_and_street_signs() {
+    let mut fixtures: Vec<_> = scenery()
+        .iter()
+        .filter(|d| matches!(d.id, 27..=29 | 35..=40 | 52..=54 | 56..=59 | 71..=73 | 75..=79 | 81..=84 | 87 | 88 | 90..=93 | 98 | 101 | 104 | 108 | 112 | 116 | 118..=121 | 137..=156))
+        .map(|d| d.item)
+        .collect();
+    crate::meadow::trees(|t| fixtures.push(t));
+    let mut overlaps = vec![];
+    for d in scenery().iter().filter(|d| d.id == 161) {
+        let (_, [x, y, z], [len, _, _], yaw) = d.item.placement();
+        let (s, c) = sin_cos(yaw);
+        let [rise, sag] = d.item.grade();
+        for &item in &fixtures {
+            let (id, [a, b, h], scale, angle) = item.placement();
+            let buffer = match id {
+                35 | 56 | 88 | 118..=121 => 88.,
+                27 | 37 | 77 | 108 | 152..=156 => 27.,
+                _ => 14. * scale[2].max(1.),
+            };
+            if (a - x).abs().max((b - y).abs()) > len * 0.5 + buffer {
+                continue;
+            }
+            // Project onto the fixture axes before applying its grade.
+            // A world-aligned box would fill the gaps beside a diagonal walk.
+            let [mut lo, mut hi] = bounds(Item::place(id, [0.; 3], scale, 0., 0.));
+            let (sn, cs) = sin_cos(angle);
+            let [gx, gy] = if matches!(id,35|52|53|88|118..=121|152..=156) {
+                item.grade()
+            } else {
+                [0.; 2]
+            };
+            if id == 108 {
+                // The full swept disk of the post mill reaches above its roof.
+                hi[2] = hi[2].max(27.4);
+            }
+            if id == 27 {
+                lo[2] -= scale[2] * 2.;
+            }
+            for j in 0..=96 {
+                let t = j as f32 / 96.;
+                let p = x + c * len * (t - 0.5);
+                let q = y - s * len * (t - 0.5);
+                let top = z + rise * (t - 0.5);
+                let bottom = top - 4. * sag * 1.17 * t * (1. - t) - 1.36;
+                let u = (p - a) * cs - (q - b) * sn;
+                let v = (q - b) * cs + (p - a) * sn;
+                let alt = h + (p - a) * gx + (q - b) * gy;
+                let clearance = if id == 35 { 1.27 } else { 0.85 };
+                if u >= lo[0] - clearance
+                    && u <= hi[0] + clearance
+                    && v >= lo[1] - clearance
+                    && v <= hi[1] + clearance
+                    && bottom <= alt + hi[2] + 0.12
+                    && top >= alt + lo[2] - 0.12
+                {
+                    overlaps.push((id, [a, b, h], [p, q, bottom], lo, hi));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(overlaps.is_empty(), "obstructed lamp runs {overlaps:?}");
+}

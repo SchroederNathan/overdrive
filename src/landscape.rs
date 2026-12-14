@@ -12,6 +12,7 @@ mod districts;
 pub(crate) mod lamps;
 pub(crate) mod light;
 mod loading;
+mod mains;
 mod roads;
 mod skyline;
 mod strand;
@@ -89,7 +90,7 @@ const TURBINE: usize = trail::SLATE + 1;
 const HEADGATE: usize = TURBINE + 4;
 const WEIR: usize = HEADGATE + 4;
 const SIGN: usize = WEIR + 7;
-pub(crate) const DISTANT_WALL: usize = strand::STONE + 1;
+pub(crate) const DISTANT_WALL: usize = mains::KITE + 1;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -142,6 +143,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/sluices.bin")))
         .chain(parts(include_bytes!("../assets/borough.bin")))
         .chain(parts(include_bytes!("../assets/strand.bin")))
+        .chain(parts(include_bytes!("../assets/mains.bin")))
 }
 
 // Store world and alternate rig meshes in 24 bytes per corner. The source
@@ -149,7 +151,8 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
 // normals, paint and exposed sheet edges still need independent vertices.
 fn model_data(source: &[u8], faces: &[u8], id: usize, held: bool) -> (Vec<u8>, Vec<u32>) {
     let (n, m) = (source.len() / 16, faces.len() / 10);
-    let sheets = !held && matches!(id, 23 | 37 | 38 | 42..=45 | 47 | 59 | 88..=97 | 157 | 158);
+    let sheets =
+        !held && matches!(id, 23 | 37 | 38 | 42..=45 | 47 | 59 | 88..=97 | 157 | 158 | 163);
     let borders = sheets.then(|| borders(n, faces));
     let mut dst = Vec::with_capacity(m * 24 * 2);
     let mut indices = Vec::with_capacity(m * 3);
@@ -403,6 +406,7 @@ fn place_scenery() -> Vec<Decor> {
     scene.launch_plates();
     scene.districts();
     scene.waterline();
+    scene.string_lights();
     scene.support_ranges(foundations);
     // Keep the distant silhouette independent of how many sites fit.
     scene.skyline(&mut random(0xd172_c95e));

@@ -716,3 +716,35 @@ fn tinPrint(o:Painted,base:vec3f,weather:f32,chips:f32,band:f32,d:f32)->vec3f {
     rgb=mix(rgb,vec3f(.643,.713,.684)*(.47+.61*band-.23*join+chips),kick*.68);
     return mix(rgb,vec3f(.487,.239,.101),near*flake*(.13+.3*seam+.22*kick));
 }
+
+fn relayPaint(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {
+    let model=o.info.y;
+    let id=o.info.x;
+    let c=o.color;
+    let p=o.local;
+    let view=normalize(eye()-o.world);
+    if model==161. {return c*(.761+.42*band);}
+    if model==162. && id== -5. {
+        let phase=game.clock.x*1.58+o.world.y*.11;
+        let glow=.95+.035*sin(phase)+.024*sin(phase*2.29);
+        return c*glow+vec3f(.324,.205,.075)*plate(abs(dot(n,view)),.27,.044);
+    }
+    if model==163. && id!= -1. {
+        let cloth=paperAt(p.xz*vec2f(1.5,.728));
+        let key=u32(o.params.x);
+        let ink=array<vec3f,4>(vec3f(1.,.269,.098),vec3f(.184,.729,.914),
+                 vec3f(.974,.557,.062),vec3f(.788,.216,.621))[key];
+        let dye=select(c,ink,c.r>.69 && c.g<.51);
+        let shade=plate(abs(dot(n,vec3f(-.63,-.437,.66))),.38,.055);
+        return dye*(.819+.341*shade+.652*cloth.b+.41*cloth.a);
+    }
+    if model==160. && id< -1. {
+        let soft=normalize(n+o.border*.86);
+        let glint=dot(soft,normalize(view+vec3f(-.57,-.389,.737)));
+        let rim=1.-plate(abs(dot(soft,view)),.32,.047);
+        let glaze=.26*plate(glint,.842,.024)+.72*plate(glint,.964,.009);
+        let close=1.-smoothstep(6.,23.,d);
+        return c*(.69+.47*band)+close*vec3f(.962,1.,.842)*(glaze+.141*rim);
+    }
+    return metalwork(o,base,n,band,d);
+}

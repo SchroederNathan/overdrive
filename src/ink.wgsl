@@ -247,6 +247,29 @@ fn transform(v:Vertex,line:bool)->Painted{
                     p.x+=.093*gust*max(p.z,0.);
                     p.z+=.035*gust*abs(p.y);
                 }
+            }else if model==161. {
+                let f=p.x;
+                let fall=t.params.z*select(1.,1.17,id== -2.);
+                p.x=f-.5;
+                p.z+=p.x*t.params.y-4.*f*(1.-f)*fall;
+                n.x-=n.z*(t.params.y+8.*fall*p.x);
+            }else if model==162. || model==163. {
+                // Both pivots are at the cable. The glass hangs as one
+                // weight. Cloth bends around its cross stitch in the gust.
+                let phase=tm*1.71+dot(t.at.xy,vec2f(.15,.27));
+                if model==162. {
+                    let swing=.077*sin(phase)+.035*sin(phase*.56);
+                    p=vec3f(p.x,rotate(p.yz,swing));
+                    n=vec3f(n.x,rotate(n.yz,swing));
+                }else{
+                    let hem=max(-p.z-.05,0.);
+                    let sweep=.166*sin(phase)+.105*sin(phase*1.9+hem*3.71);
+                    let twist=hem*(.31*sin(phase*1.55)+.136);
+                    p=vec3f(rotate(p.xy,twist),p.z);
+                    n=vec3f(rotate(n.xy,twist),n.z);
+                    p=vec3f(p.x,rotate(p.yz,sweep));
+                    n=vec3f(n.x,rotate(n.yz,sweep));
+                }
             }else if model==157. {
                 // Keep the stem and the folded petal tips attached to the
                 // same fan. Only the meniscus stays at the water level.
@@ -924,6 +947,8 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
         rgb=inlay(o,rgb,n,dist);
+    }else if model>=160. && model<=163. {
+        rgb=relayPaint(o,rgb,n,band,dist);
     }else if model>=157. && model<=159. {
         rgb=waterlinePaint(o,rgb,n,l,dist);
     }else if model>=152. && model<=156. {
