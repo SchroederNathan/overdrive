@@ -7,6 +7,10 @@
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]
+#[path = "capture/output.rs"]
+mod output;
+
+#[cfg(not(target_arch = "wasm32"))]
 use exact_game_native::{Consume, World};
 #[cfg(not(target_arch = "wasm32"))]
 use exact_game_native_sound::{Heard, Recorder, HELD};
@@ -55,7 +59,7 @@ fn main() -> Result<(), String> {
         ));
     }
     let (wav, flags) = match rest {
-        [out, flags @ ..] if !out.starts_with("--") && out != path => (Some(out), flags),
+        [out, flags @ ..] if !out.starts_with("--") => (Some(out), flags),
         _ => (None, rest),
     };
     let (mut entry, mut ticks) = (None, None);
@@ -104,7 +108,7 @@ fn main() -> Result<(), String> {
     world.arrive()?;
     world.resume_live()?;
     let mut record = wav
-        .map(|path| soundtrack(&mut world, path, count))
+        .map(|out| soundtrack(&mut world, path, out, count))
         .transpose()?;
 
     let mut events = lines.into_iter().peekable();
@@ -141,6 +145,7 @@ fn main() -> Result<(), String> {
 #[cfg(not(target_arch = "wasm32"))]
 fn soundtrack(
     world: &mut World,
+    input: &str,
     path: &str,
     ticks: u64,
 ) -> Result<impl FnMut(&mut World) -> Result<(), String>, String> {
@@ -165,8 +170,7 @@ fn soundtrack(
     header.extend(16_u16.to_le_bytes());
     header.extend(b"data");
     header.extend(bytes.to_le_bytes());
-    let mut file = std::fs::File::create(path)
-        .map_err(|e| format!("{path}: {e}. fix: supply a writable WAV path"))?;
+    let mut file = output::audio(input, path)?;
     let error = |e| format!("Audio write failed ({e}). fix: check output volume space");
     file.write_all(&header).map_err(error)?;
 

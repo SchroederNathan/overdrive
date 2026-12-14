@@ -3,6 +3,8 @@
 //! The screen and audio come from the same Play instance as the native apps.
 #![forbid(unsafe_code)]
 
+#[path = "../../examples/capture/output.rs"]
+mod output;
 mod recording;
 
 use game::preferences::Preferences;
@@ -19,7 +21,7 @@ fn main() -> Result<(), String> {
     let number = |n: &String| n.parse::<u32>().map_err(|_| USAGE);
     let size = [number(w)?, number(h)?];
     let (first, end, step) = (number(first)?, number(end)?, number(step)?);
-    if size.contains(&0) || first >= end || step == 0 || input == audio {
+    if size.contains(&0) || first >= end || step == 0 {
         return Err(USAGE.into());
     }
     let width = size[0] as f32 * 900. / size[1] as f32;
@@ -42,10 +44,7 @@ fn main() -> Result<(), String> {
         [width, 900.],
         [edge, 0., edge, number(bottom)? as f32],
     )?;
-    let mut pcm = BufWriter::new(
-        std::fs::File::create(audio)
-            .map_err(|e| format!("{e}. fix: choose a writable stereo output file"))?,
-    );
+    let mut pcm = BufWriter::new(output::audio(input, audio)?);
     let mut rgba = io::stdout().lock();
     let error = |e| format!("{e}. fix: check disk space and the video pipe");
     for frame in 0..end {
