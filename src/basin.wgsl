@@ -171,6 +171,31 @@ fn headgate(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
     return raw;
 }
 
+// Limestone, slate, firebrick and basalt paving surrounds a burnished
+// bronze badge. Scour marks run along the stream towards the edge.
+fn sluicePaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
+    let q=o.local;
+    let model=o.info.y;
+    let raw=metalwork(o,base,n,band,dist);
+    let fine=1.-smoothstep(14.,51.,dist);
+    if model==147. && o.color.r>.59 && o.color.b>.44 {
+        let stone=array<vec3f,4>(vec3f(1.,1.01,.97),vec3f(.759,.93,1.18),
+            vec3f(.974,.645,.583),vec3f(.491,.49,.72))[u32(o.params.x)%4u];
+        let p=o.world.xy;
+        let grain=inkWash(p*vec2f(4.63,2.74));
+        let scuff=finishAt(p*vec2f(.53,.43)).b;
+        let water=plate(inkWash(p*vec2f(2.64,.41))-.071*(q.y+4.),.468,.05);
+        let etched=plate(grain+.41*scuff,.83,.052);
+        let shade=mix(vec3f(1.),vec3f(.59,.74,.841),water);
+        return raw*stone*shade*(1.+fine*(1.31*scuff+.19*(grain-.5)-.198*etched));
+    }
+    if model>=148. {
+        let glint=plate(cos(3.96*q.y-1.62*q.x+game.clock.x*1.88),.964,.019);
+        return raw+o.color*(.171+.181*glint*fine);
+    }
+    return raw*(1.+fine*.41*paperAt(o.world.xy*vec2f(.92,.267)).a);
+}
+
 // Print each depot's district initial and two-digit delivery number in
 // the same face as the HUD. Wear and slats continue through the stencil.
 fn freightPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {

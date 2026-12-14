@@ -581,6 +581,81 @@ fn each_shale_cluster_is_bedded_into_its_bank_and_off_the_road() {
 }
 
 #[test]
+fn each_spillway_has_a_connected_lip_and_a_walkable_maintenance_deck() {
+    for (i, [x, y]) in FALLS.into_iter().enumerate() {
+        let z = floor(x, y + 1.);
+        for &[dx, width] in SPILLWAYS[i] {
+            let item = |id, x, y| {
+                scenery()
+                    .iter()
+                    .find(|d| {
+                        let (_, p, ..) = d.item.placement();
+                        d.id == id && p[0] == x && p[1] == y
+                    })
+                    .unwrap_or_else(|| panic!("missing {id} at {x},{y}"))
+                    .item
+            };
+            let u = x + dx;
+            let sill = item(WEIR, u, y);
+            let sheet = item(30, u, y - 1.02);
+            let (_, p, size, _) = sheet.placement();
+            assert_eq!(sill.placement().1[2], z);
+            assert_eq!(size[0], width);
+            for sign in [-1., 1.] {
+                let rail = item(WEIR + 1, u + sign * (width * 0.5 + 0.063), y);
+                assert_eq!(rail.placement().1[2], z);
+                let edge = u + sign * width * 0.5;
+                assert!(
+                    vertices(sill).any(|[a, b, c]| (a - edge).abs() < 0.001
+                        && (b - p[1]).abs() < 0.001
+                        && (c - (p[2] + size[2])).abs() < 0.001),
+                    "gap at stream {i} edge {edge}"
+                );
+            }
+        }
+        if spillway::active(i) {
+            for id in [WEIR + 2, WEIR + 3 + sector(x, y)] {
+                let deck = scenery()
+                    .iter()
+                    .find(|d| d.id == id && d.item.placement().1 == [x, y + 6.03, z])
+                    .unwrap();
+                for [a, b, c] in vertices(deck.item) {
+                    assert!(
+                        (floor(a, b) - z).abs() < 0.01 && (c - z).abs() < 0.125,
+                        "unsupported tile {id} at {a},{b},{c}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_outlet_grilles_stay_free_of_underbrush() {
+    for (i, [x, y]) in FALLS.into_iter().enumerate() {
+        let top = floor(x, y + 1.);
+        for d in scenery()
+            .iter()
+            .filter(|d| matches!(d.id, 23 | 44 | 47 | 94 | 95))
+        {
+            let (id, [a, b, z], ..) = d.item.placement();
+            if (a - x).abs() > 8. || (b - y).abs() > 4. || (z - top).abs() > 0.1 {
+                continue;
+            }
+            for [u, v, h] in vertices(d.item) {
+                let overlaps = SPILLWAYS[i]
+                    .iter()
+                    .any(|[offset, w]| (u - x - offset).abs() < w * 0.5 + 0.16);
+                assert!(
+                    !overlaps || !(y - 0.7..=y + 1.74).contains(&v) || h > top + 0.29,
+                    "plant {id} at {a},{b} crosses the grate on fall {i}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn the_updraft_carries_a_clear_lane_for_the_player_and_rope() {
     for lift in spillway::lifts() {
         let [x, y, z] = lift.plate;

@@ -132,7 +132,8 @@ pub(crate) const FRONTAGES: usize = 16;
 const RIDGES: usize = WARD + FRONTAGES + 4;
 const TURBINE: usize = trail::SLATE + 1;
 const HEADGATE: usize = TURBINE + 4;
-pub(crate) const DISTANT_WALL: usize = HEADGATE + 4;
+const WEIR: usize = HEADGATE + 4;
+pub(crate) const DISTANT_WALL: usize = WEIR + 7;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -190,6 +191,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/trail.bin")))
         .chain(parts(include_bytes!("../assets/updraft.bin")))
         .chain(parts(include_bytes!("../assets/headgates.bin")))
+        .chain(parts(include_bytes!("../assets/sluices.bin")))
 }
 
 fn models<'a>(
@@ -854,6 +856,9 @@ impl Scenery {
                     let angle = rand() * 6.;
                     if !bearing
                         && !sanctuary(b)
+                        // Reserve the entire grille and a leaf's reach from
+                        // its back edge, including on the six passive dams.
+                        && (b.kind != 4 || v - 0.54 * k > y - b.hy + 1.74)
                         && (!updraft || (u - x).abs() > 2.6)
                         && self.0[details..].iter().all(|d| {
                             let (id, [a, b, _], scale, _) = d.item.placement();
@@ -941,7 +946,33 @@ impl Scenery {
             let drop = lip - level;
             for &[offset, width] in streams {
                 let u = x + offset;
-                self.styled(30, [u, y - 0.78, level], [width, 1., drop], 0., 1., 270.);
+                // Only the grille and the water stretch. Keep the two bronze
+                // rails the same thickness on the narrow and wide outlets.
+                self.styled(
+                    WEIR,
+                    [u, y, lip],
+                    [width, 1., 1.],
+                    0.,
+                    district as f32,
+                    270.,
+                );
+                for sign in [-1., 1.] {
+                    self.put(
+                        WEIR + 1,
+                        [u + sign * (width * 0.5 + 0.063), y, lip],
+                        [1.; 3],
+                        0.,
+                        270.,
+                    );
+                }
+                self.styled(
+                    30,
+                    [u, y - 1.02, level],
+                    [width, 1., drop - 0.314],
+                    0.,
+                    1.,
+                    270.,
+                );
                 self.put(55, [u, y - 1.06, level], [width / 7.7, 1., 1.], 0., 100.);
                 let count = 9 / streams.len();
                 let step = width / count as f32;
@@ -971,6 +1002,9 @@ impl Scenery {
                 // winches and for the canal palms behind the arch.
                 let inset = if district == 2 { 5.12 } else { 4.47 };
                 self.put(HEADGATE + district, [x, y + inset, lip], [1.; 3], 0., 342.);
+                for id in [WEIR + 2, WEIR + 3 + district] {
+                    self.styled(id, [x, y + 6.03, lip], [1.; 3], 0., district as f32, 191.);
+                }
             }
             match district {
                 0 if index % 2 != 0 => {
@@ -1388,7 +1422,7 @@ pub fn shade() -> Vec<u8> {
                     .iter()
                     .map(|&[offset, width]| ((u - x - offset).abs() - width * 0.468).max(0.))
                     .fold(f32::INFINITY, f32::min);
-                let dy = v - y + 0.87;
+                let dy = v - y + 1.02;
                 rgba[k + 1] = ((level - ground(u, v)) * 255.).clamp(0., 255.) as u8;
                 rgba[k + 2] = ((dx * dx + dy * dy) * 19.).min(255.) as u8;
             }
@@ -1455,7 +1489,7 @@ fn each_waterfall_catches_every_stream_and_its_spray() {
             edge = left + width;
             for k in 0..=32 {
                 let u = x + left + width * k as f32 / 32.;
-                assert_eq!(water(u, y - 0.78), Some(pool(i).level));
+                assert_eq!(water(u, y - 1.02), Some(pool(i).level));
                 assert_eq!(water(u, y - 1.06), Some(pool(i).level));
             }
         }

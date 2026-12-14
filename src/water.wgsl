@@ -107,10 +107,13 @@ fn fallingWater(p:vec3f,q:vec3f,tm:f32)->vec3f {
     let lace=inkWash(vec2f(16.3*p.x+2.*warp,speed*1.72));
     let foam=inkWash(vec2f(p.x+warp,speed*1.17));
     let thickness=1.-abs(q.x)*2.;
-    let margin=thickness-.04+.12*(lace-.5)+.09*warp;
+    // While the rails contain the flow the whole width stays wet.
+    // Below the bracket the outer edge can shear off into droplets.
+    let split=1.-smoothstep(.83,.957,q.z);
+    let margin=thickness+mix(.012,-.04+.12*(lace-.5)+.09*warp,split);
     if margin<0. { discard; }
     let mist=1.-smoothstep(.005,.196,q.z);
-    let surge=.56*stream+.22*foam+.22*lace+.12*mist+.19*plate(q.z,.94,.039);
+    let surge=.56*stream+.22*foam+.22*lace+.12*mist+.083*plate(q.z,.94,.039);
     let under=vec3f(.08,.409,.511);
     let milk=vec3f(.868,.961,.923);
     var rgb=mix(under,vec3f(.254,.709,.777),plate(surge,.333,.047));
@@ -119,4 +122,27 @@ fn fallingWater(p:vec3f,q:vec3f,tm:f32)->vec3f {
     rgb=mix(rgb,vec3f(1.,.994,.958),plate(surge,.716,.019));
     rgb=mix(rgb,vec3f(.768,.934,.906),mist*.71);
     return mix(vec3f(.086,.302,.361),rgb,plate(margin,.011,.01));
+}
+
+// Keep the current in metres across both a narrow spill and a broad
+// sluice. The last row shares the exact foam pattern of the curtain.
+fn weirWater(o:Painted,tm:f32)->vec3f {
+    let q=o.local;
+    let x=o.world.x;
+    let rolled=smoothstep(.004,.399,.086-q.z);
+    let along=q.y+min(q.z-.086,0.)*.575+tm*2.93;
+    let swell=inkWash(vec2f(x*2.12,along*.97));
+    let silk=inkWash(vec2f(x*8.91+.69*swell,along*1.74));
+    let bead=inkWash(vec2f(x*25.75,along*9.39)+swell*2.21);
+    let churn=.27*smoothstep(.094,.413,q.y)+.18*rolled;
+    let rail=smoothstep(.425,.494,abs(q.x));
+    let surge=.52*silk+.32*swell+.16*bead+churn+.134*rail;
+    var color=mix(vec3f(.024,.322,.436),vec3f(.087,.649,.694),plate(surge,.394,.036));
+    color=mix(color,vec3f(.356,.866,.82),plate(surge,.539,.026));
+    color=mix(color,vec3f(.918,.993,.94),plate(surge,.694,.042));
+    if rolled>0. {
+        let curtain=fallingWater(o.world,vec3f(q.xy,1.),tm);
+        return mix(color,curtain,rolled);
+    }
+    return color;
 }

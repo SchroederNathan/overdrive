@@ -863,6 +863,10 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
         rgb=inlay(o,rgb,n,dist);
+    }else if model==145. && id== -2. {
+        rgb=weirWater(o,tm);
+    }else if model>=145. && model<=151. {
+        rgb=sluicePaint(o,rgb,n,band,dist);
     }else if model>=141. && model<=144. {
         rgb=headgate(o,rgb,n,band,dist);
     }else if model>=137. && model<=140. {
@@ -944,7 +948,7 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    let deck=model==135. || model==136. || model==137. || (model>=102. && model<=121.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    let deck=model==135. || model==136. || model==137. || (model>=102. && model<=121.) || (model>=145. && model<=151.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);
