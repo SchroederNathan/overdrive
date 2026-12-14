@@ -49,11 +49,11 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
     private static native void destroy(long game);
 
     private static final String TAG = "OVERSLOP";
+    private static final int BACKGROUND = Color.rgb(16, 24, 34);
     private long game, saved, lastFrames, lastTime;
     private SharedPreferences preferences;
-    private FrameLayout root;
+    private FrameLayout root, splash;
     private SurfaceView view;
-    private ImageView badge;
     private boolean attached, playing, failed;
     private int width, height, left, top, right, bottom;
     private Thread output;
@@ -64,7 +64,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         root = new FrameLayout(this);
-        root.setBackgroundColor(Color.rgb(16, 24, 34));
+        root.setBackgroundColor(BACKGROUND);
         view = new SurfaceView(this) {
             @Override public boolean onTouchEvent(MotionEvent event) { return input(event); }
             @Override public boolean performClick() { return super.performClick(); }
@@ -79,10 +79,15 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
                 view.setLayoutParams(new FrameLayout.LayoutParams(-1, h, Gravity.CENTER));
             }
         });
-        badge = new ImageView(this);
+        // The SurfaceView can present the title before the next UI callback.
+        // Reveal it in one step when the native renderer reports its first frame.
+        splash = new FrameLayout(this);
+        splash.setBackgroundColor(BACKGROUND);
+        ImageView badge = new ImageView(this);
         badge.setImageResource(R.drawable.mark);
         int side = Math.round(172 * getResources().getDisplayMetrics().density);
-        root.addView(badge, new FrameLayout.LayoutParams(side, side, Gravity.CENTER));
+        splash.addView(badge, new FrameLayout.LayoutParams(side, side, Gravity.CENTER));
+        root.addView(splash);
         setContentView(root);
         preferences = getSharedPreferences("controls", MODE_PRIVATE);
         saved = preferences.getLong("v1", 0);
@@ -195,10 +200,10 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
                 return;
             } else if (state == 2) {
                 layout(true);
-            } else if (state == 1 && badge != null) {
+            } else if (state == 1 && splash != null) {
                 Log.i(TAG, message(game) + " " + width + "x" + height);
-                root.removeView(badge);
-                badge = null;
+                root.removeView(splash);
+                splash = null;
             }
             frame(game, now);
             save();
@@ -219,7 +224,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
         Log.e(TAG, reason);
         TextView error = new TextView(this);
         error.setTextColor(Color.WHITE);
-        error.setBackgroundColor(Color.rgb(16, 24, 34));
+        error.setBackgroundColor(BACKGROUND);
         error.setGravity(Gravity.CENTER);
         error.setText(reason);
         root.addView(error);
