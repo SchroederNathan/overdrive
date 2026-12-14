@@ -1395,6 +1395,57 @@ fn rock_faces_have_recessed_cuts_and_a_landable_crown() {
 }
 
 #[test]
+fn terrace_inlays_follow_the_landing_height_and_leave_the_route_level() {
+    for (i, (points, faces)) in field_parts().skip(WARD).take(FRONTAGES).enumerate() {
+        let h = [9., 12., 21., 4.5][i % 4];
+        let mut links = [0; 6];
+        for f in faces.as_chunks::<10>().0 {
+            let tri = corners(f).map(|j| {
+                let p = &points[j * 16..][..16];
+                [0, 4, 8].map(|k| f32::from_le_bytes(p[k..k + 4].try_into().unwrap()))
+            });
+            if f[9] < 8 {
+                // A cap spanning the landing can hide an entire mosaic even
+                // when all of its vertices sit outside the playable centre.
+                if tri.iter().any(|p| p[2] > h + 0.005) {
+                    let outside = (0..2).any(|dim| {
+                        [-1., 1.]
+                            .into_iter()
+                            .any(|s| tri.iter().all(|p| p[dim] * s > 2.1))
+                    });
+                    assert!(outside, "obstructed terrace on {} at {tri:?}", WARD + i);
+                }
+                continue;
+            }
+            links[usize::from(f[9] - 8)] += 1;
+            for [x, y, z] in tri {
+                assert!(
+                    (-0.01..=0.048).contains(&(z - h)),
+                    "raised trim {} at {x}, {y}, {z}",
+                    WARD + i
+                );
+                if i % 4 == 2 && i >= 4 {
+                    let radius = [0., 3.18, 3.62, 3.02][i / 4];
+                    assert!(x * x + y * y <= radius * radius, "overhang on {}", WARD + i);
+                } else {
+                    assert!(
+                        x.abs() < [5., 4., 5., 3.5][i % 4] && y.abs() < [4., 4., 5., 2.5][i % 4]
+                    );
+                }
+            }
+        }
+        assert!(links[0] > 16, "no terrace inlay on {}", WARD + i);
+        assert_eq!(links[1] != 0, i / 4 == 2, "cooling fan");
+        assert_eq!(links[2] != 0, i / 4 == 1, "north needle");
+        assert!(
+            links.iter().sum::<usize>() < 640,
+            "too many fittings on {}",
+            WARD + i
+        );
+    }
+}
+
+#[test]
 fn ward_landings_match_the_baked_roofs_and_the_sails_clear_their_neighbours() {
     let mut seen = [0; FRONTAGES];
     for d in scenery()

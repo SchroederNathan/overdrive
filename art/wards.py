@@ -14,7 +14,8 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import frontier as kit
-from frontier import begin, finish, box, tube, wheel, solid, loft, fin
+from terraces import finish
+from frontier import begin, box, tube, wheel, solid, loft, fin
 from basin import arc_band, path
 
 SOOT, IRON, PEWTER, STEAM = "1B2032", "36445C", "69808C", "B5C6BD"
@@ -868,7 +869,8 @@ def kiln():
         (13.33, 5.34),
         (17.2, 5.27),
         (19.36, 4.32),
-        (20.81, 4.12),
+        # The closed top of the last collar sits just below the extractor.
+        (20.71, 4.12),
     ]:
         ring(0, 0, z, r, 0.53, SOOT, 20)
         ring(0, 0, z, r + 0.041, 0.31, IRON, 20)
@@ -1114,7 +1116,8 @@ def idol():
             rail((-0.8, -4.48, 4.73), (0.14, -4.32, 11.76), 0.089, BRASS)
     for a in [0, pi]:
         with turn(a):
-            arc_band(0, -0.93, 17.21, 5.01, 0.421, 0.63, BRASS, 24)
+            # Lean the halo out over the mask to leave the crown unobstructed.
+            arc_band(0, -2.12, 16.01, 5.01, 0.421, 0.63, BRASS, 24, tilt=0.356)
             arch(0, -3.83, 14.22, 5.13, 6.39, 0.71, PLUM)
             arch(0, -4.23, 14.57, 4.63, 5.66, 0.52, BRASS)
             arch(0, -4.62, 14.72, 4.06, 5.05, 0.35, "130D28")

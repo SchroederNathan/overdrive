@@ -268,6 +268,11 @@ fn transform(v:Vertex,line:bool)->Painted{
                     let swing=select(-tm*select(.19,.01583,id== -8.)+t.at.x,.42*sin(tm*1.83+t.at.y)+.051*sin(tm*13.),pump)*sign(-p.y);
                     p=vec3f(hub+rotate(p.xz-hub,swing),p.y).xzy;
                     n=vec3f(rotate(n.xz,swing),n.y).xzy;
+                }else if id== -10. || id== -11. {
+                    // Flat relief. Spin the extractor underneath its grille.
+                    // Undo the host's orientation for the enamel north point.
+                    let angle=select(-tm*2.6+t.at.y,t.at.w,id== -11.);
+                    p=vec3f(rotate(p.xy,angle),p.z);
                 }
             }
             if model==65. || (model==68. && o.local.y< -.47 && o.local.z>4.8) {

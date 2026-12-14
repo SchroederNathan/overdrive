@@ -278,6 +278,78 @@ fn freightPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
     return rgb*(1.+near*(.473*wear.g+.277*wear.b));
 }
 
+// Rooftops can fill the entire view during a mantle. Taper the thinnest
+// lines as they turn edge-on, keeping the large emblems readable in flight.
+fn terrace(o:Painted,city:u32,d:f32,band:f32)->vec3f {
+    let p=o.local.xy;
+    let surface=o.info.x;
+    let seed=o.params.x;
+    let angle=abs(eye().z-o.world.z)/max(d,.01);
+    let range=d/max(.217,angle);
+    let fine=1.-smoothstep(9.,36.,range);
+    let near=1.-smoothstep(17.,83.,range);
+    let dust=paperAt(p*.327+seed);
+    let wash=finishAt(p*vec2f(.237,.31)+seed);
+    let shade=mix(vec3f(.442,.393,.514),vec3f(1.132,1.06,.964),band);
+    let chip=plate(dust.g+.37*wash.g,.126,.027);
+    let scuff=.77*dust.b+.326*dust.r+.59*wash.g-.233*chip;
+    if surface<= -9. {
+        var paint=o.color*shade;
+        if surface== -12. {
+            if city==2u {
+                let heat=inkWash(p*3.13+vec2f(0.,game.clock.x*2.87));
+                return mix(vec3f(.958,.217,.062),vec3f(1.326,.792,.136),plate(heat,.53,.083));
+            }
+            return o.color*(1.14+.25*sin(2.79*game.clock.x+5.3*p.x+6.47*p.y+seed));
+        }
+        if surface== -13. {
+            let grate=abs(fract(vec2f(p.x+p.y,p.x-p.y)*7.82)-.5);
+            paint+=vec3f(.247,.203,.164)*plate(max(grate.x,grate.y),.352,.085)*fine;
+        }
+        if surface== -14. {
+            let thread=sin(66.*p.x+1.6*sin(48.*p.y));
+            let dye=plate(abs(fract(2.47*p.y+.13*p.x)-.5),.39,.041);
+            paint*=1.+fine*(.132*thread-.261*dye+.22*wash.r);
+        }
+        if city==2u && o.color.r>.965 && o.color.g<.68 {
+            let caution=plate(fract((p.x-p.y)*1.88+.08*wash.g),.51,.042);
+            paint*=1.-.817*caution*near;
+        }
+        if city==3u && o.color.r>.89 {
+            let beam=cos(p.x*2.12+p.y*1.3+game.clock.x*1.64);
+            paint+=vec3f(.27,.213,.134)*plate(beam,.961,.018)*near;
+        }
+        return paint*(1.+fine*scuff);
+    }
+    // Mortared clay in Oasis, long cedar boards in Cloud-Reach, riveted
+    // steel in Rust Ridge, violet slate beyond the last basalt crossing.
+    let base=array<vec3f,4>(vec3f(.817,.501,.342),vec3f(.585,.421,.299),
+        vec3f(.416,.457,.493),vec3f(.328,.236,.364))[city];
+    let freq=array<vec2f,4>(vec2f(1.23,1.29),vec2f(.292,2.49),
+        vec2f(.49,.49),vec2f(1.16,1.61))[city];
+    let row=floor(p.y*freq.y);
+    let shift=select(row*.5,0.,city==2u);
+    let uv=p*freq+vec2f(shift,0.)+.063*wash.g+select(.016,0.,city==2u)*dust.g;
+    let cell=hash(floor(uv)+seed);
+    let gap=fract(uv);
+    let edge=min(gap,1.-gap)/freq;
+    let seam=min(edge.x,edge.y);
+    let grout=1.-plate(seam,.013+.021*chip,.009);
+    let lip=1.-plate(min(gap.x/freq.x,gap.y/freq.y),.033,.012);
+    var tile=base*(.821+.232*cell+.138*seed);
+    let patina=inkWash(p*vec2f(2.02,2.51));
+    var mark=.739*wash.b+.243*(patina-.5);
+    if city==1u {
+        mark=1.86*finishAt(p*vec2f(.17,.93)+cell).r;
+    }
+    if city==2u || city==1u {
+        let bolt=length(edge-vec2f(.077,.082));
+        mark+=.29*(1.-plate(bolt,.054,.012))-.76*(1.-plate(bolt,.039,.011));
+    }
+    tile*=1.+near*(.189*lip-.62*grout)+fine*(scuff+mark);
+    return tile*shade;
+}
+
 // Local coordinates keep masonry courses horizontal even where a house
 // sits across a steep hill. The large fields change colour house by house.
 fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
@@ -285,6 +357,10 @@ fn facade(o:Painted,n:vec3f,band:f32,d:f32)->vec3f {
     let q=o.local;
     let surface=o.info.x;
     let city=floor((kind-102.)*.25);
+    let roof=array<f32,4>(9.,12.,21.,4.5)[(u32(kind)-102u)%4u];
+    if surface<= -9. || (n.z>.96 && abs(q.z-roof)<.012) {
+        return terrace(o,u32(city),d,band);
+    }
     let uv=select(vec2f(q.x+q.y,q.z),q.xy,abs(n.z)>.72);
     let grime=finishAt(uv*vec2f(.21,.162));
     let print=paperAt(uv*.325);
