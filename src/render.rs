@@ -302,6 +302,7 @@ struct Ink {
     sources: Vec<air::Source>,
     slots: bool,
     batches: Vec<Batch>,
+    masks: Vec<Batch>,
     sorted: Vec<Vec<Item>>,
     items: Vec<Item>,
     bytes: Vec<u8>,
@@ -818,6 +819,9 @@ impl Ink {
         crate::enemies::draw_attacks(&s, sorted);
         crate::powers::draw(&s, sorted);
         reactions::draw(&s, &mut sorted[30]);
+        // Fill depth first. Then the expensive cutouts (including the
+        // reversed ink hulls) can skip pixels behind opaque surfaces.
+        let masks = &mut self.masks;
         batches.push(art.ground.clone());
         for (id, bucket) in sorted.iter().enumerate() {
             if (32..35).contains(&id) {
@@ -832,10 +836,11 @@ impl Ink {
                 let near = |t: &&Item| (t.0[0] - p.x).powi(2) + (t.0[1] - p.y).powi(2) < 82. * 82.;
                 items.extend(bucket.iter().filter(near));
                 let split = items.len();
-                coverage::draw(batches, &art.props, id, items, start, start);
+                coverage::draw(batches, masks, &art.props, id, items, start, start);
                 items.extend(bucket.iter().filter(|t| !near(t)));
                 coverage::draw(
                     batches,
+                    masks,
                     &art.props,
                     landscape::DISTANT_TREE + id - 90,
                     items,
@@ -852,16 +857,17 @@ impl Ink {
                 };
                 items.extend(bucket.iter().filter(near));
                 rim_end = items.len();
-                append(batches, &art.rims[id], start, rim_end);
+                append(masks, &art.rims[id], start, rim_end);
                 items.extend(bucket.iter().filter(|t| !near(t)));
             } else {
                 items.extend_from_slice(bucket);
                 if matches!(id, 0..=13 | 60..=65 | 128..=129) {
-                    append(batches, &art.rims[id], start, items.len());
+                    append(masks, &art.rims[id], start, items.len());
                 }
             }
-            coverage::draw(batches, &art.props, id, items, start, rim_end);
+            coverage::draw(batches, masks, &art.props, id, items, start, rim_end);
         }
+        batches.append(masks);
         batches.push(art.sky.clone());
         let start = items.len();
         items.extend_from_slice(&self.cast.shadows);

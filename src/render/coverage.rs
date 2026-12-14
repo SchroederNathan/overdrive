@@ -20,6 +20,7 @@ fn covered(mesh: usize, items: &mut [Item]) -> usize {
 // together, and merge the two runs on either side if both are solid.
 pub(super) fn draw(
     batches: &mut Vec<Batch>,
+    masks: &mut Vec<Batch>,
     paints: &[[Batch; 2]],
     mesh: usize,
     items: &mut [Item],
@@ -34,12 +35,12 @@ pub(super) fn draw(
     let last = rim_end + covered(mesh, &mut items[rim_end..]);
     if first < rim_end {
         append(batches, solid, start, first);
-        append(batches, cut, first, rim_end);
+        append(masks, cut, first, rim_end);
         append(batches, solid, rim_end, last);
     } else {
         append(batches, solid, start, last);
     }
-    append(batches, cut, last, items.len());
+    append(masks, cut, last, items.len());
 }
 
 #[cfg(test)]
