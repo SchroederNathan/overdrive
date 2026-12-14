@@ -178,7 +178,9 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP:
-                touch(game, e.getPointerId(p), 2, e.getX(p), e.getY(p));
+                // Palm rejection can cancel one finger while the others stay down.
+                boolean canceled = (e.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+                touch(game, e.getPointerId(p), canceled ? 3 : 2, e.getX(p), e.getY(p));
                 break;
         }
         return true;
