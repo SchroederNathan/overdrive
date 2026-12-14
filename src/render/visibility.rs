@@ -2,6 +2,24 @@
 //! Keep the coarse bound for the contact shadow and the grapple query.
 use super::Item;
 
+pub(super) fn plant_radius(t: Item) -> f32 {
+    let (id, _, [w, d, h], _) = t.placement();
+    // Local spread at the two extremes of the wind in grow(), and height
+    // above the root. Tilt stretches the vertical bound on steep terrain.
+    let (spread, tip) = match id {
+        42 => (0.97, 0.63),
+        43 => (0.45, 0.55),
+        44 => (0.60, 0.26),
+        46 => (1.76, 0.44),
+        45 | 90..=93 => return w.max(h) * 8. + 0.16,
+        _ => return w.max(h) * 2.6 + 0.16,
+    };
+    let [dx, dy] = t.grade();
+    let radius = spread * w.max(d);
+    let rise = tip * h + radius * (dx * dx + dy * dy).sqrt();
+    (radius * radius + rise * rise).sqrt() + 0.02
+}
+
 pub(super) fn canopy(mut item: Item) -> (Item, f32) {
     // The upper leaves move up to 23 cm in local space. Centre the sphere
     // halfway up the trunk, away from the origin used by the ground shadow.
@@ -34,6 +52,36 @@ pub(super) fn crossing(item: Item, visible: impl Fn(Item, f32) -> bool) -> bool 
 mod tests {
     use super::*;
     use crate::{landscape, State};
+
+    #[test]
+    fn ground_cover_bounds_include_wind_and_follow_the_contour() {
+        for (id, (source, _)) in landscape::field_parts().enumerate() {
+            let limit = match id {
+                42 => 1.25,
+                43 => 0.82,
+                44 => 0.75,
+                46 => 1.93,
+                _ => continue,
+            };
+            let plant = Item::place(id, [0.; 3], [1.; 3], 0., 0.);
+            assert!(plant_radius(plant) <= limit, "overdraw from {id}");
+            for [dx, dy] in [[0., 0.], [0.24, -0.45], [1.15, 1.15]] {
+                let item = Item::place(id, [0.; 3], [1.2, 0.8, 1.7], 0., 0.).slope(dx, dy);
+                let bound = plant_radius(item);
+                for v in source.chunks_exact(16) {
+                    let [x, y, z] =
+                        [0, 4, 8].map(|i| f32::from_le_bytes(v[i..i + 4].try_into().unwrap()));
+                    for wave in [-1.39, 1.39] {
+                        let bend = 0.15 * wave * z.max(0.);
+                        let r2 = ((x + bend) * 1.2).powi(2) + ((y + bend * 0.37) * 0.8).powi(2);
+                        // Align a rotated tip with the steepest direction of the hillside.
+                        let rise = z.abs() * 1.7 + (r2 * (dx * dx + dy * dy)).sqrt();
+                        assert!(r2 + rise * rise <= bound * bound, "clipped plant {id}");
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn skip_the_crossing_behind_us_but_retain_the_end_beside_us() {

@@ -854,16 +854,9 @@ impl Ink {
             let time = (s.time as f32 + fall::elapsed(&s)) / 60.;
             landscape::swifts::fill(&s, time, &mut sorted[landscape::SWIFT], &visible);
         }
-        // The vertical planes are invariant across viewport widths. Include
-        // the full crown of each tree and allow for slope and wind deformation.
         for id in [24, 42, 43, 44, 45, 46, 47, 90, 91, 92, 93, 94, 95] {
-            let bound = match id {
-                45 | 90..=93 => 8.,
-                46 => 4.6,
-                _ => 2.6,
-            };
             sorted[id].retain(|t| {
-                let r = t.0[4].max(t.0[6]) * bound + 0.16;
+                let r = visibility::plant_radius(*t);
                 let (x, y) = (t.0[0] - p.x, t.0[1] - p.y);
                 let local_shadow = x * x + y * y <= 66. * 66. && !matches!(id, 42..=44 | 46);
                 visible(*t, r) && (local_shadow || !self.screens.hidden(x, y, t.0[2] - eye, r))
