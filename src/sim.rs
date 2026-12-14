@@ -225,15 +225,15 @@ impl State {
     pub fn slash_ready(&self) -> f32 {
         (1. - self.cooldown as f32 / self.fire_period() as f32).max(0.)
     }
+    pub(crate) fn grip(&self) -> Option<world::Grip> {
+        if self.body.reach > 0 || self.body.tether.is_some() {
+            return None;
+        }
+        // A press next tick sees the moving scenery one step ahead.
+        world::grapple_at(self.eye(), self.direction(), self.time.wrapping_add(1))
+    }
     pub fn grapple(&self) -> bool {
-        self.body.tether.is_some()
-            || (self.body.reach == 0
-                && world::anchor_at(
-                    [self.body.x, self.body.y, self.body.eye()],
-                    self.direction(),
-                    self.time,
-                )
-                .is_some())
+        self.body.tether.is_some() || self.grip().is_some()
     }
     fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);

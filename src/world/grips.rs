@@ -8,11 +8,19 @@ use exact_game_core::{
 };
 use std::sync::OnceLock;
 
+mod assist;
+pub(super) use assist::assist;
+
+// Neighboring triangles in the archive usually describe the same plank,
+// strut or lamp. Bound those runs once for both rays and aim assistance.
+const GROUP: usize = 16;
+
 #[derive(Default)]
 struct Mesh {
     bounds: Vec3,
     // Origin and two edge vectors. Share one copy across every placement.
     triangles: Vec<[Vec3; 3]>,
+    groups: Vec<Block>,
 }
 
 // The rig is one draw, but the static frame and swinging tackle have
@@ -30,6 +38,41 @@ impl Mesh {
         self.triangles.push([a, b - a, c - a]);
     }
 
+    fn finish(mut self) -> Self {
+        self.groups = self
+            .triangles
+            .chunks(GROUP)
+            .map(|faces| {
+                let mut lo = Vec3::splat(f32::INFINITY);
+                let mut hi = -lo;
+                for &[a, u, v] in faces {
+                    for p in [a, a + u, a + v] {
+                        lo = Vec3::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+                        hi = Vec3::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+                    }
+                }
+                let mid = (lo + hi) * 0.5;
+                let half = (hi - lo) * 0.5;
+                // Include the tolerance on shared edges used by trace().
+                Block {
+                    x: mid.x,
+                    y: mid.y,
+                    hx: half.x,
+                    hy: half.y,
+                    base: lo.z,
+                    top: hi.z,
+                    kind: 0,
+                }
+                .padded(0.001)
+            })
+            .collect();
+        self
+    }
+
+    fn groups(&self) -> impl Iterator<Item = (&Block, &[[Vec3; 3]])> {
+        self.groups.iter().zip(self.triangles.chunks(GROUP))
+    }
+
     // Keep the exported five-sided cross sections. The two leads hang
     // at different depths, with an open gap between them. As in projectKit,
     // bend at the actual rings, then interpolate within each triangle.
@@ -44,7 +87,7 @@ impl Mesh {
         for &[a, u, v] in &self.triangles {
             bent.include(point(a), point(a + u), point(a + v));
         }
-        bent
+        bent.finish()
     }
 }
 
@@ -90,10 +133,10 @@ fn meshes() -> Vec<Mesh> {
                 }
             }
         }
-        models.push(mesh);
+        models.push(mesh.finish());
     }
     debug_assert_eq!(models.len(), TACKLE);
-    models.push(tackle);
+    models.push(tackle.finish());
     models
 }
 
@@ -191,30 +234,35 @@ impl Placement {
     fn trace(&self, mesh: &Mesh, eye: Vec3, ray: Vec3, mut best: f32) -> f32 {
         let src = self.local(eye - self.origin);
         let dir = self.local(ray);
-        for &[a, u, v] in &mesh.triangles {
-            // Two-sided Möller–Trumbore intersection in mesh space. The
-            // fraction of the ray is invariant under nonuniform scaling.
-            let p = dir.cross(v);
-            let det = u.dot(p);
-            if det.abs() < 1e-8 {
+        for (bounds, faces) in mesh.groups() {
+            if !bounds.obstructs([src.x, src.y, src.z], [dir.x, dir.y, dir.z]) {
                 continue;
             }
-            let d = src - a;
-            // Rays through the shared diagonal of a lid can round a
-            // barycentric weight just beyond the edge on both faces.
-            const EPS: f32 = 0.000001;
-            let s = d.dot(p) / det;
-            if !(-EPS..=1. + EPS).contains(&s) {
-                continue;
-            }
-            let q = d.cross(u);
-            let t = dir.dot(q) / det;
-            if t < -EPS || s + t > 1. + EPS {
-                continue;
-            }
-            let distance = v.dot(q) / det;
-            if distance > 0. && distance < best {
-                best = distance;
+            for &[a, u, v] in faces {
+                // Two-sided Möller–Trumbore intersection in mesh space. The
+                // fraction of the ray is invariant under nonuniform scaling.
+                let p = dir.cross(v);
+                let det = u.dot(p);
+                if det.abs() < 1e-8 {
+                    continue;
+                }
+                let d = src - a;
+                // Rays through the shared diagonal of a lid can round a
+                // barycentric weight just beyond the edge on both faces.
+                const EPS: f32 = 0.000001;
+                let s = d.dot(p) / det;
+                if !(-EPS..=1. + EPS).contains(&s) {
+                    continue;
+                }
+                let q = d.cross(u);
+                let t = dir.dot(q) / det;
+                if t < -EPS || s + t > 1. + EPS {
+                    continue;
+                }
+                let distance = v.dot(q) / det;
+                if distance > 0. && distance < best {
+                    best = distance;
+                }
             }
         }
         best
@@ -305,46 +353,69 @@ impl Survey {
     }
 }
 
-/// First contact as a fraction of a finite segment. Visit each spanned
-/// instance once and allocate nothing on subsequent casts or line checks.
-pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Option<Hinge>)> {
+// Traverse each instance once, including geometry spanning multiple bins.
+// A line test uses no margin. The near-miss search expands only the bounds.
+fn visit(a: [f32; 3], b: [f32; 3], margin: f32, mut f: impl FnMut(&Placement, &Mesh)) {
     static DATA: OnceLock<Survey> = OnceLock::new();
     let survey = DATA.get_or_init(Survey::new);
     let delta = std::array::from_fn(|i| b[i] - a[i]);
-    let eye = Vec3::new(a[0], a[1], a[2]);
-    let ray = Vec3::new(delta[0], delta[1], delta[2]);
-    let mut best = 1.;
-    let mut hinge = None;
-    let x0 = column(a[0].min(b[0]));
-    let y0 = row(a[1].min(b[1]));
-    for j in y0..=row(a[1].max(b[1])) {
-        for i in x0..=column(a[0].max(b[0])) {
+    let x0 = column(a[0].min(b[0]) - margin);
+    let y0 = row(a[1].min(b[1]) - margin);
+    for j in y0..=row(a[1].max(b[1]) + margin) {
+        for i in x0..=column(a[0].max(b[0]) + margin) {
             for &k in &survey.cells[j * CELLS + i] {
                 let item = &survey.items[k];
                 let r = item.bounds;
                 if column(r.x - r.hx).max(x0) == i
                     && row(r.y - r.hy).max(y0) == j
-                    && r.obstructs(a, delta)
+                    && r.padded(margin).obstructs(a, delta)
                 {
-                    let moving = matches!(r.kind as usize, 74 | TACKLE).then(|| item.hinge());
-                    let (start, dir) = if let Some(axis) = moving {
-                        let reverse = -axis.phase(tick);
-                        (
-                            axis.pivot + axis.turn(eye - axis.pivot, reverse),
-                            axis.turn(ray, reverse),
-                        )
-                    } else {
-                        (eye, ray)
-                    };
-                    let hit = item.trace(&survey.mesh[item.mesh], start, dir, best);
-                    if hit < best {
-                        best = hit;
-                        hinge = moving;
-                    }
+                    f(item, &survey.mesh[item.mesh]);
                 }
             }
         }
     }
+}
+
+impl Block {
+    fn padded(mut self, radius: f32) -> Self {
+        self.hx += radius;
+        self.hy += radius;
+        self.base -= radius;
+        self.top += radius;
+        self
+    }
+}
+
+impl Placement {
+    fn moving(&self) -> Option<Hinge> {
+        matches!(self.bounds.kind as usize, 74 | TACKLE).then(|| self.hinge())
+    }
+}
+
+/// First contact as a fraction of a finite segment.
+pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Option<Hinge>)> {
+    let eye = Vec3::new(a[0], a[1], a[2]);
+    let ray = Vec3::new(b[0], b[1], b[2]) - eye;
+    let mut best = 1.;
+    let mut hinge = None;
+    visit(a, b, 0., |item, mesh| {
+        let moving = item.moving();
+        let (start, dir) = if let Some(axis) = moving {
+            let reverse = -axis.phase(tick);
+            (
+                axis.pivot + axis.turn(eye - axis.pivot, reverse),
+                axis.turn(ray, reverse),
+            )
+        } else {
+            (eye, ray)
+        };
+        let hit = item.trace(mesh, start, dir, best);
+        if hit < best {
+            best = hit;
+            hinge = moving;
+        }
+    });
     (best < 1.).then_some((best, hinge))
 }
 

@@ -369,10 +369,9 @@ impl Motion {
         let (rise, run) = sin_cos(control.pitch);
         let ray = [forward.x * run, forward.y * run, rise];
         self.missed = false;
-        if let Some((hook, carrier)) =
-            world::anchor_at([self.x, self.y, self.eye()], ray, control.tick)
-        {
-            self.riding = carrier;
+        if let Some(hit) = world::grapple_at([self.x, self.y, self.eye()], ray, control.tick) {
+            self.riding = hit.riding;
+            let hook = hit.point;
             let delta = self.to_hook(hook);
             let pull = delta.normalize_or_zero();
             self.rope = delta.length();
@@ -918,6 +917,46 @@ mod tests {
                 ..input
             });
             assert!(p.vx < -5.0 && p.vz > 7.0 && p.mode() == "AIR");
+        }
+    }
+
+    #[test]
+    fn grapple_assist_finds_a_real_nearby_edge_and_keeps_precise_hits() {
+        let cast = |pitch: f32| {
+            let mut p = Motion::default();
+            let input = Control {
+                yaw: 38_f32.to_radians(),
+                pitch: pitch.to_radians(),
+                grapple: true,
+                ..Control::default()
+            };
+            let (s, c) = sin_cos(input.yaw);
+            let (up, run) = sin_cos(input.pitch);
+            let exact = world::anchor(0., 0., p.eye(), [s * run, c * run, up]);
+            p.step(input);
+            (exact, p)
+        };
+        for angle in [2., 12., 25., 29.] {
+            let (direct, p) = cast(angle);
+            assert!(direct.is_some());
+            assert_eq!(p.tether, direct);
+        }
+        let (miss, p) = cast(35.);
+        assert!(miss.is_none());
+        let to = p
+            .tether
+            .expect("5 degrees over the roof should catch its lip");
+        assert!(world::line_clear([0., 0., EYE], to));
+        assert!(
+            (to[0] - 4.5).abs() < 0.1 && (to[2] - 6.).abs() < 0.3,
+            "{to:?}"
+        );
+        assert_eq!(p.cast_at, to);
+        assert!(p.vz > 7.);
+        for angle in [45., 58., 80., 90.] {
+            let (_, p) = cast(angle);
+            assert_eq!(p.tether, None);
+            assert!(p.missed && p.grounded);
         }
     }
 

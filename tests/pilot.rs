@@ -722,6 +722,45 @@ fn crossing_the_shore_starts_wading() {
 }
 
 #[test]
+fn grapple_retracts_in_the_sky_then_catches_a_lip_without_steering_the_camera() {
+    let mut p = Pilot::start();
+    for _ in 0..10 {
+        let facing = p.face([4.5, 5.76, 21.]);
+        p.frame(&[]);
+        if facing {
+            break;
+        }
+    }
+    assert!(!p.state().grapple());
+    p.hold(&["KeyE"], 10);
+    for _ in 0..10 {
+        let facing = p.face([4.5, 5.76, 6.77]);
+        p.frame(&["KeyE"]);
+        if facing {
+            break;
+        }
+    }
+    p.hold(&["KeyE"], 27);
+    assert!(p.state().body.tether.is_none());
+    assert_eq!(p.state().drive.links(), 0);
+    p.hold(&[], 12);
+    let before = p.state();
+    let [x, y, z] = before.eye();
+    assert!(world::anchor(x, y, z, before.direction()).is_none());
+    assert!(before.grapple());
+    p.hold(&["KeyE"], 13);
+    let after = p.state();
+    let to = after.body.tether.expect("assist on fresh press");
+    assert!((to[0] - 4.5).abs() < 0.1 && (to[2] - 6.).abs() < 0.3, "{to:?}");
+    assert_eq!((before.yaw, before.pitch), (after.yaw, after.pitch));
+    assert!(after.body.z > 1.5 && after.drive.links() == 1);
+    p.hold(&[], 20);
+    assert!(p.state().body.tether.is_none());
+    p.check_replay();
+    p.record_replay("assist");
+}
+
+#[test]
 fn grapple_is_available_before_round_one_without_capturing_right_click_or_build_navigation() {
     let mut p = Pilot::start();
     let target = [-13., 30., 14.];

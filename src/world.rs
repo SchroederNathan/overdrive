@@ -639,11 +639,24 @@ pub fn anchor(x: f32, y: f32, z: f32, dir: [f32; 3]) -> Option<[f32; 3]> {
     anchor_at([x, y, z], dir, 0).map(|(point, _)| point)
 }
 
-pub(crate) fn anchor_at(
-    eye: [f32; 3],
-    dir: [f32; 3],
-    tick: u32,
-) -> Option<([f32; 3], Option<Riding>)> {
+/// Exact queries still see the holes between planks and lamp leads.
+/// Only a player cast into empty space may seek a neighboring surface.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Grip {
+    pub point: [f32; 3],
+    pub riding: Option<Riding>,
+    pub assisted: bool,
+}
+
+pub(crate) fn grapple_at(eye: [f32; 3], dir: [f32; 3], tick: u32) -> Option<Grip> {
+    cast(eye, dir, tick, true)
+}
+
+fn anchor_at(eye: [f32; 3], dir: [f32; 3], tick: u32) -> Option<([f32; 3], Option<Riding>)> {
+    cast(eye, dir, tick, false).map(|hit| (hit.point, hit.riding))
+}
+
+fn cast(eye: [f32; 3], dir: [f32; 3], tick: u32, assist: bool) -> Option<Grip> {
     let [x, y, z] = eye;
     let [dx, dy, dz] = dir;
     let magnitude = sqrt(dx * dx + dy * dy + dz * dz);
@@ -673,11 +686,18 @@ pub(crate) fn anchor_at(
         lo *= t;
         hinge = carrier;
     } else if lo == GRAPPLE_RANGE {
-        return None;
+        return if assist {
+            grips::assist(eye, dir.map(|d| d / magnitude), tick)
+        } else {
+            None
+        };
     }
     let hit = ray(lo - 0.01);
-    (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1]))
-        .then(|| (hit, hinge.map(|k| k.catch(hit, tick))))
+    (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1])).then(|| Grip {
+        point: hit,
+        riding: hinge.map(|k| k.catch(hit, tick)),
+        assisted: false,
+    })
 }
 
 #[cfg(test)]

@@ -20,6 +20,29 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "a near miss catches the Bath Exchange roof without pulling an open-sky cast down",
+        |_| {
+            use rogue_shooter_exact::motion::{Control, Motion};
+            let cast = |pitch: f32| {
+                let mut p = Motion::default();
+                p.step(Control {
+                    yaw: 38_f32.to_radians(),
+                    pitch: pitch.to_radians(),
+                    grapple: true,
+                    ..Control::default()
+                });
+                p.tether
+            };
+            let (roof, sky) = (cast(35.), cast(62.));
+            ConditionValue::new(
+                roof.is_some_and(|[x, y, z]| {
+                    (4.4..5.).contains(&x) && (4.9..6.2).contains(&y) && z > 5.5
+                }) && sky.is_none(),
+                format!("roof {roof:?}, sky {sky:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the two Greenwash Ferry leads take a hook at different heights and leave the air between clear",
         |_| {
             use rogue_shooter_exact::world::anchor;
