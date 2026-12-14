@@ -14,11 +14,23 @@ export async function offscreen(worker, module) {
     .filter(f => adapter.features.has(f));
   const raw = await adapter.requestDevice({ requiredFeatures });
   const errors = [];
+  // Capture the attachments actually allocated by the release worker. A
+  // single-sampled resolve target is expected alongside these two textures.
+  const width = 1600, height = 900;
+  const attachments = new Set();
+  const createTexture = raw.createTexture.bind(raw);
+  raw.createTexture = descriptor => {
+    const image = createTexture(descriptor);
+    if (image.width === width && image.height === height && image.sampleCount === 4 &&
+        (image.usage & GPUTextureUsage.RENDER_ATTACHMENT)) {
+      attachments.add(image.format.startsWith('depth') ? 'depth' : 'color');
+    }
+    return image;
+  };
   raw.addEventListener('uncapturederror', event => errors.push(event.error.message));
   const { wasm, pointer, device, draw } = worker.bindEncoder(raw, module);
   device.hold(true);
   wasm.set_capabilities?.(pointer, device.capabilities());
-  const width = 1600, height = 900;
   const texture = raw.createTexture({
     size: [width, height], format: 'rgba8unorm',
     usage: GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
@@ -66,6 +78,8 @@ export async function offscreen(worker, module) {
   async function attach() {
     await device.attach(0, surface);
     await frame();
+    assert.deepEqual(attachments, new Set(['color', 'depth']),
+      'missing 4× color or depth attachment. fix: check web MSAA registration and resolve');
     first = await sample();
     assert(first.colors > 80, 'empty or low-detail first frame. fix: check scene upload and shaders');
     device.hold(false);

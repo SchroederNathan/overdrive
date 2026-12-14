@@ -315,10 +315,6 @@ pub(crate) fn phone(renderer: &mut Renderer, display: crate::handheld::DisplayPa
 }
 
 pub fn register(renderer: &mut Renderer) {
-    // On this engine revision the multisample resolve links the post
-    // processor's WGSL lexer even without a post pass. Keep the web build
-    // single-sampled to pass the delivery check and save mobile bandwidth.
-    #[cfg(not(target_arch = "wasm32"))]
     renderer.msaa(SampleCount::Four);
     renderer.add(Ink::default());
 }
