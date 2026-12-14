@@ -793,7 +793,10 @@ fn grapple_retracts_in_the_sky_then_catches_a_lip_without_steering_the_camera() 
     p.hold(&["KeyE"], 13);
     let after = p.state();
     let to = after.body.tether.expect("assist on fresh press");
-    assert!((to[0] - 4.5).abs() < 0.1 && (to[2] - 6.).abs() < 0.3, "{to:?}");
+    assert!(
+        (to[0] - 4.5).abs() < 0.1 && (to[2] - 6.).abs() < 0.3,
+        "{to:?}"
+    );
     assert_eq!((before.yaw, before.pitch), (after.yaw, after.pitch));
     assert!(after.body.z > 1.5 && after.drive.links() == 1);
     p.hold(&[], 20);

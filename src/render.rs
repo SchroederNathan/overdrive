@@ -566,12 +566,8 @@ impl Producer for Ink {
         let s = self.state;
         let p = s.body;
         let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
-        let playing = !self.opening
-            && s.health > 0
-            && !s.paused
-            && !s.map
-            && !s.choosing
-            && s.gate == 0;
+        let playing =
+            !self.opening && s.health > 0 && !s.paused && !s.map && !s.choosing && s.gate == 0;
         let grip = if playing { s.grip() } else { None };
         let reachable = p.tether.is_some() || grip.is_some();
         let [imprint, sweep] = s.horde.imprint();

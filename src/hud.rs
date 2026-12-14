@@ -525,7 +525,14 @@ impl Hud<'_> {
         if let Some(left) = p.climb_remaining() {
             let speed = (p.vz + 0.5) as u32;
             self.slab(116., y - 26., 229., 28., NAVY);
-            self.fit(190., y - 20., 15., 124., COOL, &format!("CLIMB   /   {speed} M/S"));
+            self.fit(
+                190.,
+                y - 20.,
+                15.,
+                124.,
+                COOL,
+                &format!("CLIMB   /   {speed} M/S"),
+            );
             self.meter([264., y - 17., 65., 8.], left, CYAN, 1);
         } else {
             let status = format!("{}   /   {} M/S", p.mode(), (p.speed() + 0.5) as u32);
