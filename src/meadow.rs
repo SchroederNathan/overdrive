@@ -49,13 +49,14 @@ fn shoreline(x: f32, y: f32) -> bool {
 
 // The tile cache can be visited in any order. Index the fixed footprints
 // once, independently of which plants the camera has already seen.
-fn planted_over_fixture([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> bool {
+fn room_to_grow([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> f32 {
     use world::{column, row, CELLS};
     #[derive(Clone, Copy)]
     enum Clearance {
         Bed,
         Trunk,
         Crown(f32),
+        Approach(f32),
     }
     #[derive(Clone, Copy)]
     struct Plot {
@@ -127,6 +128,9 @@ fn planted_over_fixture([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> b
                 29 | 36 | 39 | 53 | 54 | 58 | 78 | 85 | 86 => {
                     let [u, v, t] = bounds[id];
                     reserve(x, y, yaw, u * w, v * depth, Clearance::Crown(z + t * h));
+                    if id == 54 && w > 1.6 {
+                        reserve(x, y, yaw, 1.1, 15., Clearance::Approach(z));
+                    }
                 }
                 73 | 84 | 94 if (world::ground(x, y) - z).abs() < 0.55 => {
                     reserve(x, y, yaw, 0.6, 0.55, Clearance::Bed)
@@ -139,18 +143,34 @@ fn planted_over_fixture([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> b
         }
         plots
     });
-    plots[row(y) * CELLS + column(x)].iter().any(|p| {
+    let mut allowed = size;
+    for p in &plots[row(y) * CELLS + column(x)] {
+        let (dx, dy) = (x - p.x, y - p.y);
         let margin = match (tree, p.keep) {
             (true, Clearance::Trunk) => 0.64 * size,
-            (true, Clearance::Crown(bottom)) if z + 4.7 * size < bottom => return false,
+            (true, Clearance::Crown(bottom)) if z + 4.7 * size < bottom => continue,
+            (true, Clearance::Approach(base)) => {
+                // Keep the tree but limit the spread of its crown inside
+                // the sight triangle from the carriageway to the lintel.
+                let distance = (dx * p.s + dy * p.c).abs();
+                if distance < p.depth && (z - base).abs() < 4.5 {
+                    let width = (dx * p.c - dy * p.s).abs();
+                    let room = width - p.half + 0.035 * distance;
+                    allowed = allowed.min((room / 2.62).max(0.83));
+                }
+                continue;
+            }
             (true, _) => 2.63 * size,
             (false, Clearance::Bed) => r * 0.92,
-            _ => return false,
+            _ => continue,
         };
-        let (dx, dy) = (x - p.x, y - p.y);
-        (dx * p.c - dy * p.s).abs() < p.half + margin
+        if (dx * p.c - dy * p.s).abs() < p.half + margin
             && (dx * p.s + dy * p.c).abs() < p.depth + margin
-    })
+        {
+            return 0.;
+        }
+    }
+    allowed
 }
 
 fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut seed: Seeds) {
@@ -221,10 +241,11 @@ fn populate(out: &mut Vec<Plant>, id: usize, x: f32, y: f32, growth: f32, mut se
         _ => 0.52,
     };
     let size = size.min((edge + 0.32) / radius);
-    let r = (size * radius).max(0.2);
-    if planted_over_fixture([x, y, z], tree, size, r) {
+    let size = room_to_grow([x, y, z], tree, size, (size * radius).max(0.2));
+    if size == 0. {
         return;
     }
+    let r = (size * radius).max(0.2);
     let dx = world::ground(x + r, y);
     let nx = world::ground(x - r, y);
     let dy = world::ground(x, y + r);
@@ -569,12 +590,27 @@ mod tests {
                     let v = reach * 0.25 * j as f32;
                     let [a, b] = [x + u * c - v * s, y - u * s - v * c];
                     assert!(
-                        planted_over_fixture([a, b, world::ground(a, b)], false, 1., 0.1),
+                        room_to_grow([a, b, world::ground(a, b)], false, 1., 0.1) == 0.,
                         "grass at {a},{b} in entrance to {x},{y}"
                     );
                 }
             }
         }
+    }
+
+    #[test]
+    fn roadside_trees_frame_the_lintel_without_covering_its_crest() {
+        let mut seen = 0;
+        trees(|t| {
+            let (_, [x, y, _], [s, ..], _) = t.placement();
+            for [u, v] in [[-21.74, 482.75], [-206.53, 753.90]] {
+                if (x - u).abs() < 0.01 && (y - v).abs() < 0.01 {
+                    assert!((0.99..1.25).contains(&s), "growth {s} at {x},{y}");
+                    seen += 1;
+                }
+            }
+        });
+        assert_eq!(seen, 2);
     }
 
     #[test]

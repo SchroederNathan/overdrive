@@ -167,6 +167,30 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the suspended Bath Exchange plate takes the rope above the east lane",
+        |_| {
+            let hit = rogue_shooter_exact::world::anchor(0., 0., 6.88, [1., 0., 0.]);
+            ConditionValue::new(
+                hit.is_some_and(|p| (10.13..10.18).contains(&p[0])),
+                format!("street sign {hit:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
+        "the trees by Shift Change and Vesper keep a lower crown under the gantry sightlines",
+        |_| {
+            use rogue_shooter_exact::world::anchor;
+            let trees = [(-21.74, 482.75, 1.96), (-206.53, 753.90, 21.81)]
+                .map(|(x, y, z)| anchor(x, y, z + 13., [0., 0., -1.]).map(|p| p[2] - z));
+            ConditionValue::new(
+                trees
+                    .iter()
+                    .all(|h| h.is_some_and(|h| (1.8..6.3).contains(&h))),
+                format!("crown heights {trees:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the brass riser above the west exchange carries a grapple",
         |_| {
             use rogue_shooter_exact::world::{anchor, floor};

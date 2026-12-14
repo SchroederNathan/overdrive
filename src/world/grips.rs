@@ -24,7 +24,7 @@ fn meshes() -> Vec<Mesh> {
         // The solid terrain and cliff boxes have their own line test.
         // Omit moving parts. Shutters and vents (85, 86) sit on the actual
         // wall, so grazing their trim during a swing must not cut the rope.
-        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98 | 101..=121 | 128..=131 | 138..=144)
+        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98 | 101..=121 | 128..=131 | 138..=144 | 152..=156)
         {
             mesh.triangles.reserve(m);
             for face in faces.chunks_exact(10) {
@@ -201,7 +201,7 @@ impl Survey {
         let hy = r.x * s.abs() + r.y * c.abs();
         // The shader applies grade in world space after rotation. Enclose both
         // ends, then undo the shear before taking the ray into mesh space.
-        let [gx, gy] = if matches!(id, 35 | 52 | 53 | 118..=121) {
+        let [gx, gy] = if matches!(id, 35 | 52 | 53 | 118..=121 | 152..=156) {
             item.grade()
         } else {
             [0.; 2]
@@ -300,6 +300,50 @@ fn grapple_tracks_the_grade_at_both_ends_of_a_bridge() {
         let expected = at.z + 1.12 * (0.056 + 1.65 * ((i / 12.) * (i / 12.) - 1.));
         assert!((z - expected).abs() < 0.01);
     }
+}
+
+#[test]
+fn street_signs_hold_the_rope_on_both_faces_and_at_each_cable_end() {
+    let mut faces = 0;
+    let mut stays = 0;
+    for d in landscape::scenery()
+        .iter()
+        .filter(|p| (152..=156).contains(&p.id))
+    {
+        let (id, [x, y, z], [w, ..], yaw) = d.item.placement();
+        let [gx, gy] = d.item.grade();
+        let (s, c) = sin_cos(yaw);
+        if id == 156 {
+            for u in [-8.5 * w, 8.5 * w] {
+                let top = z + u * (gx * c - gy * s) + 1.538;
+                let point = [x + c * u, y - s * u, top];
+                let hit = super::anchor(point[0], point[1], top + 3., [0., 0., -1.]);
+                assert!(
+                    hit.is_some_and(|p| (p[2] - top - 0.01).abs() < 0.012),
+                    "cable tip {point:?} hit {hit:?}"
+                );
+            }
+            stays += 1;
+        } else {
+            // Probe near both ends of the inset, away from lamps and pennants.
+            for u in [-1.75, 3.05] {
+                let eye = [
+                    x + c * u - 3. * s,
+                    y - s * u - 3. * c,
+                    z + u * (gx * c - gy * s),
+                ];
+                let hit = super::anchor(eye[0], eye[1], eye[2], [s, c, 0.]);
+                assert!(
+                    hit.is_some_and(
+                        |p| ((p[0] - eye[0]) * s + (p[1] - eye[1]) * c - 2.704).abs() < 0.015
+                    ),
+                    "plate {id} from {eye:?} hit {hit:?}"
+                );
+            }
+            faces += 1;
+        }
+    }
+    assert_eq!((faces, stays), (106, 26));
 }
 
 #[test]
