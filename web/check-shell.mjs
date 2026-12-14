@@ -115,7 +115,7 @@ document.exitPointerLock = () => lock(null);
 const store = new Map([['overdrive.preferences', JSON.stringify({ fov: 82 })]]);
 let now = 0;
 const env = {
-  SceneBudget, performance: { now: () => now, mark() {}, measure() {} },
+  SceneBudget, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
   localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
   actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),
@@ -142,7 +142,7 @@ env.open = async (...args) => {
   };
   return host;
 };
-const screenChanged = compile(script, env, 'screenChanged');
+const { screenChanged, opening } = compile(script, env, '({ screenChanged, opening })');
 await turns();
 const game = await window.game;
 const dispatch = (receiver, type, target, props) => {
@@ -163,7 +163,13 @@ function slowFrames(n) {
 }
 
 assert.equal(sent[0].options.held, true);
-assert.equal(sent[0].options.entry, 0xffffffff, 'send the full unsigned entry to the worker');
+assert.equal(sent[0].options.entry, 7, 'a shared opening reaches the worker');
+for (const entry of [0, 8, 2147483648, 4294967295]) {
+  assert.equal(opening('?other=9&entry=' + entry), entry);
+}
+for (const query of ['', '?entry=', '?entry=-1', '?entry=1.5', '?entry=0x10', '?entry=4294967296']) {
+  assert.equal(opening(query), 0xffffffff, 'use the full random range for ' + query);
+}
 assert.equal(sent[0].facts.ratio, 2, 'use native 2560 × 1440 on a double-density 720p canvas');
 assert.equal(worker.submits(), 1, 'show the world before play');
 assert.equal(worker.frames.size, 0, 'wait for capture before advancing');

@@ -820,10 +820,16 @@ function resize() {
   if (!$('#preferences').hidden) labels();
   game.renderScale(graphics(config.resolution, box)).then(() => !playing && game.draw(1)).catch(error);
 }
+// A shared entry fixes the opening location and random stream, just like capture --entry.
+function opening(search) {
+  const value = new URLSearchParams(search).get('entry');
+  if (/^\d{1,10}$/.test(value) && Number(value) <= 0xffffffff) return Number(value);
+  return Math.floor(Math.random() * 4294967296);
+}
 const initial = graphics(config.resolution);
 window.game = open(canvas, {
   held: true,
-  entry: Math.floor(Math.random() * 4294967296),
+  entry: opening(location.search),
   ...initial,
   onPointerLockLost: pause,
   onPublish: screenChanged,
