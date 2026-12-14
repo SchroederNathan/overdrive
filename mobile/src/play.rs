@@ -122,8 +122,16 @@ impl Play {
 
     /// The title owns tick zero. The wave timer starts on Play.
     pub fn tick(&mut self) -> Result<&[f32], String> {
+        let (samples, level) = self.mix_tick()?;
+        apply_volume(samples, level);
+        Ok(samples)
+    }
+
+    // A device can have several ticks queued. Keep them at full level
+    // until its callback so even the oldest samples use the latest volume.
+    pub(crate) fn mix_tick(&mut self) -> Result<(&mut [f32], f32), String> {
         if !self.started() {
-            return Ok(&[]);
+            return Ok((&mut [], 0.));
         }
         let at = self.session.next_tick().unwrap();
         for kind in self.pad.inputs(&self.state()) {
@@ -145,8 +153,6 @@ impl Play {
         self.mixer
             .render(at..end, 60, &mut self.rendered)
             .map_err(|e| format!("{e:?}"))?;
-        // Use the current level for the whole stereo block, including tails
-        // of voices that started before the player changed the mix.
         let level = self
             .session
             .sim()
@@ -155,16 +161,20 @@ impl Play {
             .resource::<State>()
             .prefs
             .volume();
-        if level == 0. {
-            self.rendered.samples.fill(0.);
-        } else if level != 1. {
-            for sample in &mut self.rendered.samples {
-                *sample *= level;
-            }
-        }
-        Ok(&self.rendered.samples)
+        Ok((&mut self.rendered.samples, level))
     }
+
     pub fn frame(&mut self) -> Result<Frame, String> {
         Ok(self.session.frame(VIEW, 1.)?.0)
+    }
+}
+
+pub(crate) fn apply_volume(samples: &mut [f32], level: f32) {
+    if level == 0. {
+        samples.fill(0.);
+    } else if level != 1. {
+        for sample in samples {
+            *sample *= level;
+        }
     }
 }

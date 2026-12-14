@@ -164,7 +164,8 @@ impl Run {
             }
             let previous = self.play.still();
             for _ in 0..steps {
-                shared.audio.push(self.play.tick()?);
+                let (samples, level) = self.play.mix_tick()?;
+                shared.audio.push(samples, level);
             }
             let state = self.play.state();
             shared.prefs.store(pack(state.prefs), Release);
