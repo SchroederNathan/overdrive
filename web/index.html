@@ -155,6 +155,7 @@
   #preferences {
     text-align: left;
     width: min(720px, 94vw);
+    scroll-padding-bottom: 5.5rem;
     padding: 0;
     background: linear-gradient(116deg, #17283bfa, #08121ffb);
     border-top: 5px solid var(--gold);
@@ -285,7 +286,7 @@
 </style>
 </head>
 <body>
-<canvas tabindex="0" aria-label="OVERSLOP. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<canvas tabindex="-1" aria-label="OVERSLOP. Move with WASD and aim with the mouse. Escape pauses."></canvas>
 <div id="touch" hidden>
   <div id="stick" aria-hidden="true"><i></i></div>
   <div id="actions">
@@ -384,7 +385,7 @@
       <button id="apply" class="primary">Apply</button>
     </footer>
   </section>
-  <section id="guide" role="dialog" aria-labelledby="guideTitle" hidden>
+  <section id="guide" tabindex="-1" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
     <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
     <p>Choose up to two healing or shield modules alongside regular Mods. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
@@ -728,7 +729,8 @@ $('#apply').onclick = () => {
 function guide(visible) {
   $('#guide').hidden = !visible;
   $('#start').hidden = $('#masthead').hidden = visible;
-  (visible ? $('#back') : play).focus({ preventScroll: true });
+  if (visible) $('#guide').scrollTop = 0;
+  (visible ? $('#guide') : $('#help')).focus({ preventScroll: true });
 }
 
 function pause(reason) {

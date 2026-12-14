@@ -173,6 +173,16 @@ try {
   await page.locator('#cancel').click();
   await play();
   await audible(false);
+  await pause();
+  await page.setViewportSize({ width: 568, height: 320 });
+  await page.keyboard.press('Escape');
+  await page.locator('#settings').click();
+  for (const field of await page.locator('#preferences input, #preferences select').all()) {
+    assert(await field.evaluate(el => el === document.activeElement &&
+      el.getBoundingClientRect().bottom <= document.querySelector('#preferences footer').getBoundingClientRect().top),
+      `Obscured ${await field.getAttribute('id')}. fix: keep focused settings above Apply`);
+    await page.keyboard.press('Tab');
+  }
   assert.deepEqual(errors, []);
   console.log('Chromium passed pointer capture, adaptive and fixed 3D, full-size HUD, mute, resume and reload.');
 } finally {
