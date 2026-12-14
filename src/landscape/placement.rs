@@ -1814,3 +1814,54 @@ fn the_shell_beds_are_continuous_around_every_cliff() {
         assert!(faces.len() <= 16000);
     }
 }
+
+#[test]
+fn plant_the_pools_on_the_wet_side_and_keep_the_swimming_lane_clear() {
+    let mut census = [[0; 3]; FALLS.len()];
+    for d in scenery().iter().filter(|d| matches!(d.id, 157..=159)) {
+        let (id, [x, y, z], [w, _, _], _) = d.item.placement();
+        let index = FALLS
+            .iter()
+            .enumerate()
+            .position(|(i, &[a, b])| {
+                (x - a).abs() < pool(i).half_width && y <= b && b - y < pool(i).length
+            })
+            .unwrap();
+        let level = pool(index).level;
+        census[index][id - 157] += 1;
+        let bank = FALLS[index][0];
+        assert!((x - bank).abs() > 2. + 0.73 * w, "center lane {index}");
+        assert!(!spillway::on_approach(x, y, 0.7 * w));
+        if id == 157 {
+            assert_eq!(level, z);
+            for [u, v, h] in vertices(d.item) {
+                assert_eq!(water(u, v), Some(level), "beached leaf at {u} {v}");
+                assert!(
+                    h >= level - 0.01 && h < level + 0.55,
+                    "detached bloom {h} from {level}"
+                );
+            }
+        } else {
+            assert!(water(x, y).is_some(), "dry bank at {x} {y}");
+            assert!((ground(x, y) - z).abs() < 0.06);
+            let mut above = false;
+            let (mesh, _) = field_parts().nth(id).unwrap();
+            for ([u, v, h], rest) in vertices(d.item).zip(mesh.chunks_exact(16)) {
+                // Test the actual buried ring. On steeper shores the
+                // entire crown of a downhill stone may sit below the origin.
+                if f32::from_le_bytes(rest[8..12].try_into().unwrap()) < -0.082 {
+                    assert!(h <= ground(u, v), "suspended root {id} at {x},{y}");
+                }
+                above |= h > level + 0.02;
+            }
+            assert!(above, "buried detail {id} at {x},{y}");
+        }
+    }
+
+    for (i, counts) in census.into_iter().enumerate() {
+        assert!(
+            counts.into_iter().all(|n| n > 0),
+            "missing habitat in pool {i} {counts:?}"
+        );
+    }
+}

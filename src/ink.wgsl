@@ -247,6 +247,26 @@ fn transform(v:Vertex,line:bool)->Painted{
                     p.x+=.093*gust*max(p.z,0.);
                     p.z+=.035*gust*abs(p.y);
                 }
+            }else if model==157. {
+                // Keep the stem and the folded petal tips attached to the
+                // same fan. Only the meniscus stays at the water level.
+                let range=distance(eye().xy,t.at.xy);
+                let wake=playerWake(range);
+                let roll=sin(tm*2.27+t.at.x*1.36+t.at.y*.7);
+                let wave=sin(range*12.1-tm*7.9);
+                let height=max(.012,p.z);
+                if id!= -2. {
+                    p.z+=min(height*.37,.005)*roll+.006*wake*wave;
+                    p.x+=height*wave*wake*.24;
+                }
+                p.x+=.021*roll+.057*wake*wave;
+                p.y+=.016*sin(tm*1.82+t.at.y+range*.01);
+            }else if model==158. {
+                let bend=max(p.z,0.);
+                let phase=t.at.y*.93+t.at.x*.37+tm*2.04;
+                let gust=sin(phase)+.27*sin(phase*2.31+bend);
+                p.x+=bend*bend*(.044*gust+.013*sin(phase+p.x*6.));
+                p.y+=bend*bend*.025*sin(phase*.79);
             }else if model==101. && id== -2. {
                 // The punt is lashed to the pile. Ripples spread away
                 // from its chines in the horizontal plane of the pool.
@@ -450,7 +470,10 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || model==135. || model==136. || (model>=152. && model<=156.) || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
+            if model==157. && id== -2. {
+                p=vec3f(p.xy+TOWARDS_SHADOW*.024,p.z);
+            }
+            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || model==135. || model==136. || (model>=152. && model<=156.) || model==158. || model==159. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }
@@ -484,7 +507,7 @@ fn faded(o:Painted)->bool {
     var fade=-o.params.w;
     // Keep the solid trunk as a landmark. Ease away leaves and hanging
     // fruit as they pass the lens during a slide, mantle or swing.
-    if o.info.y>=90. && o.info.y<=93. && o.info.x< -1. && o.info.x!= -5. {
+    if o.info.y==158. || (o.info.y>=90. && o.info.y<=93. && o.info.x< -1. && o.info.x!= -5.) {
         fade=max(fade,1.-smoothstep(.38,.73,distance(o.world,eye())));
     }
     if fade<=0. || o.info.y<14. || o.info.y==30. || o.info.y==31. || o.info.y==60. {return false;}
@@ -890,6 +913,8 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
         rgb=inlay(o,rgb,n,dist);
+    }else if model>=157. && model<=159. {
+        rgb=waterlinePaint(o,rgb,n,l,dist);
     }else if model>=152. && model<=156. {
         rgb=signPaint(o,rgb,n,band,dist);
     }else if model==145. && id== -2. {
@@ -989,7 +1014,7 @@ fn paperAt(uv:vec2f)->vec4f {
             rgb=fieldLight(o,rgb);
         }
     }
-    if o.info.z<0. {
+    if o.info.z<0. && !(model==157. && id== -2.) {
         // Only exposed edges approach zero. Cap the stroke to a fraction of
         // each triangle so even a narrow blade still has a coloured centre.
         let d=o.border/min(pixel,vec3f(.154));

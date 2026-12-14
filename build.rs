@@ -23,6 +23,7 @@ fn main() {
                 "headgates",
                 "sluices",
                 "borough",
+                "strand",
             ][..],
         ),
         ("loadouts", &["arsenal"][..]),

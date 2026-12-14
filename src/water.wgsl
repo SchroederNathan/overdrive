@@ -39,6 +39,11 @@ fn reservoirRay(origin:vec3f,direction:vec3f,sky:vec3f)->vec3f {
     return sky;
 }
 
+fn playerWake(moving:f32)->f32 {
+    let speed=smoothstep(.15,14.,game.condition.y);
+    return game.status.w*(.15+.85*speed)*(1.-smoothstep(.91,2.31+2.66*speed,moving));
+}
+
 fn poolSurface(pos:vec3f,d:f32,tm:f32)->vec3f {
     let p=pos.xy;
     let bath=textureSampleLevel(shade_map,linear_sampler,(p+vec2f(500.,140.))*.001,0.);
@@ -50,8 +55,7 @@ fn poolSurface(pos:vec3f,d:f32,tm:f32)->vec3f {
     let ripple=inkWash(p*vec2f(2.93,13.78)+tm*vec2f(.48,2.16)+front*1.13);
     let grain=inkWash(p*vec2f(16.3,37.1)+tm*vec2f(-1.27,4.6));
     let moving=length(eye().xy-p);
-    let speed=smoothstep(.15,14.,game.condition.y);
-    let wake=game.status.w*(.15+.85*speed)*(1.-smoothstep(.91,2.31+2.66*speed,moving));
+    let wake=playerWake(moving);
     let rings=sin(moving*12.1-tm*7.9+1.46*ripple);
     let near=1.-smoothstep(10.,61.,d);
     let foam=front*.67+ripple*.33;
@@ -143,6 +147,53 @@ fn weirWater(o:Painted,tm:f32)->vec3f {
     if rolled>0. {
         let curtain=fallingWater(o.world,vec3f(q.xy,1.),tm);
         return mix(color,curtain,rolled);
+    }
+    return color;
+}
+
+
+// Each flower sits on a fan of notched leaves. The narrow dark shapes
+// underneath pick up both the leaf shadow and a broken sky reflection.
+fn waterlinePaint(o:Painted,base:vec3f,n:vec3f,l:f32,d:f32)->vec3f {
+    let p=o.local;
+    let id=o.info.x;
+    let model=o.info.y;
+    let close=1.-smoothstep(6.,22.,d);
+    let flecks=paperAt((p.xy+p.z*.45)*1.31)*close;
+    let view=normalize(eye()-o.world);
+    if model==159. {
+        let level=o.world.z-o.params.x;
+        let grain=inkWash(o.world.xy*17.+game.clock.x*vec2f(.36,1.84));
+        let mark=level+.026*(grain-.49);
+        let wet=plate(mark,.05,.02);
+        let tip=dot(n,normalize(view+vec3f(-.57,-.43,.73)));
+        let glint=plate(tip,.96,.015)*close;
+        let vein=1.-plate(abs(p.y*.36-p.x-p.z*.91+.043+.067*flecks.a),.008,.005);
+        var rock=base*(.92+.22*wet+flecks.g+flecks.a*.41);
+        rock=mix(rock*vec3f(.47,.714,.872),rock,wet);
+        rock+=vec3f(.93,.909,.714)*(.32*glint+.208*vein*close);
+        return mix(rock,vec3f(.724,.964,.897),.83*(1.-plate(mark,.012,.008)));
+    }
+    if model==157. && id== -2. {
+        let glint=inkWash(o.world.xy*vec2f(13.,21.)+game.clock.x*1.84);
+        return vec3f(.063,.338,.339)+vec3f(.238,.363,.349)*plate(glint,.68,.091);
+    }
+    let dye=array<vec3f,4>(vec3f(1.,1.056,.901),vec3f(.868,1.,1.145),
+                             vec3f(1.223,.928,.773),vec3f(1.095,.779,1.373))[u32(o.params.x)];
+    let fall=fract(o.params.x);
+    let tip=select(p.z*1.03,p.z*7.,model==157.);
+    let lit=plate(abs(l)+.546*tip,.719,.054);
+    var color=o.color*mix(vec3f(.723,.78,.932),vec3f(1.113,1.134,1.),lit);
+    color*=dye*(.964+.151*fall+.46*flecks.a+.267*flecks.r);
+    if model==157. {
+        if id<= -3. && o.color.r>o.color.g {
+            let petal=select(vec3f(1.19,.775,.997),vec3f(1.146,1.019,.782),fall>.41);
+            color=mix(color*petal,o.color*1.27,.4*lit);
+            color+=vec3f(.181,.097,.042)*plate(tip,.845,.074);
+        }else{
+            let shine=abs(dot(n,normalize(view+vec3f(-.57,-.43,.73))));
+            color+=vec3f(.435,.522,.317)*plate(shine,.979,.009)*close;
+        }
     }
     return color;
 }
