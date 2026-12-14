@@ -238,7 +238,6 @@ impl Controls {
         self.taps = 0;
         self.look = [0.; 2];
         self.tap = None;
-        self.browse = None;
         self.overlay.held = 0;
         self.overlay.stick = self.overlay.layout.stick();
         self.overlay.travel = [0.; 2];
@@ -282,6 +281,8 @@ impl Controls {
     pub fn back(&mut self, s: &State) {
         self.screen(s);
         self.cancel();
+        // A confirmed shortcut survives contact loss, but Back closes Build.
+        self.browse = None;
         self.tap = match self.panel {
             Panel::Settings => Some(Tap::Key("options")),
             Panel::Map => Some(Tap::Key("map")),

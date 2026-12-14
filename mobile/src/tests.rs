@@ -590,6 +590,26 @@ fn moving_the_other_thumb_during_a_store_shortcut_cannot_redirect_the_purchase()
 }
 
 #[test]
+fn a_confirmed_store_shortcut_survives_resize_and_suspend_until_back() {
+    for (x, y, tab) in [(1429., 673., 2), (1372., 819., 1)] {
+        let mut r = Run::new();
+        r.tap(x, y);
+        r.pad.resize(1600., 900., [0.; 4]);
+        assert_eq!(r.run(1).shop.tab, tab);
+
+        let mut r = Run::new();
+        r.tap(x, y);
+        r.pad.suspend(&r.state());
+        assert_eq!(r.run(1).shop.tab, tab);
+
+        let mut r = Run::new();
+        r.tap(x, y);
+        r.pad.back(&r.state());
+        assert!(!r.run(1).choosing);
+    }
+}
+
+#[test]
 fn settings_taps_between_frames_apply_in_order_before_leaving() {
     let mut r = Run::new();
     r.tap(1500., 58.);
