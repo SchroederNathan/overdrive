@@ -181,7 +181,7 @@ def effects():
     cue("overslop", TITLE, -28, 0, 0.85)
 
 
-def master():
+def master(destination=OUT / "mix.wav"):
     rate, music = wavfile.read(OUT / "aftershock.wav")
     assert rate == RATE and music.shape == game.shape and music.dtype == np.float32
     # Duck the music during louder hits.
@@ -203,7 +203,7 @@ def master():
     for name, stem in (("score", music), ("game", game), ("design", design), ("mix", y)):
         print(name, "dB RMS", round(level(stem), 2), "correlation", round(np.corrcoef(stem.T)[0, 1], 3))
     print("Maximum gain reduction", round(-20 * np.log10(gain.min()), 2), "dB")
-    wavfile.write(OUT / "mix.wav", RATE, y.astype(np.float32))
+    wavfile.write(destination, RATE, y.astype(np.float32))
 
 
 if __name__ == "__main__":
