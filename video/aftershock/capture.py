@@ -20,7 +20,6 @@ OUT = Path("target/relay")
 VICTORY = Path("target/pilot/victory.script")
 INPUT = Path("video/slipstream")
 VIDEO = OUT / "video"
-TRACKS = OUT / "tracks"
 
 
 def lerp(a, b, t):
@@ -188,14 +187,22 @@ def events(name, first, end):
 
 def capture(name):
     first, end, path = TAKES[name]
-    script = TRACKS / f"{name}.script"
     text, entry = events(name, first, end)
+    record(name, first, end, path, text, entry, OUT)
+
+
+def record(name, first, end, path, text, entry, out):
+    """Replay through end and record [first, end). Audio retains the pre-roll."""
+    tracks, video = out / "tracks", out / "video"
+    tracks.mkdir(exist_ok=True, parents=True)
+    video.mkdir(exist_ok=True, parents=True)
+    script = tracks / f"{name}.script"
     script.write_text(text)
     env = dict(os.environ, FIRST=str(first))
     for k in ("CAMERA", "SHOW_HUD"):
         env.pop(k, None)
     if path:
-        camera = TRACKS / f"{name}.txt"
+        camera = tracks / f"{name}.txt"
         np.savetxt(camera, [path(t) for t in np.linspace(0, 1, end - first)], fmt="%.7f")
         env["CAMERA"] = str(camera)
     cmd = [
@@ -204,7 +211,7 @@ def capture(name):
         "1620",
         str(end),
         script,
-        VIDEO / f"{name}.wav",
+        video / f"{name}.wav",
         "--entry",
         str(entry),
     ]
@@ -240,7 +247,7 @@ def capture(name):
         "9",
         "-threads",
         "6",
-        VIDEO / f"{name}.mp4",
+        video / f"{name}.mp4",
     ]
     with (
         subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE) as source,
@@ -253,7 +260,5 @@ def capture(name):
 
 
 if __name__ == "__main__":
-    VIDEO.mkdir(exist_ok=True, parents=True)
-    TRACKS.mkdir(exist_ok=True, parents=True)
     for take in sys.argv[1:] or TAKES:
         capture(take)
