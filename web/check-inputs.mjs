@@ -164,14 +164,14 @@ for (const [width, height, ratio] of sizes) {
       kind: { name: 'Message', 0: { topic: 'preferences', payload } } }, input));
     request('input');
   };
-  sendOptions([96, 2, 1, 0, 200, 1, 0, 2]);
+  sendOptions([96, 2, 1, 0, 200, 1, 0, 2, 0, 1]);
   request('devices_lock', 1);
   request('devices_motion', 80, -80);
   const wide = advance(1, 999, 1, 16);
   assert(Math.abs(wide.focal - 1 / Math.tan(48 * Math.PI / 180)) < 1e-5);
   assert(Math.abs(wide.yaw - shot.yaw - .4) < 1e-5);
   assert(Math.abs(wide.pitch - spun.pitch + .4) < 1e-5);
-  sendOptions([60, 0, 0, 0, 50, 0, 100, 2]);
+  sendOptions([60, 0, 0, 0, 50, 0, 100, 2, 65, 0]);
   request('devices_motion', -80, 1200);
   const narrow = advance(1, 999, 1, 16);
   assert(Math.abs(narrow.focal - Math.sqrt(3)) < 1e-5);

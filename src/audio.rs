@@ -117,49 +117,102 @@ pub fn register(reg: Registration) -> Registration {
     reg.list(exact_game_audio::list())
 }
 
-/// Death advances only the fall clock. A quick restart cancels the second impact.
-pub(crate) fn fall(w: &mut World, age: u32) {
-    let name = match age {
-        0 => "fall",
-        crate::sim::FALL_IMPACT => "blackout",
-        _ => return,
-    };
-    play(w, SoundId::named(name));
+/// All transients, including reload contacts, take their volume from one
+/// snapshot. Muting doesn't change event bits, timers or the music balance.
+pub(crate) struct Mix<'w> {
+    world: &'w World,
+    level: f32,
 }
+impl<'w> Mix<'w> {
+    pub(crate) fn new(world: &'w World, level: f32) -> Self {
+        Self { world, level }
+    }
+    fn play(&self, sound: &str, gain: f32, pitch: f32) {
+        if self.level > 0. {
+            play(self.world, SoundId::named(sound))
+                .gain(Gain::new(self.level * gain))
+                .pitch(Pitch::new(pitch));
+        }
+    }
 
-pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::State) {
-    if shot {
-        play(w, SoundId::named(SHOT));
+    /// Death advances only the fall clock. A quick restart cancels the second impact.
+    pub(crate) fn fall(&self, age: u32) {
+        let name = match age {
+            0 => "fall",
+            crate::sim::FALL_IMPACT => "blackout",
+            _ => return,
+        };
+        self.play(name, 1., 1.);
     }
-    if hit {
-        play(w, SoundId::named(HIT));
+
+    pub(crate) fn tick(&self, shot: bool, hit: bool, previous: u32, s: &crate::State) {
+        if shot {
+            self.play(SHOT, 1., 1.);
+        }
+        if hit {
+            self.play(HIT, 1., 1.);
+        }
+        if s.punch == 1 {
+            self.play("sleeve", 1., 1.);
+        } else if s.punch == crate::punch::CONTACT && s.hit_age == 0 {
+            self.play("knock", 1., 1.);
+        }
+        arsenal::contacts(self, previous, s);
+        if s.body.at_crest() {
+            self.play("bell", 1., 1.);
+        }
+        if let Some((name, speed)) = s.horde.titan_cue() {
+            self.play(name, 1., speed);
+        }
     }
-    if s.punch == 1 {
-        play(w, SoundId::named("sleeve"));
-    } else if s.punch == crate::punch::CONTACT && s.hit_age == 0 {
-        play(w, SoundId::named("knock"));
-    }
-    arsenal::contacts(w, previous, s);
-    if s.body.at_crest() {
-        play(w, SoundId::named("bell"));
-    }
-    if let Some((name, speed)) = s.horde.titan_cue() {
-        play(w, SoundId::named(name)).pitch(Pitch::new(speed));
+
+    /// Play at most one of each event per tick, even during a chain reaction.
+    pub(crate) fn events(&self, code: u32, mode: &str) {
+        if code == 0 {
+            return;
+        }
+        let headroom = 1.0 / exact_game_core::math::sqrt(code.count_ones() as f32);
+        // Keep chimes on pitch and the gate on time. Vary footsteps slightly so
+        // an extended run or a burst retains natural changes in timing and tone.
+        let variation =
+            ((self.world.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
+        for (bit, &(name, _)) in CUES.iter().enumerate() {
+            if code & (1 << bit) == 0 {
+                continue;
+            }
+            let (sound, gain, rate) = match (name, mode) {
+                ("jump", "UPDRAFT") => ("updraft", 1.0, 1.0 + 0.38 * variation),
+                ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
+                ("step", "WALK") => (name, 0.67, 0.94 + variation),
+                ("step", "WALL RUN" | "TAC SPRINT") => (name, 1.0, 1.10 + variation),
+                (
+                    "loot" | "relay" | "level" | "win" | "gate" | "overslop" | "goliath"
+                    | "breaker" | "incoming",
+                    _,
+                ) => (name, 1.0, 1.0),
+                ("arc" | "solar" | "void" | "sidewinder" | "wildfire" | "breacher", _) => {
+                    (name, 1.0, 1.0 + variation * 0.45)
+                }
+                _ => (name, 1.0, 1.0 + variation),
+            };
+            self.play(sound, gain * headroom, rate);
+        }
     }
 }
 
 pub fn present(p: &mut Present, s: &crate::State) {
     p.global(|out| {
+        let master = s.prefs.volume();
         let wind = if s.health == 0 {
             1. - s.hurt.min(18) as f32 / 18.
         } else {
             1.
         };
         out.instance(AMBIENT)
-            .look(Voice::new(SoundId::named(AMBIENT)).gain(wind));
+            .look(Voice::new(SoundId::named(AMBIENT)).gain(master * wind));
         for (name, gain) in score::parts(s) {
             out.instance(name)
-                .look(Voice::new(SoundId::named(name)).gain(gain));
+                .look(Voice::new(SoundId::named(name)).gain(master * gain));
         }
     });
 }
@@ -189,40 +242,6 @@ pub(crate) fn cues(s: &crate::State, advanced: bool) -> u32 {
     bits
 }
 
-/// Play at most one of each event per tick, even during a chain reaction.
-pub fn events(w: &mut World, code: u32, mode: &str) {
-    if code == 0 {
-        return;
-    }
-    let headroom = 1.0 / exact_game_core::math::sqrt(code.count_ones() as f32);
-    // Keep chimes on pitch and the gate on time. Vary footsteps slightly so
-    // an extended run or a burst retains natural changes in timing and tone.
-    let variation = ((w.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
-    for (bit, &(name, _)) in CUES.iter().enumerate() {
-        if code & (1 << bit) == 0 {
-            continue;
-        }
-        let (sound, gain, rate) = match (name, mode) {
-            ("jump", "UPDRAFT") => ("updraft", 1.0, 1.0 + 0.38 * variation),
-            ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
-            ("step", "WALK") => (name, 0.67, 0.94 + variation),
-            ("step", "WALL RUN" | "TAC SPRINT") => (name, 1.0, 1.10 + variation),
-            (
-                "loot" | "relay" | "level" | "win" | "gate" | "overslop" | "goliath" | "breaker"
-                | "incoming",
-                _,
-            ) => (name, 1.0, 1.0),
-            ("arc" | "solar" | "void" | "sidewinder" | "wildfire" | "breacher", _) => {
-                (name, 1.0, 1.0 + variation * 0.45)
-            }
-            _ => (name, 1.0, 1.0 + variation),
-        };
-        play(w, SoundId::named(sound))
-            .gain(Gain::new(gain * headroom))
-            .pitch(Pitch::new(rate));
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -248,9 +267,9 @@ mod tests {
         fn tick(w: &mut World, _: &Input, args: &Self) {
             if w.tick().0 == 0 || (args.combat && w.tick().0.is_multiple_of(7)) {
                 if args.combat {
-                    tick(w, true, true, 0, &crate::State::default());
+                    Mix::new(w, 1.).tick(true, true, 0, &crate::State::default());
                 }
-                events(w, args.flags, if args.wade { "WADE" } else { "SPRINT" });
+                Mix::new(w, 1.).events(args.flags, if args.wade { "WADE" } else { "SPRINT" });
             }
         }
 

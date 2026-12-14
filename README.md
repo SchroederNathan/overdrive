@@ -166,7 +166,8 @@ On the web, choose **Settings** on the title screen or press **Esc** or **P** du
 
 - Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance.
 - The web **Resolution scale** slider previews the render dimensions before you apply them. At 100%, it uses the screen density up to 3× and a budget of 2560 × 1440 pixels on desktop or 1920 × 1080 on touch devices. The budget follows the canvas aspect ratio. Lower the scale to 60% for more headroom or raise it to 150% for extra detail, up to 3840 × 2160 on a 16:9 desktop. Both the world and HUD use 4× MSAA.
-- You can toggle contact shadows, reduce camera motion, adjust look sensitivity, invert vertical look and change music volume. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
+- You can toggle contact shadows, reduce camera motion, adjust look sensitivity and invert vertical look. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
+- **Master volume** controls everything from wind and music to impacts and boss cues. **Mute all sound** keeps your chosen master and music levels for when you unmute. **Music volume** changes just the score.
 - In the desktop app, press **P**, then **O**. Use **W / S** to select a row, **A / D** to adjust, **R** for defaults, **O** to go back and **P** to resume. Settings carry through retries until you quit.
 
 ## Run locally
@@ -191,7 +192,7 @@ The last command creates the local `engine` link. Keep that checkout clean. The 
 
 ### iPhone, iPad and Android
 
-See the [mobile build and control guide](mobile/README.md) for the Xcode project, Android Gradle wrapper, signing and touch tests. The native apps work offline. Tap the radar for the map, the ammo counter to reload, or the pause button for settings. Drag the Fire or Grapple button to keep aiming while holding it.
+See the [mobile build and control guide](mobile/README.md) for the Xcode project, Android Gradle wrapper, signing and touch tests. The native apps work offline. Tap the radar for the map, the ammo counter to reload, or the pause button for settings. Drag the Fire, Punch or Grapple button to keep aiming while holding it.
 
 ### Desktop
 

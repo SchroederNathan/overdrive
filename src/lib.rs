@@ -26,7 +26,7 @@ pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0023,
+    logic: 0xd7d1_011e_ad05_0024,
     content: 0,
 };
 
@@ -86,14 +86,15 @@ impl Game for TheGame {
         };
         let (shot, hit) = w.resource_mut::<State>().step(input);
         let s = *w.resource::<State>();
+        let mix = audio::Mix::new(w, s.prefs.volume());
         if s.health == 0 {
-            audio::fall(w, s.hurt);
+            mix.fall(s.hurt);
             return;
         }
         if time != s.time {
-            audio::tick(w, shot, hit, reload, &s);
+            mix.tick(shot, hit, reload, &s);
         }
-        audio::events(w, audio::cues(&s, time != s.time), s.body.mode());
+        mix.events(audio::cues(&s, time != s.time), s.body.mode());
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {
         audio::present(p, &w.resource::<State>());

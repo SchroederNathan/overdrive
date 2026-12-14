@@ -604,7 +604,9 @@ pub fn drive() -> Scenario {
     .expect(Expect::pin(Pin::default()))
     .step(Step::press(P, "fire"))
     .expect(free_hand())
-    .step(Step::advance(338))
+    .step(Step::message(P, "preferences", vec![78, 1, 1, 100, 100, 0, 35, 0, 55, 1]))
+    .expect(saved_mix())
+    .step(Step::advance(337))
     .expect(Expect::pin(Pin::default()))
 }
 
@@ -765,6 +767,31 @@ fn turning_across_the_wrap_keeps_sway_in_the_direction_of_motion() {
         assert!((s.yaw + direction * (PI - 0.01)).abs() < 0.0001);
         assert!(s.sway_x * direction > 0.0);
     }
+}
+
+fn saved_mix() -> Expect {
+    Expect::world(Condition::new(
+        "mute keeps both chosen levels through a save",
+        |read| {
+            let p = read.resource::<State>().prefs;
+            ConditionValue::new(
+                p.music == 35 && p.master == 55 && p.muted == 1 && p.volume() == 0.,
+                format!("settings {p:?}"),
+            )
+        },
+    ))
+}
+
+#[test]
+fn pause_mute_retains_the_mix_and_rejects_a_seeded_missing_change() {
+    let trial = |payload| {
+        Scenario::new("configure sound", start())
+            .step(Step::message(P, "preferences", payload))
+            .expect(saved_mix())
+            .run::<TheGame>()
+    };
+    assert!(!trial(vec![78, 1, 1, 100, 100, 0, 100, 0, 100, 0]).passed());
+    trial(vec![78, 1, 1, 100, 100, 0, 35, 0, 55, 1]).assert();
 }
 
 fn free_hand() -> Expect {
@@ -1167,6 +1194,8 @@ fn web_preferences_clamp_and_apply_to_both_look_axes() {
             invert: 1,
             music: 30,
             hook: 2,
+            master: 255,
+            muted: 3,
         },
     )
     .unwrap();
@@ -1174,7 +1203,7 @@ fn web_preferences_clamp_and_apply_to_both_look_axes() {
     let s = step(&mut sim, 1);
     assert_eq!((s.prefs.fov, s.prefs.detail, s.prefs.shadows), (96, 2, 0));
     assert_eq!((s.yaw, s.pitch), (0.375, -0.75));
-    assert_eq!(s.prefs.music, 30);
+    assert_eq!((s.prefs.music, s.prefs.master, s.prefs.muted), (30, 100, 1));
 }
 
 #[test]

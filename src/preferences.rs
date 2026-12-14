@@ -15,6 +15,8 @@ pub struct Preferences {
     pub invert: u8,
     pub music: u8,
     pub hook: u8,
+    pub master: u8,
+    pub muted: u8,
 }
 
 impl Default for Preferences {
@@ -28,12 +30,22 @@ impl Default for Preferences {
             invert: 0,
             music: 100,
             hook: 0,
+            master: 100,
+            muted: 0,
         }
     }
 }
 
 impl Preferences {
-    pub(crate) fn rows(&self) -> [(&'static str, u8, u8, u8, u8); 8] {
+    pub fn volume(&self) -> f32 {
+        if self.muted != 0 {
+            0.
+        } else {
+            f32::from(self.master) / 100.
+        }
+    }
+
+    pub(crate) fn rows(&self) -> [(&'static str, u8, u8, u8, u8); 10] {
         [
             ("VERTICAL FOV", self.fov, 60, 96, 2),
             ("VIEW DISTANCE", self.detail, 0, 2, 1),
@@ -41,6 +53,8 @@ impl Preferences {
             ("CAMERA MOTION", self.motion, 0, 100, 10),
             ("LOOK SPEED", self.sensitivity, 25, 200, 5),
             ("INVERT Y", self.invert, 0, 1, 1),
+            ("MASTER VOLUME", self.master, 0, 100, 5),
+            ("MUTE ALL", self.muted, 0, 1, 1),
             ("MUSIC", self.music, 0, 100, 5),
             ("GRAPPLE KEY", self.hook, 0, 2, 1),
         ]
@@ -55,7 +69,9 @@ impl Preferences {
             3 => &mut self.motion,
             4 => &mut self.sensitivity,
             5 => &mut self.invert,
-            6 => &mut self.music,
+            6 => &mut self.master,
+            7 => &mut self.muted,
+            8 => &mut self.music,
             _ => &mut self.hook,
         };
         *field = (i16::from(value) + sign * i16::from(step)).clamp(min.into(), max.into()) as u8;
