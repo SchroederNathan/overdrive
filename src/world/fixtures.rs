@@ -18,6 +18,10 @@ pub(crate) struct Shelf {
 }
 
 impl Shelf {
+    pub fn narrow(&self) -> bool {
+        self.half.x.max(self.half.y) < 2.
+    }
+
     fn local(&self, v: Vec2) -> Vec2 {
         Vec2::new(v.dot(self.right), v.dot(self.back))
     }

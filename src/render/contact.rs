@@ -140,6 +140,28 @@ mod tests {
     }
 
     #[test]
+    fn waiting_for_the_rim_never_leaves_a_climber_suspended_without_a_cable() {
+        for (x, y) in [(211.66, 90.42), (-432.13275, 186.90903)] {
+            let player = [x, y, world::floor(x, y)];
+            let mut pack = crate::enemies::Horde::default();
+            pack.spawn(21, player, 1);
+            let mut held = 0;
+            for tick in 0..1100 {
+                let prev = pack.bots;
+                pack.tick(player, tick);
+                for (b, old) in pack.bots.iter().zip(prev) {
+                    if b.climbing() && b.z == old.z {
+                        let line = cable(b, player).expect("unsupported wait");
+                        assert!(line.0[6] > line.0[2]);
+                        held += 1;
+                    }
+                }
+            }
+            assert!(held > 0);
+        }
+    }
+
+    #[test]
     fn all_four_spider_chassis_track_the_bank_but_airborne_units_stay_level() {
         // First junction, wave 1, seed 0, crawler standing on the bank.
         let (x, y) = (-16.80288, 8.869231);

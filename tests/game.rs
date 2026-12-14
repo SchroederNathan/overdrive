@@ -39,6 +39,7 @@ pub fn drive() -> Scenario {
             let (x, y) = (-399.55756, -86.774925);
             let top = floor(x, y);
             let mut moved = 0f32;
+            let mut on_rim = 0;
             let mut reached = [false; 2];
             for (hit, u) in reached.iter_mut().zip([x, x + 0.42]) {
                 let p = [u, y, top];
@@ -47,6 +48,17 @@ pub fn drive() -> Scenario {
                 for t in 0..900 {
                     let before = h.bots[15].center();
                     h.tick(p, t);
+                    on_rim = on_rim.max(
+                        h.bots
+                            .iter()
+                            .filter(|b| {
+                                b.hp > 0
+                                    && b.z == top
+                                    && (b.x - x).abs() < 0.3
+                                    && (b.y - y).abs() < 0.3
+                            })
+                            .count(),
+                    );
                     let b = &h.bots[15];
                     moved = moved
                         .max((before[0] - b.x).abs())
@@ -55,8 +67,8 @@ pub fn drive() -> Scenario {
                 }
             }
             ConditionValue::new(
-                moved < 0.25 && reached == [true; 2],
-                format!("maximum stride {moved}, reached centre and edge {reached:?}"),
+                moved < 0.25 && reached == [true; 2] && on_rim <= 1,
+                format!("stride {moved}, centre and edge {reached:?}, {on_rim} on the rim"),
             )
         },
     )))

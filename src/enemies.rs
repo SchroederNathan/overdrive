@@ -88,6 +88,41 @@ struct Sight {
     forward: Vec3,
 }
 
+// The same snapshot assigns the next windup and the last few steps up
+// a piece of narrow cover. Waiting attackers keep moving below the rim.
+struct Admission {
+    turn: bool,
+    climber: Option<usize>,
+}
+
+fn next_climber(bots: &[Bot], player: [f32; 3]) -> Option<usize> {
+    let rim = world::fixtures::perch(player)?;
+    if !rim.narrow() {
+        return None;
+    }
+    let target = Vec2::new(player[0], player[1]);
+    bots.iter()
+        .enumerate()
+        .filter(|(_, b)| {
+            b.hp > 0
+                && b.charge == 0
+                && b.close_quarters()
+                && (b.xy() - target).length_squared() < 36.
+        })
+        .min_by_key(|(_, b)| {
+            // Once a windup starts, the next climber can approach
+            // while that first machine commits to the attack.
+            (
+                b.sequence,
+                b.cooldown,
+                // Squared distances are finite and nonnegative. Sort the
+                // bits directly to break ties without rounding to metres.
+                (b.xy() - target).length_squared().to_bits(),
+            )
+        })
+        .map(|(i, _)| i)
+}
+
 #[derive(Clone, Copy)]
 enum Arrival {
     Encircle,
@@ -254,6 +289,10 @@ impl Bot {
     }
     pub(crate) fn climbing(&self) -> bool {
         !self.flies() && self.vz > 0.
+    }
+
+    fn close_quarters(&self) -> bool {
+        matches!(self.kind, 4 | 5 | 6 | 8)
     }
 
     pub(crate) fn flies(&self) -> bool {
@@ -555,10 +594,13 @@ impl Horde {
             .count();
         let first = usize::from(self.next) % CAPACITY;
         let pressure = pack.iter().find(|b| b.hp > 0).map_or(0, |b| b.pressure);
-        let mut turn = reserved < 3 + (pressure / 10).min(3) as usize;
+        let mut admission = Admission {
+            turn: reserved < 3 + (pressure / 10).min(3) as usize,
+            climber: next_climber(&pack, player),
+        };
         // A slow climber gets priority over a skirmisher already on its
         // third pass. Break ties in the saved round-robin order.
-        for &i in attack_order(&pack, first, turn, &mut [0; CAPACITY]) {
+        for &i in attack_order(&pack, first, admission.turn, &mut [0; CAPACITY]) {
             let b = &mut self.bots[i];
             b.flash = b.flash.saturating_sub(1);
             b.strike = b.strike.saturating_sub(1);
@@ -575,7 +617,7 @@ impl Horde {
                     }
                 }
             }
-            damage += b.pursue(player, time, i, &pack, velocity, &mut turn);
+            damage += b.pursue(player, time, i, &pack, velocity, &mut admission);
             if b.kind < 12 && b.charge != 0 && pack[i].charge == 0 {
                 self.next = ((i + 1) % CAPACITY) as u8;
             }
@@ -831,7 +873,7 @@ impl Bot {
         i: usize,
         pack: &[Bot],
         velocity: [f32; 2],
-        turn: &mut bool,
+        admission: &mut Admission,
     ) -> u32 {
         let [px, py, pz] = player;
         let target = Vec2::new(px, py);
@@ -860,7 +902,27 @@ impl Bot {
             return 0;
         }
         self.yaw = atan2(delta.x, delta.y);
-        let visible = range <= attack.reach
+        let waiting =
+            dist < 5.5 && admission.climber.is_some_and(|j| i != j) && self.close_quarters();
+        // Stop on the preceding tread, or hold at the end of a visible
+        // winch under the rim. Never arrest a fall to wait for traffic.
+        if Some(i) == admission.climber
+            && dist < 1.3
+            && self.vz >= 0.
+            && self.z > pz - 1.54
+            && pack.iter().enumerate().any(|(j, o)| {
+                i != j
+                    && o.hp > 0
+                    && o.close_quarters()
+                    && (o.z - pz).abs() < 0.04
+                    && (o.xy() - target).length_squared() < 0.84
+            })
+        {
+            self.stalled = 0;
+            return 0;
+        }
+        let visible = !waiting
+            && range <= attack.reach
             && (self.flies()
                 || (self.vz == 0.
                     && ((self.z - self.terrain(self.x, self.y)).abs() < 0.04
@@ -874,12 +936,12 @@ impl Bot {
             if self.kind >= 12 {
                 return true;
             }
-            if !*turn || self.freeze > 20 {
+            if !admission.turn || self.freeze > 20 {
                 return false;
             }
             // Keep this opening for the first eligible pursuer until its
             // impact fits. A quicker arm behind it must not cut the line.
-            *turn = false;
+            admission.turn = false;
             pack.iter().all(|o| {
                 o.hp == 0
                     || o.charge == 0
@@ -896,14 +958,16 @@ impl Bot {
             self.seeking = 0;
             return 0;
         }
-        self.seeking = if visible {
+        self.seeking = if visible || waiting {
             0
         } else {
             self.seeking.saturating_add(1)
         };
         // Compare both ends of the bot's path to the *current* target. A
         // retreating player can widen the gap even during a clean pursuit.
-        if visible
+        if waiting {
+            self.stalled = 0;
+        } else if visible
             || self.stalled == 0
             || range + 0.5 < (self.progress_from - xyz(chest)).length()
             || (self.xy() - Vec2::new(self.progress_from.x, self.progress_from.y)).length_squared()
@@ -916,7 +980,7 @@ impl Bot {
         }
         // Replan periodically, when reaching a corner or after a route
         // stops making progress. After a prolonged blockage jump over it.
-        if visible {
+        if visible || waiting {
             self.waypoint = None;
             self.reroute = 0;
         } else if self.reroute == 0
@@ -950,7 +1014,16 @@ impl Bot {
 
         let phase = (time % 3600) as f32 * 0.044 + i as f32 * 1.78;
         let mut steering = (self.waypoint.unwrap_or(target) - self.xy()).normalize_or_zero();
-        if visible {
+        if waiting {
+            // Back off the lip, then circle the player on the lower level.
+            // For coincident centres assign each machine a distinct exit.
+            if dist < 0.01 {
+                let (s, c) = sin_cos(i as f32 * 2.4);
+                steering = Vec2::new(s, c);
+            }
+            steering =
+                steering * (dist - 3.1).clamp(-1., 1.) + Vec2::new(-steering.y, steering.x) * 0.24;
+        } else if visible {
             // Ranged units spread laterally. Melee enemies stay close without
             // running through the player and losing their facing.
             let rise = self.center()[2] - chest[2];
@@ -967,12 +1040,15 @@ impl Bot {
         // On a narrow perch, sideways separation can keep pushing a
         // climber off the same lip. Commit to the ascent, then spread out
         // again when the feet reach the player's level.
-        let climbing_lip = !visible
+        let climbing_lip = !waiting
+            && !visible
             && !self.flies()
             && (self.vz != 0. || pz > self.z + 0.23)
             && dist < 2.5
             && world::fixtures::perch(player).is_some();
-        let separation = if climbing_lip {
+        let separation = if Some(i) == admission.climber && !visible {
+            0.09
+        } else if climbing_lip {
             1.5 - 1.47 * (self.seeking as f32 / 120.).min(1.)
         } else {
             1.5

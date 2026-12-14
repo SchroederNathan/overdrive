@@ -97,6 +97,36 @@ fn all_outposts_including_the_raised_freight_decks() {
 }
 
 #[test]
+fn a_pack_takes_turns_at_the_fountain_instead_of_stacking_on_its_cap() {
+    for (x, y) in [(211.66, 90.42), (-399.55756, -86.774925)] {
+        let p = terrain([x, y]);
+        for seed in 0..4 {
+            let mut pack = Horde::default();
+            pack.spawn(21, p, seed);
+            let mut strikes = [0; CAPACITY];
+            let mut climbers = 0u32;
+            for time in 0..1500 {
+                pack.tick(p, time);
+                let mut on_cap = 0;
+                for (i, b) in pack.bots.iter().enumerate() {
+                    if (b.xy() - Vec2::new(x, y)).length() < 0.3 && b.z == p[2] {
+                        on_cap += 1;
+                        climbers |= 1 << i;
+                    }
+                    strikes[i] += u32::from(b.strike == 9);
+                }
+                assert!(
+                    on_cap <= 1,
+                    "{on_cap} machines on {p:?}, seed {seed}, tick {time}"
+                );
+            }
+            assert!(climbers.count_ones() > 1);
+            assert!(strikes.iter().all(|&s| s >= 2), "{p:?} {seed} {strikes:?}");
+        }
+    }
+}
+
+#[test]
 fn pursuers_can_reach_players_on_top_of_each_kind_of_roadside_fixture() {
     let mut seen = std::collections::BTreeSet::new();
     for lot in world::lots() {
