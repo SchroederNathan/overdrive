@@ -734,11 +734,12 @@ fn arch_design(crossing: usize) -> (usize, f32) {
 fn crest(model: usize, t: f32) -> f32 {
     static CURVES: OnceLock<[[f32; 17]; 4]> = OnceLock::new();
     let curves = CURVES.get_or_init(|| {
-        let mut meshes = crate::landscape::field_parts().skip(118);
+        let mut meshes = crate::landscape::archive::field().skip(118);
         std::array::from_fn(|_| {
-            let (points, _) = meshes
+            let points = meshes
                 .next()
-                .expect("missing crossing; fix: run art/passages.py");
+                .expect("missing crossing; fix: run art/passages.py")
+                .points();
             std::array::from_fn(|i| {
                 f32::from_le_bytes(points[i * 16 + 8..i * 16 + 12].try_into().unwrap())
             })

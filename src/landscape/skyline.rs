@@ -83,10 +83,10 @@ impl Scenery {
                 let size = [width, if hero { width } else { width * 0.82 }, h];
                 // Project the rotated mesh onto the local inward normal.
                 let (s, c) = sin_cos(turn);
-                let inward = field_parts()
+                let inward = archive::field()
                     .nth(id)
                     .unwrap()
-                    .0
+                    .points()
                     .chunks_exact(16)
                     .map(|v| {
                         let x = f32::from_le_bytes(v[..4].try_into().unwrap());

@@ -6,6 +6,7 @@ use crate::{
 use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
+pub(crate) mod archive;
 mod detail;
 mod districts;
 pub(crate) mod lamps;
@@ -94,10 +95,10 @@ pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
 pub(crate) const DISTANT_CRANE: usize = DISTANT_MAST + 1;
 
 pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let kit: Vec<_> = parts(include_bytes!("../assets/arsenal.bin"))
+    let kit: Vec<_> = archive::loadouts()
         .enumerate()
-        .map(|(id, (source, faces))| {
-            let (vertices, indices) = model_data(source, faces, id, true);
+        .map(|(id, model)| {
+            let (vertices, indices) = model_data(&model.points(), &model.faces(), id, true);
             r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices))
         })
         .collect();
@@ -105,6 +106,9 @@ pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     kit
 }
 
+// Keep the original Blender streams out of the shipped library. Tests
+// compare them against the packed archive and check every placement.
+#[cfg(test)]
 fn parts(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
     std::iter::from_fn(move || {
         if data.is_empty() {
@@ -121,6 +125,7 @@ fn parts(mut data: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 
 // Held meshes use positive joint IDs in the shared palette. World meshes
 // use negative IDs to select the corresponding local animation channel.
+#[cfg(test)]
 pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8])> {
     parts(include_bytes!("../assets/frontier.bin"))
         .chain(parts(include_bytes!("../assets/basin.bin")))
@@ -407,9 +412,10 @@ fn place_scenery() -> Vec<Decor> {
 pub(crate) fn radius(id: usize, [w, d, h]: [f32; 3]) -> f32 {
     static RADII: std::sync::OnceLock<Vec<f32>> = std::sync::OnceLock::new();
     let sizes = RADII.get_or_init(|| {
-        field_parts()
-            .map(|(vertices, _)| {
-                vertices
+        archive::field()
+            .map(|model| {
+                model
+                    .points()
                     .chunks_exact(16)
                     .map(|v| {
                         let [x, y, z] =
@@ -1198,10 +1204,10 @@ impl Scenery {
 // mesh contains six separate stones. A single centre sample leaves the
 // downhill stones suspended, particularly at the edge of a triangle.
 fn contact_points(id: usize) -> Vec<[f32; 3]> {
-    field_parts()
+    archive::field()
         .nth(id)
         .unwrap()
-        .0
+        .points()
         .chunks_exact(16)
         .filter_map(|v| {
             let point = [0, 4, 8].map(|i| f32::from_le_bytes(v[i..i + 4].try_into().unwrap()));

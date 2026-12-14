@@ -107,10 +107,10 @@ fn room_to_grow([x, y, z]: [f32; 3], tree: bool, size: f32, r: f32) -> f32 {
         }
         // Use the baked dimensions, including hanging pipes and protruding
         // awnings. Trees below a high deck can still grow underneath it.
-        let bounds: Vec<_> = crate::landscape::field_parts()
-            .map(|(points, _)| {
+        let bounds: Vec<_> = crate::landscape::archive::field()
+            .map(|model| {
                 let mut bound = [0f32; 3];
-                for p in points.chunks_exact(16) {
+                for p in model.points().chunks_exact(16) {
                     let [u, v, h] =
                         [0, 4, 8].map(|i| f32::from_le_bytes(p[i..i + 4].try_into().unwrap()));
                     bound[0] = bound[0].max(u.abs());

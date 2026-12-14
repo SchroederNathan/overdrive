@@ -20,15 +20,15 @@ fn paint(rgb: &[u8]) -> u8 {
 }
 
 fn surfaces() -> Vec<Option<Surface>> {
-    field_parts()
+    archive::field()
         .enumerate()
-        .map(|(id, (points, faces))| {
+        .map(|(id, model)| {
             // Preserve model indices, but never expand animated characters,
             // effect cards or other non-casters into a second CPU mesh.
             if !matches!(id, 19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121|130..=134|137..=144|152..=156) {
                 return None;
             }
-            let points = points
+            let points = model.points()
                 .chunks_exact(16)
                 .map(|v| {
                     let [x, y, z] =
@@ -36,7 +36,7 @@ fn surfaces() -> Vec<Option<Surface>> {
                     Vec3::new(x, y, z)
                 })
                 .collect();
-            let tris = faces
+            let tris = model.faces()
                 .chunks_exact(10)
                 .filter(|f| match id {
                     // Keep the connected silhouettes. Exclude airborne, moving or

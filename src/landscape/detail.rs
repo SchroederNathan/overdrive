@@ -20,10 +20,11 @@ impl Mesh {
 pub(crate) fn kit(r: &mut Registrar<'_>) -> Vec<Mesh> {
     let mut meshes = Vec::with_capacity(DISTANT_CRANE + 1);
     let mut reduced = [None; DISTANT_CRANE + 1 - DISTANT_WALL];
-    for (id, (points, faces)) in field_parts().enumerate() {
-        let (vertices, mut indices) = model_data(points, faces, id, false);
+    for (id, model) in archive::field().enumerate() {
+        let faces = model.faces();
+        let (vertices, mut indices) = model_data(&model.points(), &faces, id, false);
         let count = indices.len() as u32;
-        let slot = add_indices(id, faces, &mut indices);
+        let slot = add_indices(id, &faces, &mut indices);
         let extra = indices.len() as u32 - count;
         let geometry = r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices));
         meshes.push(Mesh {
