@@ -892,6 +892,7 @@ fn trailer_routes_chain_into_overslop_during_play() {
         let mut starts = 0;
         let mut blasts = 0;
         let mut hooks = 0;
+        let mut wall_ticks = 0;
         for tick in 0..frames {
             while let Some((_, held::Line::Event(e))) = events.next_if(|(at, _)| *at == tick) {
                 run.apply(e).unwrap();
@@ -899,6 +900,7 @@ fn trailer_routes_chain_into_overslop_during_play() {
             run.session.advance(1).unwrap();
             let s = run.sim().world().resource::<State>();
             hooks += u32::from(s.events & 16 != 0);
+            wall_ticks += u32::from(s.body.mode() == "WALL RUN");
             if s.events & (1 << 24) != 0 {
                 assert_eq!(s.drive.active, 240);
                 starts += 1;
@@ -911,6 +913,14 @@ fn trailer_routes_chain_into_overslop_during_play() {
         assert!(events.next().is_none());
         assert_eq!(starts, 1, "entry {entry}, {frames} ticks");
         assert_eq!(blasts, expected_blasts, "entry {entry}, {frames} ticks");
+        if entry == 4 {
+            // The wall kick must take the runner past the weather mast,
+            // across the lane and under the Bellows gantry at speed.
+            let s = run.sim().world().resource::<State>();
+            assert!(wall_ticks >= 20 && s.kills == 2);
+            assert!(s.body.y > 513. && s.body.speed() > 24.);
+            assert_eq!(s.body.mode(), "SLIDE");
+        }
         if frames == 388 {
             // The larger first wave follows us past the falls. Turn back
             // on the way up and trigger the blast during the airborne dodge.

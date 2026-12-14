@@ -482,7 +482,10 @@ impl Motion {
             {
                 // Keep the body outside the face until the feet clear the lip.
                 let destination = Vec2::new(self.x, self.y) - normal * 0.98;
-                if support(destination.x, destination.y) != top {
+                if support(destination.x, destination.y) != top
+                    || world::posts::blocked(destination, top, top + EYE)
+                    || world::posts::blocked((p + destination) * 0.5, top, top + EYE)
+                {
                     continue;
                 }
                 self.start = Vec3::new(self.x, self.y, self.z);
@@ -557,6 +560,10 @@ impl Motion {
         }
         let mut next = Vec2::new(x, y);
         let old = Vec2::new(self.x, self.y);
+        let mut velocity = Vec2::new(self.vx, self.vy);
+        world::posts::glance(old, &mut next, self.z, self.eye(), &mut velocity);
+        (self.vx, self.vy) = (velocity.x, velocity.y);
+        (x, y) = (next.x, next.y);
         for s in world::fixtures::near(x, y, RADIUS) {
             if s.top <= high {
                 continue;
@@ -679,6 +686,26 @@ mod tests {
         air_jump: false,
         haste: false,
     };
+
+    #[test]
+    fn a_dash_slips_past_the_bellows_mast_on_either_side() {
+        let (x, y) = (-364.34, 485.71);
+        for side in [-1., 1.] {
+            let mut p = at(x + 0.26 * side, y - 0.93);
+            for i in 0..16 {
+                p.step(Control {
+                    dodge: i == 0,
+                    ..RUN
+                });
+                assert!(
+                    (p.x - x).powi(2) + (p.y - y).powi(2) >= 0.52 * 0.52,
+                    "{i} {p:?}"
+                );
+                assert!((p.x - x) * side > 0.);
+            }
+            assert!(p.y > y + 0.8, "{p:?}");
+        }
+    }
 
     #[test]
     fn sluice_yard_ore_skip_stops_a_sprint_and_supports_a_jump() {

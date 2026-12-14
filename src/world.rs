@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 pub(crate) mod fixtures;
 mod grips;
+pub(crate) mod posts;
 pub(crate) use grips::{roll as airship_roll, Riding};
 mod roadbed;
 mod routes;

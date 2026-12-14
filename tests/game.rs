@@ -20,6 +20,34 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "a dash at the Bellows mast glances around the foot without touching the pole",
+        |_| {
+            use rogue_shooter_exact::{
+                motion::{Control, Motion},
+                world::floor,
+            };
+            let (x, y) = (-364.34, 485.71);
+            let mut p = Motion::default();
+            p.x = x + 0.26;
+            p.y = y - 0.93;
+            p.z = floor(p.x, p.y);
+            let mut nearest = 4f32;
+            for i in 0..16 {
+                p.step(Control {
+                    forward: 1.,
+                    sprint: true,
+                    dodge: i == 0,
+                    ..Control::default()
+                });
+                nearest = nearest.min((p.x - x).powi(2) + (p.y - y).powi(2));
+            }
+            ConditionValue::new(
+                nearest >= 0.52 * 0.52 && p.y > y + 0.8,
+                format!("squared clearance {nearest}, ended at {},{}", p.x, p.y),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the Sluice Yard ore cart supports a landing and shelters its far side",
         |_| {
             use rogue_shooter_exact::world::{clear, floor, ground};
