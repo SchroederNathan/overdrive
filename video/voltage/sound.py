@@ -7,7 +7,9 @@
 import numpy as np
 from scipy import ndimage as nd
 from scipy.io import wavfile
-from takes import OUT, END, TITLE, check, sequence
+from takes import END, OUT, TITLE, check, sequence
+
+# isort: split
 
 import mix
 
@@ -170,8 +172,7 @@ def master():
     ]:
         print(
             name,
-            "RMS %.2f dB  peak %.2f dB  correlation %.2f"
-            % (mix.level(x), 20 * np.log10(abs(x).max()), np.corrcoef(x.T)[0, 1]),
+            f"RMS {mix.level(x):.2f} dB  peak {20 * np.log10(abs(x).max()):.2f} dB  correlation {np.corrcoef(x.T)[0, 1]:.2f}",
         )
     assert np.isfinite(y).all() and abs(y).max() < 0.81 and np.corrcoef(y.T)[0, 1] > 0.2
     wavfile.write(OUT / "mix.wav", rate, y.astype(np.float32))

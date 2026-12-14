@@ -5,9 +5,11 @@
 """Voltage. Original 180 BPM breakbeat cue in D minor. A beat lasts 20 frames."""
 
 import numpy as np
-from scipy.io import wavfile
 from scipy import ndimage
+from scipy.io import wavfile
 from takes import END, OUT
+
+# isort: split
 
 # Reuse the OVERSLOP instrument library and the blown-glass bell from Aftershock.
 import music as synth

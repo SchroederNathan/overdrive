@@ -4,9 +4,10 @@
 # ///
 """Voltage, 30 seconds at 60 fps. All interval ends are exclusive."""
 
+import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-import sys
 
 import numpy as np
 
@@ -17,8 +18,8 @@ HOLD, TITLE, END = 1632, 1640, 1800
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE.parent / "aftershock"))
-from capture import VICTORY, clip, record
 import rails
+from capture import VICTORY, clip, record
 
 # Late takes fork the same recorded pilot using a new sequence of device
 # events. The rest of each take, including purchases, is recorded from boot.
@@ -34,7 +35,7 @@ class Take:
     first: int
     db: float
     entry: int = 0
-    camera: object = None
+    camera: Callable | None = None
     handle: int = 0
 
     def inputs(self, stop):
@@ -56,7 +57,7 @@ EDIT = [
     Take(360, "wall", "circuit", 269, -25),
     Take(420, "lift", "lift", 402, -21),
     Take(520, "pulse", "pulse", 291, -21, 4, handle=40),
-    Take(580, "prism", "prism", 318, -21, 7, handle=37),
+    Take(580, "prism", "prism", 318, -21, 7, handle=40),
     Take(640, "breach", "breach", 241, -21, 7),
     Take(740, "collapse", "collapse", 154, -21, 4),
     Take(840, "spark", "spark", 9452, -21),

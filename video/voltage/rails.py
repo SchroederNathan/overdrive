@@ -1,8 +1,8 @@
 """Camera positions for the six cutaways. Coordinates are in basin metres."""
 
 from math import cos, sin
-import numpy as np
 
+import numpy as np
 from capture import cam, cubic, lerp, soft
 
 
