@@ -282,13 +282,7 @@ def props():
             box(0, s * 0.5, z, 1, 0.036, 0.062, COAL)
             box(s * 0.5, 0, z, 0.036, 1, 0.062, COAL)
     finish()
-    begin("Caldera column")
-    box(0, 0, 0.51, 1, 1, 1.02, "424159", 0.1)
-    for s in (-1, 1):
-        box(0, s * 0.5, 0.65, 0.063, 0.02, 0.66, GLOW)
-        box(s * 0.5, 0, 0.65, 0.02, 0.063, 0.66, GLOW)
-    box(0, 0, 0.96, 1.036, 1.036, 0.057, "AB8556", 0.11)
-    finish()
+    meridian.column(sys.modules[__name__])
 
 
 def wild():
@@ -871,6 +865,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import actors
     import courier
+    import meridian
     import relay
 
     cast = actors.bake()

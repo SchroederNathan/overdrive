@@ -403,6 +403,12 @@ fn transform(v:Vertex,line:bool)->Painted{
                     if h>=612. {color=vec3f(.489,.373,.82);}
                 }
             }
+            if model==21. {
+                // Physical panel width and height keep circles round even on
+                // very tall landings and very shallow Court lintels.
+                let width=select(scale.x,scale.y,abs(n.x)>.7);
+                o.params=vec4f(width,select(scale.z,scale.y,n.z>.99),t.params.x,t.params.w);
+            }
             if model==38. {
                 // The stems sit across the rock bevel. Only the hanging
                 // tips can sway, even on a deep, wide shelf.
@@ -865,6 +871,8 @@ fn paperAt(uv:vec2f)->vec4f {
             let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
             rgb=mix(rgb,color*leaf,moss*.95);
         }
+    }else if model==21. {
+        rgb=meridian(o,n,band,dist);
     }else if model==28. || model==87. {
         rgb=pressurePlant(o,rgb,n,band,dist);
     }else if model==29. {

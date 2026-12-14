@@ -548,7 +548,29 @@ impl Scenery {
             // The basalt asset's crown is at 1.02. Keep every landing surface
             // flush with the collision box, even on the tallest needle.
             let high = if id == 21 { h / 1.02 } else { h };
-            let finish = if id == 19 {
+            let bearing = spans()
+                .iter()
+                .any(|s| s.arch() && s.ends.contains(&[x, y, z]));
+            let waymark = id == 21 && (bearing || landing(x, y));
+            // A mask marks the pump faces. Only the unoccupied walks get
+            // an eclipse. The old two rib heights now vary the tile patina
+            // while keeping subsequent cliff and garden seeds identical.
+            let mut pumps = 0u8;
+            let finish = if id == 21 {
+                let mut patina = 0.;
+                if h > 10. {
+                    for (bit, side) in [(1, -1.), (2, 1.)] {
+                        if (i % 3 != 0 && side > 0.) || i % 4 == 1 {
+                            if !bearing {
+                                pumps |= bit;
+                            }
+                        } else {
+                            patina += 0.24 * (rand() + rand());
+                        }
+                    }
+                }
+                (if waymark { 12. } else { 4. }) + f32::from(pumps) + patina
+            } else if id == 19 {
                 area as f32 + (i * 37 % 97) as f32 * 0.01
             } else {
                 area as f32
@@ -556,73 +578,42 @@ impl Scenery {
             foundations.push(self.0.len());
             self.styled(id, [x, y, b.base], [w, d, high], 0., finish, range);
 
-            let bearing = spans()
-                .iter()
-                .any(|s| s.arch() && s.ends.contains(&[x, y, z]));
             let side = if i % 2 == 0 { 1. } else { -1. };
             if b.kind == 1 {
                 freight[area] += 1;
                 self.depot(b, i, area, freight[area], rand);
             }
-            if id == 21 {
-                // Bronze collars and inset ribs wrap the tall pylons. The same
-                // coolant impeller that feeds the falls reappears in the court.
-                let foot = (h * 0.31).min(5.8);
-                self.put(21, [x, y, b.base], [w + 0.53, d + 0.53, foot], 0., 148.);
-                self.put(
-                    21,
-                    [x, y, z - h * 0.15],
-                    [w + 0.32, d + 0.32, (h * 0.045).min(1.25)],
-                    0.,
-                    176.,
-                );
-                if h > 10. {
-                    for s in [-1., 1.] {
-                        let angle = if s > 0. { 0. } else { PI };
-                        if (i % 3 != 0 && s < 0.) || i % 4 == 1 {
-                            if bearing {
-                                continue;
-                            }
-                            let k = (w / 6.8).min(1.23);
-                            self.put(
-                                39,
-                                [x, y - s * b.hy, z - h * 0.32],
-                                [k, 0.84, k],
-                                angle,
-                                182.,
-                            );
-                        } else {
-                            for j in [-1., 1.] {
-                                self.put(
-                                    21,
-                                    [x + j * w * 0.31, y - s * b.hy, b.base + foot * 0.33],
-                                    [0.72, 0.63, h * (0.55 + 0.18 * rand())],
-                                    angle,
-                                    143.,
-                                );
-                            }
-                        }
+            if id == 21 && h > 10. {
+                for (bit, side, angle) in [(1, -1., 0.), (2, 1., PI)] {
+                    if pumps & bit != 0 {
+                        let k = (w / 6.8).min(1.23);
+                        self.put(
+                            39,
+                            [x, y + side * b.hy, z - h * 0.32],
+                            [k, 0.84, k],
+                            angle,
+                            182.,
+                        );
                     }
-                    if i % 3 == 0
-                        && !bearing
-                        && !landing(x, y)
-                        && !spans()
-                            .iter()
-                            .any(|s| s.top_at(x, y).is_some_and(|top| top - z < 14.))
-                    {
-                        let turn = if w > d { 0. } else { FRAC_PI_2 };
-                        let r = b.hx.max(b.hy);
-                        let (s, c) = sin_cos(turn);
-                        for side in [-1., 1.] {
-                            let shift = side * r * 0.49;
-                            self.put(
-                                59,
-                                [x + c * shift, y - s * shift, z],
-                                [0.87, 0.87, 1.4 + side * 0.16],
-                                turn + if side < 0. { PI } else { 0. },
-                                235.,
-                            );
-                        }
+                }
+                if i % 3 == 0
+                    && !waymark
+                    && !spans()
+                        .iter()
+                        .any(|s| s.top_at(x, y).is_some_and(|top| top - z < 14.))
+                {
+                    let turn = if w > d { 0. } else { FRAC_PI_2 };
+                    let r = b.hx.max(b.hy);
+                    let (s, c) = sin_cos(turn);
+                    for side in [-1., 1.] {
+                        let shift = side * r * 0.49;
+                        self.put(
+                            59,
+                            [x + c * shift, y - s * shift, z],
+                            [0.87, 0.87, 1.4 + side * 0.16],
+                            turn + if side < 0. { PI } else { 0. },
+                            235.,
+                        );
                     }
                 }
             }

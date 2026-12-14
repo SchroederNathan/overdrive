@@ -1663,3 +1663,63 @@ fn ridge_gardens_match_the_trees_overhead() {
         "lost rock gardens {gardens:?}"
     );
 }
+
+#[test]
+fn meridian_columns_have_one_flush_body_and_clear_sockets_for_the_pumps() {
+    let (points, faces) = field_parts().nth(21).unwrap();
+    let mut crown = 0.;
+    for f in faces.chunks_exact(10) {
+        let tri = corners(f).map(|i| {
+            let p = &points[i * 16..];
+            [0, 4, 8].map(|i| f32::from_le_bytes(p[i..i + 4].try_into().unwrap()))
+        });
+        for [x, y, z] in tri {
+            assert!(
+                x.abs().max(y.abs()) <= 0.5 && (0.0..=1.02).contains(&z),
+                "column projects over the wall run at {x},{y},{z}"
+            );
+        }
+        if tri.iter().all(|p| p[2] == 1.02) {
+            let [a, b, c] = tri;
+            crown += ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * 0.5;
+        }
+    }
+    assert!((0.91..=1.).contains(&crown) && faces.len() <= 2560);
+    let mut count = 0;
+    let mut walks = 0;
+    for b in blocks().iter().filter(|b| b.kind == 3) {
+        let mut body = scenery()
+            .iter()
+            .filter(|p| p.id == 21 && p.item.placement().1[..2] == [b.x, b.y]);
+        let column = body.next().unwrap();
+        assert!(
+            body.next().is_none(),
+            "stacked copies of the tower at {b:?}"
+        );
+        let height = bounds(column.item)[1][2];
+        assert!((height - b.top).abs() < 0.001);
+        let approach = landing(b.x, b.y)
+            || spans()
+                .iter()
+                .any(|s| s.arch() && s.ends.contains(&[b.x, b.y, b.top]));
+        assert_eq!(
+            approach,
+            column.item.style() as u32 & 8 != 0,
+            "waymark on {b:?}"
+        );
+        walks += usize::from(approach);
+        for (bit, side) in [(1, -1.), (2, 1.)] {
+            let pump = scenery()
+                .iter()
+                .any(|p| p.id == 39 && p.item.placement().1[..2] == [b.x, b.y + side * b.hy]);
+            assert_eq!(
+                pump,
+                (column.item.style() as u32 & bit) != 0,
+                "occupied carving on {b:?}"
+            );
+            count += usize::from(pump);
+        }
+    }
+    assert!(count > 32 && walks >= 12);
+    println!("{walks} marked landings, {count} pumps");
+}
