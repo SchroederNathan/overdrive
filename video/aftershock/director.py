@@ -36,10 +36,13 @@ def edit(name, pairs, suffix=""):
 edit(
     "src/render.rs",
     [
-        ("self.plan(scene.pixels);", "director(&mut self.state); self.plan(scene.pixels);"),
         (
-            "if s.health > 0 || s.hurt < 36 {",
-            'if std::env::var_os("CAMERA").is_none() && (s.health > 0 || s.hurt < 36) {',
+            "self.plan(scene.pixels, scene.scale);",
+            "director(&mut self.state); self.plan(scene.pixels, scene.scale);",
+        ),
+        (
+            "if !self.opening && (s.health > 0 || s.hurt < 36) {",
+            'if std::env::var_os("CAMERA").is_none() && !self.opening && (s.health > 0 || s.hurt < 36) {',
         ),
         (
             "batches.push(art.screen.clone());",
@@ -63,6 +66,7 @@ edit(
 )
 edit("src/effects.wgsl", [("if sight<feather {", "if false {")])
 shutil.copy2("examples/capture.rs", w / "examples/director.rs")
+shutil.copytree("examples/capture", w / "examples/capture", dirs_exist_ok=True)
 edit(
     "examples/director.rs",
     [
