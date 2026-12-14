@@ -851,7 +851,7 @@ if __name__ == "__main__":
     equipment()
     landmarks()
     runpy.run_path(str(Path(__file__).with_name("biome.py")))["biome"](
-        begin, solid, loft, tube, box, finish
+        sys.modules[__name__]
     )
     courier.mast(sys.modules[__name__])
     body, source = cast[14]

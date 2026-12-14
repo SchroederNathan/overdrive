@@ -1777,3 +1777,40 @@ fn the_quarry_cranes_support_the_counterweight_and_both_hoist_lines() {
     }
     assert_eq!(cranes, 24);
 }
+
+#[test]
+fn the_shell_beds_are_continuous_around_every_cliff() {
+    for id in 48..=50 {
+        let (verts, faces) = field_parts().nth(id).unwrap();
+        let mut sides = [0_u8; 6];
+        let mut lows = [1_f32; 6];
+        let mut highs = [0_f32; 6];
+        for f in faces.chunks_exact(10) {
+            let layer = usize::from(f[9]);
+            assert!((1..=6).contains(&layer), "unknown rock bed {layer} on {id}");
+            let i = layer - 1;
+            for j in corners(f) {
+                let p = &verts[j * 16..];
+                let [x, y, z] =
+                    [0, 4, 8].map(|k| f32::from_le_bytes(p[k..k + 4].try_into().unwrap()));
+                lows[i] = lows[i].min(z);
+                highs[i] = highs[i].max(z);
+                for (b, d) in [x, y, -x, -y].into_iter().enumerate() {
+                    if d > 0.46 {
+                        sides[i] |= 1 << b;
+                    }
+                }
+            }
+        }
+        let n = if id == 50 { 5 } else { 6 };
+        assert!(sides[..n].iter().all(|&s| s == 15));
+        for i in 1..n {
+            assert!(
+                lows[i] > lows[i - 1] && lows[i] < highs[i - 1] && highs[i] > highs[i - 1],
+                "missing strata on {id}, layer {i}"
+            );
+        }
+        assert!(highs[n - 1] == 1. && lows[0] <= 0.);
+        assert!(faces.len() <= 16000);
+    }
+}

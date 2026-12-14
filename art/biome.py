@@ -7,7 +7,9 @@ from random import Random
 from mathutils import Vector as V
 
 
-def biome(begin, solid, loft, tube, box, finish):
+def biome(kit):
+    begin, solid, loft = kit.begin, kit.solid, kit.loft
+    tube, box, finish = kit.tube, kit.box, kit.finish
     r = Random(6412)
     pick = r.choice
     sample = r.uniform
@@ -273,14 +275,14 @@ def biome(begin, solid, loft, tube, box, finish):
         paints = [[], [], []]
         for j in range(len(rows[0])):
             slab = chip.choice([face_color, face_color, "D6B994", "F5DAAE", "CFAC8A"])
-            depth = chip.uniform(0.040, 0.078)
+            depth = chip.uniform(0.027, 0.061)
             split = chip.uniform(0.26, 0.74)
             slant = chip.uniform(-0.26, 0.26)
             for row, ring in enumerate(rows):
                 a, b = V(ring[j]), V(ring[(j + 1) % len(ring)])
                 # The lip undercuts its neighbour. The uppermost turf keeps
                 # a broad flat centre for feet, lookout posts and vine roots.
-                shelf = [0.96, 1.00, 1.014, 0.963][row]
+                shelf = [0.977, 1.00, 1.009, 0.972][row]
                 if summit and row == 3:
                     shelf = 1.0
 
@@ -292,7 +294,9 @@ def biome(begin, solid, loft, tube, box, finish):
                 base[row].append(at(a))
                 if j in cuts:
                     t = min(0.86, max(0.14, split + slant * (row / 3 - 0.5)))
-                    gap = [0.088, 0.013, 0.035, 0.094][row]
+                    gap = [0.073, 0.019, 0.034, 0.087][row] * (
+                        0.83 + 0.23 * sin(2.67 * j + index)
+                    )
                     shift = depth * (0.24 if row == 3 and summit else 1)
                     for u, recess in (
                         (t - gap, 0.0),
@@ -315,6 +319,9 @@ def biome(begin, solid, loft, tube, box, finish):
         sides.extend(
             (tuple(reversed(range(stride))), tuple(range(3 * stride, 4 * stride)))
         )
+        # Mark connected beds all the way around the pillar. The game
+        # deposits shells or minerals in the same seam across every face.
+        kit.joint = index + 1
         solid(
             [p for row in base for p in row],
             sides,
@@ -342,23 +349,34 @@ def biome(begin, solid, loft, tube, box, finish):
             (-0.5, -0.29),
         ]
         heights = [
-            [0, 0.26, 0.43, 0.51, 0.77, 0.89, 1],
-            [0, 0.15, 0.39, 0.64, 0.7, 0.93, 1],
-            [0, 0.37, 0.54, 0.62, 0.82, 1],
+            [0, 0.261, 0.407, 0.493, 0.79, 0.918, 1],
+            [0, 0.123, 0.398, 0.596, 0.689, 0.903, 1],
+            [0, 0.342, 0.539, 0.632, 0.811, 1],
         ][k]
         tilt = [sample(-0.048, 0.048) for _ in footprint]
+
+        # Fold boundaries together to avoid the horizontal line of identical
+        # ledges. The final ring stays planar for running and planting.
+        def fold(h, j, k=k, tilt=tilt):
+            swell = 0.056 * sin(j * tau / 16 + 2.43 * k + 2.6 * h)
+            return h + (swell + tilt[j] * 0.72) * min(1.0, (1.0 - h) * 5.4, h * 5.4)
+
         for i, (low, high) in enumerate(itertools.pairwise(heights)):
             edge = sample(0.978, 1.027)
             ridge = [sample(0.96, 1.05) for _ in footprint]
             rings = []
-            for t, bulge in [(-0.012, 0.925), (0.115, 1.0), (0.78, 1.006), (1, 0.949)]:
+            for t, bulge in [(-0.016, 0.941), (0.079, 1.0), (0.863, 1.006), (1, 0.948)]:
                 layer = []
                 for j, (x, y) in enumerate(footprint):
-                    h = low + (high - low) * t
-                    h += tilt[j] * min(1, (1 - h) * 6, h * 6)
-                    if t == 1 and high == 1:
-                        h = 1
+                    tilt_lip = sin(j * 2.47 + k * 5.6 + i * 2.61)
+                    u = t
+                    if 0 < t < 1:
+                        u += tilt_lip * (0.041 if t < 0.5 else 0.091)
+                    a, b = fold(low, j), fold(high, j)
+                    h = a + (b - a) * u
                     width = bulge * ridge[j] * edge
+                    if 0 < t < 1:
+                        width *= 1 + 0.025 * tilt_lip * (2 * t - 1)
                     layer.append(
                         (
                             x * width + sample(-0.006, 0.006),
