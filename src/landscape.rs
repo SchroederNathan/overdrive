@@ -91,6 +91,7 @@ pub(crate) const DISTANT_WALL: usize = SIGN + 5;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
+pub(crate) const DISTANT_CRANE: usize = DISTANT_MAST + 1;
 
 pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     let kit: Vec<_> = parts(include_bytes!("../assets/arsenal.bin"))

@@ -330,7 +330,7 @@ fn lookout(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {
             image=mix(image,reservoirRay(o.world+n*.16,ray,sky),fine);
         }
         let slant=dot(view,vec3f(-n.y,n.x,0.));
-        let bench=uv-vec2f(slant,view.z)*.51;
+        let bench=uv-vec2f(slant,view.z)*.51-vec2f(0.,select(0.,19.23,o.info.y==27.));
         let cell=abs(fract(bench*vec2f(1.,1.71))-.5);
         let screen=(1.-plate(max(cell.x,cell.y),.347,.028))*(1.-plate(bench.y,2.01,.031));
         let desk=mix(vec3f(.044,.106,.142),vec3f(.085,.291,.337),screen*fine);
@@ -348,6 +348,48 @@ fn lookout(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {
     }
     let rust=plate(inkWash(uv*vec2f(4.42,.63))+.32*brush.g-.229*uv.y,.703,.042);
     return mix(paint,vec3f(.361,.228,.202),rust*fine*.537);
+}
+
+// Both the station and crane windows catch the same sky and cliff faces.
+// The grit is in local metres so paint chips follow the suspended block.
+fn derrick(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {
+    if o.info.x== -2. {return lookout(o,base,n,band,d);}
+    let q=o.local;
+    let uv=select(vec2f(q.x+q.y,q.z),q.xy,abs(n.z)>.82);
+    let fine=1.-smoothstep(24.,81.,d);
+    let brush=paperAt(uv*.38);
+    let dent=finishAt(uv*vec2f(.513,.356));
+    let yellow=o.color.r>.71 && o.color.g>o.color.b*1.46;
+    let scar=inkWash(uv*vec2f(6.42,2.81)+.16*brush.b);
+    let pits=plate(scar+.724*dent.g+.51*brush.g,.789,.038);
+    let sun=vec3f(-.545,-.384,.741);
+    let flash=plate(dot(n,normalize(sun+normalize(eye()-o.world))),.949,.016);
+    var surface=base;
+    if yellow {
+        let trim=mix(vec3f(.097,.086,.138),vec3f(.243,.203,.268),band);
+        if o.info.x== -4. && q.z<12.879 && q.z>12.35 {
+            let stripe=plate(fract((q.x-q.z)*2.62+.16*brush.b),.494,.043);
+            surface=mix(surface,trim,stripe);
+        }
+        if q.z>20.066 && q.z<20.328 && q.x>-.24 && q.x<2.354 {
+            let ribbon=plate(q.z,20.135,.011);
+            surface=mix(vec3f(.99,.895,.611),vec3f(.711,.131,.049),ribbon)*(.559+.504*band);
+        }
+        let edges=plate(brush.g+.41*dent.b,.161,.018);
+        surface=mix(surface,vec3f(.33,.191,.156),fine*pits*.867);
+        surface+=vec3f(.189,.139,.079)*edges*fine;
+    }else if q.x< -4.621 && q.z>19.149 && q.z<22.09 && o.color.b>.423 {
+        // Dark runoff under the steel keepers on each concrete slab.
+        let run=plate(inkWash(uv*vec2f(4.813,.54))+.21*(q.z-21.)+.175*brush.r,.618,.047);
+        let plug=length(vec2f(abs(fract((q.x+7.322)/.662)-.5),abs(q.z-21.682)));
+        let hole=1.-plate(plug,.091,.013);
+        surface*=1.-.257*run-fine*.654*hole;
+    }else if q.x< -2.9 && q.x> -4.06 && abs(q.y)<.542 && q.z>22.54 {
+        let strand=abs(fract(q.y*20.8)-.5);
+        surface*=1.309-fine*.784*plate(strand,.328,.06);
+    }
+    return surface*(.951+fine*(.72*dent.g+.97*brush.b+.59*brush.r))+
+        vec3f(.189,.163,.109)*flash;
 }
 
 // Print each depot's district initial and two-digit delivery number in

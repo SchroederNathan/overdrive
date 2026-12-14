@@ -1723,3 +1723,57 @@ fn meridian_columns_have_one_flush_body_and_clear_sockets_for_the_pumps() {
     assert!(count > 32 && walks >= 12);
     println!("{walks} marked landings, {count} pumps");
 }
+
+#[test]
+fn the_quarry_cranes_support_the_counterweight_and_both_hoist_lines() {
+    let (points, faces) = field_parts().nth(27).unwrap();
+    let mut ballast = [false; 2];
+    let mut tackle = [false; 2];
+    let mut glass = 0;
+    let mut near = 0;
+    for face in faces.chunks_exact(10) {
+        let tri = corners(face).map(|i| {
+            let p = &points[i * 16..];
+            [0, 4, 8].map(|j| f32::from_le_bytes(p[j..j + 4].try_into().unwrap()))
+        });
+        // Solid hangers on both sides bridge the old air gap. They must
+        // reach through the weight all the way up to the lower chord.
+        for (i, s) in [-1., 1.].into_iter().enumerate() {
+            if tri.iter().all(|p| p[0] < -4.5 && s * p[1] > 0.7) {
+                ballast[i] |= tri.iter().any(|p| p[2] <= 19.4) && tri.iter().any(|p| p[2] >= 22.);
+            }
+            if face[9] == 3 && tri.iter().all(|p| s * (p[0] - 14.) > 0.2) {
+                tackle[i] |= tri.iter().any(|p| p[2] <= 13.2) && tri.iter().any(|p| p[2] >= 21.6);
+            }
+        }
+        match face[9] {
+            1 => {
+                glass += 1;
+                assert!(tri.iter().all(|p| p[0] > -0.6 && p[0] < 2.8 && p[2] > 20.));
+            }
+            2 => near += 1,
+            3 => assert!(tri
+                .iter()
+                .all(|p| (p[0] - 14.).abs() <= 0.81 && p[2] > 11.39 && p[2] < 21.86)),
+            _ => {}
+        }
+    }
+    assert_eq!(ballast, [true; 2], "floating counterweight");
+    assert_eq!(tackle, [true; 2], "missing hook support");
+    assert!(glass >= 8 && near > 0);
+    let count = faces.len() / 10;
+    assert!(
+        count < 5000 && count - near < 2500,
+        "{count} triangles, {} on the horizon",
+        count - near
+    );
+    let mut cranes = 0;
+    for d in scenery().iter().filter(|d| d.id == 27) {
+        let (_, [x, y, z], ..) = d.item.placement();
+        assert!(nearby(x, y, 0.).any(|b| b.top == z));
+        let feet = vertices(d.item).filter(|p| (p[2] - z).abs() < 0.01).count();
+        assert!(feet >= 16, "not all four feet touch at {x},{y}");
+        cranes += 1;
+    }
+    assert_eq!(cranes, 24);
+}

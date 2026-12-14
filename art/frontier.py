@@ -397,35 +397,7 @@ def wild():
             n=7,
         )
     finish()
-    begin("Lattice crane")
-    for s in (-1, 1):
-        for t in (-1, 1):
-            tube((s, t, -1), (s, t, 21), 0.147, SUN, n=5)
-        for i in range(10):
-            a = 1 if i % 2 else -1
-            tube((s, a, 2 * i), (s, -a, 2 * i + 2), 0.095, HONEY, n=4)
-            tube((a, s, 2 * i), (-a, s, 2 * i + 2), 0.095, SUN, n=4)
-    box(0, 0, 20, 4, 3.4, 1.4, COAL, 0.19)
-    box(1.03, -0.56, 21.5, 2.5, 2.6, 2.2, SUN, 0.17)
-    box(1.03, -0.6, 21.7, 2.59, 2.65, 1.16, BLUE, 0.17)
-    box(0, 0, 23.0, 1.6, 1.6, 7.0, SUN)
-    box(-6, 0, 20.17, 3, 2.3, 2.3, STEEL)
-    for y in (-0.69, 0.69):
-        for z in (22, 23.25):
-            tube((-7, y, z), (18, y, z), 0.13, SUN, n=5)
-        for i in range(20):
-            tube(
-                (-7 + 1.25 * i, y, 22 + (i % 2) * 1.25),
-                (-5.75 + 1.25 * i, y, 23.25 - (i % 2) * 1.25),
-                0.081,
-                SUN,
-                n=4,
-            )
-        for x in (-7, 16):
-            tube((0, 0, 26.54), (x, y, 23.25), 0.057, INK, n=4)
-        tube((14, y, 22), (14, 0, 13), 0.057, COAL, n=4)
-    box(14, 0, 13, 1.4, 1.4, 0.74, SUN, 0.16)
-    finish()
+    quarry.crane(sys.modules[__name__])
     relay.chimney(sys.modules[__name__])
     relay.dispatch(sys.modules[__name__])
     begin("Veil")
@@ -866,6 +838,7 @@ if __name__ == "__main__":
     import actors
     import courier
     import meridian
+    import quarry
     import relay
 
     cast = actors.bake()

@@ -873,6 +873,8 @@ fn paperAt(uv:vec2f)->vec4f {
         }
     }else if model==21. {
         rgb=meridian(o,n,band,dist);
+    }else if model==27. {
+        rgb=derrick(o,rgb,n,band,dist);
     }else if model==28. || model==87. {
         rgb=pressurePlant(o,rgb,n,band,dist);
     }else if model==29. {

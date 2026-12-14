@@ -42,6 +42,7 @@ fn surfaces() -> Vec<Option<Surface>> {
                     // Keep the connected silhouettes. Exclude airborne, moving or
                     // sub-pixel fittings, leaves still cast the shadow of the crown.
                     19 | 20 => f[6..9] != [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][id - 19],
+                    27 => f[9] <= 1, // omit the ladder and suspended load
                     37 => f[9] != 3,
                     59 | 71..=88 | 130 | 132..=134 | 137..=144 | 152..=156 => f[9] == 0,
                     90..=93 => f[9] < 2,

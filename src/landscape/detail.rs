@@ -18,8 +18,8 @@ impl Mesh {
 }
 
 pub(crate) fn kit(r: &mut Registrar<'_>) -> Vec<Mesh> {
-    let mut meshes = Vec::with_capacity(DISTANT_MAST + 1);
-    let mut reduced = [None; DISTANT_MAST + 1 - DISTANT_WALL];
+    let mut meshes = Vec::with_capacity(DISTANT_CRANE + 1);
+    let mut reduced = [None; DISTANT_CRANE + 1 - DISTANT_WALL];
     for (id, (points, faces)) in field_parts().enumerate() {
         let (vertices, mut indices) = model_data(points, faces, id, false);
         let count = indices.len() as u32;
@@ -50,6 +50,7 @@ pub(crate) fn kit(r: &mut Registrar<'_>) -> Vec<Mesh> {
 fn add_indices(id: usize, faces: &[u8], indices: &mut Vec<u32>) -> Option<usize> {
     let slot = match id {
         19 | 20 => DISTANT_WALL + id - 19,
+        27 => DISTANT_CRANE,
         59 => DISTANT_MAST,
         90..=93 => DISTANT_TREE + id - 90,
         WARD..=117 => DISTANT_WARD + id - WARD,
@@ -60,6 +61,7 @@ fn add_indices(id: usize, faces: &[u8], indices: &mut Vec<u32>) -> Option<usize>
         let keep = match id {
             // Omit corrugated ribs between the painted corner posts.
             19 | 20 => f[6..9] != [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][id - 19],
+            27 => f[9] != 2,     // ropes, glass and load remain
             59 => f[9] < 3,      // mast, flag and moving cups
             90..=93 => f[9] < 2, // wood and the whole outer crown
             _ => f[9] != 1,      // frontages retain cloth, moving parts and lamps
@@ -73,7 +75,7 @@ fn add_indices(id: usize, faces: &[u8], indices: &mut Vec<u32>) -> Option<usize>
 
 #[test]
 fn range_draws_match_every_vertex_of_the_standalone_distant_meshes() {
-    let mut seen = [false; DISTANT_MAST + 1 - DISTANT_WALL];
+    let mut seen = [false; DISTANT_CRANE + 1 - DISTANT_WALL];
     let (mut previous, mut extra) = (0, 0);
     for (id, (points, faces)) in field_parts().enumerate() {
         let expected: Vec<_> = faces
@@ -81,6 +83,7 @@ fn range_draws_match_every_vertex_of_the_standalone_distant_meshes() {
             .filter(|f| match id {
                 19 => f[6..9] != [0x84, 0x96, 0x9c],
                 20 => f[6..9] != [0xe2, 0x65, 0x2f],
+                27 => f[9] != 2,
                 59 => f[9] < 3,
                 90..=93 => f[9] < 2,
                 102..=117 => f[9] != 1,

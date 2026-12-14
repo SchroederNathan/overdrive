@@ -731,6 +731,8 @@ impl Ink {
             // The simplified batch still carries the original material ID.
             let bucket = if matches!(id, 19 | 20) && dist > 148. * 148. {
                 landscape::DISTANT_WALL + (id - 19)
+            } else if id == 27 && dist > 123. * 123. {
+                landscape::DISTANT_CRANE
             } else if id == 59 && dist > 66. * 66. {
                 landscape::DISTANT_MAST
             } else if (landscape::WARD..landscape::WARD + landscape::FRONTAGES).contains(&id)
