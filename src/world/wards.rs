@@ -316,6 +316,11 @@ fn sites() -> impl Iterator<Item = &'static Site> {
 // Assign the streets between houses to the closest address on their
 // side of the district boundary. Sign faces and the map agree on ties.
 pub(crate) fn neighborhood(x: f32, y: f32) -> usize {
+    closest_address(x, y).1
+}
+
+/// Squared distance and neighborhood index of the closest local building.
+pub(crate) fn closest_address(x: f32, y: f32) -> (f32, usize) {
     let district = super::sector(x, y);
     let mut nearest = (f32::INFINITY, 0);
     for (i, n) in NEIGHBORHOODS.iter().enumerate() {
@@ -330,7 +335,7 @@ pub(crate) fn neighborhood(x: f32, y: f32) -> usize {
             }
         }
     }
-    nearest.1
+    nearest
 }
 
 // Full-size thresholds, doorways and roof landings in art/wards.py.

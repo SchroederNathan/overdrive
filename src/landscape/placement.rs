@@ -931,6 +931,78 @@ fn moored_stalls_ride_above_the_water_and_keep_the_crossing_open() {
 }
 
 #[test]
+fn a_pair_of_legible_local_signs_shares_each_mount_and_clears_the_street() {
+    let mut names = [0; wards::NEIGHBORHOODS.len()];
+    let mut gantries = 0;
+    let mut wires = 0;
+    let mut signs = 0;
+    let plates: Vec<_> = scenery()
+        .iter()
+        .filter(|d| (152..=155).contains(&d.id))
+        .collect();
+    for line in scenery() {
+        let (id, [x, y, z], [w, _, _], yaw) = line.item.placement();
+        let (s, c) = sin_cos(yaw);
+        let (height, offsets) = match id {
+            54 if w > 1.6 => {
+                gantries += 1;
+                (z + 6.89 * 1.23, [-1.436, 1.36])
+            }
+            156 => {
+                wires += 1;
+                assert!(
+                    nearby(x, y, 55.).any(|b| b.kind >= wards::FIRST
+                        && (x - b.x).powi(2) + (y - b.y).powi(2) < 55. * 55.),
+                    "isolated sign at {x},{y}"
+                );
+                assert!(
+                    scenery().iter().any(|d| {
+                        let (kind, [u, v, h], [scale, ..], a) = d.item.placement();
+                        kind == 52
+                            && x == u
+                            && y == v
+                            && h + 0.35 == z
+                            && w == scale
+                            && a == yaw
+                            && d.item.grade() == line.item.grade()
+                    }),
+                    "cable missing poles at {x},{y}"
+                );
+                (z, [0.; 2])
+            }
+            _ => continue,
+        };
+        let name = wards::neighborhood(x, y);
+        for (i, offset) in offsets.into_iter().enumerate() {
+            let a = yaw + std::f32::consts::PI * i as f32;
+            let plate = plates
+                .iter()
+                .find(|p| {
+                    let (_, at, _, angle) = p.item.placement();
+                    at == [x + s * offset, y + c * offset, height] && angle == a
+                })
+                .unwrap_or_else(|| panic!("missing face {i} at {x},{y}"));
+            assert_eq!(plate.id, 152 + sector(x, y));
+            assert_eq!(plate.item.style(), name as f32);
+            assert_eq!(plate.item.grade(), line.item.grade());
+            assert!(plate.distance <= line.distance);
+            for [u, v, h] in vertices(plate.item) {
+                assert!(h >= floor(u, v) + 4.5, "low sign at {u},{v},{h}");
+                assert!(!beside_stall(u, v), "sign intersects stall at {u},{v}");
+            }
+            signs += 1;
+        }
+        names[name] += 1;
+    }
+    assert_eq!(gantries, 27);
+    assert_eq!(signs, plates.len());
+    assert!(wires >= 22);
+    for (n, place) in names.into_iter().zip(wards::NEIGHBORHOODS) {
+        assert!((2..=4).contains(&n), "{n} signs for {}", place.name);
+    }
+}
+
+#[test]
 fn lamps_and_pennants_have_headroom_from_post_to_post() {
     let mut flags = 0;
     for d in scenery().iter().filter(|d| matches!(d.id, 52 | 88)) {

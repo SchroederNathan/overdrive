@@ -64,6 +64,18 @@ impl Strip {
             distance,
         }
     }
+
+    // A suspended sign belongs inside the neighborhood, with a clear
+    // approach on both sides. The toll gates already mark the boundaries.
+    fn readable(self, name: usize) -> bool {
+        [-18., -9., 9., 18.].into_iter().all(|t| {
+            let (x, y) = (self.x + t * self.s, self.y + t * self.c);
+            x.abs() < 492.
+                && (-132. ..852.).contains(&y)
+                && nearby(x, y, 2.5).next().is_none()
+                && wards::neighborhood(x, y) == name
+        })
+    }
 }
 
 pub(super) fn plots() -> Vec<Strip> {
@@ -99,6 +111,22 @@ pub(super) fn approach([x, y]: [f32; 2], side: usize, offset: f32) -> (f32, f32,
 }
 
 impl Scenery {
+    fn sign(&mut self, line: Strip, z: f32, name: usize, slope: f32, offsets: [f32; 2]) {
+        let id = SIGN + sector(line.x, line.y);
+        // Turn the whole sign around to face the return lane. Both sides
+        // use the same world grade so the lettering never mirrors or twists.
+        for (i, d) in offsets.into_iter().enumerate() {
+            let at = [line.x + d * line.s, line.y + d * line.c, z];
+            self.0.push(Decor {
+                id,
+                item: Item::place(id, at, [1.; 3], line.yaw + PI * i as f32, name as f32)
+                    .slope(slope * line.c, -slope * line.s),
+                radius: radius(id, [1.; 3]) + 3.7 * slope.abs(),
+                distance: 146.,
+            });
+        }
+    }
+
     pub(super) fn fence(&mut self, rail: Strip, occupied: &mut Vec<Strip>, range: f32) -> bool {
         if occupied.iter().any(|&p| rail.overlaps(p)) {
             return false;
@@ -129,6 +157,9 @@ impl Scenery {
         rand: &mut impl FnMut() -> f32,
         occupied: &mut Vec<Strip>,
     ) {
+        let mut count = [0; wards::NEIGHBORHOODS.len()];
+        let mut signed = vec![false; crossings().len()];
+        let mut cables = Vec::new();
         for (i, &node) in crossings().iter().enumerate() {
             let area = sector(node[0], node[1]);
             let choice = (17 * i + i / 5) % 11;
@@ -188,6 +219,7 @@ impl Scenery {
                     if crest > 1.4 {
                         continue;
                     }
+                    let (distance, name) = wards::closest_address(x, y);
                     if industrial {
                         // Keep the gantry rigid. Sink its shoes to the lower
                         // corner and place the flag's stays on the roof.
@@ -209,6 +241,9 @@ impl Scenery {
                             continue;
                         }
                         self.put(54, [x, y, base], [span / 3.36, 1.32, 1.23], yaw, 194.);
+                        self.sign(line, base + 6.89 * 1.23, name, 0., [-1.436, 1.36]);
+                        count[name] += 1;
+                        signed[i] = true;
                         let (u, v) = line.at(span - 0.42);
                         self.put(59, [u, v, base + 7.74 * 1.23], [1., 1., 1.21], yaw, 178.);
                     } else {
@@ -222,6 +257,9 @@ impl Scenery {
                             slope,
                             158.,
                         ));
+                        if !signed[i] && distance < 55. * 55. && line.readable(name) {
+                            cables.push((distance, name, i, line, z + h + 0.35, span, slope));
+                        }
                         if flags {
                             self.0.push(line.graded(
                                 FLAGS,
@@ -248,6 +286,23 @@ impl Scenery {
                         }
                     }
                     break;
+                }
+            }
+        }
+        // After placing the fixed toll gates, fill gaps in the network.
+        // Prefer streets nearest a front door and only sign one side of
+        // any crossroads, even where two neighborhoods meet.
+        for (area, &present) in count.iter().enumerate() {
+            for _ in present..2 {
+                let best = cables
+                    .iter()
+                    .filter(|&&(_, name, i, ..)| name == area && !signed[i])
+                    .min_by(|a, b| a.0.total_cmp(&b.0));
+                if let Some(&(_, _, i, line, mount, span, slope)) = best {
+                    self.0
+                        .push(line.graded(SIGN + 4, mount, [span / 8.5, 1., 1.], slope, 153.));
+                    self.sign(line, mount, area, slope, [0.; 2]);
+                    signed[i] = true;
                 }
             }
         }

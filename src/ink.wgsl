@@ -324,6 +324,13 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p=vec3f(rotate(p.xz-hinge,swing)+hinge,p.y).xzy;
                 n=vec3f(rotate(n.xz,swing),n.y).xzy;
             }
+            if model==155. && id== -3. {
+                // Prayer ribbons are sewn to the lower cord.
+                let loose=clamp((-p.z-.756)*4.74,0.,1.);
+                let wind=sin(t.at.x*.39+p.x*6.3+tm*3.637);
+                p.y-=loose*(.034+.075*wind);
+                n.z+=n.y*loose*.42*wind;
+            }
             // High gates. Each mechanism has a fixed attachment and
             // follows the simulation clock even during a slow fall.
             if model==142. && id== -2. {
@@ -423,7 +430,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             p=t.at.xyz+vec3f(rotate(p.xy,-t.at.w),p.z);
             n=n/max(scale,vec3f(.01));
             n=vec3f(rotate(n.xy,-t.at.w),n.z);
-            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || model==135. || model==136. || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
+            if model==15. || model==24. || model==35. || (model>=118. && model<=121.) || (model>=51. && model<=53.) || model==88. || model==94. || model==95. || model==135. || model==136. || (model>=152. && model<=156.) || (model>=42. && model<=47. && model!=45.) || (model==30. && (t.params.x==4. || t.params.x==5. || t.params.x==9. || t.params.x==10.)) {
                 p.z+=dot(t.params.yz,p.xy-t.at.xy);
                 n=vec3f(n.xy-n.z*t.params.yz,n.z);
             }
@@ -863,6 +870,8 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
         rgb=inlay(o,rgb,n,dist);
+    }else if model>=152. && model<=156. {
+        rgb=signPaint(o,rgb,n,band,dist);
     }else if model==145. && id== -2. {
         rgb=weirWater(o,tm);
     }else if model>=145. && model<=151. {

@@ -142,6 +142,45 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     return color*(.89+.11*plate(q.z,.32,.09)+.036*band);
 }
 
+// See render/signs.rs. Clamp each footprint inside its cell, including
+// the smallest reduction. No neighbouring sign can leak through the rim.
+fn signMask(index:u32,uv:vec2f,level:u32)->f32 {
+    let atlasSize=vec2f(768.,336.);
+    if level==0u {
+        let cell=vec2f(f32(index%2u),f32((index%14u)/2u));
+        let size=vec2f(384.,48.);
+        let pixel=cell*size+clamp(uv*size,vec2f(.5),size-.5);
+        let taps=textureSampleLevel(letters,linear_sampler,pixel/atlasSize,0.);
+        return select(taps.r,taps.g,index>=14u);
+    }
+    let cell=vec2f(f32(index%4u),f32(index/4u))*vec2f(192.,48.);
+    let offset=array<vec2f,3>(vec2f(0.),vec2f(0.,24.),vec2f(96.,24.))[level-1u];
+    let size=vec2f(384.,48.)/f32(1u<<level);
+    let pixel=cell+offset+clamp(uv*size,vec2f(.5),size-.5);
+    return textureSampleLevel(letters,linear_sampler,pixel/atlasSize,0.).b;
+}
+
+fn signPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
+    if o.info.x== -4. {return o.color*1.28;}
+    let metal=metalwork(o,base,n,band,dist);
+    if o.info.x!= -2. {return metal;}
+    let index=u32(o.params.x);
+    let p=o.local;
+    let uv=vec2f(.5+((p.x-.662)-.085*p.z)/5.22,.5-p.z/.888);
+    // Estimate the letter's projected size on the plate. Blend adjacent
+    // reductions to keep diagonal strokes stable during a swing.
+    let view=abs(dot(n,normalize(o.world-eye())));
+    let footprint=139.*dist/(game.lens.z*exact_globals.viewport.y*max(.31,view));
+    let lod=clamp(log2(max(1.,footprint)),0.,3.);
+    let lo=min(2u,u32(lod));
+    let ink=mix(signMask(index,uv,lo),signMask(index,uv,lo+1u),lod-f32(lo));
+    let falloff=1.-smoothstep(9.,21.,footprint);
+    let lettersPaint=mix(vec3f(1.,.917,.708),vec3f(.758,1.078,1.14),select(0.,1.,o.info.y==155.));
+    let light=1.-smoothstep(.06,.72,abs(p.x-.662)-p.z*.75);
+    let tint=metal*.74+vec3f(.082,.049,.024)*light;
+    return mix(tint,lettersPaint*(1.06+.112*band),ink*falloff);
+}
+
 // Darker damp courses at the foot of the masonry. Fold the ink on
 // fabric and retain the stronger highlights on the brass and enamel.
 fn headgate(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {

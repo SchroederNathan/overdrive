@@ -86,7 +86,8 @@ const RIDGES: usize = WARD + FRONTAGES + 4;
 const TURBINE: usize = trail::SLATE + 1;
 const HEADGATE: usize = TURBINE + 4;
 const WEIR: usize = HEADGATE + 4;
-pub(crate) const DISTANT_WALL: usize = WEIR + 7;
+const SIGN: usize = WEIR + 7;
+pub(crate) const DISTANT_WALL: usize = SIGN + 5;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -132,6 +133,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/updraft.bin")))
         .chain(parts(include_bytes!("../assets/headgates.bin")))
         .chain(parts(include_bytes!("../assets/sluices.bin")))
+        .chain(parts(include_bytes!("../assets/borough.bin")))
 }
 
 // Store world and alternate rig meshes in 24 bytes per corner. The source
