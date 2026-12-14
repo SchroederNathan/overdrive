@@ -553,8 +553,10 @@ fn printLabel(o:Overlay)->vec4f{
         a*=inkCoverage(cut-.02,edge);
         c=mix(inkColor.rgb,c,inkCoverage(max(cut+.172,.14-q.x),edge));
     }else if k==9u {
-        let stripe=abs(fract((o.uv.x+.22*o.uv.y)*5.+.225)-.5);
-        a*=inkCoverage(stripe-.275,3.3*length(pixel*vec2f(1.,.22)));
+        // Reserve the shear at both ends so all five strokes are whole.
+        let x=(o.uv.x+.22*(o.uv.y-1.))*(5./.78);
+        let stripe=abs(x-clamp(floor(x),0.,4.)-.5);
+        a*=inkCoverage(stripe-.275,(3.3/.78)*length(pixel*vec2f(1.,.22)));
     }
     return vec4f(c,a);
 }
