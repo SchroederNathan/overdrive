@@ -39,11 +39,22 @@ fn wave_label(s: &State) -> String {
     format!("ROUND {:02}", s.wave.max(1))
 }
 
-fn perks(s: &State) -> impl Iterator<Item = &'static str> + '_ {
+fn installed_perks(s: &State) -> impl Iterator<Item = (&'static str, u32)> + '_ {
     PERKS
         .iter()
         .enumerate()
-        .filter_map(|(i, (name, _))| s.has(i).then_some(*name))
+        .filter(|(id, _)| s.has(*id))
+        .map(|(id, (name, _))| {
+            if id == 16 && s.revive {
+                ("LAST STAND USED", COOL)
+            } else {
+                (*name, illustration::accent(0, id))
+            }
+        })
+}
+
+fn perks(s: &State) -> impl Iterator<Item = &'static str> + '_ {
+    installed_perks(s).map(|(name, _)| name)
 }
 
 fn mission_title(s: &State, boss: bool) -> &'static str {
@@ -1033,6 +1044,15 @@ mod tests {
             s.link_motion(s.body);
         }
         assert_eq!(quads(&s), idle);
+    }
+
+    #[test]
+    fn the_map_and_pause_mark_the_spent_revive() {
+        let mut s = State::run(1, 0);
+        s.perks = (1 << 16) | (1 << 17);
+        assert_eq!(perks(&s).collect::<Vec<_>>(), ["LAST STAND", "BOUNTY"]);
+        s.revive = true;
+        assert_eq!(perks(&s).collect::<Vec<_>>(), ["LAST STAND USED", "BOUNTY"]);
     }
 
     #[test]

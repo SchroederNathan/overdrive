@@ -408,22 +408,21 @@ impl Hud<'_> {
         } else {
             (8, 147., 795.)
         };
-        let mut installed = PERKS.iter().enumerate().filter(|(id, _)| s.has(*id));
+        let mut installed = installed_perks(s);
         for row in 0..n.div_ceil(cols) {
             let count = (n - row * cols).min(cols);
             let start = (w - count as f32 * cell_w) * 0.5;
             let y = top + row as f32 * 36.;
-            for (i, (id, (name, _))) in installed.by_ref().take(count as usize).enumerate() {
+            for (i, (name, color)) in installed.by_ref().take(count as usize).enumerate() {
                 let x = start + i as f32 * cell_w;
-                let spent = id == 16 && s.revive;
                 self.slab(x, y, cell_w - 4., 24., NAVY);
                 self.fit(
                     x + cell_w * 0.5 - 2.,
                     y + 4.,
                     16.,
                     cell_w - 20.,
-                    if spent { COOL } else { accent(0, id) },
-                    if spent { "LAST STAND USED" } else { name },
+                    color,
+                    name,
                 );
             }
         }
