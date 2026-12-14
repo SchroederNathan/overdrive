@@ -13,12 +13,14 @@ const BANK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/cues"));
 fn unpack<'a>(data: &mut &'a [u8]) -> (u32, impl ExactSizeIterator<Item = i16> + 'a) {
     let rate = u32::from_le_bytes(data.split_off(..4).unwrap().try_into().unwrap());
     let frames = u32::from_le_bytes(data.split_off(..4).unwrap().try_into().unwrap()) as usize;
-    let lo = data.split_off(..frames).unwrap();
-    let hi = data.split_off(..frames).unwrap();
-    // Undo build.rs's three differences in the same 16-bit ring. Expand
-    // straight into the mixer bank, once at startup, before any playback.
+    (rate, unpack_words(data.split_off(..frames * 2).unwrap()))
+}
+
+// Undo build.rs's three differences in the same 16-bit ring.
+fn unpack_words(data: &[u8]) -> impl ExactSizeIterator<Item = i16> + '_ {
+    let (lo, hi) = data.split_at(data.len() / 2);
     let mut sums = [0i16; 3];
-    let pcm = lo.iter().zip(hi).map(move |(&l, &h)| {
+    lo.iter().zip(hi).map(move |(&l, &h)| {
         let bits = u16::from_le_bytes([l, h]);
         let mut delta = (bits >> 1) as i16 ^ -((bits & 1) as i16);
         for sum in &mut sums {
@@ -26,8 +28,7 @@ fn unpack<'a>(data: &mut &'a [u8]) -> (u32, impl ExactSizeIterator<Item = i16> +
             delta = *sum;
         }
         delta
-    });
-    (rate, pcm)
+    })
 }
 
 pub fn sounds() -> Audio {

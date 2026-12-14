@@ -1,4 +1,4 @@
-//! Pack the Blender exports and PCM cues without changing their source formats.
+//! Pack the Blender exports, PCM cues and score without changing their source formats.
 //! Coordinates are stored as bits, including signed zeros. Keep axis deltas,
 //! triangle patterns and paint runs separate so HTTP Brotli sees their repeats.
 #![forbid(unsafe_code)]
@@ -18,6 +18,21 @@ fn main() {
         cue(&mut bank, &path, &wav);
     }
     fs::write(out.join("cues"), bank).unwrap();
+
+    // Notes and their placement records are all little-endian 16-bit words.
+    // Pack them together so the build needn't parse the arrangement.
+    println!("cargo:rerun-if-changed=sound/score.bin");
+    let score = fs::read("sound/score.bin")
+        .unwrap_or_else(|e| panic!("sound/score.bin: {e}; fix: uv run sound/score.py"));
+    let (words, tail) = score.as_chunks::<2>();
+    assert!(
+        tail.is_empty(),
+        "truncated score; fix: uv run sound/score.py"
+    );
+    let mut packed = Vec::with_capacity(score.len());
+    pack_words(&mut packed, words);
+    fs::write(out.join("score"), packed).unwrap();
+
     for (name, sources) in [
         (
             "field",
@@ -91,6 +106,10 @@ fn cue(out: &mut Vec<u8>, path: &str, wav: &[u8]) {
     let frames = wav[44..].as_chunks::<2>().0;
     out.extend_from_slice(&wav[24..28]);
     out.extend((frames.len() as u32).to_le_bytes());
+    pack_words(out, frames);
+}
+
+fn pack_words(out: &mut Vec<u8>, frames: &[[u8; 2]]) {
     // Third differences of smooth audio are small. Zigzag maps both signs
     // close to zero, making the high byte plane mostly zero for Brotli.
     let start = out.len();

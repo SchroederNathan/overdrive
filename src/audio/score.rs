@@ -6,29 +6,27 @@ use exact_game_audio::{Audio, Samples, Source};
 const PARTS: [&str; 3] = ["score.rhythm", "score.motion", "score.crown"];
 const RATE: usize = 12_000;
 const BAR: usize = 4 * RATE * 60 / 150;
+const SCORE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/score"));
 
 // sound/score.py writes each note once, followed by its placements. Expand
 // into ordinary Exact samples when building the audio bank, before play.
 // Integer gains have 14 fractional bits. Delays wrap across the loop seam.
-fn phrase(data: &mut &[u8]) -> Samples {
-    fn word(data: &mut &[u8]) -> usize {
-        let (bytes, rest) = data.split_first_chunk().unwrap();
-        *data = rest;
-        u16::from_le_bytes(*bytes) as usize
+fn phrase(data: &mut &[i16]) -> Samples {
+    fn word(data: &mut &[i16]) -> usize {
+        *data.split_off_first().unwrap() as u16 as usize
     }
     let mut frames = vec![[0_i32; 2]; word(data) * BAR];
     for _ in 0..word(data) {
         let len = word(data);
         let count = word(data);
-        let (pcm, rest) = data.split_at(len * 2);
-        *data = rest;
+        let pcm = data.split_off(..len).unwrap();
         for _ in 0..count {
             let onset = word(data) * (RATE / 100);
             let left = word(data) as i32;
             let right = word(data) as i32;
             let (head, tail) = frames.split_at_mut(onset);
-            for (frame, bytes) in tail.iter_mut().chain(head).zip(pcm.as_chunks::<2>().0) {
-                let value = i16::from_le_bytes(*bytes) as i32;
+            for (frame, &sample) in tail.iter_mut().chain(head).zip(pcm) {
+                let value = i32::from(sample);
                 frame[0] += (value * left) >> 14;
                 frame[1] += (value * right) >> 14;
             }
@@ -39,7 +37,8 @@ fn phrase(data: &mut &[u8]) -> Samples {
 }
 
 pub(super) fn register(mut bank: Audio) -> Audio {
-    let mut data = include_bytes!("../../sound/score.bin").as_slice();
+    let words: Vec<_> = super::unpack_words(SCORE).collect();
+    let mut data = words.as_slice();
     for name in PARTS {
         bank = bank.sound(name, Source::Samples(phrase(&mut data)));
     }
@@ -83,8 +82,18 @@ mod tests {
     use super::*;
 
     #[test]
+    fn packed_score_recovers_every_note_and_placement() {
+        let source = include_bytes!("../../sound/score.bin");
+        assert_eq!(SCORE.len(), source.len());
+        for (i, word) in crate::audio::unpack_words(SCORE).enumerate() {
+            assert_eq!(word.to_le_bytes(), source[2 * i..2 * i + 2], "word {i}");
+        }
+    }
+
+    #[test]
     fn stereo_loops_stay_on_the_bar_and_wrap_without_a_pop() {
-        let mut data = include_bytes!("../../sound/score.bin").as_slice();
+        let words: Vec<_> = crate::audio::unpack_words(SCORE).collect();
+        let mut data = words.as_slice();
         for bars in [16, 12, 20] {
             let part = phrase(&mut data);
             assert!(part.stereo);
