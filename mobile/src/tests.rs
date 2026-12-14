@@ -265,6 +265,81 @@ fn a_quick_jump_and_slide_land_even_between_display_refreshes() {
 }
 
 #[test]
+fn a_held_jump_pulls_over_the_exchange_and_leaves_a_thumb_free_to_slide() {
+    let mut r = Run::new();
+    r.touch(1, Down, 240., 540.);
+    r.touch(1, Move, 240., 426.);
+    r.run(54);
+    r.touch(1, Up, 240., 426.);
+    // Turn toward the six-metre roof with a single swipe on the free half.
+    let [x, y, z] = r.state().eye();
+    let yaw = (20. - x).atan2(8.5 - y);
+    let pitch = (8. - z).atan2((20. - x).hypot(8.5 - y));
+    r.touch(2, Down, 940., 510.);
+    for i in 1..=13 {
+        let k = i as f32 / (13. * 0.0036);
+        r.touch(2, Move, 940. + k * yaw, 510. - k * pitch);
+        r.run(1);
+    }
+    r.touch(2, Up, 0., 0.);
+    r.touch(1, Down, 240., 540.);
+    r.touch(1, Move, 240., 426.);
+    r.run(15);
+    r.touch(2, Down, 1715., 403.);
+    let mut climbing = 0;
+    for _ in 0..60 {
+        match r.run(1).body.mode() {
+            "WALL CLIMB" => climbing += 1,
+            "MANTLE" => break,
+            _ => {}
+        }
+    }
+    assert!((1..=36).contains(&climbing));
+    assert_eq!(r.state().body.mode(), "MANTLE");
+    r.touch(2, Up, 1715., 403.);
+    r.touch(2, Down, 1689., 681.);
+    for _ in 0..25 {
+        let s = r.run(1);
+        if s.body.grounded {
+            assert_eq!(s.body.mode(), "SLIDE");
+            assert!(s.drive.active > 0 && (s.body.z - 6.).abs() < 0.01);
+            return;
+        }
+    }
+    panic!("missed the roof");
+}
+
+#[test]
+fn dragging_the_hook_from_open_sky_to_a_near_miss_requires_a_fresh_press() {
+    let mut r = Run::new();
+    let [x, y, z] = r.state().eye();
+    let yaw = (4.5 - x).atan2(5.76 - y);
+    let pitch = |height: f32| (height - z).atan2((4.5 - x).hypot(5.76 - y));
+    let u = 920. + yaw / 0.0036;
+    let v = 550. - pitch(21.) / 0.0036;
+    r.touch(1, Down, 920., 550.);
+    r.touch(1, Move, u, v);
+    r.run(1);
+    r.touch(1, Up, u, v);
+    assert!(!r.state().grapple());
+    r.touch(2, Down, 1566., 326.);
+    assert!(r.run(10).body.tether.is_none());
+    r.touch(2, Move, 1566., 326. + (pitch(21.) - pitch(6.77)) / 0.0036);
+    assert!(r.run(32).body.tether.is_none());
+    r.touch(2, Up, 0., 0.);
+    let aim = r.run(12);
+    assert!(game::world::anchor(x, y, z, aim.direction()).is_none());
+    assert!(aim.grapple());
+    r.touch(2, Down, 1566., 326.);
+    let swing = r.run(12);
+    let p = swing.body.tether.expect("assist at the lip");
+    assert!((p[0] - 4.5).abs() < 0.1 && (p[2] - 6.).abs() < 0.3);
+    assert_eq!(swing.direction(), aim.direction());
+    r.touch(2, Cancel, 0., 0.);
+    assert!(r.run(1).body.tether.is_none());
+}
+
+#[test]
 fn the_hook_button_aims_and_grips_a_real_cliff() {
     let mut r = Run::new();
     let yaw = (-13f32).atan2(30.);
