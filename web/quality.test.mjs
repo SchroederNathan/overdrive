@@ -72,3 +72,19 @@ test('pause and tab switches discard partial windows and a failed recovery backs
   run(60, 10);
   assert.equal(changes.length, length);
 });
+
+test('a menu or stalled frame cannot shorten the delay after a failed recovery', () => {
+  for (const gap of [false, true]) {
+    const { budget, run } = play();
+    run(30, 1.1);
+    run(60, 7);
+    run(43, 2);
+    const low = budget.percent;
+    if (gap) run(2, .5);
+    else budget.reset();
+    run(60, 10);
+    assert.equal(budget.percent, low);
+    run(60, 11);
+    assert(budget.percent > low);
+  }
+});

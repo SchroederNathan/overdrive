@@ -5,14 +5,14 @@ export class SceneBudget {
     this.ceiling = this.percent = ceiling;
     // Avoid making a small window smaller. A manual limit always wins.
     this.floor = Math.min(ceiling, Math.max(45, 5 * Math.ceil(20 * Math.sqrt(960 * 540 / pixels))));
+    this.raised = -Infinity;
+    this.retry = 0;
     this.reset();
   }
 
   reset() {
     this.first = this.last = undefined;
     this.frames = this.slow = this.steady = 0;
-    this.raised = -Infinity;
-    this.retry = 0;
   }
 
   sample(now) {
