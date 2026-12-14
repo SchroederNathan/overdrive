@@ -11,9 +11,9 @@ FILM = ROOT / "video/OVERSLOP-Aftershock.mp4"
 OUT = ROOT / "target/relay/site/trailer"
 
 
-def encode(path, *options, first_pass=False):
+def encode(source, path, *options, first_pass=False):
     cmd = ["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-y", "-threads", "3", "-i"]
-    cmd.extend([FILM, "-map", "0:v:0", *options])
+    cmd.extend([source, "-map", "0:v:0", *options])
     if first_pass:
         cmd.extend(["-an", "-f", "null", "-"])
     else:
@@ -58,11 +58,12 @@ def pages():
     print(OUT.parent)
 
 
-def build():
-    OUT.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory(dir=OUT.parent) as tmp:
-        avc = Path(tmp) / "aftershock.mp4"
-        av1 = Path(tmp) / "aftershock-av1.mp4"
+def renditions(source, out, stem):
+    """Fit the two fallback formats into separate Pages assets."""
+    out.mkdir(exist_ok=True, parents=True)
+    with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
+        avc = Path(tmp) / f"{stem}.mp4"
+        av1 = Path(tmp) / f"{stem}-av1.mp4"
         scale = (
             "scale=1280:720:flags=lanczos+accurate_rnd,format=yuv420p,"
             "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
@@ -81,14 +82,18 @@ def build():
         ]
         rate = ["-b:v", "5910k", "-maxrate", "10500k", "-bufsize", "12500k", "-g", "120"]
         opts = ["-vf", scale, *h264, *rate, "-passlogfile", Path(tmp) / "pass"]
-        encode(avc, *opts, "-pass", "1", first_pass=True)
-        encode(avc, *opts, "-pass", "2")
+        encode(source, avc, *opts, "-pass", "1", first_pass=True)
+        encode(source, avc, *opts, "-pass", "2")
         validate(avc, "h264", 720)
         svt = ["-c:v", "libsvtav1", "-b:v", "5800k", "-preset", "5", "-g", "120"]
-        encode(av1, *svt, "-svtav1-params", "lp=2:tune=0")
+        encode(source, av1, *svt, "-svtav1-params", "lp=2:tune=0")
         validate(av1, "av1", 1080)
         for movie in (avc, av1):
-            movie.replace(OUT / movie.name)
+            movie.replace(out / movie.name)
+
+
+def build():
+    renditions(FILM, OUT, "aftershock")
     pages()
 
 

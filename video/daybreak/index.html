@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daybreak — OVERSLOP gameplay trailer</title>
+  <meta name="theme-color" content="#120d23">
+  <meta name="description" content="Ride the pressure lifts, swing over the quarry and outrun the Hollow King. Captured in OVERSLOP at 60 fps.">
+  <link rel="canonical" href="https://overslop.nathanschroeder.dev/daybreak/">
+  <link rel="icon" href="/favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="/web/icon.svg">
+  <link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
+  <meta property="og:type" content="video.other">
+  <meta property="og:site_name" content="OVERSLOP">
+  <meta property="og:title" content="Daybreak — OVERSLOP gameplay trailer">
+  <meta property="og:description" content="From the airships of Cloud-Reach to the Hollow Court in 31.5 seconds.">
+  <meta property="og:url" content="https://overslop.nathanschroeder.dev/daybreak/">
+  <meta property="og:image" content="https://overslop.nathanschroeder.dev/daybreak/poster.jpg">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="OVERSLOP Daybreak above the towers of Titan Gate at sunset">
+  <meta property="og:video" content="https://overslop.nathanschroeder.dev/daybreak/daybreak.mp4">
+  <meta property="og:video:type" content="video/mp4">
+  <meta property="og:video:width" content="1280">
+  <meta property="og:video:height" content="720">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://overslop.nathanschroeder.dev/daybreak/poster.jpg">
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; --gold: #ffca24; --paper: #fff4d7; --ink: #0b0819; }
+    body {
+      margin: 0; min-height: 100svh; display: grid; place-items: center;
+      padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+               max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+      color: var(--paper); font: 750 15px/1.25 system-ui, sans-serif;
+      background:
+        radial-gradient(#07051788 1.15px, transparent 1.35px) 0 0 / 5px 5px,
+        linear-gradient(112deg, transparent 72%, #ef688115 72% 76%, transparent 76% 77%, #ef688126 77% 77.25%, transparent 77.25%),
+        radial-gradient(ellipse at 94% 8%, #572745, transparent 60%),
+        radial-gradient(ellipse at 4% 90%, #332260, transparent 59%), #120d23;
+    }
+    main { min-width: 0; width: min(100%, 1440px, max(540px, (100svh - 190px) * 16 / 9)); }
+    header, footer, h1, a { display: flex; align-items: center; }
+    header, footer { justify-content: space-between; gap: 10px; }
+    header { margin-bottom: 18px; }
+    h1, .play { font: 1000 italic clamp(26px, 4.2vw, 48px)/1 Impact, "Arial Narrow", system-ui, sans-serif;
+      margin: 0; letter-spacing: .012em; text-transform: uppercase; }
+    h1 { gap: .32em; text-shadow: 2px 3px var(--ink); }
+    h1 img { width: 1.36em; height: 1.36em; border-radius: .2em; }
+    small { display: block; color: var(--gold); font: 860 .32em/1.55 system-ui, sans-serif; letter-spacing: .15em; }
+    a { color: inherit; text-decoration: none; min-height: 44px; gap: .6em; }
+    a:hover { color: var(--gold); }
+    a:focus-visible, video:focus-visible { outline: 3px solid #60f0ff; outline-offset: 6px; }
+    .play { background: var(--gold); color: var(--ink); transform: skew(-12deg); margin-right: 6px;
+      padding: .64em 1.12em; box-shadow: 3px 5px var(--ink); font-size: clamp(16px, 1.8vw, 24px); }
+    .play span { transform: skew(12deg); }
+    .play:hover { color: var(--ink); background: var(--paper); }
+    video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; box-shadow: 0 0 0 4px var(--ink),
+      0 18px 40px #06051c88; background: var(--ink); }
+    footer { margin-top: 13px; }
+    @media (max-width: 574px) {
+      .long, h1 img { display: none; }
+      small { font-size: 10px; }
+      footer { font-size: 13px; }
+    }
+    @media (orientation: landscape) and (max-height: 570px) {
+      main { width: min(100%, (100svh - 131px) * 16 / 9); }
+      h1 { font-size: 24px; }
+      header { margin-bottom: 8px; }
+      .play { font-size: 15px; }
+      footer { margin-top: 6px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1><img src="/web/icon.svg" alt=""><span><small>OVERSLOP &nbsp;/&nbsp; Gameplay</small>Daybreak</span></h1>
+      <a class="play" href="/" aria-label="Play OVERSLOP"><span>Play<span class="long"> OVERSLOP</span></span></a>
+    </header>
+    <video controls playsinline preload="metadata" poster="poster.jpg" width="1920" height="1080" aria-label="Daybreak, the OVERSLOP gameplay trailer">
+      <source src="daybreak-av1.mp4" type='video/mp4; codecs="av01.0.09M.08, mp4a.40.2"'>
+      <source src="daybreak.mp4" type="video/mp4">
+      <track kind="captions" src="sound.vtt" srclang="en" label="English sound cues">
+      <a href="daybreak.mp4">Watch the MP4</a>
+    </video>
+    <footer>
+      <a href="/trailer/"><span aria-hidden="true">←</span> Watch Aftershock</a>
+      <a href="https://github.com/SchroederNathan/overslop/tree/main/video/daybreak">Making of <span aria-hidden="true">↗</span></a>
+    </footer>
+  </main>
+</body>
+</html>
