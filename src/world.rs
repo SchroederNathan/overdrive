@@ -6,8 +6,8 @@ use std::sync::OnceLock;
 mod grips;
 pub(crate) use grips::{roll as airship_roll, Riding};
 mod roadbed;
-pub(crate) mod spillway;
 mod routes;
+pub(crate) mod spillway;
 pub(crate) mod wards;
 pub(crate) use routes::landing;
 #[path = "world/lots.rs"]
@@ -577,6 +577,7 @@ fn build() -> Vec<Block> {
         }
     }
     wards::build(&mut blocks);
+    spillway::cut_approaches(&mut blocks);
     blocks
 }
 

@@ -15,6 +15,38 @@ fn station(site: usize) -> [f32; 2] {
     [x, y + 16.]
 }
 
+// At the ore tram the quarry walls originally covered the last few
+// strides. Cut back the inside face, keeping the outer edge, foundation,
+// roof height and its load intact. Do it after surveying all the plots
+// so this local cut can't relocate the rest of the town.
+pub(super) fn cut_approaches(blocks: &mut [Block]) {
+    for [x, y] in SITES.map(station) {
+        for b in blocks.iter_mut().filter(|b| {
+            b.kind == ROCK && b.y - b.hy < y + 14. && b.y + b.hy > y && (b.x - x).abs() < b.hx + 3.8
+        }) {
+            let trim = (b.hx + 3.8 - (b.x - x).abs()) * 0.5;
+            assert!(
+                b.hx > trim + 1.,
+                "narrow pier; fix: move the quarry wall off the lift approach"
+            );
+            b.hx -= trim;
+            b.x += trim.copysign(b.x - x);
+        }
+    }
+}
+
+// Room for the two pump housings and a straight run from the service road.
+pub(crate) fn aprons() -> impl Iterator<Item = ([f32; 2], [f32; 2])> {
+    SITES
+        .into_iter()
+        .map(station)
+        .flat_map(|[x, y]| [([x, y - 1.], [4., 3.]), ([x, y + 6.], [1.74, 4.16])])
+}
+
+pub(crate) fn on_approach(x: f32, y: f32, r: f32) -> bool {
+    aprons().any(|([u, v], [w, d])| (x - u).abs() < w + r && (y - v).abs() < d + r)
+}
+
 pub(super) fn grade(grid: &mut [f32]) {
     for [x, y] in SITES.map(station) {
         let column = ((x - WEST) / STEP) as usize;

@@ -598,6 +598,30 @@ fn the_updraft_carries_a_clear_lane_for_the_player_and_rope() {
 }
 
 #[test]
+fn lift_approaches_are_clear_of_fences_rocks_and_stall_foundations() {
+    for lift in spillway::lifts() {
+        let [x, y, z] = lift.plate;
+        for d in scenery()
+            .iter()
+            .filter(|d| matches!(d.id, 51 | 53 | 19..=21 | 52))
+        {
+            let (id, [u, v, h], ..) = d.item.placement();
+            if (u - x).abs() > 10. || (v - y).abs() > 16. || (h - z).abs() > 10. {
+                continue;
+            }
+            for [a, b, _] in vertices(d.item) {
+                let (dx, dy) = ((x - a).abs(), b - y);
+                assert!(
+                    !(dx < 3.93 && (-3.87..2.).contains(&dy)
+                        || dx < 1.68 && (2.0..10.).contains(&dy)),
+                    "mesh {id} at {u},{v} in path to {x},{y}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn turbine_shoes_are_buried_and_the_risers_meet_both_fittings() {
     let mut shafts = 0;
     for lift in spillway::lifts() {

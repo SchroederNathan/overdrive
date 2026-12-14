@@ -1242,6 +1242,9 @@ fn gradient(x: f32, y: f32, r: f32) -> [f32; 2] {
 
 impl Scenery {
     fn shale(&mut self, x: f32, y: f32, mut k: f32, yaw: f32, limit: f32) {
+        if spillway::on_approach(x, y, k * 1.36) {
+            return;
+        }
         static FEET: std::sync::OnceLock<Vec<[f32; 3]>> = std::sync::OnceLock::new();
         let feet = FEET.get_or_init(|| contact_points(51));
         let (s, c) = sin_cos(yaw);

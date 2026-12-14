@@ -54,6 +54,7 @@ pub(crate) fn lots() -> &'static [Lot] {
                     let (sn, cs) = sin_cos(angle);
                     let (x, y) = (cx + r * sn, cy + r * cs);
                     if !verge(x, y, 2.4)
+                        || super::spillway::on_approach(x, y, 2.6)
                         || nearby(x, y, 3.54).next().is_some()
                         || path(x, y) > 8.
                         || nodes

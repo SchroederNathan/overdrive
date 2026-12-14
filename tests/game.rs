@@ -101,6 +101,17 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the ore tram leaves the full Rust Ridge run-up unobstructed",
+        |_| {
+            use rogue_shooter_exact::world::{floor, ground};
+            let rise = floor(-332., 545.) - ground(-332., 545.);
+            ConditionValue::new(
+                rise < 0.01,
+                format!("obstruction {rise} metres above the approach"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the Storm Port crest has an open line over the spillway",
         |_| {
             use rogue_shooter_exact::world::{anchor, floor};

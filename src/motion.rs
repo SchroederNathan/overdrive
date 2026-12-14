@@ -1146,6 +1146,39 @@ mod tests {
     }
 
     #[test]
+    fn running_from_the_road_reaches_every_pressure_lift() {
+        for lift in world::spillway::lifts() {
+            let [x, y, _] = lift.plate;
+            for dx in [-1., 0., 1.] {
+                for speed in [5.6, 9.6, 13.2] {
+                    let mut p = at(x + dx, y + 11.);
+                    p.vy = -speed;
+                    for tick in 1..=180 {
+                        p.step(Control {
+                            tick,
+                            yaw: PI,
+                            forward: 1.,
+                            sprint: speed >= 9.,
+                            tactical: speed >= 13.,
+                            ..Default::default()
+                        });
+                        if p.updraft.is_some() {
+                            break;
+                        }
+                    }
+                    assert!(
+                        p.updraft.is_some(),
+                        "missed turbine {x},{y} from {dx} at {speed} m/s, ended at {},{},{}",
+                        p.x,
+                        p.y,
+                        p.z
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn updrafts_yield_to_grappling_steering_and_air_dodges() {
         for lift in world::spillway::lifts() {
             let [x, y, _] = lift.plate;
