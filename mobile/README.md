@@ -22,7 +22,7 @@ Play in landscape. Drag anywhere on the left to place the movement stick. Push f
 | Opposing arrows | Open Arsenal, then cycle your equipment. |
 | Build | Pause the run and tap a card to buy, upgrade or equip it. |
 | Radar | Open the map. Tap anywhere to return. |
-| Pause | Adjust graphics, movement, aim and music. |
+| Pause | Adjust graphics, movement, aim, master volume, mute and music. |
 | New Run | Retry when the results appear. |
 
 Leaving a run pauses it and releases every held control. Returning to a menu preserves that menu. Android Back closes the active panel or toggles pause during a run.

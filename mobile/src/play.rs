@@ -145,6 +145,20 @@ impl Play {
         self.mixer
             .render(at..end, 60, &mut self.rendered)
             .map_err(|e| format!("{e:?}"))?;
+        // A long one-shot may have started on a previous tick. Silence its
+        // tail too, while the mixer continues advancing in the pause menu.
+        if self
+            .session
+            .sim()
+            .unwrap()
+            .world()
+            .resource::<State>()
+            .prefs
+            .volume()
+            == 0.
+        {
+            self.rendered.samples.fill(0.);
+        }
         Ok(&self.rendered.samples)
     }
     pub fn frame(&mut self) -> Result<Frame, String> {

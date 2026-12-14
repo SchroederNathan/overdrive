@@ -204,9 +204,9 @@ fn cancellation_orientation_changes_and_settings_are_safe() {
     assert!(r.state().paused);
     r.tap(900., 645.);
     assert!(r.state().options.open);
-    for (i, value) in [80, 2, 0, 90, 105, 1, 95].into_iter().enumerate() {
-        let less = matches!(i, 2 | 3 | 6);
-        r.tap(if less { 580. } else { 1220. }, 195. + i as f32 * 80.);
+    for (i, value) in [80, 2, 0, 90, 105, 1, 95, 1, 95].into_iter().enumerate() {
+        let less = matches!(i, 2 | 3 | 6 | 8);
+        r.tap(if less { 580. } else { 1220. }, 171. + i as f32 * 65.);
         let p = r.state().prefs;
         assert_eq!(
             [
@@ -216,6 +216,8 @@ fn cancellation_orientation_changes_and_settings_are_safe() {
                 p.motion,
                 p.sensitivity,
                 p.invert,
+                p.master,
+                p.muted,
                 p.music
             ][i],
             value
@@ -445,4 +447,51 @@ fn punch_button_taps_cancel_and_drags_aim_without_changing_sprint_or_fire() {
     assert!(run.body.speed() > 12. && run.punch == 0);
     r.tap(1421., 461.);
     assert_eq!(r.state().punch, 1);
+}
+
+#[test]
+fn master_volume_scales_stereo_including_ambience_music_and_transients() {
+    use crate::play::Play;
+    use game::preferences::Preferences;
+    let mix = |master, muted, music| {
+        let mut game = Play::new(
+            0,
+            [1800, 900],
+            Preferences {
+                master,
+                muted,
+                music,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut samples = Vec::new();
+        for tick in 0..90 {
+            let mut tap = |x, y| {
+                game.touch(1, Down, [x, y]);
+                game.touch(1, Up, [x, y]);
+            };
+            match tick {
+                0 => tap(900., 640.),
+                7 => tap(1572., 525.),
+                22 => tap(1700., 820.),
+                32 => tap(1421., 461.),
+                _ => {}
+            }
+            samples.extend_from_slice(game.tick().unwrap());
+        }
+        assert_eq!(game.state().shots, 1);
+        samples
+    };
+    let full = mix(100, 0, 80);
+    let half = mix(50, 0, 80);
+    let effects = mix(100, 0, 0);
+    assert_ne!(full, effects);
+    for (lo, hi) in half.iter().zip(&full) {
+        assert!((lo - 0.5 * hi).abs() < 0.0001);
+    }
+    assert!(effects.iter().any(|s| s.abs() > 0.1));
+    for silent in [mix(0, 0, 80), mix(65, 1, 80)] {
+        assert!(silent.iter().all(|&s| s == 0.));
+    }
 }

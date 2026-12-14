@@ -1,7 +1,7 @@
 //! Landscape overlays. The active layout is also the hit-test geometry in
 //! handheld.rs. The camera and crosshair use the full display at all times.
 use super::*;
-use crate::handheld::{Button, Overlay, BUTTONS};
+use crate::handheld::{Button, Overlay, BUTTONS, SETTING_ROWS, SETTING_STEP, SETTING_TOP};
 
 pub(crate) fn compose(
     s: &State,
@@ -166,15 +166,17 @@ impl Hud<'_> {
     fn phone_settings(&mut self, s: &State) {
         let x = self.w * 0.5;
         self.centered(x, 58., 57., WHITE, "SETTINGS");
-        for (i, (name, value, min, max, _)) in s.prefs.rows().into_iter().take(7).enumerate() {
-            let y = 195. + i as f32 * 80.;
-            self.panel([x - 311., y - 36., 622., 70.], Some((6., CYAN)));
+        for (i, (name, value, min, max, _)) in
+            s.prefs.rows().into_iter().take(SETTING_ROWS).enumerate()
+        {
+            let y = SETTING_TOP + (i as f32 + 0.5) * SETTING_STEP;
+            self.panel([x - 311., y - 29., 622., 58.], Some((6., CYAN)));
             let size = 26_f32.min(258. / width(1., name));
             self.label(x - 265., y - size * 0.5, size, WHITE, name);
             let text = match i {
                 0 => format!("{value} DEG"),
                 1 => ["NEAR", "FAR", "ULTRA"][value as usize].to_string(),
-                2 | 5 => ["OFF", "ON"][value as usize].to_string(),
+                2 | 5 | 7 => ["OFF", "ON"][value as usize].to_string(),
                 _ => format!("{value}%"),
             };
             self.meter(
@@ -189,7 +191,7 @@ impl Hud<'_> {
                     x + dir * 379.,
                     y,
                     128.,
-                    65.,
+                    56.,
                     n,
                     if ok { GOLD } else { STEEL },
                 );

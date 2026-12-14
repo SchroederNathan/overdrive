@@ -5,6 +5,12 @@
 use crate::{build::ShopAction, preferences::Preferences, State};
 use exact_game_core::{data, Inbound, InputKind};
 
+// The native sheet omits the keyboard-only grapple binding. Its
+// button hit bands and painted rows share a single layout.
+pub(crate) const SETTING_ROWS: usize = 9;
+pub(crate) const SETTING_TOP: f32 = 138.5;
+pub(crate) const SETTING_STEP: f32 = 65.;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Down,
@@ -318,8 +324,11 @@ impl Controls {
                     } else {
                         key("reload")
                     }
-                } else if (155. ..715.).contains(&y) && dx.abs() > 236. {
-                    let row = ((y - 155.) / 80.) as usize;
+                } else if (SETTING_TOP..SETTING_TOP + SETTING_STEP * SETTING_ROWS as f32)
+                    .contains(&y)
+                    && dx.abs() > 296.
+                {
+                    let row = ((y - SETTING_TOP) / SETTING_STEP) as usize;
                     Some(Role::Tap(Tap::Set(row, if dx < 0. { -1 } else { 1 })))
                 } else {
                     None

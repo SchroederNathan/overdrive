@@ -45,3 +45,5 @@ mod gestures;
 mod clock;
 #[cfg(any(target_os = "ios", target_os = "android"))]
 mod native;
+#[cfg(any(target_os = "ios", target_os = "android", test))]
+mod settings;

@@ -5,6 +5,7 @@ use crate::{
     clock::{Clock, Speaker},
     display::Display,
     play::Play,
+    settings::{pack, unpack},
 };
 use exact_gpu_wgpu::{Presented, WindowSurface, Windows};
 use game::{handheld::Phase, preferences::Preferences};
@@ -46,35 +47,6 @@ impl Viewport {
             [self.left, self.top, self.right, self.bottom],
         )
     }
-}
-
-fn unpack(word: u64) -> Preferences {
-    if word == 0 {
-        return Preferences::default();
-    }
-    let [fov, detail, shadows, motion, sensitivity, invert, music, hook] = word.to_le_bytes();
-    Preferences {
-        fov,
-        detail,
-        shadows,
-        motion,
-        sensitivity,
-        invert,
-        music,
-        hook,
-    }
-}
-fn pack(p: Preferences) -> u64 {
-    u64::from_le_bytes([
-        p.fov,
-        p.detail,
-        p.shadows,
-        p.motion,
-        p.sensitivity,
-        p.invert,
-        p.music,
-        p.hook,
-    ])
 }
 
 struct SurfaceOwner {
