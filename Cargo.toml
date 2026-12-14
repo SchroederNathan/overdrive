@@ -13,6 +13,7 @@ handheld = []
 [dependencies]
 exact-game-audio = { path = "engine/game/audio" }
 exact-game-input = { path = "engine/game/input" }
+exact-game-post = { path = "engine/game/post" }
 exact-game-core = { path = "engine/game/core" }
 exact-gpu-device = { path = "engine/gpu/device" }
 exact-game-render-core = { path = "engine/game/render-core" }

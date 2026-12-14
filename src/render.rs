@@ -302,6 +302,7 @@ struct Ink {
     sources: Vec<air::Source>,
     slots: bool,
     batches: Vec<Batch>,
+    world_end: usize,
     masks: Vec<Batch>,
     sorted: Vec<Vec<Item>>,
     items: Vec<Item>,
@@ -337,7 +338,9 @@ fn append(batches: &mut Vec<Batch>, batch: &Batch, lo: usize, hi: usize) {
 impl Producer for Ink {
     fn register(&mut self, r: &mut Registrar<'_>) {
         r.name("overslop");
-        r.look::<Scene>();
+        r.named_look::<Scene>("basin");
+        #[cfg(target_arch = "wasm32")]
+        r.passes(&["color", "post.hud"]);
         r.deadline();
         r.frame_buffer(1, (HEADER + PALETTE) as u64, Stages::VertexFragment);
         r.frame_buffer(2, (SLOTS * 48) as u64, Stages::Vertex);
@@ -695,7 +698,16 @@ impl Producer for Ink {
         items.truncate(start);
     }
     fn draw(&self, _: Role, pass: &mut Pass<'_>) {
-        for b in &self.batches {
+        let batches = if cfg!(target_arch = "wasm32") {
+            match pass.name() {
+                "color" => &self.batches[..self.world_end],
+                "post.hud" => &self.batches[self.world_end..],
+                _ => return,
+            }
+        } else {
+            &self.batches[..]
+        };
+        for b in batches {
             pass.draw(b.clone());
         }
     }
@@ -986,6 +998,12 @@ impl Ink {
             }
         }
         append(batches, &art.particles, start, items.len());
+        if !self.opening && (s.health > 0 || s.hurt < 36) {
+            batches.extend_from_slice(&art.arms);
+            batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
+        }
+        // The HUD and full-screen effects always use the display's pixel grid.
+        self.world_end = batches.len();
         if self.opening {
             #[cfg(feature = "handheld")]
             if self.phone.is_some() {
@@ -997,10 +1015,6 @@ impl Ink {
                 );
             }
             return;
-        }
-        if s.health > 0 || s.hurt < 36 {
-            batches.extend_from_slice(&art.arms);
-            batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
         }
         batches.push(art.screen.clone());
 

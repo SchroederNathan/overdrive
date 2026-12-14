@@ -42,9 +42,13 @@ for (const [width, height, ratio] of sizes) {
   const screen = () => {
     request('bridge_take', bridge);
     const bytes = output();
-    for (const name of ['panel', 'tab']) {
+    for (const name of ['panel', 'tab', 'pulse']) {
       const offset = bytes.indexOf(name);
       if (offset < 0) continue;
+      if (bytes[offset - 5] === 3) {
+        delete published[name];
+        continue;
+      }
       assert(offset >= 9 && bytes.readUInt32LE(offset + name.length) === 1,
         `malformed ${name} publication`);
       published[name] = bytes[offset + name.length + 4];
@@ -157,33 +161,41 @@ for (const [width, height, ratio] of sizes) {
   // The two map-close edges and the final B release advanced the clock.
   tick += 3;
   assert(Math.abs(advance(1, 999, 1, 16).yaw - shot.yaw) < 1e-5);
-  // The optimized worker exports the input schema. Exercise the eight-byte
-  // preferences payload from the pause menu on the actual game instance.
-  const sendOptions = payload => {
+  // Exercise the pause menu and the independent scene scale on the actual game.
+  const send = (topic, payload) => {
     put(encode({ at: wasm.next_tick(session), player: 0,
-      kind: { name: 'Message', 0: { topic: 'preferences', payload } } }, input));
+      kind: { name: 'Message', 0: { topic, payload } } }, input));
     request('input');
   };
-  sendOptions([96, 2, 1, 0, 200, 1, 0, 2, 0, 1]);
+  assert.equal(published.pulse, undefined);
+  send('picture', [75, 1]);
+  send('preferences', [96, 2, 1, 0, 200, 1, 0, 2, 0, 1]);
   request('devices_lock', 1);
   request('devices_motion', 80, -80);
   const wide = advance(1, 999, 1, 16);
+  screen();
+  assert.equal(published.pulse, tick % 256);
   assert(Math.abs(wide.focal - 1 / Math.tan(48 * Math.PI / 180)) < 1e-5);
   assert(Math.abs(wide.yaw - shot.yaw - .4) < 1e-5);
   assert(Math.abs(wide.pitch - spun.pitch + .4) < 1e-5);
-  sendOptions([60, 0, 0, 0, 50, 0, 100, 2, 65, 0]);
+  send('preferences', [60, 0, 0, 0, 50, 0, 100, 2, 65, 0]);
   request('devices_motion', -80, 1200);
   const narrow = advance(1, 999, 1, 16);
+  screen();
+  assert.equal(published.pulse, tick % 256);
   assert(Math.abs(narrow.focal - Math.sqrt(3)) < 1e-5);
   assert(Math.abs(narrow.yaw - wide.yaw + .1) < 1e-5);
   assert(Math.abs(narrow.pitch - wide.pitch + 1.5) < 1e-5);
   assert.equal(narrow.reachable, 1);
+  send('picture', [100, 0]);
   for (const code of ['KeyE', 'KeyZ', 'KeyH']) {
     key(code, true);
     assert.equal(advance(1, 999, 1, 16).attached, +(code === 'KeyH'), code);
     key(code, false);
     assert.equal(advance(1, 999, 1, 16).attached, 0);
   }
+  screen();
+  assert.equal(published.pulse, undefined, 'fixed resolution releases the frame publication');
   wasm.session_free(session);
   console.log(`Passed touch, mouse and settings at ${width}×${height}, pixel ratio ${ratio}`);
 }

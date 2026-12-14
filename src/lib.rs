@@ -22,11 +22,12 @@ mod sim;
 pub mod world;
 use exact_game_core::{math::Pose, *};
 use exact_game_web::{Renderer, WebGame};
+use preferences::Picture;
 pub use sim::{bindings, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0024,
+    logic: 0xd7d1_011e_ad05_0025,
     content: 0,
 };
 
@@ -42,13 +43,15 @@ struct Scene {
     opening: bool,
     pixels: [u32; 2],
 }
-components! { resources: [State], looks: [Scene] }
+components! { resources: [State, Picture], looks: [Scene] }
 pub struct TheGame;
 
 /// Touch controls follow the same screen as the in-game HUD, even when a
 /// keyboard, focus change or encounter switches screens during a gesture.
 pub const PANEL: Publication<u8> = Publication::named("panel");
 pub const TAB: Publication<u8> = Publication::named("tab");
+/// One changed value per live worker frame, only when automatic scaling is on.
+pub const PULSE: Publication<u8> = Publication::named("pulse");
 
 fn panel(s: &State) -> u8 {
     if s.map {
@@ -71,6 +74,7 @@ impl Game for TheGame {
                 .hz(60)
                 .pause("paused")
                 .list(list())
+                .list(exact_game_post::scene_scale_list())
                 .list(exact_game_render_core::list()),
         )
     }
@@ -78,8 +82,16 @@ impl Game for TheGame {
         // Keep the original RNG stream so saved runs and recorded routes replay identically.
         let seed = w.roll(0u64, "overdrive.run") as u32;
         w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
+        w.insert_resource(Picture::default());
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {
+        for msg in input.messages().iter().filter(|m| m.topic == "picture") {
+            if let Ok(mut picture) = msg.value::<Picture>() {
+                picture.scale = picture.scale.clamp(45, 100);
+                picture.adaptive = picture.adaptive.min(1);
+                *w.resource_mut::<Picture>() = picture;
+            }
+        }
         let (time, reload) = {
             let s = w.resource::<State>();
             (s.time, s.reload)
@@ -102,6 +114,10 @@ impl Game for TheGame {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));
             out.look(Publish::new(TAB, &s.shop.tab));
+            #[cfg(target_arch = "wasm32")]
+            if w.resource::<Picture>().adaptive != 0 {
+                out.look(Publish::new(PULSE, &(s.time as u8)));
+            }
         });
     }
     fn view(w: &Read, v: &mut ViewTick) {
@@ -109,6 +125,8 @@ impl Game for TheGame {
         // The scene is planned before frame uploads. A resize must invalidate
         // the visible batches even when a paused game advances no ticks.
         let pixels = v.size_pixels();
+        #[cfg(target_arch = "wasm32")]
+        exact_game_post::scene_scale(v, w.resource::<Picture>().scale);
         v.instance("overslop").look(Scene {
             run: *w.resource::<State>(),
             opening: w.before(Tick(1)),
@@ -118,7 +136,13 @@ impl Game for TheGame {
 }
 
 impl WebGame for TheGame {
+    #[cfg(target_arch = "wasm32")]
+    fn renderer(caps: exact_game_web::Capabilities, generation: u32, lifetime: u64) -> Renderer {
+        Renderer::for_post(caps, generation, lifetime)
+    }
     fn producers(renderer: &mut Renderer) {
+        #[cfg(target_arch = "wasm32")]
+        renderer.add(exact_game_post::ScaledScene::default());
         render::register(renderer);
     }
     fn identity() -> Identity {

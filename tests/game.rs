@@ -4,6 +4,7 @@ use exact_game_scenario::{
     drive_history, Condition, ConditionValue, Expect, History, Pin, PlayerStart, Scenario, Start,
     Step,
 };
+use rogue_shooter_exact::preferences::Picture;
 use rogue_shooter_exact::{bindings, Args, State, TheGame, IDENTITY, SEED};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
@@ -606,7 +607,9 @@ pub fn drive() -> Scenario {
     .expect(free_hand())
     .step(Step::message(P, "preferences", vec![78, 1, 1, 100, 100, 0, 35, 0, 55, 1]))
     .expect(saved_mix())
-    .step(Step::advance(337))
+    .step(Step::message(P, "picture", vec![75, 1]))
+    .step(Step::advance(336))
+    .expect(picture_target())
     .expect(Expect::pin(Pin::default()))
 }
 
@@ -766,6 +769,51 @@ fn turning_across_the_wrap_keeps_sway_in_the_direction_of_motion() {
         let s = step(&mut sim, 1);
         assert!((s.yaw + direction * (PI - 0.01)).abs() < 0.0001);
         assert!(s.sway_x * direction > 0.0);
+    }
+}
+
+fn picture_target() -> Expect {
+    Expect::world(Condition::new(
+        "the adaptive scene stays at three quarters across a save",
+        |read| {
+            let picture = *read.resource::<Picture>();
+            ConditionValue::new(
+                picture.scale == 75 && picture.adaptive == 1,
+                format!("picture {picture:?}"),
+            )
+        },
+    ))
+}
+
+#[test]
+fn scene_scale_rejects_a_missing_change_and_never_affects_the_run() {
+    let trial = |payload| {
+        Scenario::new("scale the world", start())
+            .step(Step::message(P, "picture", payload))
+            .expect(picture_target())
+            .run::<TheGame>()
+    };
+    assert!(!trial(vec![100, 0]).passed());
+    trial(vec![75, 1]).assert();
+    let (mut fixed, mut dynamic) = (game(), game());
+    for (payload, scale, adaptive) in [
+        (vec![0, 1], 45, 1),
+        (vec![255, 255], 100, 1),
+        (vec![60, 0], 60, 0),
+        (vec![0], 60, 0),
+    ] {
+        input(
+            &mut dynamic,
+            InputKind::Message(exact_game_core::Inbound {
+                topic: "picture".into(),
+                payload,
+            }),
+        );
+        assert_eq!(step(&mut fixed, 90), step(&mut dynamic, 90));
+        assert_eq!(
+            *dynamic.world().resource::<Picture>(),
+            Picture { scale, adaptive }
+        );
     }
 }
 

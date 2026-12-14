@@ -4,6 +4,23 @@ use crate::State;
 use exact_game_core::{Data, Input, Player, Publication};
 
 pub const OPTIONS: Publication<Preferences> = Publication::named("preferences");
+pub const PICTURE: Publication<Picture> = Publication::named("picture");
+
+/// Web scene budget, independent of the current run and the player's controls.
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub struct Picture {
+    pub scale: u8,
+    pub adaptive: u8,
+}
+
+impl Default for Picture {
+    fn default() -> Self {
+        Self {
+            scale: 100,
+            adaptive: 0,
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 pub struct Preferences {
