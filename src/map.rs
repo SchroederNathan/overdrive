@@ -4,6 +4,7 @@ use super::*;
 
 // A full chart is one overlay quad. Glyphs occupy 32..128.
 const RELIEF: u32 = 128;
+const LIFT: u32 = 129;
 const LABEL_SCALE: f32 = 0.022;
 const ACCENT: [u32; 4] = [0x88F2BE, 0x8BCDF7, 0xFFAA75, 0xCEA9FC];
 const WATER: u32 = 0x2AC2E5;
@@ -164,6 +165,11 @@ impl Hud<'_> {
             let [u, v] = c.pin([x, y]);
             self.mark(u, v, 10., GREEN, 2);
         }
+        for lift in world::spillway::lifts() {
+            let [x, y, _] = lift.plate;
+            let [u, v] = c.pin([x, y]);
+            self.mark(u, v, 18., CYAN, LIFT);
+        }
         if s.horde.remaining() <= 10 {
             for bot in s.horde.bots.iter().filter(|b| b.hp > 0) {
                 let [x, y] = c.pin([bot.x, bot.y]);
@@ -186,16 +192,21 @@ impl Hud<'_> {
 
     fn key(&mut self, c: Chart) {
         let y = c.top + c.side + 26.;
-        let size = 16_f32.min(c.side / 42.);
-        let names = ["COURT", "LAUNCH", "PLAYER", "HOSTILE", "FALLS", "BRIDGE"];
+        let names = [
+            "COURT", "LAUNCH", "PLAYER", "HOSTILE", "FALLS", "LIFT", "BRIDGE",
+        ];
+        let length: f32 = names.iter().map(|name| 1.56 + width(1., name)).sum();
+        let size = 16_f32.min(c.side / (length + 5.));
+        let gap = (c.side - length * size) / names.len() as f32;
+        let mut x = c.left + gap * 0.5 + 0.63 * size;
         for (i, name) in names.into_iter().enumerate() {
-            let x = c.left + 14. + i as f32 * c.side / names.len() as f32;
             match i {
                 0 => self.mark(x, y, 19., GOLD, 6),
                 1 => self.mark(x, y, 12., GREEN, 2),
                 2 => self.mark(x, y, 17., CYAN, 4),
                 3 => self.mark(x, y, 12., RED, 1),
                 4 => self.mark(x, y, 13., WATER, 1),
+                5 => self.mark(x, y, 18., CYAN, LIFT),
                 _ => {
                     self.line([x - 8., y], [x + 8., y], 3., BRIDGE);
                     for u in [x - 8., x + 8.] {
@@ -203,7 +214,8 @@ impl Hud<'_> {
                     }
                 }
             }
-            self.label(x + 16., y - size * 0.5, size, WHITE, name);
+            self.label(x + 0.93 * size, y - size * 0.5, size, WHITE, name);
+            x += 1.56 * size + width(size, name) + gap;
         }
     }
 
@@ -212,12 +224,19 @@ impl Hud<'_> {
         let boss = s.horde.bots.iter().any(|b| b.kind >= 12 && b.hp > 0);
         let objective = mission_title(s, boss);
         let heading = format!("{}   /   {}", DISTRICTS[sector], wave_label(s));
+        let local = if s.in_court() || s.gate > 0 {
+            "THE HOLLOW COURT"
+        } else {
+            let i = world::wards::neighborhood(s.body.x, s.body.y);
+            world::wards::NEIGHBORHOODS[i].name
+        };
         self.shape([x - 4., y - 4., w + 8., h + 8.], INK, 1., 0, 0.);
         self.shape([x, y, w, h], NAVY, 1., 0, 0.);
         self.shape([x, y, w, 5.], GOLD, 1., 0, 0.);
         let col = if compact { w * 0.5 } else { w };
-        self.fit(x + col * 0.5, y + 24., 18., col - 32., GOLD, &heading);
-        self.fit(x + col * 0.5, y + 60., 29., col - 30., WHITE, objective);
+        self.fit(x + col * 0.5, y + 18., 18., col - 32., GOLD, &heading);
+        self.fit(x + col * 0.5, y + 43., 18., col - 32., CYAN, local);
+        self.fit(x + col * 0.5, y + 71., 27., col - 30., WHITE, objective);
         if !compact {
             let story = [
                 "A TITAN ARRIVES EVERY FIVE ROUNDS.",
@@ -229,7 +248,7 @@ impl Hud<'_> {
             for (i, line) in story.into_iter().enumerate() {
                 self.fit(
                     x + col * 0.5,
-                    y + 107. + i as f32 * 24.,
+                    y + 115. + i as f32 * 24.,
                     17.,
                     col - 44.,
                     COOL,
@@ -368,7 +387,7 @@ impl Hud<'_> {
                 16.,
                 w - 36.,
                 COOL,
-                "NEW MODS AFTER EVERY CLEAR.",
+                "RIDE THE LIFTS BEHIND THE FALLS.",
             );
         }
     }
@@ -421,6 +440,30 @@ fn every_walkable_span_marks_both_landings_on_the_printed_chart() {
 }
 
 #[test]
+fn a_lift_pin_marks_the_dry_pressure_plate_at_each_working_spillway() {
+    let mut items = Vec::new();
+    let chart = Chart {
+        left: 36.,
+        top: 54.,
+        side: 555.,
+    };
+    Hud {
+        items: &mut items,
+        scale: 1.,
+        origin: [0.; 2],
+        w: 1200.,
+        h: 900.,
+    }
+    .pins(chart, &State::run(5, 0));
+    for lift in world::spillway::lifts() {
+        let [x, y, _] = lift.plate;
+        let [u, v] = chart.pin([x, y]);
+        let marker = Item::ui(u - 9., v - 9., 18., 18., CYAN, 1., 129, 0.);
+        assert!(items.contains(&marker), "missing lift at {x},{y}");
+    }
+}
+
+#[test]
 fn district_names_keep_bridges_and_launches_visible() {
     let map = Chart {
         left: 36.,
@@ -443,6 +486,10 @@ fn district_names_keep_bridges_and_launches_visible() {
             }
         }
         for &[u, v, _] in world::pads() {
+            check(map.pin([u, v]));
+        }
+        for lift in world::spillway::lifts() {
+            let [u, v, _] = lift.plate;
             check(map.pin([u, v]));
         }
     }

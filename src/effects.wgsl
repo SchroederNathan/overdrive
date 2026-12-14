@@ -451,6 +451,13 @@ fn printLabel(o:Overlay)->vec4f{
     let dist=length(p);
     let taxi=abs(p.x)+abs(p.y);
     if k==128u {return vec4f(chartTerrain(o.uv,pixel),1.);}
+    if k==129u {
+        // Two upward chevrons on a dark backing over the water.
+        let chevron=abs(abs(p.y+.19-.74*abs(p.x))-.29);
+        let mask=max(chevron-.13,abs(p.x)-.58);
+        let edge=max(pixel.x,pixel.y);
+        return vec4f(mix(c,inkColor.rgb,smoothstep(-edge,edge,mask)),1.-smoothstep(1.-edge,1.,dist));
+    }
     if k>=10u && k<=15u {
         let i=k-10u;
         let cell=vec2f(f32(i%3u),f32(i/3u));
