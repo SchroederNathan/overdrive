@@ -19,7 +19,11 @@ fn next_boss(after: u32, kind: u8) -> Option<u32> {
 }
 
 fn court_round(s: &State) -> Option<u32> {
-    if s.in_court() || s.gate != 0 {
+    // The King's live marker occupies the centre of the diamond.
+    let leader = &s.horde.bots[0];
+    if leader.kind == 14 && leader.hp > 0 {
+        None
+    } else if s.in_court() || s.gate != 0 {
         Some(s.wave)
     } else {
         next_boss(s.wave, 14)
@@ -188,9 +192,12 @@ impl Hud<'_> {
             let [u, v] = c.pin([x, y]);
             self.mark(u, v, 18., CYAN, LIFT);
         }
-        if s.horde.remaining() <= 10 {
-            for bot in s.horde.bots.iter().filter(|b| b.hp > 0) {
-                let [x, y] = c.pin([bot.x, bot.y]);
+        let last_ten = s.horde.remaining() <= 10;
+        for bot in s.horde.bots.iter().filter(|b| b.hp > 0) {
+            let [x, y] = c.pin([bot.x, bot.y]);
+            if bot.kind >= 12 {
+                self.titan_blip(bot, [x, y]);
+            } else if last_ten {
                 self.mark(x, y, 14., INK, 1);
                 self.mark(x, y, 10., RED, 1);
             }
@@ -429,6 +436,8 @@ fn the_court_marker_advances_after_the_player_leaves() {
     s.wave = 60;
     s.gate = 1;
     assert_eq!(court_round(&s), Some(60));
+    s.horde.spawn(60, [0.; 3], 1);
+    assert_eq!(court_round(&s), None);
 }
 
 #[test]
@@ -445,6 +454,33 @@ fn the_journal_skips_replaced_bosses_and_never_wraps() {
         );
     }
     assert_eq!(next_boss(u32::MAX, 12), None);
+}
+
+#[test]
+fn the_map_tracks_a_live_titan_before_the_last_ten() {
+    let chart = Chart {
+        left: 0.,
+        top: 0.,
+        side: 600.,
+    };
+    let mut s = State::run(1, 0);
+    s.horde.spawn(20, [0.; 3], 74);
+    let count = |s: &State| {
+        let mut items = Vec::new();
+        Hud {
+            items: &mut items,
+            w: 1600.,
+            h: 900.,
+            scale: 1.,
+            origin: [0.; 2],
+        }
+        .pins(chart, s);
+        items.len()
+    };
+    let crowded = count(&s);
+    s.horde.bots[0].hp = 0;
+    assert!(s.horde.remaining() > 10);
+    assert!(crowded > count(&s));
 }
 
 #[test]
