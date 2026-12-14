@@ -266,8 +266,7 @@ fn a_quick_jump_and_slide_land_even_between_display_refreshes() {
     r.touch(1, Up, 0., 0.);
 }
 
-#[test]
-fn a_held_jump_pulls_over_the_exchange_and_leaves_a_thumb_free_to_slide() {
+fn jump_toward_the_exchange() -> Run {
     let mut r = Run::new();
     r.touch(1, Down, 240., 540.);
     r.touch(1, Move, 240., 426.);
@@ -288,6 +287,34 @@ fn a_held_jump_pulls_over_the_exchange_and_leaves_a_thumb_free_to_slide() {
     r.touch(1, Move, 240., 426.);
     r.run(15);
     r.touch(2, Down, 1715., 403.);
+    r
+}
+
+#[test]
+fn retapping_jump_between_ticks_kicks_off_the_wall_only_after_the_last_finger_lifts() {
+    let mut r = jump_toward_the_exchange();
+    for _ in 0..60 {
+        if r.run(1).body.mode() == "WALL CLIMB" {
+            break;
+        }
+    }
+    assert_eq!(r.state().body.mode(), "WALL CLIMB");
+    r.touch(3, Down, 1715., 403.);
+    r.touch(2, Up, 1715., 403.);
+    assert_eq!(r.run(1).body.mode(), "WALL CLIMB");
+    r.touch(2, Down, 1715., 403.);
+    r.touch(2, Cancel, 1715., 403.);
+    assert_eq!(r.run(1).body.mode(), "WALL CLIMB");
+    r.touch(3, Up, 1715., 403.);
+    r.touch(3, Down, 1715., 403.);
+    let kick = r.run(1).body;
+    assert_ne!(kick.mode(), "WALL CLIMB");
+    assert!(kick.vz > 8. && kick.speed() > 7.);
+}
+
+#[test]
+fn a_held_jump_pulls_over_the_exchange_and_leaves_a_thumb_free_to_slide() {
+    let mut r = jump_toward_the_exchange();
     let mut climbing = 0;
     for _ in 0..60 {
         match r.run(1).body.mode() {

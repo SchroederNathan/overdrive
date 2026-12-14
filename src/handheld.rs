@@ -150,7 +150,8 @@ pub struct Controls {
     panel: Panel,
     overlay: Overlay,
     previous: u16,
-    down: u16,
+    released: u16,
+    taps: u16,
     look: [f32; 2],
     axes: [[f32; 2]; 2],
     tap: Option<Tap>,
@@ -186,7 +187,8 @@ impl Controls {
             panel: Panel::Title,
             overlay,
             previous: 0,
-            down: 0,
+            released: 0,
+            taps: 0,
             look: [0.; 2],
             axes: [[0.; 2]; 2],
             tap: None,
@@ -233,7 +235,7 @@ impl Controls {
 
     fn cancel(&mut self) {
         self.fingers.clear();
-        self.down = 0;
+        self.taps = 0;
         self.look = [0.; 2];
         self.tap = None;
         self.browse = None;
@@ -408,9 +410,6 @@ impl Controls {
             let Some(role) = self.pick(s, at) else {
                 return;
             };
-            if let Role::Aim(Some(b)) = role {
-                self.down |= 1 << b as u16;
-            }
             self.fingers.push(Finger {
                 id,
                 role,
@@ -434,10 +433,25 @@ impl Controls {
             return;
         }
         self.fingers.swap_remove(i);
-        if phase == Phase::Cancel {
-            if let Role::Aim(Some(b)) = f.role {
-                self.down &= !(1 << b as u16);
+        if let Role::Aim(Some(button)) = f.role {
+            // A second thumb can take over the hold. Only the last lift
+            // separates a held action from a fresh press in the same tick.
+            if self
+                .fingers
+                .iter()
+                .any(|f| matches!(f.role, Role::Aim(Some(b)) if b == button))
+            {
+                return;
             }
+            let mask = 1 << button as u16;
+            if self.previous & mask != 0 {
+                self.previous &= !mask;
+                self.released |= mask;
+            } else if phase == Phase::Up {
+                self.taps |= mask;
+            }
+        } else if phase == Phase::Cancel {
+            return;
         } else if let Role::Tap(action) = f.role {
             if !matches!(self.pick(s,at),Some(Role::Tap(other)) if action==other) {
                 return;
@@ -493,7 +507,10 @@ impl Controls {
             let mask = 1 << i;
             let was = self.previous & mask != 0;
             let now = held & mask != 0;
-            let short = self.down & mask != 0;
+            let short = self.taps & mask != 0;
+            if self.released & mask != 0 {
+                out.push(InputKind::Released((*name).into()));
+            }
             if !was && (now || short) {
                 out.push(InputKind::Pressed((*name).into()));
             }
@@ -501,7 +518,8 @@ impl Controls {
                 out.push(InputKind::Released((*name).into()));
             }
         }
-        self.down = 0;
+        self.taps = 0;
+        self.released = 0;
         self.previous = held;
         self.overlay.held = held;
         self.overlay.travel = travel;
