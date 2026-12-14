@@ -59,7 +59,9 @@ impl Search {
                 return;
             }
             let half = exact_game_core::math::sqrt(rest / e2);
-            let near = t.clamp(mid - half, mid + half);
+            // The half-width is positive. Intersect the finite segment
+            // without pulling the runtime clamp panic formatter into Wasm.
+            let near = t.max(mid - half).min(mid + half);
             if !(0. ..=1.).contains(&near) {
                 return;
             }

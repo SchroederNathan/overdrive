@@ -19,7 +19,7 @@ const KICK_GRACE: u8 = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 enum Ascent {
     Ready,
-    Pull(u8),
+    Climbing(u8),
     Spent { pull: u8, grace: u8 },
 }
 
@@ -27,7 +27,7 @@ impl Ascent {
     fn released(self) -> Self {
         match self {
             Self::Ready => Self::Ready,
-            Self::Pull(pull) => Self::Spent {
+            Self::Climbing(pull) => Self::Spent {
                 pull,
                 grace: KICK_GRACE,
             },
@@ -164,14 +164,14 @@ impl Motion {
         self.mantle > 0
     }
     pub(crate) fn climbing(&self) -> bool {
-        matches!(self.ascent, Ascent::Pull(_))
+        matches!(self.ascent, Ascent::Climbing(_))
     }
     /// Saved pull clock and remaining contact weight for the support arm.
     /// The last plant eases away during a vault, kick or early release.
     pub(crate) fn brace(&self) -> Option<(f32, f32)> {
         match self.ascent {
             Ascent::Ready => None,
-            Ascent::Pull(t) => Some((t as f32, 1.)),
+            Ascent::Climbing(t) => Some((t as f32, 1.)),
             Ascent::Spent { grace: 0, .. } => None,
             Ascent::Spent { pull, grace } => Some((
                 pull as f32,
@@ -195,7 +195,7 @@ impl Motion {
 
     pub(crate) fn climb_remaining(&self) -> Option<f32> {
         match self.ascent {
-            Ascent::Pull(t) => Some(1. - t as f32 / CLIMB_TICKS as f32),
+            Ascent::Climbing(t) => Some(1. - t as f32 / CLIMB_TICKS as f32),
             _ => None,
         }
     }
@@ -353,7 +353,7 @@ impl Motion {
                 // Friction bleeds speed, steering turns the existing impulse.
                 let speed = (v.length() - 6.0 * DT).max(0.0);
                 v = (v + wish * (15.0 * DT)).normalize_or_zero() * speed;
-            } else if let Ascent::Pull(tick) = self.ascent {
+            } else if let Ascent::Climbing(tick) = self.ascent {
                 // Steer along the face while maintaining gentle contact.
                 let across = wish - self.wall * wish.dot(self.wall);
                 let tangent = v - self.wall * v.dot(self.wall);
@@ -563,7 +563,7 @@ impl Motion {
         let p = Vec2::new(self.x, self.y);
         let tick = match previous {
             Ascent::Ready => 0,
-            Ascent::Pull(t) => t,
+            Ascent::Climbing(t) => t,
             Ascent::Spent { .. } => CLIMB_TICKS,
         };
         let can_pull = tick < CLIMB_TICKS
@@ -595,7 +595,10 @@ impl Motion {
             if control.jump
                 && self.wall_lock == 0
                 && rise > 0.07
-                && matches!(previous, Ascent::Pull(_) | Ascent::Spent { grace: 1.., .. })
+                && matches!(
+                    previous,
+                    Ascent::Climbing(_) | Ascent::Spent { grace: 1.., .. }
+                )
             {
                 self.wall = normal;
                 return;
@@ -621,7 +624,7 @@ impl Motion {
             }
             if can_pull && rise >= 1.52 && facing && v.dot(normal) < 0.6 {
                 self.wall = normal;
-                self.ascent = Ascent::Pull(tick + 1);
+                self.ascent = Ascent::Climbing(tick + 1);
                 self.jump_buffer = 0;
                 self.short_hop = false;
                 return;
