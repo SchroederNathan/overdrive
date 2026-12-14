@@ -11,6 +11,33 @@ pub(crate) const RADIUS: f32 = 0.32;
 const STEP: f32 = 0.34;
 const EYE: f32 = 1.65;
 pub(crate) const REACH_TICKS: u8 = 18;
+const CLIMB_TICKS: u8 = 36;
+const KICK_GRACE: u8 = 8;
+
+/// A single pull per flight. Releasing leaves a short window to press
+/// jump again and kick off. Only a landing restores the pull.
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+enum Ascent {
+    Ready,
+    Pull(u8),
+    Spent { pull: u8, grace: u8 },
+}
+
+impl Ascent {
+    fn released(self) -> Self {
+        match self {
+            Self::Ready => Self::Ready,
+            Self::Pull(pull) => Self::Spent {
+                pull,
+                grace: KICK_GRACE,
+            },
+            Self::Spent { pull, grace } => Self::Spent {
+                pull,
+                grace: grace.saturating_sub(1),
+            },
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Control {
@@ -61,6 +88,7 @@ pub struct Motion {
     spent_jump: bool,
     short_hop: bool,
     wall: Vec2,
+    ascent: Ascent,
     wall_ticks: u8,
     wall_lock: u8,
     rope: f32,
@@ -100,6 +128,7 @@ impl Default for Motion {
             spent_jump: false,
             short_hop: false,
             wall: Vec2::ZERO,
+            ascent: Ascent::Ready,
             wall_ticks: 0,
             wall_lock: 0,
             rope: 0.0,
@@ -128,6 +157,12 @@ impl Motion {
         self.updraft
             .is_some_and(|site| self.z >= world::spillway::lifts()[site as usize].lip)
     }
+    pub(crate) fn on_wall(&self) -> bool {
+        self.wall != Vec2::ZERO
+    }
+    pub(crate) fn climbing(&self) -> bool {
+        matches!(self.ascent, Ascent::Pull(_))
+    }
     pub fn mode(&self) -> &'static str {
         if self.updraft.is_some() {
             return "UPDRAFT";
@@ -140,6 +175,9 @@ impl Motion {
         }
         if self.dodging() {
             return "DODGE";
+        }
+        if self.climbing() {
+            return "WALL CLIMB";
         }
         if self.wall != Vec2::ZERO {
             return "WALL RUN";
@@ -186,7 +224,8 @@ impl Motion {
             self.detached = false;
         }
         if self.mantle > 0 {
-            self.climb();
+            self.ascent = self.ascent.released();
+            self.mantle_step(control, wish);
             self.camera(right);
             return;
         }
@@ -194,6 +233,7 @@ impl Motion {
             self.spent_jump = false;
             self.coyote = 6;
             self.wall_ticks = 0;
+            self.ascent = Ascent::Ready;
         } else {
             self.coyote = self.coyote.saturating_sub(1);
         }
@@ -217,13 +257,15 @@ impl Motion {
                 self.updraft = None;
             }
         }
-        self.wall = Vec2::ZERO;
-        if !self.grounded && self.tether.is_none() && self.updraft.is_none() && !self.dodging() {
-            self.find_wall(control, forward, wish, v);
-            if self.mantle > 0 {
-                self.camera(right);
-                return;
-            }
+        let pulling = self.climbing();
+        self.find_wall(control, forward, wish, v);
+        if self.mantle > 0 {
+            self.camera(right);
+            return;
+        }
+        if pulling && self.wall == Vec2::ZERO && self.tether.is_none() {
+            // Let go to drop. Do not coast another metre up the face.
+            self.vz = self.vz.min(3.2);
         }
 
         if self.jump_buffer > 0 {
@@ -275,6 +317,18 @@ impl Motion {
                 // Friction bleeds speed, steering turns the existing impulse.
                 let speed = (v.length() - 6.0 * DT).max(0.0);
                 v = (v + wish * (15.0 * DT)).normalize_or_zero() * speed;
+            } else if let Ascent::Pull(tick) = self.ascent {
+                // Steer along the face while maintaining gentle contact.
+                let across = wish - self.wall * wish.dot(self.wall);
+                let tangent = v - self.wall * v.dot(self.wall);
+                v = tangent + (across * 5.6 - tangent) * 0.12 - self.wall * 3.;
+                // Meet the natural jump on the way up, pull hard through
+                // the middle and taper to rest at the limit of the reach.
+                let speed = 8.45 * (1. - crate::arena::ease(tick as f32, 20., CLIMB_TICKS as f32));
+                // The first hand plant arrests a light fall. Late catches
+                // can still gain height without turning into a second jump.
+                self.vz = self.vz.max(-1.8);
+                self.vz += (speed - self.vz).clamp(-1.5, 1.8);
             } else if self.wall != Vec2::ZERO {
                 let tangent = (wish - self.wall * wish.dot(self.wall)).normalize_or_zero();
                 v = tangent * (v.dot(tangent) + DT * 14.0).min(v.length().max(12.0));
@@ -292,7 +346,9 @@ impl Motion {
             }
         }
 
-        let gravity = if self.wall != Vec2::ZERO {
+        let gravity = if self.climbing() {
+            0.
+        } else if self.wall != Vec2::ZERO {
             5.0
         } else if self.tether.is_some() {
             16.0
@@ -457,7 +513,32 @@ impl Motion {
     }
 
     fn find_wall(&mut self, control: Control, forward: Vec2, wish: Vec2, v: Vec2) {
+        self.wall = Vec2::ZERO;
+        let previous = self.ascent;
+        self.ascent = previous.released();
+        if self.grounded
+            || self.tether.is_some()
+            || self.updraft.is_some()
+            || self.dodging()
+            || control.dodge && self.dodge_cooldown == 0
+        {
+            return;
+        }
         let p = Vec2::new(self.x, self.y);
+        let tick = match previous {
+            Ascent::Ready => 0,
+            Ascent::Pull(t) => t,
+            Ascent::Spent { .. } => CLIMB_TICKS,
+        };
+        let can_pull = tick < CLIMB_TICKS
+            && control.jump_held
+            && !control.slide_held
+            && !self.wet
+            && self.wall_lock == 0
+            && control.pitch > -0.8
+            && (tick > 0 || (-6.5..=5.).contains(&self.vz))
+            && (self.jump_buffer == 0
+                || self.coyote == 0 && (!control.air_jump || self.spent_jump));
         let walls = world::nearby(self.x, self.y, RADIUS + 0.24).filter_map(|b| {
             let dx = self.x - b.x;
             let dy = self.y - b.y;
@@ -473,12 +554,17 @@ impl Motion {
         let props = world::fixtures::near(self.x, self.y, RADIUS + 0.24).filter_map(|s| s.face(p));
         for (normal, top) in walls.chain(props) {
             let rise = top - self.z;
-            if (0.07..1.52).contains(&rise)
-                && (control.jump_held || self.vz > 0.0)
-                && control.forward > 0.35
-                && forward.dot(normal) < -0.70
-                && wish.dot(normal) < -0.50
+            let facing =
+                control.forward > 0.35 && forward.dot(normal) < -0.70 && wish.dot(normal) < -0.50;
+            if control.jump
+                && self.wall_lock == 0
+                && rise > 0.07
+                && matches!(previous, Ascent::Pull(_) | Ascent::Spent { grace: 1.., .. })
             {
+                self.wall = normal;
+                return;
+            }
+            if (0.07..1.52).contains(&rise) && facing && (control.jump_held || self.vz > 0.) {
                 // Keep the body outside the face until the feet clear the lip.
                 let destination = Vec2::new(self.x, self.y) - normal * 0.98;
                 if support(destination.x, destination.y) != top
@@ -489,10 +575,18 @@ impl Motion {
                 }
                 self.start = Vec3::new(self.x, self.y, self.z);
                 self.end = Vec3::new(destination.x, destination.y, top);
-                self.mantle = 16;
+                self.mantle = 17;
+                self.mantle_step(control, wish);
                 self.wall = Vec2::ZERO;
                 self.jump_buffer = 0;
                 self.vz = 0.0;
+                self.short_hop = false;
+                return;
+            }
+            if can_pull && rise >= 1.52 && facing && v.dot(normal) < 0.6 {
+                self.wall = normal;
+                self.ascent = Ascent::Pull(tick + 1);
+                self.jump_buffer = 0;
                 self.short_hop = false;
                 return;
             }
@@ -511,20 +605,45 @@ impl Motion {
         }
     }
 
-    fn climb(&mut self) {
+    fn mantle_step(&mut self, control: Control, wish: Vec2) {
         self.mantle -= 1;
         let t = 1.0 - self.mantle as f32 / 16.0;
-        let ease = |k: f32| {
-            let s = k.clamp(0.0, 1.0);
-            s * s * (3.0 - 2.0 * s)
+        let ease = |k| crate::arena::ease(k, 0., 1.);
+        // Come into a high vault with upward speed and come out running.
+        // Keep the feet outside the face until they are clear of the lip.
+        let (up, across) = if matches!(self.ascent, Ascent::Spent { .. }) {
+            let rise = ((17 - self.mantle) as f32 / 10.).min(1.);
+            let run = (1. - self.mantle as f32 / 7.).max(0.);
+            (rise * (1. + rise * (1. - rise)), run * run * (2. - run))
+        } else {
+            (ease(t * 2.), ease(t * 2. - 1.))
         };
-        let progress = self.start + (self.end - self.start) * ease(t * 2.0 - 1.0);
+        let progress = self.start + (self.end - self.start) * across;
         self.x = progress.x;
         self.y = progress.y;
-        self.z = self.start.z + (self.end.z - self.start.z) * ease(t * 2.0);
+        self.z = self.start.z + (self.end.z - self.start.z) * up;
         if self.mantle == 0 {
             self.grounded = true;
             self.z = self.end.z;
+            if matches!(self.ascent, Ascent::Spent { .. }) {
+                // A climb arrives with all forward speed clipped by the
+                // face. Carry the last push onto the roof if still steering.
+                let over = Vec2::new(self.end.x - self.start.x, self.end.y - self.start.y);
+                if wish.dot(over) > 0.35 {
+                    let mut v = wish
+                        * if control.sprint || control.tactical {
+                            8.
+                        } else {
+                            5.6
+                        };
+                    if control.slide_held {
+                        v = self.begin_slide(v);
+                    }
+                    self.vx = v.x;
+                    self.vy = v.y;
+                }
+                self.ascent = Ascent::Ready;
+            }
         }
     }
 
@@ -594,6 +713,7 @@ impl Motion {
             self.vz = 0.0;
             self.grounded = true;
             self.wall = Vec2::ZERO;
+            self.ascent = Ascent::Ready;
         } else {
             self.z = next;
             self.grounded = false;
@@ -897,6 +1017,269 @@ mod tests {
         advance(&mut p, RUN, 2);
         p.step(Control { jump: true, ..RUN });
         assert!(p.vz > 7.0, "coyote jump after stepping off a ledge");
+    }
+
+    const CLIMB: Control = Control {
+        yaw: FRAC_PI_2,
+        jump_held: true,
+        ..RUN
+    };
+
+    #[test]
+    fn wall_climb_flows_from_jump_to_roof_and_survives_restore() {
+        // Cover a standing jump, a running approach at each speed and a
+        // late catch on the descending side of the jump.
+        for (x, speed, sprint, tactical) in [
+            (4.18, 0., false, false),
+            (2.3, 5.6, false, false),
+            (0.8, 9.6, true, false),
+            (-1., 9.6, true, false),
+            (0., 13.2, true, true),
+        ] {
+            let mut p = at(x, 8.);
+            p.vx = speed;
+            let input = Control {
+                sprint,
+                tactical,
+                ..CLIMB
+            };
+            p.step(Control {
+                jump: true,
+                ..input
+            });
+            let mut saved: Option<Motion> = None;
+            let mut pull = 0;
+            let mut vault = 0;
+            for _ in 0..95 {
+                let z = p.z;
+                p.step(input);
+                assert!((p.z - z).abs() < 0.3, "discontinuity at {p:?}");
+                if let Some(copy) = &mut saved {
+                    copy.step(input);
+                    assert_eq!(*copy, p);
+                }
+                if p.mode() == "WALL CLIMB" {
+                    assert!(p.x <= 4.181 && p.x > 3.9);
+                    pull += 1;
+                    if pull == 8 {
+                        saved = Some(data::decode(&data::encode(&p)).unwrap());
+                    }
+                }
+                vault += (p.mode() == "MANTLE") as i32;
+                if p.grounded {
+                    break;
+                }
+            }
+            assert!(
+                (12..=40).contains(&pull) && vault == 16,
+                "approach {x} at {speed}, pull {pull}, vault {vault}, {p:?}"
+            );
+            assert!(p.grounded && p.x > 5. && (p.z - 6.).abs() < 0.001, "{p:?}");
+            assert!(p.vx > 3., "keep moving onto the roof");
+        }
+    }
+
+    #[test]
+    fn wall_climb_runs_out_on_a_cliff_and_recharges_only_on_landing() {
+        let input = Control {
+            jump_held: true,
+            ..RUN
+        };
+        let mut p = at(-14., 29.68);
+        let floor = p.z;
+        for _ in 0..2 {
+            let mut peak = 0_f32;
+            let mut frames = 0;
+            for tick in 0..132 {
+                p.step(Control {
+                    jump: tick == 0,
+                    ..input
+                });
+                peak = peak.max(p.z - floor);
+                frames += (p.mode() == "WALL CLIMB") as u32;
+                if tick > 1 && p.grounded {
+                    break;
+                }
+            }
+            assert!((4.5..5.4).contains(&peak), "rise {peak} on {p:?}");
+            assert!((28..=40).contains(&frames));
+            assert!(p.grounded && (p.z - floor).abs() < 0.02);
+        }
+    }
+
+    #[test]
+    fn wall_climb_requires_intent_and_preserves_the_short_hop() {
+        for input in [
+            Control {
+                jump_held: false,
+                ..CLIMB
+            },
+            Control {
+                forward: 0.,
+                ..CLIMB
+            },
+            Control {
+                yaw: 0.,
+                side: 1.,
+                forward: 0.,
+                ..CLIMB
+            },
+            Control {
+                slide_held: true,
+                ..CLIMB
+            },
+            Control {
+                pitch: -1.2,
+                ..CLIMB
+            },
+        ] {
+            let mut p = at(4.18, 8.);
+            for tick in 0..65 {
+                p.step(Control {
+                    jump: tick == 0,
+                    ..input
+                });
+                assert_ne!(p.mode(), "WALL CLIMB");
+                assert!(p.z < 1.6);
+            }
+            assert!(p.grounded);
+        }
+    }
+
+    #[test]
+    fn wall_climb_can_drop_kick_dash_or_hook_without_a_second_free_climb() {
+        let mut up = at(4.18, 8.);
+        up.step(Control {
+            jump: true,
+            ..CLIMB
+        });
+        advance(&mut up, CLIMB, 22);
+        assert_eq!(up.mode(), "WALL CLIMB");
+        for cancel in [
+            Control {
+                jump_held: false,
+                ..CLIMB
+            },
+            Control {
+                forward: 0.,
+                ..CLIMB
+            },
+            Control {
+                yaw: -FRAC_PI_2,
+                ..CLIMB
+            },
+            Control {
+                slide_held: true,
+                ..CLIMB
+            },
+        ] {
+            let mut drop = up;
+            drop.step(cancel);
+            assert_eq!(drop.mode(), "AIR");
+            for _ in 0..32 {
+                drop.step(CLIMB);
+                assert_ne!(drop.mode(), "WALL CLIMB");
+                assert!(drop.z < up.z + 0.4);
+            }
+        }
+        let mut kick = up;
+        advance(
+            &mut kick,
+            Control {
+                jump_held: false,
+                ..CLIMB
+            },
+            4,
+        );
+        kick.step(Control {
+            jump: true,
+            air_jump: true,
+            ..CLIMB
+        });
+        assert!(
+            kick.vx < -6. && kick.vz > 8. && !kick.spent_jump,
+            "{kick:?}"
+        );
+        let mut dash = up;
+        dash.step(Control {
+            dodge: true,
+            yaw: 0.,
+            ..CLIMB
+        });
+        assert!(dash.dodging() && dash.vy > 16.);
+        let mut swing = up;
+        swing.step(Control {
+            grapple: true,
+            yaw: -0.55,
+            pitch: 0.38,
+            ..CLIMB
+        });
+        assert_eq!(swing.mode(), "GRAPPLE", "{swing:?}");
+    }
+
+    #[test]
+    fn turning_in_from_a_wall_run_allows_one_climb_and_a_fresh_air_jump() {
+        let mut p = at(4.1, 6.);
+        advance(&mut p, RUN, 15);
+        p.step(Control {
+            jump: true,
+            jump_held: true,
+            ..RUN
+        });
+        advance(
+            &mut p,
+            Control {
+                jump_held: true,
+                ..RUN
+            },
+            8,
+        );
+        assert_eq!(p.mode(), "WALL RUN");
+        advance(&mut p, CLIMB, 8);
+        assert_eq!(p.mode(), "WALL CLIMB");
+        let release = Control {
+            forward: 0.,
+            ..Control::default()
+        };
+        advance(&mut p, release, 10);
+        p.step(Control {
+            jump: true,
+            jump_held: true,
+            air_jump: true,
+            ..release
+        });
+        assert!(p.spent_jump && p.vz > 8. && !p.on_wall());
+        for _ in 0..52 {
+            p.step(CLIMB);
+            assert!(!p.climbing());
+            if p.grounded {
+                break;
+            }
+        }
+    }
+
+    #[test]
+    fn wall_climb_does_not_cancel_a_fast_fall_launch_or_swing() {
+        for vz in [-24., -9., 14., 23.] {
+            let mut p = at(4.18, 8.);
+            p.z = 2.;
+            p.grounded = false;
+            p.vz = vz;
+            p.step(CLIMB);
+            assert_eq!(p.mode(), "AIR", "{p:?}");
+            assert!((p.vz - (vz - 26. * DT)).abs() < 0.001);
+        }
+        let mut p = at(4.18, 8.);
+        p.z = 2.;
+        p.grounded = false;
+        p.tether = world::anchor(p.x, p.y, p.eye(), [-14., 22., 9.]);
+        assert!(p.tether.is_some());
+        p.rope = 28.;
+        p.step(Control {
+            grapple: true,
+            ..CLIMB
+        });
+        assert_eq!(p.mode(), "GRAPPLE");
     }
 
     #[test]

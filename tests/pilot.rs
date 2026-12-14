@@ -673,6 +673,48 @@ fn shop_on_a_ledge_equips_a_purchase_and_cannot_duplicate_ammo() {
 }
 
 #[test]
+fn wall_climb_from_a_sprint_into_a_rooftop_slide_counts_three_distinct_moves() {
+    let mut p = Pilot::start();
+    p.hold(&["KeyW", "ShiftLeft"], 54);
+    for _ in 0..16 {
+        let facing = p.face([20., 8.5, 8.]);
+        p.frame(&[]);
+        if facing {
+            break;
+        }
+    }
+    p.hold(&["KeyW", "ShiftLeft"], 15);
+    let mut climbed = false;
+    let mut vaulted = false;
+    for _ in 0..78 {
+        if vaulted {
+            p.frame(&["KeyW", "ShiftLeft", "KeyC"]);
+        } else {
+            p.frame(&["KeyW", "ShiftLeft", "Space"]);
+        }
+        let s = p.state();
+        if s.body.mode() == "WALL CLIMB" {
+            climbed = true;
+            assert_eq!(s.drive.links(), 2);
+        }
+        if s.body.mode() == "MANTLE" {
+            assert!(climbed && s.drive.active > 0);
+            vaulted = true;
+        }
+        if vaulted && s.body.grounded {
+            break;
+        }
+    }
+    let s = p.state();
+    assert!(climbed && vaulted && s.body.grounded, "{:?}", s.body);
+    assert_eq!(s.body.mode(), "SLIDE");
+    assert!((s.body.z - 6.).abs() < 0.001 && s.body.vx > 11.);
+    p.hold(&["KeyW", "KeyC"], 8);
+    p.check_replay();
+    p.record_replay("climb");
+}
+
+#[test]
 fn wall_kick_and_launch_plate_lift_the_player() {
     let mut p = Pilot::start();
     // Release early enough to coast alongside the wall as we turn north.

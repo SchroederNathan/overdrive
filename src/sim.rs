@@ -358,7 +358,9 @@ impl State {
         arena::confine(&mut self.body, court);
         let p = self.body;
         let speed = p.speed();
-        let travel = if p.grounded || p.mode() == "WALL RUN" {
+        let travel = if p.climbing() {
+            p.vz.max(0.)
+        } else if p.grounded || p.mode() == "WALL RUN" {
             speed.min(12.)
         } else {
             0.

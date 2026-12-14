@@ -20,6 +20,31 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "a held jump climbs the Bath Exchange face and rolls over its six-metre lip",
+        |_| {
+            use rogue_shooter_exact::motion::{Control, Motion};
+            let mut p = Motion::default();
+            p.x = 4.18;
+            p.y = 8.;
+            let mut seen = [false; 2];
+            for t in 0..68 {
+                p.step(Control {
+                    yaw: FRAC_PI_2,
+                    forward: 1.,
+                    jump: t == 0,
+                    jump_held: true,
+                    ..Control::default()
+                });
+                seen[0] |= p.mode() == "WALL CLIMB";
+                seen[1] |= p.mode() == "MANTLE";
+            }
+            ConditionValue::new(
+                seen == [true, true] && p.grounded && (p.z - 6.).abs() < 0.01 && p.x > 5.,
+                format!("climb and mantle {seen:?}, landed at {:.2}, {:.2}", p.x, p.z),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "a near miss catches the Bath Exchange roof without pulling an open-sky cast down",
         |_| {
             use rogue_shooter_exact::motion::{Control, Motion};

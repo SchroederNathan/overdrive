@@ -64,7 +64,8 @@ impl State {
             DODGE
         } else if p.mode() == "MANTLE" && prev.mode() != "MANTLE" {
             VAULT
-        } else if p.mode() == "WALL RUN" && prev.mode() != "WALL RUN" {
+        } else if p.on_wall() && !prev.on_wall() {
+            // Turning into a climbing pull during a wall run is one link.
             WALL
         } else if self.events & 1 != 0 && p.tether.is_none() {
             if p.vz > 20. {
