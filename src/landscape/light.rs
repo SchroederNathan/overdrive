@@ -123,11 +123,13 @@ impl Atlas {
         );
     }
 
+    #[inline(always)]
     fn projected(&mut self, a: Projection, b: Projection, c: Projection, color: u8) {
         self.raster::<true>(a.sun, b.sun, c.sun, color);
         self.raster::<false>(a.top, b.top, c.top, color);
     }
 
+    #[inline(always)]
     fn raster<const SUN: bool>(&mut self, a: Vec3, b: Vec3, c: Vec3, color: u8) {
         let u = b - a;
         let v = c - a;
@@ -135,11 +137,26 @@ impl Atlas {
         if det.abs() < 0.037 {
             return;
         }
-        let x0 = a.x.min(b.x).min(c.x).ceil() as usize;
-        let y0 = a.y.min(b.y).min(c.y).ceil() as usize;
-        let x1 = (a.x.max(b.x).max(c.x).floor() as usize).min(SIDE - 1);
-        let y1 = (a.y.max(b.y).max(c.y).floor() as usize).min(SIDE - 1);
-        if x1 < x0 || y1 < y0 {
+        // Most leaf tips fit between two texel centers. Reject those in
+        // float space before the four saturating integer conversions. All
+        // projected coordinates come from finite terrain and mesh data.
+        let lo = |a: f32, b: f32| if a < b { a } else { b };
+        let hi = |a: f32, b: f32| if a > b { a } else { b };
+        let x0 = lo(lo(a.x, b.x), c.x).ceil();
+        let x1 = hi(hi(a.x, b.x), c.x);
+        if x0 > x1 {
+            return;
+        }
+        let y0 = lo(lo(a.y, b.y), c.y).ceil();
+        let y1 = hi(hi(a.y, b.y), c.y);
+        if y0 > y1 {
+            return;
+        }
+        let x0 = x0 as usize;
+        let x1 = (x1 as usize).min(SIDE - 1);
+        let y0 = y0 as usize;
+        let y1 = (y1 as usize).min(SIDE - 1);
+        if x0 > x1 || y0 > y1 {
             return;
         }
         let inv = det.recip();
@@ -149,8 +166,12 @@ impl Atlas {
             let dy = y as f32 - a.y;
             let mut m = (dx * v.y - dy * v.x) * inv;
             let mut n = (dy * u.x - dx * u.y) * inv;
-            for cell in &mut self.pixels[y * SIDE + x0..=y * SIDE + x1] {
-                if m >= -0.0001 && n >= -0.0001 && m + n <= 1.0001 {
+            let first = y * SIDE + x0;
+            let end = y * SIDE + x1;
+            for cell in &mut self.pixels[first..end + 1] {
+                // Evaluate all edges together. On the two projected grids
+                // the subpixel triangles alternate between taken and missed.
+                if (m >= -0.0001) & (n >= -0.0001) & (m + n <= 1.0001) {
                     let z = a.z + u.z * m + v.z * n;
                     if SUN {
                         let depth = ((z + 96.) * 192. + 0.5) as u16;
