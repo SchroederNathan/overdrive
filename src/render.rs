@@ -3,6 +3,7 @@ mod air;
 mod cast;
 mod contact;
 mod fall;
+mod occlusion;
 mod reactions;
 mod rig;
 use crate::{Scene, State};
@@ -287,6 +288,7 @@ struct Ink {
     opening: bool,
     art: Option<Art>,
     scenery: &'static [landscape::Decor],
+    screens: occlusion::Screens,
     sources: Vec<air::Source>,
     slots: bool,
     batches: Vec<Batch>,
@@ -678,6 +680,8 @@ impl Ink {
         }
         let visible = view_test(&s, aspect);
         let court = s.in_court() || s.gate >= 22;
+        self.screens.update(&s, aspect, court, &visible);
+        let eye = p.eye();
         for d in self.scenery {
             let i = d.item;
             // The sealed walls occlude the entire lower basin from the court.
@@ -699,6 +703,13 @@ impl Ink {
                 continue;
             }
             if !visible(i, r) {
+                continue;
+            }
+            // Keep local contact shadows and beams with moving endpoints.
+            if dist > 66. * 66.
+                && !matches!(d.id, 24 | 30 | 31 | 35 | 42..=47 | 55 | 80 | 88 | 90..=95 | 118..=121)
+                && self.screens.hidden(x, y, i.0[2] - eye, r)
+            {
                 continue;
             }
             let id = match d.id {
@@ -753,7 +764,9 @@ impl Ink {
             };
             sorted[id].retain(|t| {
                 let r = t.0[4].max(t.0[6]) * bound + 0.16;
-                visible(*t, r)
+                let (x, y) = (t.0[0] - p.x, t.0[1] - p.y);
+                let local_shadow = x * x + y * y <= 66. * 66. && !matches!(id, 42..=44 | 46);
+                visible(*t, r) && (local_shadow || !self.screens.hidden(x, y, t.0[2] - eye, r))
             });
         }
         self.cast.gather(&s, sorted, &visible);
