@@ -117,22 +117,19 @@ pub fn register(reg: Registration) -> Registration {
     reg.list(exact_game_audio::list())
 }
 
-/// All transients, including reload contacts, take their volume from one
-/// snapshot. Muting doesn't change event bits, timers or the music balance.
+/// This is the authored mix. Each host applies the listener's master volume
+/// once to the final signal so changing it also affects queued samples.
 pub(crate) struct Mix<'w> {
     world: &'w World,
-    level: f32,
 }
 impl<'w> Mix<'w> {
-    pub(crate) fn new(world: &'w World, level: f32) -> Self {
-        Self { world, level }
+    pub(crate) fn new(world: &'w World) -> Self {
+        Self { world }
     }
     fn play(&self, sound: &str, gain: f32, pitch: f32) {
-        if self.level > 0. {
-            play(self.world, SoundId::named(sound))
-                .gain(Gain::new(self.level * gain))
-                .pitch(Pitch::new(pitch));
-        }
+        play(self.world, SoundId::named(sound))
+            .gain(Gain::new(gain))
+            .pitch(Pitch::new(pitch));
     }
 
     /// Death advances only the fall clock. A quick restart cancels the second impact.
@@ -202,17 +199,16 @@ impl<'w> Mix<'w> {
 
 pub fn present(p: &mut Present, s: &crate::State) {
     p.global(|out| {
-        let master = s.prefs.volume();
         let wind = if s.health == 0 {
             1. - s.hurt.min(18) as f32 / 18.
         } else {
             1.
         };
         out.instance(AMBIENT)
-            .look(Voice::new(SoundId::named(AMBIENT)).gain(master * wind));
+            .look(Voice::new(SoundId::named(AMBIENT)).gain(wind));
         for (name, gain) in score::parts(s) {
             out.instance(name)
-                .look(Voice::new(SoundId::named(name)).gain(master * gain));
+                .look(Voice::new(SoundId::named(name)).gain(gain));
         }
     });
 }
@@ -267,9 +263,9 @@ mod tests {
         fn tick(w: &mut World, _: &Input, args: &Self) {
             if w.tick().0 == 0 || (args.combat && w.tick().0.is_multiple_of(7)) {
                 if args.combat {
-                    Mix::new(w, 1.).tick(true, true, 0, &crate::State::default());
+                    Mix::new(w).tick(true, true, 0, &crate::State::default());
                 }
-                Mix::new(w, 1.).events(args.flags, if args.wade { "WADE" } else { "SPRINT" });
+                Mix::new(w).events(args.flags, if args.wade { "WADE" } else { "SPRINT" });
             }
         }
 

@@ -124,7 +124,24 @@ const env = {
   ResizeObserver: class { observe() {} disconnect() {} },
   matchMedia: query => query === '(pointer: coarse)' ? coarse : new EventTarget(),
 };
-env.open = compile(read('dist/host.mjs'), env, 'open');
+// The GPU fixture has no audio device. Give the generated host an asynchronous
+// output so an early resume, even one microtask early, is visible here.
+const output = [];
+const open = compile(read('dist/host.mjs'), env, 'open');
+env.open = async (...args) => {
+  const host = await open(...args);
+  const clock = host.clock;
+  host.clock = value => {
+    output.push(value);
+    return clock(value);
+  };
+  host.volume = async (bus, level) => {
+    assert.equal(bus, 'master');
+    await Promise.resolve();
+    output.push(level);
+  };
+  return host;
+};
 const screenChanged = compile(script, env, 'screenChanged');
 await turns();
 const game = await window.game;
@@ -159,6 +176,8 @@ click('#play');
 assert.equal(document.pointerLockElement, canvas);
 assert.equal($('#menu').hidden, true);
 assert(!devices().some(e => e.name === 'Button'), 'the opening click cannot fire');
+await turns();
+assert.deepEqual(output, [1000, 'live']);
 await game.barrier();
 assert.equal(worker.frames.size, 1, 'the live clock schedules the next frame');
 assert.deepEqual(pictures(), [[100, 1]]);
@@ -226,6 +245,8 @@ assert.equal($('#adaptive').checked, false);
 assert.equal(JSON.parse(store.get('overslop.preferences')).master, 55);
 key('Escape');
 click('#play');
+await turns();
+assert.deepEqual(output.slice(-3), ['held', 0, 'live'], 'mute queued samples before resuming');
 await game.barrier();
 const config = sent.filter(m => m.kind?.name === 'Message').at(-1);
 assert.equal(config.kind[0].topic, 'preferences');
@@ -234,6 +255,9 @@ slowFrames(75);
 assert.deepEqual(pictures(), [[100, 1], [80, 1], [80, 0]], 'manual scaling ignores late pulses');
 document.exitPointerLock();
 assert.deepEqual(clocks(), ['live', 'held', 'live', 'held']);
+$('#settings').onclick();
+$('#muted').checked = false;
+$('#apply').onclick();
 canvas.requestPointerLock = () => Promise.reject(Error('denied'));
 click('#play');
 await turns();
@@ -242,6 +266,8 @@ assert.equal($('#keyboard').hidden, false);
 click('#keyboard');
 assert.equal(document.pointerLockElement, null);
 assert.equal($('#menu').hidden, true);
+await turns();
+assert.deepEqual(output.slice(-3), ['held', 550, 'live'], 'restore the selected volume');
 key('KeyP');
 canvas.requestPointerLock = grant;
 click('#play');

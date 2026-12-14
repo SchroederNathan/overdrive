@@ -99,7 +99,7 @@ impl Game for TheGame {
         };
         let (shot, hit) = w.resource_mut::<State>().step(input);
         let s = *w.resource::<State>();
-        let mix = audio::Mix::new(w, s.prefs.volume());
+        let mix = audio::Mix::new(w);
         if s.health == 0 {
             mix.fall(s.hurt);
             return;

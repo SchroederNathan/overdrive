@@ -4,6 +4,85 @@
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]
+mod output {
+    use exact_game_audio::BusId;
+    use exact_game_core::Sim;
+    use exact_game_native::{Consume, Consumer, Wake};
+    use exact_game_web::Unread;
+    use rogue_shooter_exact::State;
+
+    /// The device owns already mixed audio. Update it before handing it any
+    /// new cues so a change also affects sounds that started before Pause.
+    pub struct Output(pub Consumer);
+
+    impl Consume for Output {
+        fn take(&mut self, sim: &Sim, unread: Unread<'_>) -> Option<String> {
+            let prefs = sim.world().resource::<State>().prefs;
+            let level = if prefs.muted == 0 {
+                u16::from(prefs.master) * 10
+            } else {
+                0
+            };
+            self.0.volume(BusId::MASTER.0, level);
+            self.0.take(sim, unread)
+        }
+
+        fn suspend(&mut self, on: bool) {
+            self.0.suspend(on);
+        }
+
+        fn wake_by(&mut self, wake: Wake) {
+            self.0.wake_by(wake);
+        }
+
+        fn finish(&mut self) -> Option<String> {
+            self.0.finish()
+        }
+    }
+
+    #[test]
+    fn the_desktop_device_receives_the_level_before_each_batch() {
+        use rogue_shooter_exact::{preferences::Preferences, Args, TheGame, IDENTITY, SEED};
+        struct Device(Option<u16>);
+        impl Consume for Device {
+            fn volume(&mut self, bus: u64, level: u16) {
+                assert_eq!(bus, BusId::MASTER.0);
+                self.0 = Some(level);
+            }
+            fn take(&mut self, _: &Sim, _: Unread<'_>) -> Option<String> {
+                self.0.take().map(|n| n.to_string())
+            }
+            fn suspend(&mut self, _: bool) {}
+            fn finish(&mut self) -> Option<String> {
+                None
+            }
+        }
+        let mut output = Output(Box::new(Device(None)));
+        let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+        let empty = Unread {
+            lost: 0,
+            entries: &[],
+            history: 0,
+        };
+        for (master, muted, expected) in
+            [(100, 0, "1000"), (35, 1, "0"), (35, 0, "350"), (0, 0, "0")]
+        {
+            sim.send(
+                "preferences",
+                Preferences {
+                    master,
+                    muted,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            sim.step(1);
+            assert_eq!(output.take(&sim, empty).as_deref(), Some(expected));
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn main() -> std::process::ExitCode {
     use exact_game_native::{run, Options, Start};
     use exact_game_web::WebGame;
@@ -23,7 +102,11 @@ fn main() -> std::process::ExitCode {
         .seed(SEED)
         .producers(<TheGame as WebGame>::producers)
         .consumer(|run, reader| {
-            exact_game_native_sound::consumer(&rogue_shooter_exact::audio::sounds(), run, reader)
+            Box::new(output::Output(exact_game_native_sound::consumer(
+                &rogue_shooter_exact::audio::sounds(),
+                run,
+                reader,
+            )))
         });
     run::<TheGame>(Options {
         title: "OVERSLOP",

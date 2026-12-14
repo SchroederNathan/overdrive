@@ -441,6 +441,7 @@ import { SceneBudget } from './web/quality.mjs';
 const $ = selector => document.querySelector(selector);
 const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
 let game, playing = false, requesting = false, started = false, failed = false;
+let outputReady;
 let keyboardOnly = false;
 const coarse = matchMedia('(pointer: coarse)');
 // The host applies the scale after clamping devicePixelRatio. Budget for
@@ -701,11 +702,22 @@ function settings(visible) {
 $('#settings').onclick = () => settings(true);
 $('#cancel').onclick = () => settings(false);
 $('#defaults').onclick = () => populate(defaults);
+function applyVolume() {
+  if (!game?.volume) return;
+  // Change the output while the menu is open. This also covers impact
+  // tails and other samples mixed before the player paused.
+  const request = game.volume('master', config.muted ? 0 : config.master * 10)
+    .catch(error).finally(() => {
+      if (outputReady === request) outputReady = undefined;
+    });
+  outputReady = request;
+}
 $('#apply').onclick = () => {
   const prior = config;
   config = Object.fromEntries(Object.keys(defaults).map(key =>
     [key, Number(toggle(key) ? field(key).checked : field(key).value)]));
   try { localStorage.setItem(prefKey, JSON.stringify(config)); } catch {}
+  if (prior.master !== config.master || prior.muted !== config.muted) applyVolume();
   hookLabel();
   settings(false);
   if (prior.resolution !== config.resolution || prior.adaptive !== config.adaptive) {
@@ -726,6 +738,7 @@ function pause(reason) {
   playing = requesting = false;
   budget.reset();
   if (wasPlaying) game.clock('held').catch(error);
+  game.suspend(true).catch(error);
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   menu.hidden = false;
@@ -752,9 +765,15 @@ function run() {
   game.clock('live').catch(error);
 }
 
-function begin(event) {
+async function begin(event) {
   if (failed) return location.reload();
   if (!game || playing || requesting) return;
+  requesting = true;
+  if (outputReady) await outputReady;
+  if (!requesting || failed) return;
+  // The host cannot take the pointer while suspended. Keep the clock held
+  // until it grants capture, including after a denied request.
+  game.suspend(false).catch(error);
   keyboardOnly = event.target === $('#keyboard');
   if (keyboardOnly) return run();
   if ((event.pointerType || lastDevice) !== 'mouse') {
@@ -763,7 +782,6 @@ function begin(event) {
   }
   // Ask within the user gesture, but leave the clock held until the browser
   // actually grants capture. The opening click never reaches the weapon.
-  requesting = true;
   notice.hidden = true;
   canvas.focus({ preventScroll: true });
   game.grabPointer();
@@ -809,6 +827,7 @@ window.game = open(canvas, {
   onError: error,
 }).then(host => {
   game = host;
+  applyVolume();
   document.addEventListener('pointerlockchange', () => {
     if (requesting && document.pointerLockElement === canvas) run();
   });

@@ -647,6 +647,35 @@ fn tap(sim: &mut Sim, action: &str) -> State {
 }
 
 #[test]
+fn listener_volume_leaves_the_cues_at_their_authored_levels() {
+    use exact_game_audio::Commands;
+    use exact_game_core::{Delivery, Policy};
+    use rogue_shooter_exact::preferences::Preferences;
+    let cues = |master, muted| {
+        let mut sim = game();
+        let mut delivery = Delivery::new(sim.lifetime());
+        sim.send(
+            "preferences",
+            Preferences {
+                master,
+                muted,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        tap(&mut sim, "punch");
+        step(&mut sim, 30);
+        tap(&mut sim, "fire");
+        Commands::from_delivery(&sim.deliver(&mut delivery, Policy::Live).unwrap())
+    };
+    let original = cues(100, 0);
+    assert!(original.len() >= 2);
+    assert_eq!(original, cues(35, 0));
+    assert_eq!(original, cues(55, 1));
+    assert_eq!(original, cues(0, 0));
+}
+
+#[test]
 fn reload_audio_follows_the_hands_and_peaks_on_the_refill_frame() {
     use exact_game_audio::{Commands, Mixer, Rendered, Stream};
     use exact_game_core::{Delivery, Policy};

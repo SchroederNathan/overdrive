@@ -495,3 +495,51 @@ fn master_volume_scales_stereo_including_ambience_music_and_transients() {
         assert!(silent.iter().all(|&s| s == 0.));
     }
 }
+
+#[test]
+fn changing_volume_during_a_pause_scales_an_existing_sound_once() {
+    use crate::play::Play;
+    let mut reference = Play::new(0, [1800, 900], Default::default()).unwrap();
+    let mut adjusted = Play::new(0, [1800, 900], Default::default()).unwrap();
+    let tap = |game: &mut Play, at| {
+        game.touch(1, Down, at);
+        game.touch(1, Up, at);
+    };
+    for tick in 0..26 {
+        for game in [&mut reference, &mut adjusted] {
+            match tick {
+                0 => tap(game, [900., 640.]),
+                4 => tap(game, [1572., 525.]),
+                6 => tap(game, [1500., 58.]),
+                7 => tap(game, [900., 645.]),
+                15 => tap(game, [1210., 795.]),
+                _ => {}
+            }
+        }
+        match tick {
+            8 | 9 => tap(&mut adjusted, [580., 561.]),
+            10 => tap(&mut adjusted, [1220., 626.]),
+            13 => tap(&mut adjusted, [580., 626.]),
+            _ => {}
+        }
+        let level = match tick {
+            0..=7 => 1.,
+            8 => 0.95,
+            10..=12 => 0.,
+            _ => 0.90,
+        };
+        let full = reference.tick().unwrap();
+        let samples = adjusted.tick().unwrap();
+        assert_eq!(samples.len(), full.len());
+        assert!(full.iter().any(|s| s.abs() > 0.001), "no audio at {tick}");
+        assert!(
+            samples
+                .iter()
+                .zip(full)
+                .all(|(a, b)| (*a - level * *b).abs() < 1e-6),
+            "wrong level at {tick}"
+        );
+    }
+    assert_eq!(adjusted.state().prefs.master, 90);
+    assert_eq!(adjusted.state().shots, 1);
+}
