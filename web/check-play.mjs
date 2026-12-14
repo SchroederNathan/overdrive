@@ -80,7 +80,7 @@ const browser = await playwright.chromium.launch({
   executablePath: executable, chromiumSandbox: !chromiumSandboxArgs().length,
   args: ['--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required'] });
 try {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
     const file = resolve(root, '.' + (url.pathname === '/' ? '/index.html' : url.pathname));
@@ -141,6 +141,8 @@ try {
   assert.deepEqual(hud, [[[2560, 1440, 1], undefined]]);
   assert.equal(await page.locator('#renderSize').textContent(), scenes.at(-1)[0].slice(0, 2).join(' × '));
 
+  assert.equal(await page.locator('#motion').inputValue(), '0', 'honor reduced motion on first play');
+  await slider('#motion', 100);
   await page.locator('#adaptive').uncheck();
   await slider('#resolution', 75);
   await slider('#master', 35);
@@ -168,6 +170,7 @@ try {
   await page.reload();
   await ready();
   await page.locator('#settings').click();
+  assert.equal(await page.locator('#motion').inputValue(), '100', 'preserve an explicit camera setting');
   assert.equal(await page.locator('#master').inputValue(), '65');
   assert(await page.locator('#muted').isChecked());
   await page.locator('#cancel').click();

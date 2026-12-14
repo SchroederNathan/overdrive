@@ -634,7 +634,8 @@ function error(reason) {
 }
 
 const prefKey = 'overslop.preferences';
-const defaults = { fov: 78, detail: 1, shadows: 1, motion: 100, sensitivity: 100, invert: 0, music: 100, hook: 0, master: 100, muted: 0, resolution: 100, adaptive: 1 };
+const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 100;
+const defaults = { fov: 78, detail: 1, shadows: 1, motion, sensitivity: 100, invert: 0, music: 100, hook: 0, master: 100, muted: 0, resolution: 100, adaptive: 1 };
 const sliders = ['fov', 'resolution', 'motion', 'sensitivity', 'master', 'music'];
 const field = key => $(key === 'hook' ? '#hookKey' : '#' + key);
 const toggle = key => key === 'shadows' || key === 'invert' || key === 'muted' || key === 'adaptive';
