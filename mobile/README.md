@@ -11,10 +11,10 @@ Play in landscape. Drag anywhere on the left to place the movement stick. Push f
 | Touch | Action |
 | --- | --- |
 | Fire | Hold to keep firing. Tap the ammo counter to reload. |
-| Up chevrons | Jump, climb or kick off a wall. |
+| Up chevrons | Tap to jump. Hold while moving into a wall to climb. Release and tap again to kick off. |
 | Right chevrons | Dodge, including midair. |
 | Slide | Hold before landing to slide on contact. |
-| Hook | Hold to swing. Release to coast or jump to launch. |
+| Hook | Hold to swing. A cyan diamond marks an assisted catch near an edge. Release to coast or jump to launch. |
 | Lightning | Open Powers, then cast the equipped power. |
 | Opposing arrows | Open Arsenal, then cycle your equipment. |
 | Build | Pause the run and tap a card to buy, upgrade or equip it. |

@@ -39,7 +39,7 @@ uv run video/daybreak/sound.py
 uv run video/daybreak/finish.py
 ```
 
-The pilot should reach round 31 at tick 14,487 with hash `2f63c424167c9382`. If the simulation changes, check the boss timings before updating the guard in [takes.py](takes.py). To recapture selected shots, append their names, for example `uv run video/daybreak/takes.py headgate swing`. Then rerun the mix and finish steps. Use `finish.py --reuse-card` to keep the previous recording of Titan Gate.
+The [original Daybreak checkout](https://github.com/SchroederNathan/overslop/tree/6ab6f346f496ee0fbc01dcac8df85f4d60c9e7f1) reaches round 31 at tick 14,487 with hash `2f63c424167c9382`. Use that revision for this cut. Later traversal changes affect the saved state and replay hash. Check the boss timings before updating the guard in [takes.py](takes.py) for a new edit. To recapture selected shots, append their names, for example `uv run video/daybreak/takes.py headgate swing`. Then rerun the mix and finish steps. Use `finish.py --reuse-card` to keep the previous recording of Titan Gate.
 
 Intermediate recordings live under `target/daybreak/out`. The compositor checks the 1,890 frames, BT.709 color tags and stereo track duration before replacing `target/daybreak/OVERSLOP-Daybreak.mp4`.
 

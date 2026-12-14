@@ -16,9 +16,9 @@ Select **Play** in a WebGPU browser with hardware acceleration enabled. You star
 
 The first nine machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
-Your grapple works from the first jump. Aim at a surface more than 2 m away and within **88 m**. When the center dot turns cyan, hold **E** to swing. Try a bridge deck, tree trunk or the top of a wall. Steer through the swing and release to keep your speed, or jump to launch. A miss reels the line back into your glove.
+Your grapple works from the first jump. Aim at a surface more than 2 m away and within **88 m**. When the center dot turns cyan, hold **E** to swing. A direct hit always takes priority. Aim just past an edge and a hollow cyan diamond shows the nearby surface the line will catch. This works on bridge cables and moving airships, too. An open-sky cast reels back into the glove. Release and press again to try another target. Steer through a swing and release to coast, or jump to launch.
 
-Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. To climb a ledge, face it squarely and hold **W + Space**.
+Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wall to run across it, then jump again to kick away. For a short **wall climb**, face the wall and hold **W + Space** through your jump. The cyan bar by your speed shows how much lift is left. You get one pull of up to 0.6 seconds before you need to land. Release to drop, tap jump again to kick away, or keep holding to mantle a reachable lip. Try the six-metre roof at the Bath Exchange.
 
 ### Find your bearings
 
@@ -41,7 +41,7 @@ Press **M** to open the [basin map](docs/map.jpg). The four district names are o
 
 Sprint forward, **slide (C)**, **jump (Space)** while you still have speed, then **dodge (Q)** in midair. The three marks above your health fill as you link different moves. Each new move gives you two seconds to add the next one. Repeating a move leaves the timer running.
 
-Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges and launch pads all count. Link any three to trigger **four seconds of OVERSLOP**. During that window, defeating a machine releases an electric blast that deals 26 damage to enemies within 6 m of it. Cover blocks the blast, and it can trigger once every half-second.
+Slides, running jumps at 7 m/s or faster, wall runs or climbs, mantles, grapples, dodges and launch pads all count. Turning from a wall run into a climb keeps the same wall link. Mantling the roof earns a separate link. Link any three to trigger **four seconds of OVERSLOP**. During that window, defeating a machine releases an electric blast that deals 26 damage to enemies within 6 m of it. Cover blocks the blast, and it can trigger once every half-second.
 
 ## Build your run
 
@@ -133,6 +133,7 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 | Hold Shift | Sprint |
 | Hold V or double-tap and hold Shift | Tactical sprint |
 | Space | Jump, mantle a ledge or kick off a wall |
+| Hold W + Space | Climb a wall, then mantle if the lip is within reach |
 | C | Slide while moving or hold in the air to slide on landing |
 | Q | Dodge on the ground or in midair |
 | Mouse or arrow keys | Aim |
@@ -154,7 +155,7 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 
 You can also move the mouse in Build and click a tab, card, Reroll or Resume. If the browser blocks pointer capture, click again or select the keyboard option.
 
-On touchscreens, drag on the left to move and on the right to look. Push farther to sprint and past the stick's edge for tactical sprint. Hold **Hook** to grapple. Tap **Build**, then a tab and a card. Tap **Resume** to return to the fight, **Power** to cast and **Swap** to switch weapons.
+On touchscreens, drag on the left to move and on the right to look. Push farther to sprint and past the stick's edge for tactical sprint. Hold **Hook** to grapple. Push forward and hold **Jump** to climb a wall. Tap **Build**, then a tab and a card. Tap **Resume** to return to the fight, **Power** to cast and **Swap** to switch weapons.
 
 ### Settings
 
@@ -228,10 +229,13 @@ OVERSLOP_RECORD=1 cargo test --locked --test pilot -- --nocapture
 bun web/check-inputs.mjs
 bun web/check-shell.mjs
 bun web/replay.mjs
+bun web/replay.mjs --movement
 bun web/replay.mjs --defense
 ```
 
 The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The default replay plays `target/pilot/victory.script` through the start of round 31 and compares the final state to `target/pilot/victory.hash`.
+
+`--movement` checks a missed sky cast, a near-miss catch and a sprint into a wall climb, mantle and rooftop slide. Add `--gpu` with Node to draw both recordings through Dawn.
 
 `--defense` replays nine more runs with their original seeds. Four compare the same escape at low health, two cover repair stock and a Failsafe retry, and three take all six modules through the Court in different pairs. Every run must match its native state hash. Pass a downloaded release directory after the flag to check the published game.
 

@@ -1,4 +1,4 @@
-// Replay native input in WebAssembly. Pass --defense for the recovery and survival runs.
+// Replay native input in WebAssembly. Select --movement or --defense for focused runs.
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -6,10 +6,11 @@ import assert from 'node:assert/strict';
 const options = process.argv.slice(2);
 const dir = options.find(arg => !arg.startsWith('--')) ?? 'web/dist';
 const smoke = options.includes('--gpu-smoke');
-assert(!smoke || !(options.includes('--defense') || options.includes('--gpu')),
-  'GPU startup and pilot replays are separate checks. fix: run --gpu-smoke by itself');
+const movement = options.includes('--movement'), defense = options.includes('--defense');
+assert([smoke, movement, defense].filter(Boolean).length <= 1 && !(smoke && options.includes('--gpu')),
+  'conflicting replay modes. fix: choose one of --gpu-smoke, --defense or --movement');
 const useGpu = smoke || options.includes('--gpu');
-const recordings = smoke ? ['startup'] : options.includes('--defense') ? [
+const recordings = smoke ? ['startup'] : movement ? ['assist', 'climb'] : defense ? [
   'retreat-none', 'retreat-mend', 'retreat-pacemaker', 'retreat-dynamo',
   'early-repair', 'failsafe-retry', 'survival-11', 'survival-23', 'survival-37',
 ] : ['victory'];
