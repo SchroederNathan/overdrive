@@ -20,11 +20,13 @@ Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wal
 
 ### Find your bearings
 
-[![Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate, captured in the game](docs/basin.jpg)](video/OVERSLOP-Basin.mp4)
+[![Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate, captured in the game. Open the basin map.](docs/basin.jpg)](docs/map.jpg)
 
-Press **M** to find your neighborhood and see where the high routes meet. The map shows 23 neighborhoods, 66 plank bridges and 21 stone arches. Run under a crossing to stay on the road or climb up for a longer swing. Look for painted boards at intersections and check the next roof for a cable, an airship or a lantern line you can hook.
+Press **M** to open the [basin map](docs/map.jpg). The four district names are on the map. The panel on the right names your current neighborhood, one of 23 in the basin. The yellow lines trace 87 crossings, including 66 plank bridges and 21 stone arches. Run under a crossing to stay on the road or climb up for a longer swing. Look for painted boards at intersections and check the next roof for a cable, an airship or a lantern line you can hook.
 
 **Green marks launch pads. Cyan marks the 12 pressure lifts.** Circle behind a waterfall and follow the blue chevrons. Run or slide over the center of the turbine and keep moving toward the arch. The lift carries your speed up the wall. At the bell, dodge out over the falls, catch a roof with **E** and hold **C** before landing. Steering away or grappling early lets you break out of the lift.
+
+![Swinging toward a high ledge at Oasis Falls after riding a pressure lift](docs/lift.jpg)
 
 | District | What to look for | Where to go |
 | --- | --- | --- |
@@ -43,7 +45,7 @@ Slides, running jumps at 7 m/s or faster, wall runs, mantles, grapples, dodges a
 
 Open **Build** during a fight or between rounds. The action and the next wave's countdown stop until you resume. Regular enemies pay **4 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
 
-![Round 16 in the Powers tab with four installed mods, Gravity Bomb and 61 credits](docs/build.jpg)
+![Round 16 in the Powers tab with Gravity Bomb, four mods, both defense slots filled and 67 credits](docs/build.jpg)
 
 ### Healing and shields
 
