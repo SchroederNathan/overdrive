@@ -9,7 +9,11 @@ const dir = process.argv[2] ?? import.meta.dirname + '/dist';
 const { argumentsShape, seed, encode, input, decodeReport } = await import(resolve(dir, 'worker.mjs'));
 const tickRate = 60;
 const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
-const sizes = [[1280, 720, 1], [812, 375, 1.5], [393, 852, 1.5], [3440, 1440, 0.539]];
+const sizes = [
+  [1280, 720, 1], [1280, 720, 2], [812, 375, 1.5], [393, 852, 1.5],
+  [3440, 1440, Math.sqrt(2560 / 3440)], [3840, 2160, .4], [3840, 2160, 1],
+  [390, 844, Math.sqrt(1920 * 1080 / (390 * 844))], [640, 360, 4.5],
+];
 
 for (const [width, height, ratio] of sizes) {
   const wasm = new WebAssembly.Instance(module, {}).exports;

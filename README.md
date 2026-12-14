@@ -161,7 +161,8 @@ On touchscreens, drag on the left to move and on the right to look. Push farther
 
 On the web, choose **Settings** on the title screen or press **Esc** or **P** during play. Select **Apply** and resume. The browser remembers the settings on this device when local storage is available.
 
-- Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance. Web resolution scale ranges from 60% to 150%, subject to the pixel budget.
+- Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance.
+- The web **Resolution scale** slider previews the render dimensions before you apply them. At 100%, it uses the screen density up to 3× and a budget of 2560 × 1440 pixels on desktop or 1920 × 1080 on touch devices. The budget follows the canvas aspect ratio. Lower the scale to 60% for more headroom or raise it to 150% for extra detail, up to 3840 × 2160 on a 16:9 desktop. Both the world and HUD use 4× MSAA.
 - You can toggle contact shadows, reduce camera motion, adjust look sensitivity, invert vertical look and change music volume. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
 - In the desktop app, press **P**, then **O**. Use **W / S** to select a row, **A / D** to adjust, **R** for defaults, **O** to go back and **P** to resume. Settings carry through retries until you quit.
 

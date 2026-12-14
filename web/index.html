@@ -171,6 +171,7 @@
   #preferences h2, #preferences h3 { margin: 0; text-transform: uppercase; }
   #preferences h2 { font: italic 900 clamp(26px,5vmin,38px)/1 var(--face); letter-spacing: .02em; }
   #preferences h3 { font-size: 12px; letter-spacing: .16em; color: var(--gold); }
+  #preferences #renderSize { float: right; letter-spacing: .06em; }
   #preferences .block { padding: 4px 5% 18px; }
   #preferences label {
     display: grid; grid-template-columns: minmax(9em,1fr) minmax(90px,1fr) 4em;
@@ -352,7 +353,7 @@
       <button id="cancel">Cancel</button>
     </header>
     <div class="block">
-      <h3>Graphics</h3>
+      <h3>Graphics <output id="renderSize" for="resolution"></output></h3>
       <label>Vertical FOV<input id="fov" type="range" min="60" max="96" step="2"><output id="fovValue" for="fov"></output></label>
       <label>View distance<select id="detail"><option value="0">Near</option><option value="1">Far</option><option value="2">Ultra</option></select></label>
       <label>Resolution scale<input id="resolution" type="range" min="60" max="150" step="5"><output id="resolutionValue" for="resolution"></output></label>
@@ -376,10 +377,10 @@
     <p>Earn credits from kills and round clears. Spend them in Build while the run is paused. A boss arrives every five rounds.</p>
     <p>Choose up to two healing or shield modules alongside regular Mods. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
     <p>Chain three different moves to trigger OVERSLOP. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
-    <p>Grapple from the first jump. Aim at a surface within 88 m and hold the key to swing. Misses reel back in.</p>
+    <p>Grapple from the first jump. Aim within 88 m and hold to swing. A cyan diamond marks a nearby edge the hook can catch. A miss reels back in.</p>
     <div id="touchHelp">
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
-      <p>Hold Jump toward a ledge to climb. Hold Slide before landing to slide on impact. Point at a surface and hold Hook to swing. Release to coast or jump to launch.</p>
+      <p>Push into a wall and hold Jump to climb. Keep holding to mantle a low roof. Hold Slide before landing to slide on impact. Hold Hook to swing. Release to coast or jump to launch.</p>
       <p>Tap Build, then Mods, Arsenal or Powers. Tap a card to buy, equip or upgrade it. Reroll costs credits. Tap Resume to return.</p>
       <p>Tap Power to cast and Swap to switch weapons. Map pauses the run. Retry starts a new run after defeat.</p>
     </div>
@@ -427,12 +428,21 @@ const $ = selector => document.querySelector(selector);
 const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
 let game, playing = false, requesting = false, started = false, failed = false;
 let keyboardOnly = false;
-const ratio = () => Math.min(1.5, Math.sqrt(1440000 / (innerWidth * innerHeight)));
+const coarse = matchMedia('(pointer: coarse)');
+// The host applies the scale after clamping devicePixelRatio. Budget for
+// the actual canvas aspect and leave room to supersample at 150%.
+function graphics(percent, { width, height } = canvas.getBoundingClientRect()) {
+  const renderScale = percent / 100;
+  const budget = coarse.matches ? 1920 * 1080 : 2560 * 1440;
+  const maxPixelRatio = Math.min(3, Math.sqrt(budget / Math.max(1, width * height)),
+    8192 / (Math.max(1, width, height) * renderScale));
+  return { maxPixelRatio, renderScale };
+}
 const label = value => { $('#play span').textContent = value; };
 const touch = $('#touch'), stick = $('#stick'), thumb = $('#stick i');
 const fingers = new Map(), held = new Set();
 let currentPanel, shopTab = 0;
-let lastDevice = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+let lastDevice = coarse.matches ? 'touch' : 'mouse';
 document.addEventListener('pointerdown', e => { lastDevice = e.pointerType || lastDevice; }, true);
 if (lastDevice === 'touch') $('#help span').textContent = 'Left move  ·  Right aim';
 
@@ -619,6 +629,11 @@ function readOptions() {
 let config = readOptions(), applied;
 function labels() {
   for (const key of sliders) $('#' + key + 'Value').textContent = field(key).value + (key === 'fov' ? '°' : '%');
+  const box = canvas.getBoundingClientRect();
+  const { maxPixelRatio, renderScale } = graphics(+$('#resolution').value, box);
+  const ratio = Math.fround(Math.min(devicePixelRatio, maxPixelRatio) * renderScale);
+  const pixels = points => Math.round(Math.fround(Math.fround(points) * ratio));
+  $('#renderSize').textContent = pixels(box.width) + ' × ' + pixels(box.height);
 }
 function populate(values) {
   for (const [key, value] of Object.entries(values)) {
@@ -652,7 +667,7 @@ $('#apply').onclick = () => {
   hookLabel();
   settings(false);
   if (game && prior !== config.resolution) {
-    game.renderScale({ renderScale: config.resolution / 100 }).then(() => !playing && game.draw(1)).catch(error);
+    resize();
   }
 };
 function guide(visible) {
@@ -731,12 +746,17 @@ window.addEventListener('keydown', event => {
 window.addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
-const initialResolution = config.resolution;
+function resize() {
+  const box = canvas.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  if (!$('#preferences').hidden) labels();
+  game.renderScale(graphics(config.resolution, box)).then(() => !playing && game.draw(1)).catch(error);
+}
+const initial = graphics(config.resolution);
 window.game = open(canvas, {
   held: true,
   entry: Math.floor(Math.random() * 4294967296),
-  maxPixelRatio: ratio(),
-  renderScale: config.resolution / 100,
+  ...initial,
   onPointerLockLost: pause,
   onPublish: screenChanged,
   onError: error,
@@ -745,14 +765,13 @@ window.game = open(canvas, {
   document.addEventListener('pointerlockchange', () => {
     if (requesting && document.pointerLockElement === canvas) run();
   });
-  window.addEventListener('resize', () => {
-    game.renderScale({ maxPixelRatio: ratio() })
-      .then(() => !playing && game.draw(1)).catch(error);
-  });
+  window.addEventListener('resize', resize);
+  coarse.addEventListener('change', resize);
   if (!failed) {
     label('Play');
     play.disabled = false;
-    if (config.resolution !== initialResolution) game.renderScale({ renderScale: config.resolution / 100 }).catch(error);
+    const latest = graphics(config.resolution);
+    if (latest.renderScale !== initial.renderScale || latest.maxPixelRatio !== initial.maxPixelRatio) resize();
     if ($('#guide').hidden && $('#preferences').hidden) play.focus({ preventScroll: true });
   }
   return host;

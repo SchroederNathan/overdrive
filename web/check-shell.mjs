@@ -99,6 +99,8 @@ for (const name of ['#play span', '#help span', '#stick i']) create(name);
 const $ = document.querySelector = name => elements.get(name);
 for (const id of ['#preferences', '#guide', '#touch']) $(id).hidden = true;
 const canvas = create('canvas');
+const coarse = Object.assign(new EventTarget(), { matches: false });
+canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: env.innerWidth, height: env.innerHeight });
 canvas.transferControlToOffscreen = () => ({});
 const lock = element => {
   document.pointerLockElement = element;
@@ -115,7 +117,7 @@ const env = {
   devicePixelRatio: 2, KeyboardEvent: PageEvent, PointerEvent: PageEvent,
   record: (type, fields) => ({ type, ...fields }),
   ResizeObserver: class { observe() {} disconnect() {} },
-  matchMedia: () => new EventTarget(),
+  matchMedia: query => query === '(pointer: coarse)' ? coarse : new EventTarget(),
 };
 env.open = compile(read('dist/host.mjs'), env, 'open');
 const screenChanged = compile(script, env, 'screenChanged');
@@ -133,6 +135,7 @@ const clocks = () => sent.filter(m => m.type === 'clock').map(m => m.value);
 
 assert.equal(sent[0].options.held, true);
 assert.equal(sent[0].options.entry, 0xffffffff, 'send the full unsigned entry to the worker');
+assert.equal(sent[0].facts.ratio, 2, 'use native 2560 × 1440 on a double-density 720p canvas');
 assert.equal(worker.submits(), 1, 'show the world before play');
 assert.equal(worker.frames.size, 0, 'wait for capture before advancing');
 assert.equal($('#play span').textContent, 'Play');
@@ -155,6 +158,7 @@ await game.barrier();
 assert.equal(worker.frames.size, 0, 'pause must stop frame scheduling');
 $('#settings').onclick();
 assert.equal($('#preferences').hidden, false);
+assert.equal($('#renderSize').textContent, '2560 × 1440');
 assert.equal($('#start').hidden, true);
 assert.equal(+$('#fov').value, 82, 'restore preferences saved before the rename');
 $('#fov').value = '86';
@@ -164,9 +168,12 @@ $('#invert').checked = true;
 $('#hookKey').value = '2';
 $('#resolution').value = '80';
 $('#fov').oninput();
+assert.equal($('#renderSize').textContent, '2048 × 1152');
+assert.equal((await game.renderScale()).ratio, 2, 'preview slider changes before applying');
 click('#fov');
 assert.equal(document.pointerLockElement, null, 'changing the lens cannot resume');
 $('#apply').onclick();
+assert.equal((await game.renderScale()).ratio, 1.6);
 assert.equal($('#preferences').hidden, true);
 assert.equal(JSON.parse(store.get('overslop.preferences')).fov, 86);
 assert.equal(worker.frames.size, 0);
@@ -200,6 +207,32 @@ assert.equal($('#menu').hidden, false);
 window.dispatchEvent(new Event('resize'));
 await turns();
 assert(sent.some(m => m.type === 'draw'), 'redraw when the held canvas changes size');
+
+async function display(width, height, density, percent, expected, phone = false) {
+  Object.assign(env, { innerWidth: width, innerHeight: height, devicePixelRatio: density });
+  coarse.matches = phone;
+  window.dispatchEvent(new Event('resize'));
+  await turns();
+  $('#settings').onclick();
+  $('#resolution').value = String(percent);
+  $('#resolution').oninput();
+  const preview = $('#renderSize').textContent;
+  $('#apply').onclick();
+  const { ratio, renderScale } = await game.renderScale();
+  assert.equal(renderScale, percent / 100);
+  const size = [width, height].map(points => Math.round(points * ratio));
+  assert.deepEqual(size, expected);
+  assert.equal(preview, expected.join(' × '));
+}
+await display(1920, 1080, 1, 100, [1920, 1080]);
+await display(3440, 1440, 1, 100, [2968, 1242]);
+await display(3840, 2160, 1, 60, [1536, 864]);
+await display(3840, 2160, 1, 150, [3840, 2160]);
+await display(12000, 320, 1, 150, [8192, 218]);
+await display(390, 844, 3, 100, [979, 2118], true);
+await display(844, 390, 3, 100, [2118, 979], true);
+await display(320, 180, 4, 100, [960, 540]);
+await display(1280, 720, 2, 80, [2048, 1152]);
 
 sent.length = 0;
 click('#play', 'touch');
