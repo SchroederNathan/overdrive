@@ -61,6 +61,21 @@ fn openings_on_roofs_beside_walls_and_at_the_map_edge() {
 }
 
 #[test]
+fn the_whole_pack_can_drop_from_a_lookout_to_its_narrow_apron() {
+    // A crowd against the wall used to hold the wide sentinels just
+    // behind the lip until the director tried to reset them.
+    defend(21, terrain([-396.42517, -106.25314]), 9, 1500, 2);
+    defend(21, terrain([-250.66771, 310.9015]), 10, 1500, 2);
+    defend(21, terrain([467.75156, -128.3849]), 20, 1500, 2);
+    // The space between a cargo crate and the adjoining building.
+    defend(21, terrain([-352.46335, 292.26712]), 23, 1500, 2);
+    defend(21, terrain([-352.46335, 292.1574]), 23, 1500, 2);
+    defend(21, terrain([-352.46335, 291.598]), 23, 1500, 2);
+    // Only six centimetres of spare room for a Guardian between these walls.
+    defend(21, terrain([341.55646, 255.89067]), 35, 1500, 2);
+}
+
+#[test]
 fn every_crossing_takes_a_second_attack_from_the_entire_pack() {
     for span in world::spans() {
         let p = [0., -0.5, 0.5]

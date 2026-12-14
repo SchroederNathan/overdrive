@@ -20,6 +20,18 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "a landing on the Bath Exchange lookout meets the same roof as the rope",
+        |_| {
+            use rogue_shooter_exact::world::{anchor, floor};
+            let z = floor(6., 15.71);
+            let roof = anchor(6., 15.71, 17., [0., 0., -1.]);
+            ConditionValue::new(
+                z > 8.4 && roof.is_some_and(|p| (z - p[2]).abs() < 0.06),
+                format!("landing {z}, rope {roof:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "a dash at the Bellows mast glances around the foot without touching the pole",
         |_| {
             use rogue_shooter_exact::{

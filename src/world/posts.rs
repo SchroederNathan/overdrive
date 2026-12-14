@@ -38,6 +38,13 @@ fn columns() -> &'static [Vec<Post>] {
                 }
             };
             match id {
+                29 => {
+                    // Keep the walkable cap clear between the three aerials.
+                    for i in 0..3 {
+                        let u = i as f32;
+                        put((2. - 0.72 * u) * w, 1.6 * d, 3., 6.04 + u, 0.078 * w.max(d));
+                    }
+                }
                 59 => {
                     put(0., 0., -0.28, 1.4, 0.30 * w.max(d));
                     put(0., 0., 1.4, 7.44, 0.117 * w.max(d));

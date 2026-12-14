@@ -1053,6 +1053,7 @@ impl Bot {
         } else {
             1.5
         };
+        let course = steering;
         for (j, o) in pack.iter().enumerate() {
             if i == j || o.hp == 0 || (self.z - o.z).abs() > 2. {
                 continue;
@@ -1064,6 +1065,13 @@ impl Bot {
                 steering += offset.normalize_or_zero() * ((gap - d) / gap * separation);
             }
         }
+        // On a crowded roof neighbours can press a chassis back from
+        // the only edge that overlooks the player. Keep lateral spacing
+        // but ease back into the approach after two seconds at a standstill.
+        if self.stalled > 120 && dist < 5. && !self.flies() && self.vz <= 0. {
+            let advance = ((self.stalled - 120) as f32 / 90.).min(0.7);
+            steering += course * (advance - steering.dot(course)).max(0.);
+        }
         let slow = if self.freeze == 0 {
             1.
         } else if self.kind >= 12 {
@@ -1074,6 +1082,17 @@ impl Bot {
         let speed = attack.speed * slow / 60.;
         let movement = steering * (speed / steering.length().max(1.));
         let mut next = self.xy() + movement;
+        // A flight lane between two roofs can be narrower than a tick.
+        // Stop on the approach point so the drone can actually descend
+        // instead of overshooting into the opposite wall on every step.
+        if self.flies() {
+            if let Some(goal) = self.waypoint {
+                let offset = goal - self.xy();
+                if offset.dot(movement) >= offset.length_squared() {
+                    next = goal;
+                }
+            }
+        }
         if visible
             && !self.flies()
             && self.vz == 0.
@@ -1091,6 +1110,16 @@ impl Bot {
                 } else {
                     next = self.xy();
                 }
+            }
+            // A ranged walker can glimpse the player over a sill before
+            // it has a turn to wind up. Don't let its preferred distance
+            // take it behind the same sill a tick later.
+            let step = Vec3::new(next.x, next.y, self.center()[2]);
+            let pushed_out = self.cooldown == 0
+                && self.close_quarters()
+                && (step - xyz(chest)).length_squared() > attack.reach * attack.reach;
+            if pushed_out || (self.z > chest[2] && !world::clear(point(step), chest)) {
+                next = self.xy();
             }
         }
         self.travel(next, player, phase);
@@ -2172,8 +2201,10 @@ mod tests {
             let b = h.bots[0];
             if b.z > old.z + 0.15 {
                 lifts += 1;
+                // The final stride onto the upper roof plants both feet.
+                let landed = b.z == top && b.vz == 0. && old.climbing();
                 assert!(
-                    b.climbing() && b.stride != old.stride && b.pace > 0.,
+                    (b.climbing() || landed) && b.stride != old.stride && b.pace > 0.,
                     "idle during lift: {b:?}"
                 );
             }
@@ -2344,7 +2375,8 @@ mod span_tests {
             kind: 9,
             x: 4.1,
             y: 14.,
-            z: world::floor(6., 14.),
+            // The outer edge is the depot deck, below the narrower lookout.
+            z: world::foundation(6., 14.),
             hp: 100,
             max_hp: 100,
             ..Bot::default()

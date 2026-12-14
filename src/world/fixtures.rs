@@ -145,6 +145,7 @@ impl Grid {
             // and moving vanes don't turn into full-width invisible walls.
             let mut part = |x, y, z, cover| grid.add(at, yaw, [w * x, d * y, h * z], h * cover);
             match id {
+                29 => part(4., 3., 3.125, 3.125),   // lookout and its flat roof
                 67 => part(1.53, 0.87, 3.03, 1.47), // provisioner
                 68 => {
                     // wind pump, tapered trestle and hub
@@ -246,6 +247,35 @@ pub(super) fn clear(a: [f32; 3], b: [f32; 3]) -> bool {
 mod tests {
     use super::*;
     use crate::world;
+
+    #[test]
+    fn every_lookout_takes_a_landing_and_screens_the_far_side() {
+        let mut n = 0;
+        for d in landscape::scenery().iter().filter(|d| d.id == 29) {
+            let (_, [x, y, z], [w, depth, h], angle) = d.item.placement();
+            let top = z + 3.125 * h;
+            assert!(
+                (world::floor(x, y) - top).abs() < 0.001,
+                "missing cabin at {x},{y}"
+            );
+            let (s, c) = sin_cos(angle);
+            let through = |v| {
+                world::clear(
+                    [x - 4.3 * w * c, y + 4.3 * w * s, v],
+                    [x + 4.3 * w * c, y - 4.3 * w * s, v],
+                )
+            };
+            assert!(!through(z + 1.47 * h));
+            assert!(through(top + 0.17), "blocked lookout at {x},{y}");
+            let pole = Vec2::new(
+                x + 0.56 * w * c + 1.6 * depth * s,
+                y - 0.56 * w * s + 1.6 * depth * c,
+            );
+            assert!(world::posts::blocked(pole, top, top + 1.65));
+            n += 1;
+        }
+        assert_eq!(n, 51);
+    }
 
     #[test]
     fn each_roadside_display_is_solid_at_foot_and_roof() {

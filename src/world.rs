@@ -980,7 +980,9 @@ mod tests {
         assert_eq!(ground(0., 0.), 0.);
         assert_eq!(water(0., 0.), None);
         assert_eq!(floor(-6., 6.), 1.6);
-        assert_eq!(floor(6., 14.), 6.);
+        assert_eq!(foundation(6., 14.), 6.);
+        assert_eq!(floor(6., 8.), 6.);
+        assert!(floor(6., 14.) > 8.4);
         assert_eq!(pads()[0], [3., 26., 0.]);
         let eye = [0., 0., 1.65];
         assert!(clear(eye, [0., 26., 1.65]));
