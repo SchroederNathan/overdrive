@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { create, globals } from 'webgpu';
 
-export async function offscreen(worker, module) {
+export async function offscreen(worker, module, inspectPasses = false) {
   Object.assign(globalThis, globals);
   // Keep Dawn alive while its native callbacks are pending, even across a GC.
   const gpu = create([]);
@@ -14,19 +14,35 @@ export async function offscreen(worker, module) {
     .filter(f => adapter.features.has(f));
   const raw = await adapter.requestDevice({ requiredFeatures });
   const errors = [];
-  // Capture the attachments actually allocated by the release worker. A
-  // single-sampled resolve target is expected alongside these two textures.
   const width = 1600, height = 900;
-  const attachments = new Set();
-  const createTexture = raw.createTexture.bind(raw);
-  raw.createTexture = descriptor => {
-    const image = createTexture(descriptor);
-    if (image.width === width && image.height === height && image.sampleCount === 4 &&
-        (image.usage & GPUTextureUsage.RENDER_ATTACHMENT)) {
-      attachments.add(image.format.startsWith('depth') ? 'depth' : 'color');
-    }
-    return image;
-  };
+  const passes = [];
+  if (inspectPasses) {
+    // A previously full-size depth buffer can stay cached while the scene
+    // shrinks. Check what is bound for each draw, not what was allocated.
+    const views = new WeakMap();
+    const createTexture = raw.createTexture.bind(raw);
+    raw.createTexture = descriptor => {
+      const image = createTexture(descriptor);
+      const view = image.createView.bind(image);
+      image.createView = (...args) => {
+        const handle = view(...args);
+        views.set(handle, [image.width, image.height, image.sampleCount]);
+        return handle;
+      };
+      return image;
+    };
+    const command = raw.createCommandEncoder.bind(raw);
+    raw.createCommandEncoder = (...args) => {
+      const encoder = command(...args);
+      const begin = encoder.beginRenderPass.bind(encoder);
+      encoder.beginRenderPass = descriptor => {
+        passes.push([views.get(descriptor.colorAttachments[0]?.view),
+          views.get(descriptor.depthStencilAttachment?.view)]);
+        return begin(descriptor);
+      };
+      return encoder;
+    };
+  }
   raw.addEventListener('uncapturederror', event => errors.push(event.error.message));
   const { wasm, pointer, device, draw } = worker.bindEncoder(raw, module);
   device.hold(true);
@@ -40,7 +56,8 @@ export async function offscreen(worker, module) {
   }) };
   const times = [];
   let sequence = 0n, before;
-  async function frame() {
+  async function frame(scale = 100) {
+    passes.length = 0;
     draw(++sequence, 0, 1);
     while (device.pending()) {
       for (const { body } of worker.decodeReplies(device.poll())) {
@@ -50,6 +67,13 @@ export async function offscreen(worker, module) {
     }
     await raw.queue.onSubmittedWorkDone();
     assert.deepEqual(errors, []);
+    if (inspectPasses) {
+      const scene = [Math.floor(width * scale / 100), Math.floor(height * scale / 100), 4];
+      assert.deepEqual(passes.find(([, depth]) => depth), [scene, scene],
+        'wrong scene color or depth. fix: check scene_scale and MSAA');
+      assert.deepEqual(passes.at(-1), [[width, height, 1], undefined],
+        'HUD did not use the presentation surface. fix: draw the overlay in post.hud');
+    }
     const now = performance.now();
     if (before !== undefined) times.push(now - before);
     before = now;
@@ -78,8 +102,6 @@ export async function offscreen(worker, module) {
   async function attach() {
     await device.attach(0, surface);
     await frame();
-    assert.deepEqual(attachments, new Set(['color', 'depth']),
-      'missing 4× color or depth attachment. fix: check web MSAA registration and resolve');
     first = await sample();
     assert(first.colors > 80, 'empty or low-detail first frame. fix: check scene upload and shaders');
     device.hold(false);
@@ -89,7 +111,7 @@ export async function offscreen(worker, module) {
     const last = await sample();
     assert(last.colors > 24 && last.fingerprint !== first.fingerprint, 'blank or frozen last frame. fix: check GPU submissions');
     times.sort((a, b) => a - b);
-    if (times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
+    if (!inspectPasses && times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
       width, height, frames: times.length,
       fps: (times.length * 1000 / times.reduce((a, b) => a + b, 0)).toFixed(1),
       p95ms: times[Math.floor(times.length * .95)].toFixed(2),

@@ -20,7 +20,7 @@ const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
 for (const name of recordings) {
   const base = join('target/pilot', name);
   const [ticks, hash, runSeed = seed] = smoke ? [] : readFileSync(base + '.hash', 'utf8').trim().split(' ');
-  const gpu = useGpu ? await (await import('./gpu.mjs')).offscreen(worker, module) : null;
+  const gpu = useGpu ? await (await import('./gpu.mjs')).offscreen(worker, module, smoke) : null;
   const game = gpu?.game ?? new WebAssembly.Instance(module, {}).exports;
   const session = gpu?.session ?? game.session_new(1, 1n);
   const put = bytes => {
@@ -46,9 +46,16 @@ for (const name of recordings) {
     call('devices_motion', 120, 0);
     call('advance', 1n);
     await gpu.frame();
+    for (const scale of [75, 45, 100]) {
+      put(encode({ at: game.next_tick(session), player: 0,
+        kind: { name: 'Message', 0: { topic: 'picture', payload: [scale, 1] } } }, worker.input));
+      call('input');
+      call('advance', 1n);
+      await gpu.frame(scale);
+    }
     assert.equal(game.panicked(session), 0);
     await gpu.close();
-    console.log('WebGPU startup passed. The scene rendered and changed after mouse input.');
+    console.log('WebGPU startup, mouse input, 3D scaling and full-size HUD passed.');
     continue;
   }
   const events = readFileSync(base + '.script', 'utf8').trim().split('\n').map(line => line.split(' '));

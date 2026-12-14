@@ -252,7 +252,7 @@ To reproduce the run through the pressure lift, run `./game test slide_onto_the_
 
 ### Check the WebGPU renderer
 
-Run this after `./game ship` with a current version of Node and a WebGPU adapter. The startup check uses Dawn to compile the shipped shaders and read back the first view, then turns the camera and checks that the picture changes. It needs no pilot files. A shader can pass native validation and still fail on the web, even when every gameplay hash matches.
+Run this after `./game ship` with a current version of Node and a WebGPU adapter. The startup check uses Dawn to compile the shipped shaders and read back the first view. It turns the camera, reduces the 3D scene to 75% and 45%, then restores full resolution. At each step it verifies the active color, depth and HUD surfaces. It needs no pilot files. A shader can pass native validation and still fail on the web, even when every gameplay hash matches.
 
 ```sh
 npm install --prefix web --ignore-scripts --no-save --no-package-lock webgpu@0.6.2
