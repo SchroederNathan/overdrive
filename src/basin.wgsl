@@ -145,7 +145,8 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     let patina=select(wear.g,wear.r,wood);
     let tint=vec3f(.995,.763,.455);
     let gleam=plate(dot(n,normalize(normalize(eye()-o.world)+vec3f(-.566,-.392,.726))),.961,.011);
-    var color=base*(1.+(.57*patina+.68*stain.b+.25*stain.r)*fine);
+    let broad=select(1.,.18+.82*smoothstep(.42,2.4,dist),model==85. || model==86.);
+    var color=base*(1.+(.57*patina+.68*stain.b+.25*stain.r)*fine*broad);
     color+=tint*gleam*select(.19,.06,wood);
     if model==74. && q.z> -4.55 && o.info.x== -1. {
         // A pair of stitch lines around each lashing and a gently worn
@@ -167,6 +168,32 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
         color=o.color*1.15+vec3f(.14,.045,0.);
     }
     return color*(.89+.11*plate(q.z,.32,.09)+.036*band);
+}
+
+// Nine cedar boards sit behind a steel cap and the painted awning. Keep
+// the fasteners in the board frame even where the wall changes height.
+fn shutters(p:vec3f,c:vec3f,base:vec3f,pixel:f32,dist:f32)->vec3f{
+    let falloff=1.-smoothstep(2.,7.,dist);
+    let edge=max(.0007,.68*pixel);
+    let board=fract(p.x/.486+.5)-.5;
+    let plank=abs(board)*.486;
+    let fastener=vec2f(plank-.167,p.z-2.813);
+    var rgb=base;
+    if c.r>.51 && c.r<.81 && c.g<.53 {
+        let reveal=inkCoverage(.224-plank,edge);
+        rgb*=1.-.28*reveal-.36*smoothstep(2.81,2.874,p.z);
+        let head=fastener*vec2f(sign(board),1.);
+        let lip=inkCoverage(length(head-vec2f(-.001,.002))-.009,edge);
+        let nick=inkCoverage(abs(head.y+.39*head.x)-.0015,edge);
+        let shine=inkCoverage(length(head-vec2f(-.004,.005))-.003,edge);
+        rgb=mix(rgb,vec3f(.061,.08,.114),inkCoverage(length(head)-.012,edge));
+        rgb+=vec3f(.33,.287,.244)*lip*(1.-.92*nick+.97*shine);
+    }else if p.z>2.864 {
+        let line=abs(p.z-2.908);
+        rgb*=1.-.36*inkCoverage(line-.003,edge);
+        rgb+=vec3f(.097,.081,.065)*inkCoverage(abs(p.z-2.903)-.0016,edge);
+    }
+    return mix(base,rgb,falloff);
 }
 
 // See render/signs.rs. Clamp each footprint inside its cell, including

@@ -689,6 +689,39 @@ fn tinPlane(p:vec3f,n:vec3f)->vec2f{
 fn leavesPlane(p:vec3f)->vec2f{
     return p.xy*.754+vec2f(.297,-.654)*p.z;
 }
+// Hand-scale paint. A second, tighter impression of the ink plates keeps
+// flakes sharp at the end of a climb. Cut the lines back before a moving
+// pixel covers a whole stroke. All coordinates are in surface metres.
+fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
+    let pixel=max(length(grad[0]),length(grad[1]));
+    if pixel>=.008 {return base;}
+    let close=1.-smoothstep(.002,.008,pixel);
+    let fine=1.-smoothstep(.0009,.0032,pixel);
+    let tooth=maskAt(pigments,uv,vec2f(1.69,1.78),grad);
+    let wash=inkWash(uv*vec2f(10.23,15.71));
+    let chips=maskAt(glaze,uv+vec2f(.009,.004)*wash,vec2f(1.86,3.73),grad);
+    let dry=plate(wash+.64*tooth.b,.621,.048);
+    let dust=.067*(wash-.5)+.43*tooth.g+.51*tooth.b;
+    let h=dot(uv,vec2f(137.,-71.))+.52*wash;
+    let hatch=inkCoverage(abs(fract(h)-.5)-.098,min(.46,101.*pixel));
+    var color=base*(1.+dust*close-.155*dry*fine*hatch);
+    if stone {
+        // The dark seam and pale broken rim on split limestone.
+        color*=1.+close*(.972*tooth.r+.267*chips.r);
+        color+=vec3f(.087,.064,.037)*dry*plate(tooth.g,.074,.036)*close;
+    }else if wood {
+        color*=1.+close*(.84*chips.r+.281*tooth.r);
+    }else{
+        // A nick through enamel leaves a shadow above the exposed lip.
+        let pit=plate(-chips.g+.18*tooth.b,.102,.052);
+        let glint=plate(chips.g,.128,.074);
+        let wear=.12+.88*plate(.94*wash+.48*tooth.r,.623,.134);
+        let grind=maskAt(pigments,uv,vec2f(.41,2.91),grad).b;
+        color*=1.+close*(.56*grind-.274*pit*wear);
+        color+=vec3f(.157,.135,.109)*glint*close*wear;
+    }
+    return color;
+}
 @fragment fn paint(o:Painted)->@location(0) vec4f{
     var n=normalize(o.normal);
     let c=o.color;let id=o.info.x;let model=o.info.y;
@@ -784,6 +817,7 @@ fn leavesPlane(p:vec3f)->vec2f{
         let stones=(paver*.144-.288*mortar+.079*plate(grout.y,.37,.018))*court*fine;
         rgb=mix(road,turf,grass)*light*(tone+detail*fine+courses*1.26*stoneRoad*fine+stones);
         rgb*=mix(vec3f(.79,.87,1.),vec3f(1.),lightMap.a)*lightMap.a*(1.-.31*wet);
+        rgb=closeInk(uv,grad,rgb,true,false);
     }else if model==36. {
         if id== -25. {
             let chip=finishAt(o.local.yz*vec2f(.32,.46)).g;
@@ -978,6 +1012,7 @@ fn leavesPlane(p:vec3f)->vec2f{
             let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
             rgb=mix(rgb,color*leaf,moss*.95);
         }
+        rgb=closeInk(uv,grad,rgb,true,false);
     }else if model==21. {
         rgb=meridian(o,n,band,dist);
     }else if model==27. {
@@ -992,6 +1027,12 @@ fn leavesPlane(p:vec3f)->vec2f{
         rgb=bridgePaint(o,n,band,dist);
     }else if model>=102. && model<=117. {
         rgb=facade(o,n,band,dist);
+        if id!= -5. && id!= -7. {
+            let wood=c.r>.3 && c.r<.71 && c.r>c.g*1.42;
+            let stone=(c.r>.75 && c.b>.48) || id<= -9.;
+            let grad=mat2x2f(tinPlane(lx,n),tinPlane(ly,n));
+            rgb=closeInk(tinPlane(o.local,n),grad,rgb,stone,wood);
+        }
     }else if model>=132. && model<=134. {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
@@ -1031,13 +1072,27 @@ fn leavesPlane(p:vec3f)->vec2f{
         rgb+=vane*vec3f(.048,.072,.133)*(1.-light);
     }else if model==59. || (model>=71. && model<=88.) || model==98. || model==101. || model==130. || model==131. {
         rgb=metalwork(o,rgb,n,band,dist);
+        if model==85. || model==86. {
+            let wood=model==85. && c.r>.51 && c.r<.81 && c.g<.53;
+            let grad=mat2x2f(rockPlane(dx,n),rockPlane(dy,n));
+            let uv=rockPlane(pos,n);
+            if wood && abs(n.z)<.72 {
+                rgb=closeInk(uv.yx,mat2x2f(grad[0].yx,grad[1].yx),rgb,false,true);
+            }else{
+                rgb=closeInk(uv,grad,rgb,false,wood);
+            }
+            if model==85. && dist<7. {
+                rgb=shutters(o.local,c,rgb,max(length(lx),length(ly)),dist);
+            }
+        }
     }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
         let uv=tinPlane(pos,n);
         let grad=mat2x2f(tinPlane(dx,n),tinPlane(dy,n));
         let print=maskAt(pigments,uv,vec2f(.309,.286),grad);
-        rgb*=1.+(print.b*1.13+print.r*.35)*(1.-smoothstep(9.,40.,dist));
+        let broad=.18+.82*smoothstep(.42,2.4,dist);
+        rgb*=1.+(print.b*1.13+print.r*.35)*(1.-smoothstep(9.,40.,dist))*broad;
         let weather=inkWash(uv*vec2f(3.8,.4));
-        let scratches=step(.793,noise(uv*vec2f(2.1,21.)));
+        let scratches=plate(noise(uv*vec2f(2.1,21.)),.793,.024);
         let platePaint=maskAt(glaze,uv,vec2f(.137,.189),grad);
         let yard=floor(o.params.x);
         let detail=1.-smoothstep(24.,64.,dist);
@@ -1066,11 +1121,12 @@ fn leavesPlane(p:vec3f)->vec2f{
                 rgb=tinPrint(o,rgb,weather,platePaint.g,band,dist);
             }
         }
-        rgb*=1.+paint*.81*detail;
+        rgb*=1.+paint*.81*detail*broad;
         let grime=1.-plate(o.local.z+.13*weather,.246,.029);
         rgb*=.924+.106*plate(weather,.53,.031);
         rgb=mix(rgb,vec3f(.344,.161,.081),grime*.48);
-        rgb+=vec3f(.16,.119,.081)*scratches*step(.61,weather);
+        rgb+=vec3f(.16,.119,.081)*scratches*plate(weather,.61,.03)*broad;
+        rgb=closeInk(uv,grad,rgb,false,wood);
         if model==19. && o.local.z>.22 && o.local.z<.23 {rgb*=.35;}
     }else if model==30.{
         let water=o.params.x;
