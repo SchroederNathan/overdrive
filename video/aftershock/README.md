@@ -34,6 +34,8 @@ Run `node --test video/aftershock/pages/seek.test.mjs` before publishing. With `
 
 ## Rebuild the film
 
+The [Aftershock release](https://github.com/SchroederNathan/overslop/tree/07b0bd9ec049d50da86f89b76a6a64f2eeb249c0) contains the world, encounters and pilot used in the film. Use that version and its engine pin to reproduce the original takes. The current director can also film the rebuilt basin, but the larger waves change the timing of every boss encounter.
+
 Work from the repository root. Connect [the pinned engine](../../README.md#run-locally) and use a GPU that can run the game. The production tools were Blender 5.2, Python 3.11 or later, [uv](https://docs.astral.sh/uv/) and FFmpeg with libx264, AAC and ffprobe. Keep about 20 GB free for intermediate footage in addition to Rust builds. The PNG sequences share space through hard links.
 
 ### Capture both control schemes

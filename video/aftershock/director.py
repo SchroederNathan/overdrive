@@ -15,7 +15,7 @@ for name in ("engine", "assets", "sound"):
     dest = w / name
     if not dest.exists():
         dest.symlink_to(root / name)
-for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
+for name in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "build.rs"):
     shutil.copy2(name, w / name)
 shutil.copytree("src", w / "src", dirs_exist_ok=True)
 
