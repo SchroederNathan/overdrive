@@ -630,8 +630,11 @@ fn fog(col:vec3f,pos:vec3f,dist:f32)->vec3f{
 // valley air between the camera and receiver are in shadow. Interleave
 // the steps over neighbouring pixels, with no history buffer or ghosting.
 fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
+    // No valley air accumulates in the first eleven metres (see fog).
+    // Ease the shafts in over the next four to keep the transition smooth.
+    if dist<=11. {return col;}
     let base=fog(col,pos,dist);
-    if game.reserved.w>.5 || dist<3. || dist>352. || eye().z>133. {return base;}
+    if game.reserved.w>.5 || dist>=352. || eye().z>=133. {return base;}
     let reach=min(103.,dist);
     let ray=(pos-eye())/dist;
     let start=surveyTexel(eye().xy+eye().z*TOWARDS_SHADOW);
@@ -646,7 +649,7 @@ fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
     }
     let toward=max(0.,dot(ray,normalize(vec3f(-.78,-.54,1.))));
     let glare=pow(toward,6.);
-    let thick=smoothstep(3.,76.,reach)*(1.-smoothstep(139.,352.,dist))*(1.-smoothstep(52.,133.,eye().z));
+    let thick=smoothstep(11.,15.,reach)*smoothstep(3.,76.,reach)*(1.-smoothstep(139.,352.,dist))*(1.-smoothstep(52.,133.,eye().z));
     let dusk=smoothstep(433.,658.,eye().y);
     let warmth=mix(vec3f(1.,.707,.351),vec3f(1.,.327,.143),dusk);
     let lit=direct*.125;
