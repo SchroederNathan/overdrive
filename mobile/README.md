@@ -13,6 +13,7 @@ Play in landscape. Drag anywhere on the left to place the movement stick. Push f
 | Touch | Action |
 | --- | --- |
 | Fire | Hold to keep firing. Tap the ammo counter to reload. |
+| Fist | Tap to punch once with any loadout. A reload resumes when your hand returns. |
 | Up chevrons | Tap to jump. Hold while moving into a wall to climb. Release and tap again to kick off. |
 | Right chevrons | Dodge, including midair. |
 | Slide | Hold before landing to slide on contact. |

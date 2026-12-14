@@ -321,7 +321,15 @@ impl Hud<'_> {
             use Button::*;
             let [u, v, r] = pad.layout.button(button);
             let (label, tint, ready) = match button {
-                Fire => ("FIRE", GOLD, s.reload == 0),
+                Fire => ("FIRE", GOLD, s.reload == 0 && s.punch == 0),
+                Punch => (
+                    "PUNCH",
+                    GOLD,
+                    s.punch == 0
+                        && s.body.reach == 0
+                        && s.body.brace().is_none()
+                        && !crate::powers::casting(s),
+                ),
                 Jump => ("JUMP", WHITE, true),
                 Dodge => ("DODGE", CYAN, s.body.dodge_cooldown == 0),
                 Slide => ("SLIDE", WHITE, true),
@@ -354,7 +362,12 @@ impl Hud<'_> {
                 [u - size * 0.5, v - size * 0.5, size, size],
                 if on { INK } else { tint },
                 opacity,
-                25 + button as u32,
+                // Tile 32 starts the font atlas.
+                if button == Punch {
+                    131
+                } else {
+                    25 + button as u32
+                },
                 0.,
             );
             let time = if button == Power && s.deploy > 0 {

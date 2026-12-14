@@ -426,3 +426,23 @@ fn held_menus_keep_their_image_without_stopping_audio_or_hiding_new_input() {
     tap(&mut play, 900., 650.);
     assert!(play.still().is_none());
 }
+
+#[test]
+fn punch_button_taps_cancel_and_drags_aim_without_changing_sprint_or_fire() {
+    let mut r = Run::new();
+    r.touch(4, Down, 1421., 461.);
+    r.touch(4, Cancel, 1421., 461.);
+    assert_eq!(r.run(1).punch, 0);
+    r.touch(2, Down, 195., 545.);
+    r.touch(2, Move, 195., 390.);
+    r.touch(4, Down, 1421., 461.);
+    r.touch(4, Move, 1490., 468.);
+    let jab = r.run(9);
+    assert_eq!((jab.punch, jab.ammo, jab.shots), (9, 24, 0));
+    assert!(jab.yaw > 0. && jab.pitch < 0.);
+    r.touch(4, Up, 1490., 468.);
+    let run = r.run(24);
+    assert!(run.body.speed() > 12. && run.punch == 0);
+    r.tap(1421., 461.);
+    assert_eq!(r.state().punch, 1);
+}

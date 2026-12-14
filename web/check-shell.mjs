@@ -254,7 +254,7 @@ const edges = key => devices().filter(e => e.name === 'Key' && e[0] === key).map
 for (const code of ['KeyW', 'KeyV', 'KeyL']) assert.deepEqual(edges(code), [true]);
 for (const code of [
   'Space', 'KeyJ', 'KeyK', 'KeyQ', 'KeyC', 'KeyR', 'KeyX', 'KeyT',
-  'KeyG', 'KeyF',
+  'KeyG', 'KeyF', 'KeyY',
 ]) {
   point('pointerdown', 3, 0, 0, $(code));
   point('pointerup', 3);
@@ -267,6 +267,7 @@ const actionEdges = action => devices().filter(e => e.name === 'Action' && e[0] 
 const panel = mode => {
   screenChanged('panel', mode);
   assert.equal($('#actions').hidden, mode !== 0);
+  assert.equal($('#gear').hidden, mode !== 0);
   assert.equal($('#stick').hidden, mode !== 0);
   assert.equal($('#survey').hidden, mode > 1);
   assert.equal($('#retry').hidden, mode !== 3);

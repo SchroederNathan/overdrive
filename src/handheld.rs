@@ -51,6 +51,7 @@ impl Layout {
             Hook => [right - 234., 326. - y * 0.32, 60.],
             Power => [right - 371., 673. - y * 0.75, 58.],
             Swap => [right - 428., 819. - y, 52.],
+            Punch => [right - 379., 461. - y * 0.4, 55.],
         }
     }
 
@@ -79,8 +80,9 @@ pub(crate) enum Button {
     Hook,
     Power,
     Swap,
+    Punch,
 }
-pub(crate) const BUTTONS: [Button; 7] = [
+pub(crate) const BUTTONS: [Button; 8] = [
     Button::Fire,
     Button::Jump,
     Button::Dodge,
@@ -88,9 +90,10 @@ pub(crate) const BUTTONS: [Button; 7] = [
     Button::Hook,
     Button::Power,
     Button::Swap,
+    Button::Punch,
 ];
-const ACTIONS: [&str; 9] = [
-    "fire", "jump", "dodge", "slide", "grapple", "deploy", "cycle", "sprint", "tactical",
+const ACTIONS: [&str; BUTTONS.len() + 2] = [
+    "fire", "jump", "dodge", "slide", "grapple", "deploy", "cycle", "punch", "sprint", "tactical",
 ];
 
 #[derive(Clone, Copy, Debug)]
@@ -457,10 +460,10 @@ impl Controls {
                     let scale = ((len - 10.) / 98.).clamp(0., 1.) / len.max(1.);
                     travel = [x * scale, y * scale];
                     if len >= 73. {
-                        held |= 1 << 7;
+                        held |= 1 << BUTTONS.len();
                     }
                     if len >= 124. {
-                        held |= 1 << 8;
+                        held |= 1 << (BUTTONS.len() + 1);
                     }
                 }
                 _ => {}

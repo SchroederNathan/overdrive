@@ -288,7 +288,7 @@
     <button data-key="KeyR">Load</button>
     <button data-key="KeyT">Power</button>
     <button data-key="KeyB">Build</button>
-    <button data-key="KeyG">Gear</button>
+    <button data-key="KeyY">Punch</button>
     <button data-key="KeyF">Check</button>
     <button data-key="KeyK">Hook</button>
     <button data-key="KeyJ">Fire</button>
@@ -297,6 +297,7 @@
     <button data-key="Space">Jump</button>
   </div>
   <div id="runKeys">
+    <button id="gear" data-key="KeyG">Gear</button>
     <button id="touchPause" aria-label="Pause">Ⅱ</button>
     <button id="survey" data-key="KeyM">Map</button>
     <button id="retry" data-key="Enter" hidden>Retry</button>
@@ -382,7 +383,7 @@
       <p>Drag on the left to move. Push farther to sprint and past the edge to go tactical. Drag on the right to look, including while firing or swinging.</p>
       <p>Push into a wall and hold Jump to climb. Keep holding to mantle a low roof. Hold Slide before landing to slide on impact. Hold Hook to swing. Release to coast or jump to launch.</p>
       <p>Tap Build, then Mods, Arsenal or Powers. Tap a card to buy, equip or upgrade it. Reroll costs credits. Tap Resume to return.</p>
-      <p>Tap Power to cast and Swap to switch weapons. Map pauses the run. Retry starts a new run after defeat.</p>
+      <p>Tap Punch to strike up close, even while reloading. Tap Power to cast and Swap to switch weapons. Map pauses the run. Retry starts a new run after defeat.</p>
     </div>
     <div class="bindings">
       <dl>
@@ -398,7 +399,8 @@
       <dl>
         <dt>Combat</dt>
         <dd><kbd>Mouse / ↑↓←→</kbd>Aim</dd>
-        <dd><kbd>Left click</kbd>Fire</dd>
+        <dd><kbd>Left click / J</kbd>Fire</dd>
+        <dd><kbd>Right click / Y</kbd>Punch</dd>
         <dd><kbd id="hookLabel">Hold E / K</kbd>Grapple</dd>
         <dd><kbd>R</kbd>Reload</dd>
         <dd><kbd>X</kbd>Swap weapon</dd>
@@ -496,6 +498,7 @@ function screenChanged(name, panel) {
   for (const id of fingers.keys()) releaseFinger(id);
   $('#actions').hidden = stick.hidden = panel !== 0;
   $('#runKeys').hidden = panel === 2;
+  $('#gear').hidden = panel !== 0;
   $('#survey').hidden = panel > 1;
   $('#survey').textContent = panel === 1 ? 'Close' : 'Map';
   $('#retry').hidden = panel !== 3;
@@ -564,7 +567,7 @@ touch.addEventListener('pointerdown', e => {
       stick.style.left = f.x + 'px';
       stick.style.top = f.y + 'px';
     }
-  } else if (!code || ['KeyJ', 'KeyK'].includes(code)) {
+  } else if (!code || ['KeyJ', 'KeyK', 'KeyY'].includes(code)) {
     f.aiming = true;
     setKey('KeyL', true);
   }

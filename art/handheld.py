@@ -2,13 +2,13 @@
 # requires-python = ">=3.11"
 # dependencies = ["pillow==13.0.0", "resvg-py==0.5.0"]
 # ///
-"""The mobile masthead and the seven thumb glyphs, in button order."""
+"""The mobile masthead and the eight thumb glyphs, in button order."""
 
 import io
 from pathlib import Path
 
-from PIL import Image
 import resvg_py
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +28,7 @@ def logo(width):
 
 
 def glyphs():
-    # Fire, climb, dodge, slide, tether, cast and switch. Broad cut-outs
+    # Fire, climb, dodge, slide, tether, cast, switch and punch. Broad cut-outs
     # retain each silhouette when the button is only thirty points wide.
     yield """<circle cx="50" cy="50" r="32" fill="none" stroke="white" stroke-width="7"/>
         <circle cx="50" cy="50" r="9"/>
@@ -39,6 +39,11 @@ def glyphs():
     yield """<path d="M9 86L53 42 61 50 19 93ZM42 36L61 17 90 9 84 38 65 56 62 44 77 29 76 23 70 22 55 38ZM44 59L58 72H76L91 58 86 46 72 60H60L52 52Z"/>"""
     yield """<path d="M55 3L13 56H42L35 96 88 35H57L70 3Z"/>"""
     yield """<path d="M12 23H61V9L95 30 61 52V37H6ZM88 77H39V91L5 70 39 48V63H94Z"/>"""
+
+    yield """<g transform="rotate(19 50 50)">
+        <path d="M17 77H75V93H17ZM15 72L7 57V31Q7 23 15 23H23V49H28V15Q28 9 35 9H43V46H48V11H56Q64 11 64 19V44H69V21H77Q85 21 85 29V42H66Q53 42 53 54V59L42 72Z"/>
+        <path d="M50 72L58 62V55Q58 48 66 48H91V56L75 72Z"/>
+        </g>"""
 
 
 if __name__ == "__main__":
