@@ -22,14 +22,16 @@ Hold **C** before touchdown to slide on landing. Sprint and jump alongside a wal
 
 [![Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate, captured in the game](docs/basin.jpg)](video/OVERSLOP-Basin.mp4)
 
-Follow the old pressure network from the southern waterworks to the Hollow Court, or cut across it anywhere. Nine elevated routes connect 33 ledges. Open the map with **M** to see all 38 bridges, including the 24 sloping spans. The ground routes stay open underneath. The arrows on depot signs point toward launch pads. Each number gives the straight-line distance in meters. Green markers on the map show the pad locations.
+Press **M** to find your neighborhood and see where the high routes meet. The map shows 23 neighborhoods, 66 plank bridges and 21 stone arches. Run under a crossing to stay on the road or climb up for a longer swing. Look for painted boards at intersections and check the next roof for a cable, an airship or a lantern line you can hook.
+
+**Green marks launch pads. Cyan marks the 12 pressure lifts.** Circle behind a waterfall and follow the blue chevrons. Run or slide over the center of the turbine and keep moving toward the arch. The lift carries your speed up the wall. At the bell, dodge out over the falls, catch a roof with **E** and hold **C** before landing. Steering away or grappling early lets you break out of the lift.
 
 | District | What to look for | Where to go |
 | --- | --- | --- |
-| Oasis Falls | Copper waterwheels, floating markets and palms | Cross the shallows or swing from the sluice to the intake ridge. |
-| Cloud-Reach | Striped airships above pink canopies | Use the mooring masts to reach the high bridges over the falls. |
-| Rust Ridge | Bucket wheels and moving ore hoppers | Follow the cableway between the quarry and the transfer station. The fixed towers support the grapple. |
-| Titan Gate | Violet willows and rotating brass orreries | Climb the ridges on either side of the Court for a view of the seal under the eclipse. |
+| Oasis Falls | Copper waterwheels, citrus stalls and fountain courts | Skim the lily beds along the ferries or ride the intake lift and swing from the headgate. |
+| Cloud-Reach | Striped traders, pink canopies and windsocks | Catch an airship hull. The line moves with the ship as it rolls above the moorings. |
+| Rust Ridge | Bucket wheels, ore hoppers and yellow freight roads | Run the cut above the quarry or hook a moving block on the crane. |
+| Titan Gate | Violet willows and rotating brass orreries | Cross the colonnades on either side of the Court for a view of the seal under the eclipse. |
 
 ### Trigger OVERSLOP
 
@@ -231,6 +233,8 @@ The first two Bun checks exercise WebAssembly input, the pause settings message,
 
 To check enemy movement, run `./game test looking_back_during_a_retreat`. The pilot sprints, slides through a half turn, and backs up while watching the pack. It checks every tick for sudden jumps by nearby or visible enemies. After recording the pilot, use `target/pilot/pursuit.script` and 780 frames in the capture command below to watch the same chase.
 
+To reproduce the run through the pressure lift, run `./game test slide_onto_the_turbine`. The [recorded input](video/daybreak/headgate.script) drives the slide, launch, air dodge, swing and second slide through the same keyboard and mouse bindings as the game.
+
 ### Check the WebGPU renderer
 
 Run this after `./game ship` with a current version of Node and a WebGPU adapter. The startup check uses Dawn to compile the shipped shaders and read back the first view, then turns the camera and checks that the picture changes. It needs no pilot files. A shader can pass native validation and still fail on the web, even when every gameplay hash matches.
@@ -270,7 +274,9 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 
 ## Art and sound
 
-OVERSLOP uses cel shading throughout the basin. The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then adds painted cracks and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed mesh edges so the ink follows the animation. The [sky shader](src/effects.wgsl) combines four moving cloud layers into sunlit crowns and blue undersides.
+The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then layers on painted cracks, mineral seams, enamel wear and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed edges so the ink follows the animation. The [sky](src/effects.wgsl) carries four moving cloud layers and a ringed eclipse above Titan Gate.
+
+The renderer [projects the static scenery](src/landscape/light.rs) from the sun and from overhead into one texture at startup. [Direct light](src/light.wgsl) samples it at the height of each surface, including moving characters. [Reservoir reflections](src/water.wgsl) follow rays through the overhead height and color data, so a cliff behind you can appear in the water. Moving actors are absent from that projection. The shader adds rippling gravel, foam, lily shadows and the player's wake. This works without hardware ray tracing.
 
 The [placement tests](src/landscape/placement.rs) check baked feet, cliff crowns, sign visibility, street clearances and reservoir fittings across the basin. When changing a mesh, rerun `./game test landscape::` and inspect the affected sites.
 
@@ -278,9 +284,13 @@ The [power effects](src/powers/visual.rs) and [ability shader](src/abilities.wgs
 
 Open [Yellowjacket.blend](assets/Yellowjacket.blend) in Blender 5.2 or import [Yellowjacket.glb](assets/Yellowjacket.glb) and use its FPS camera. The 60 fps timeline contains Ready (frame 1), Fire (2–9), Reload (10–113), Inspect (114–257) and Gloves (258–413).
 
-[Frontier.blend](assets/Frontier.blend) contains 71 editable meshes in seven collections. Object scales normalize their size for browsing. The underlying mesh coordinates retain the units used by the game.
+[Cast.blend](assets/Cast.blend) holds the 15 articulated machines. The [actor scripts](art/actors) build their armor and 314 named bones. [The bake check](art/check_cast.py) reopens the Blender file and compares it with the exported joint data. The [gait solver](src/enemies/gait.rs) plants feet during pursuit and the [creature shader](src/creatures.wgsl) poses the links at draw time.
 
-[Basin.blend](assets/Basin.blend) adds 31 editable models, including the hulls beneath the floating markets. [The district bake](art/basin.py) loads [the vegetation and geology kit](art/wilds.py) and exports `assets/basin.bin`. Each model keeps its mounting point as the origin. The animated parts carry joint IDs for the [vertex shader](src/ink.wgsl). [District placements](src/landscape/districts.rs) use the same shelves and water levels as the game. [High routes](src/world/routes.rs) join pairs of shelves and their slopes also drive the grapple and bridge rendering.
+[Frontier.blend](assets/Frontier.blend) contains the field kit. Object scales normalize the meshes for browsing. The underlying coordinates retain the units used by the game.
+
+[Basin.blend](assets/Basin.blend) holds the floating markets, vegetation and geology. [Skyline.blend](assets/Skyline.blend) adds the distant divide and the airships. [Wards.blend](assets/Wards.blend) and [Freight.blend](assets/Freight.blend) provide the street fronts and depot fittings. [Passages.blend](assets/Passages.blend) supplies the walkable arches. The runtime reads each arch's actual crest to place feet and resolve grapple contacts.
+
+The [mesh packer](build.rs) stores repeated vertex data once. The [loader](src/landscape/archive.rs) can skip whole models while taking measurements for light and collision. To change a bridge or a mooring, check the [roof routes](src/world/routes.rs), [moving grapple contacts](src/world/grips.rs) and [district placements](src/landscape/districts.rs) together.
 
 [Arsenal.blend](assets/Arsenal.blend) contains seven additional articulated models. The [Arsenal bake](art/arsenal.py) exports their meshes and the eight shop portraits. The [animation bake](art/arsenal_motion.py) creates the hand and item tracks used by [the runtime](src/grapple/arsenal.rs). The [Store library](assets/Store.blend) and [store bake](art/store.py) provide the original miniatures and Powers illustrations.
 
@@ -291,15 +301,20 @@ blender -b --factory-startup --python-exit-code 1 -P art/bake.py
 blender -b --factory-startup --python-exit-code 1 -P art/arsenal.py
 blender -b --factory-startup --python-exit-code 1 -P art/arsenal_motion.py
 blender -b --factory-startup --python-exit-code 1 -P art/frontier.py
-blender -b --factory-startup --python-exit-code 1 -P art/basin.py
+for kit in basin wards passages skyline sanctum bazaar freight trail updraft headgates sluices borough strand mains check_cast; do
+  blender -b --factory-startup --python-exit-code 1 -P "art/${kit}.py"
+done
 blender -b --factory-startup --python-exit-code 1 -P art/store.py
 ```
 
-On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [grain, enamel, stone and cloud masks](art/glaze.py) in `assets/glaze.rgba`, the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
+On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [grain, enamel, stone and cloud masks](art/glaze.py) in `assets/glaze.rgba`, the [leaf and bark masks](art/leaves.py), [mineral tile](art/reef.py), [wall stencils and gravel](art/prints.py), the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
 
 ```sh
 uv run --with pillow python art/surfaces.py
 uv run --with pillow python art/glaze.py
+uv run --with pillow python art/leaves.py
+uv run --with pillow python art/reef.py
+uv run --with pillow python art/prints.py
 uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.ttf
 uv run sound/synthesize.py
 uv run sound/arsenal.py
