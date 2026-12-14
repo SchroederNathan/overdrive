@@ -86,12 +86,12 @@ The movie is `mobile/target/pilot/knockout.mp4`. The frame numbers above start a
 
 The [touch pilot](tests/court.rs) steers with one thumb and lifts the other from Fire to jump, dodge or cast. It buys and upgrades Dynamo and Pacemaker from Mods, fights through the Hollow Court and returns to the basin in round 31. The test runs the app session and audio mixer on the host without a GPU.
 
-To save the gestures and render the final frame, run the following commands from the repository root with FFmpeg available. Set `frames` to the count printed by the test if it changes.
+To save the gestures and render the final frame, run these commands from the repository root with FFmpeg available. The pilot records the duration in `court.frames`, including the hands-off wait for the next round after the final touch.
 
 ```sh
 OVERSLOP_RECORD=1 cargo test --manifest-path mobile/Cargo.toml --locked --test court -- --nocapture
 cargo build --locked --manifest-path mobile/Cargo.toml --example take
-frames=15314
+frames=$(cat mobile/target/pilot/court.frames)
 mobile/target/debug/examples/take 1440 720 90 34 0 "$((frames - 1))" "$frames" 1 \
   mobile/target/pilot/court.touch mobile/target/pilot/return.f32 > mobile/target/pilot/return.rgba
 ffmpeg -y -f rawvideo -video_size 1440x720 -pixel_format rgba -i mobile/target/pilot/return.rgba \

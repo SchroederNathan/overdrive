@@ -277,6 +277,8 @@ fn two_thumbs_return_from_the_court() {
     if let Some(script) = game.script {
         std::fs::create_dir_all("target/pilot").unwrap();
         std::fs::write("target/pilot/court.touch", script).unwrap();
+        // The return to the basin can happen well after the last touch.
+        std::fs::write("target/pilot/court.frames", format!("{}\n", game.frame)).unwrap();
         eprintln!("{} frames in mobile/target/pilot/court.touch", game.frame);
     }
 }
