@@ -1,6 +1,6 @@
 {
   "rogue-shooter-exact-stable": {
-    "total": 4000268,
+    "total": 3160409,
     "grow": [
       {
         "bytes": 243489,
@@ -33,15 +33,19 @@
       {
         "bytes": 28371,
         "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
+      },
+      {
+        "bytes": 32144,
+        "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
       }
     ],
     "tierAllowance": {
-      "bytes": 6312960,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, stereo cues and adaptive music."
+      "bytes": 5505024,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues and adaptive stereo music."
     }
   },
   "rogue-shooter-exact-nightly": {
-    "total": 3444254,
+    "total": 2605624,
     "grow": [
       {
         "bytes": 1214,
@@ -94,11 +98,15 @@
       {
         "bytes": 29454,
         "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
+      },
+      {
+        "bytes": 28789,
+        "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
       }
     ],
     "tierAllowance": {
-      "bytes": 6268928,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, stereo cues and adaptive music."
+      "bytes": 5458944,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues and adaptive stereo music."
     }
   }
 }
