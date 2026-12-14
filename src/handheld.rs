@@ -300,7 +300,9 @@ impl Controls {
             }
             Panel::Gate => None,
             Panel::Map => key("map"),
-            Panel::Ending => (s.hurt >= crate::sim::FALL_IMPACT && y >= 520. && dx.abs() <= 310.)
+            Panel::Ending => (s.hurt >= crate::sim::FALL_IMPACT + crate::hud::RETRY_DELAY
+                && (590. ..=720.).contains(&y)
+                && dx.abs() <= 210.)
                 .then_some(Role::Tap(Tap::Key("retry"))),
             Panel::Pause => {
                 if dx.abs() > 292. {

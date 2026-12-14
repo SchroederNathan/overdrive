@@ -19,6 +19,7 @@ mod preferences;
 mod threat;
 #[cfg(feature = "handheld")]
 pub(crate) mod touch;
+pub(crate) const RETRY_DELAY: u32 = 49;
 const TOUCH: bool = cfg!(feature = "handheld");
 pub(crate) use market::shop_hit;
 
@@ -829,8 +830,9 @@ impl Hud<'_> {
             self.centered(cx, top, 18., COOL, label);
             self.fit(cx, top + 29., 43., w - 40., WHITE, value);
         }
-        if t >= 49. {
-            let top = y + 166. + (1. - ease(t, 49., 63.)) * 18. * motion;
+        let reveal = RETRY_DELAY as f32;
+        if t >= reveal {
+            let top = y + 166. + (1. - ease(t, reveal, reveal + 14.)) * 18. * motion;
             let prompt = if TOUCH {
                 "TAP   /   NEW RUN"
             } else {

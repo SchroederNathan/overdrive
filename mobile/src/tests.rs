@@ -590,3 +590,25 @@ fn settings_taps_between_frames_apply_in_order_before_leaving() {
     assert!(!r.state().paused);
     assert_eq!(r.state().prefs.master, 95);
 }
+
+#[test]
+fn new_run_requires_a_fresh_tap_on_the_visible_prompt() {
+    let mut r = Run::new();
+    while r.sim.tick().0 < 3600 && r.state().health > 0 {
+        r.run(1);
+    }
+    assert_eq!(r.state().health, 0);
+    r.run(52);
+    r.tap(900., 660.);
+    assert_eq!(r.state().health, 0);
+    r.touch(2, Down, 900., 660.);
+    r.run(48);
+    r.touch(2, Up, 900., 660.);
+    r.run(1);
+    for y in [550., 800.] {
+        r.tap(900., y);
+        assert_eq!(r.state().health, 0);
+    }
+    r.tap(900., 660.);
+    assert_eq!(r.state().health, 100);
+}
