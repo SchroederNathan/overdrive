@@ -1175,3 +1175,43 @@ fn mouse_and_key_punch_once_per_press_during_a_run_and_reload() {
     p.check_replay();
     p.record_replay("punch");
 }
+
+#[test]
+fn a_running_punch_connects_with_the_first_pack() {
+    let mut p = Pilot::start();
+    p.frame(&["KeyY"]);
+    let mut hit = None;
+    for _ in 0..500 {
+        let s = p.state();
+        let nearest = s
+            .horde
+            .bots
+            .iter()
+            .filter(|b| b.hp > 0)
+            .min_by(|a, b| s.distance([a.x, a.y]).total_cmp(&s.distance([b.x, b.y])));
+        if let Some(b) = nearest {
+            let target = b.center();
+            let close = s.distance([b.x, b.y]) < 3.8;
+            let aimed = p.face(target);
+            if aimed && close && s.punch == 0 {
+                p.frame(&["KeyY", "KeyW"]);
+            } else if close {
+                p.frame(&[]);
+            } else {
+                p.frame(&["KeyW", "ShiftLeft"]);
+            }
+        } else {
+            p.frame(&[]);
+        }
+        let now = p.state();
+        if now.hit_age == 0 {
+            assert_eq!((now.shots, now.punch), (0, 9));
+            hit = Some(p.tick - 1);
+            break;
+        }
+    }
+    hit.expect("no punch connected");
+    p.hold(&[], 28);
+    p.check_replay();
+    p.record_replay("contact");
+}

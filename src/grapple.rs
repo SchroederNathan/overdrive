@@ -45,6 +45,10 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
     if s.weapon != 0 {
         arsenal::apply(s, poses, frame, &mut result);
     }
+    if s.punch != 0 {
+        jab(&mut result, poses, s.punch, frame, s.hit_age);
+        return result;
+    }
     let body = s.body;
     if let Some((tick, release)) = body.brace() {
         if s.gloves == 0 && s.inspect == 0 {
@@ -154,6 +158,59 @@ struct Reach {
     elbow: Vec3,
     detach: f32,
     squeeze: usize,
+}
+
+// Pull away from the current grip, drive the elbow forward behind the
+// knuckles, then relax the fingers only as the hand finds its way back.
+// Keep the belt and any loose parts with the right arm during a reload.
+fn jab(result: &mut [u8; SIZE], poses: &[u8], age: u8, frame: usize, hit_age: u32) {
+    use crate::punch::{CONTACT, END};
+    let tick = f32::from(age);
+    let impact = f32::from(CONTACT);
+    let detach = ease(tick, 0., 5.) * (1. - ease(tick, 15., f32::from(END)));
+    if detach == 0. {
+        return;
+    }
+    let reload = ease(frame as f32, 10., 31.) * (1. - ease(frame as f32, 84., 109.));
+    let thrust = ease(tick, 4., impact) * (1. - ease(tick, impact + 2., 18.));
+    let recoil = if age >= CONTACT && hit_age == u32::from(age - CONTACT) {
+        ease(tick, impact, impact + 2.) * (1. - ease(tick, impact + 2., 16.))
+    } else {
+        0.
+    };
+    let return_arc = ease(tick, 11., 17.) * (1. - ease(tick, 17., 23.));
+    let dip = Vec3::new(8. + 4. * thrust, -2., -10. - 5. * thrust - 34. * reload) * detach;
+    for m in result.chunks_exact_mut(48) {
+        let words = m.as_chunks_mut::<4>().0;
+        for (i, delta) in [(3, dip.x), (7, dip.y), (11, dip.z)] {
+            words[i] = (f32::from_le_bytes(words[i]) + delta).to_le_bytes();
+        }
+    }
+    let held = *result;
+    let guard = Vec3::new(-16., 33., -10.);
+    let contact = Vec3::new(-7.1, 54., -1.5);
+    let aim = guard.lerp(contact, thrust)
+        + Vec3::new(-1.2, -5.5, 1.6) * recoil
+        + Vec3::new(-2., 4., -3.) * return_arc;
+    let wrist = joint(&held, CUFF).translation.lerp(aim, detach);
+    let turn = Quat::from_axis_angle(Vec3::Z, -0.46 + 0.13 * thrust)
+        * Quat::from_axis_angle(Vec3::X, 0.26 - 0.03 * thrust)
+        * Quat::from_axis_angle(Vec3::Y, 0.2 + 1.15 * thrust - 0.35 * return_arc);
+    let rotation = joint(&held, PALM).rotation.lerp(turn, detach);
+    let elbow = Vec3::new(-34., 2., -28.).lerp(Vec3::new(-29., 10., -18.), thrust);
+    let squeeze = (30. * ease(tick, 0., 5.) * (1. - ease(tick, 16., 23.))) as usize;
+    support_arm(
+        result,
+        &held,
+        poses,
+        Reach {
+            wrist,
+            rotation,
+            elbow,
+            detach,
+            squeeze,
+        },
+    );
 }
 
 // Two short hand plants. Open the fingers on the reach, push down the face,
@@ -291,6 +348,43 @@ pub fn cable(s: &State, items: &mut Vec<Item>) {
 mod tests {
     use super::*;
     const FRAMES: &[u8] = include_bytes!("../assets/poses.bin");
+
+    #[test]
+    fn punch_reaches_on_contact_and_rejoins_every_grip_even_mid_reload() {
+        use crate::punch::{CONTACT, END};
+        for weapon in 0..8 {
+            for reload in [0, 23, 50, 86] {
+                if weapon == crate::arsenal::FANG as u32 && reload != 0 {
+                    continue;
+                }
+                let mut s = State::default();
+                s.weapon = weapon;
+                s.reload = reload;
+                let frame = if reload == 0 { 0 } else { reload as usize + 8 };
+                let initial = palette(&s, FRAMES, frame);
+                for age in 1..=END {
+                    s.punch = age;
+                    s.hit_age = age.checked_sub(CONTACT).map_or(999, u32::from);
+                    let pose = palette(&s, FRAMES, frame);
+                    let hand = joint(&pose, PALM);
+                    let cuff = joint(&pose, CUFF);
+                    assert!((hand.transform(WRIST) - cuff.translation).length() < 0.001);
+                    if age == CONTACT {
+                        let point = cuff.translation;
+                        assert!(point.x.abs() < 8. && point.z.abs() < 3. && point.y >= 53.);
+                        let bend = hand
+                            .rotation
+                            .rotate(Vec3::Y)
+                            .dot(cuff.rotation.rotate(-Vec3::Z));
+                        assert!(bend > 0.94, "bent wrist during impact for {weapon}");
+                    }
+                    if age == END {
+                        assert_eq!(pose, initial);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn wall_climb_plants_an_open_palm_and_rejoins_every_grip() {

@@ -27,7 +27,7 @@ fn sample(wav: &[u8]) -> Source {
             && &wav[36..40] == b"data"
             && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
             && wav.len().is_multiple_of(2),
-        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py, uv run sound/encounters.py and uv run sound/updraft.py"
+        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py, uv run sound/encounters.py, uv run sound/updraft.py and uv run sound/glove.py"
     );
     let (frames, _) = wav[44..].as_chunks::<2>();
     // Reserve 2 dB for the music when several effects land on the same beat.
@@ -103,6 +103,8 @@ pub fn sounds() -> Audio {
         .sound("fall", sample(include_bytes!("../sound/fall.wav")))
         .sound("blackout", sample(include_bytes!("../sound/blackout.wav")))
         .sound("updraft", sample(include_bytes!("../sound/updraft.wav")))
+        .sound("sleeve", sample(include_bytes!("../sound/sleeve.wav")))
+        .sound("knock", sample(include_bytes!("../sound/knock.wav")))
         .sound("bell", sample(include_bytes!("../sound/bell.wav")))
         .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
     for (name, bytes) in CUES.into_iter().chain(TITANS) {
@@ -131,6 +133,11 @@ pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::Stat
     }
     if hit {
         play(w, SoundId::named(HIT));
+    }
+    if s.punch == 1 {
+        play(w, SoundId::named("sleeve"));
+    } else if s.punch == crate::punch::CONTACT && s.hit_age == 0 {
+        play(w, SoundId::named("knock"));
     }
     arsenal::contacts(w, previous, s);
     if s.body.at_crest() {
@@ -282,6 +289,62 @@ mod tests {
             "clipped mask {flags}"
         );
         audio
+    }
+
+    #[test]
+    fn punch_plays_air_on_a_miss_and_one_knock_at_contact() {
+        struct Gloves;
+        impl Game for Gloves {
+            type Args = crate::Args;
+            fn registration() -> Registration {
+                crate::TheGame::registration()
+            }
+            fn setup(w: &mut World, _: &crate::Args) {
+                let mut s = crate::State::default();
+                let b = &mut s.horde.bots[0];
+                b.kind = 2;
+                b.y = 1.6;
+                b.hp = 100;
+                b.max_hp = 100;
+                b.freeze = 90;
+                s.wait = 200;
+                w.insert_resource(s);
+            }
+            fn tick(w: &mut World, i: &Input, args: &crate::Args) {
+                let t = w.tick().0;
+                if t == 0 || t == 27 {
+                    let mut s = w.resource_mut::<crate::State>();
+                    s.yaw = if t == 0 { 3. } else { 0. };
+                    s.punch_buffer = 1;
+                }
+                crate::TheGame::tick(w, i, args);
+            }
+            fn present(_: &Read, _: &mut Present, _: &Settings) {}
+        }
+        let mut sim = Sim::new::<Gloves>(crate::Args::default(), 1, Identity::default()).unwrap();
+        let mut delivery = Delivery::new(sim.lifetime());
+        let from = sim.tick();
+        sim.step(60);
+        let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
+        let mut stream = Stream::begin(1, from, 48000, 60);
+        let mut mixer = Mixer::new(48000, &sounds());
+        mixer
+            .push(&stream.batch(Commands::from_delivery(&cues)))
+            .unwrap();
+        let mut mix = Rendered::default();
+        mixer.render(from..sim.tick(), 60, &mut mix).unwrap();
+        let onsets = |name| {
+            mix.sounds
+                .iter()
+                .filter_map(|s| (s.sound == SoundId::named(name)).then_some(s.onset))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(onsets("sleeve"), [0, 27 * 800]);
+        assert_eq!(
+            onsets("knock"),
+            [(27 + u64::from(crate::punch::CONTACT) - 1) * 800]
+        );
+        assert!(mix.dropped.is_empty() && mix.master().iter().all(|l| l.clipped == 0));
     }
 
     #[test]
