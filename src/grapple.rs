@@ -46,6 +46,12 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
         arsenal::apply(s, poses, frame, &mut result);
     }
     let body = s.body;
+    if let Some((tick, release)) = body.brace() {
+        if s.gloves == 0 && s.inspect == 0 {
+            let lip = 1. - ease(body.rim() - s.pitch * 0.38, -0.22, 0.92);
+            brace(&mut result, poses, tick, release, frame, lip);
+        }
+    }
     // An attached line owns the glove. While swinging, powers can still
     // launch from that exact socket without moving the end of the cable.
     let casting = body.reach == 0 && crate::powers::casting(s);
@@ -126,19 +132,98 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
             (body.reach as usize * 2).min(30),
         )
     };
+    let elbow = Vec3::new(-34., 2., -31.) + dip * (1. - detach);
+    support_arm(
+        &mut result,
+        original,
+        poses,
+        Reach {
+            wrist,
+            rotation,
+            elbow,
+            detach,
+            squeeze,
+        },
+    );
+    result
+}
+
+struct Reach {
+    wrist: Vec3,
+    rotation: Quat,
+    elbow: Vec3,
+    detach: f32,
+    squeeze: usize,
+}
+
+// Two short hand plants. Open the fingers on the reach, push down the face,
+// then sweep the wrist out to clear the next hold. Keep the other arm and
+// its equipment together, even during an interrupted action.
+fn brace(result: &mut [u8; SIZE], poses: &[u8], tick: f32, release: f32, frame: usize, lip: f32) {
+    let detach = ease(tick, 0., 9.) * release;
+    let down = ease(tick, 9., 17.) - ease(tick, 17., 26.) + ease(tick, 26., 36.);
+    let sweep = ease(tick, 12., 19.) * (1. - ease(tick, 19., 25.));
+    let reload = ease(frame as f32, 10., 31.) * (1. - ease(frame as f32, 84., 109.));
+    let lower = Vec3::new(4. + reload * 8., -1.2, -7. - 3. * down - 28. * reload);
+    for matrix in result.chunks_exact_mut(48) {
+        let rows = matrix.as_chunks_mut::<4>().0;
+        for (i, delta) in [(3, lower.x), (7, lower.y), (11, lower.z)] {
+            rows[i] = (f32::from_le_bytes(rows[i]) + delta * detach).to_le_bytes();
+        }
+    }
+    let held = *result;
+    let cuff = joint(&held, CUFF);
+    let hand = joint(&held, PALM);
+    let at = Vec3::new(
+        -17. - 4. * sweep,
+        39. - 5. * sweep,
+        -3.8 - (16. * down).max(17. * lip),
+    );
+    let wrist = cuff.translation.lerp(at, detach);
+    // Palm normal +X, fingers +Y, thumb +Z in the Blender rest pose.
+    let upright = Quat::from_columns(Vec3::Y, Vec3::Z, Vec3::X);
+    let contact = Quat::from_axis_angle(Vec3::Y, 0.2 - 0.32 * sweep)
+        * Quat::from_axis_angle(Vec3::X, -0.16 - (0.44 * sweep).max(0.98 * lip))
+        * upright;
+    let rotation = hand.rotation.lerp(contact, detach);
+    let elbow = wrist + Vec3::new(-9., -22., -34. + 16. * sweep);
+    let squeeze = (sweep * 10.) as usize;
+    support_arm(
+        result,
+        &held,
+        poses,
+        Reach {
+            wrist,
+            rotation,
+            elbow,
+            detach,
+            squeeze,
+        },
+    );
+}
+
+fn support_arm(result: &mut [u8; SIZE], original: &[u8; SIZE], poses: &[u8], reach: Reach) {
+    let Reach {
+        wrist,
+        rotation,
+        elbow,
+        detach,
+        squeeze,
+    } = reach;
+    let hand = joint(original, PALM);
+    let cuff = joint(result, CUFF);
     let palm = Pose {
         translation: wrist - rotation.rotate(WRIST * hand.scale),
         rotation,
         scale: hand.scale,
     };
-    write(&mut result, PALM, palm);
+    write(result, PALM, palm);
 
-    let elbow = Vec3::new(-34., 2., -31.) + dip * (1. - detach);
     let back = (elbow - wrist).normalize_or_zero();
     let across = Vec3::Z.cross(back).normalize_or_zero();
     let arm = Quat::from_columns(across, back.cross(across), back);
     write(
-        &mut result,
+        result,
         CUFF,
         Pose {
             translation: wrist,
@@ -168,12 +253,11 @@ pub fn palette(s: &State, poses: &[u8], frame: usize) -> [u8; SIZE] {
                 rotation: parent.rotation * flex,
                 scale: a.scale,
             };
-            write(&mut result, slot, parent);
+            write(result, slot, parent);
             src = a;
             dst = b;
         }
     }
-    result
 }
 
 /// A negative line width tags the animated cable. Each segment carries its
@@ -207,6 +291,63 @@ pub fn cable(s: &State, items: &mut Vec<Item>) {
 mod tests {
     use super::*;
     const FRAMES: &[u8] = include_bytes!("../assets/poses.bin");
+
+    #[test]
+    fn wall_climb_plants_an_open_palm_and_rejoins_every_grip() {
+        use crate::motion::Control;
+        for weapon in 0..8 {
+            let mut s = State::default();
+            s.body.x = 4.18;
+            s.body.y = 8.;
+            s.weapon = weapon;
+            let initial = palette(&s, FRAMES, 0);
+            let mut last = joint(&initial, CUFF).translation;
+            let mut planted = false;
+            let mut rolled = false;
+            for t in 0..58 {
+                s.body.step(Control {
+                    jump: t == 0,
+                    jump_held: true,
+                    forward: 1.,
+                    yaw: std::f32::consts::FRAC_PI_2,
+                    ..Control::default()
+                });
+                let sample = palette(&s, FRAMES, 0);
+                let palm = joint(&sample, PALM);
+                let cuff = joint(&sample, CUFF);
+                let wrist = cuff.translation;
+                assert!((palm.transform(WRIST) - wrist).length() < 0.001);
+                let angle = palm
+                    .rotation
+                    .rotate(Vec3::Y)
+                    .dot(cuff.rotation.rotate(-Vec3::Z));
+                assert!(
+                    angle > 44_f32.to_radians().cos(),
+                    "weapon {weapon} tick {t} bend {}",
+                    angle.acos().to_degrees()
+                );
+                assert!(
+                    (wrist - last).length() < 8.,
+                    "weapon {weapon} tick {t} wrist {}",
+                    (wrist - last).length()
+                );
+                if let Some((tick, 1.)) = s.body.brace() {
+                    if tick == 9. {
+                        assert!(palm.rotation.rotate(Vec3::X).y > 0.95);
+                        assert!(joint(&sample, 7).translation.z > wrist.z + 12.);
+                        planted = true;
+                    } else if tick == 26. {
+                        assert!(palm.rotation.rotate(Vec3::X).z < -0.8);
+                        assert!(wrist.z < -19.);
+                        rolled = true;
+                    }
+                }
+                last = wrist;
+            }
+            assert!(planted && rolled);
+            assert_eq!(initial, palette(&s, FRAMES, 0));
+        }
+    }
 
     #[test]
     fn the_seven_new_grips_have_distinct_stances_and_follow_both_wrists() {

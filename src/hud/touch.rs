@@ -78,6 +78,8 @@ pub(crate) fn compose(
         h.tag(cx, floor - 5., GOLD, NAMES[s.weapon as usize]);
     } else if s.body.tether.is_some() {
         h.tag(cx, floor - 5., CYAN, "JUMP TO LAUNCH");
+    } else if s.body.climbing() {
+        h.tag(cx, floor - 5., CYAN, "TAP JUMP TO KICK OFF");
     } else if s.body.mode() == "WALL RUN" {
         h.tag(cx, floor - 5., CYAN, "JUMP TO KICK OFF");
     }
@@ -141,7 +143,7 @@ impl Hud<'_> {
         let hints = [
             (Button::Slide, "HOLD TO SLIDE ON LANDING"),
             (Button::Hook, "HOLD TO SWING"),
-            (Button::Jump, "JUMP TO RELEASE"),
+            (Button::Jump, "HOLD TO CLIMB WALLS"),
         ];
         for (i, (b, text)) in hints.iter().enumerate() {
             let u = x + (i as f32 - 1.) * 321.;

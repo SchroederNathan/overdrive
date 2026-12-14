@@ -160,8 +160,44 @@ impl Motion {
     pub(crate) fn on_wall(&self) -> bool {
         self.wall != Vec2::ZERO
     }
+    pub(crate) fn vaulting(&self) -> bool {
+        self.mantle > 0
+    }
     pub(crate) fn climbing(&self) -> bool {
         matches!(self.ascent, Ascent::Pull(_))
+    }
+    /// Saved pull clock and remaining contact weight for the support arm.
+    /// The last plant eases away during a vault, kick or early release.
+    pub(crate) fn brace(&self) -> Option<(f32, f32)> {
+        match self.ascent {
+            Ascent::Ready => None,
+            Ascent::Pull(t) => Some((t as f32, 1.)),
+            Ascent::Spent { grace: 0, .. } => None,
+            Ascent::Spent { pull, grace } => Some((
+                pull as f32,
+                crate::arena::ease(grace as f32, 0., (KICK_GRACE + 1) as f32),
+            )),
+        }
+    }
+
+    // How far the upper edge of the current face sits above eye level.
+    // Presentation can roll the palm onto the roof as it clears the lip.
+    pub(crate) fn rim(&self) -> f32 {
+        if self.vaulting() {
+            self.end.z - self.eye()
+        } else if self.climbing() {
+            let reach = RADIUS + 0.30;
+            support(self.x - self.wall.x * reach, self.y - self.wall.y * reach) - self.eye()
+        } else {
+            1.
+        }
+    }
+
+    pub(crate) fn climb_remaining(&self) -> Option<f32> {
+        match self.ascent {
+            Ascent::Pull(t) => Some(1. - t as f32 / CLIMB_TICKS as f32),
+            _ => None,
+        }
     }
     pub fn mode(&self) -> &'static str {
         if self.updraft.is_some() {

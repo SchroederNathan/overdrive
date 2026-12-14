@@ -226,7 +226,7 @@ impl State {
         (1. - self.cooldown as f32 / self.fire_period() as f32).max(0.)
     }
     pub(crate) fn grip(&self) -> Option<world::Grip> {
-        if self.body.reach > 0 || self.body.tether.is_some() {
+        if self.body.reach > 0 || self.body.tether.is_some() || self.body.vaulting() {
             return None;
         }
         // A press next tick sees the moving scenery one step ahead.

@@ -522,10 +522,16 @@ impl Hud<'_> {
         self.panel([26., y, 323., 65.], None);
         self.slab(38., y - 29., 89., 30., INK);
         self.centered(78., y - 23., 17., GOLD, &format!("LV {:02}", s.level()));
-        let mode = p.mode();
-        let status = format!("{mode}   /   {} M/S", (p.speed() + 0.5) as u32);
-        self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
-        self.label(128., y - 20., 15., COOL, &status);
+        if let Some(left) = p.climb_remaining() {
+            let speed = (p.vz + 0.5) as u32;
+            self.slab(116., y - 26., 229., 28., NAVY);
+            self.fit(190., y - 20., 15., 124., COOL, &format!("CLIMB   /   {speed} M/S"));
+            self.meter([264., y - 17., 65., 8.], left, CYAN, 1);
+        } else {
+            let status = format!("{}   /   {} M/S", p.mode(), (p.speed() + 0.5) as u32);
+            self.slab(116., y - 26., width(15., &status) + 29., 28., NAVY);
+            self.label(128., y - 20., 15., COOL, &status);
+        }
         self.mark(63., y + 32., 52., INK, 2);
         self.shape([50., y + 28., 26., 8.], cross, 1., 0, 0.);
         self.shape([59., y + 19., 8., 26.], cross, 1., 0, 0.);
@@ -730,6 +736,8 @@ impl Hud<'_> {
             );
         } else if p.tether.is_some() {
             self.tag(x, y, CYAN, "SPACE   LAUNCH   /   RELEASE TO COAST");
+        } else if p.climbing() {
+            self.tag(x, y, CYAN, "TAP SPACE TO KICK OFF");
         } else if p.mode() == "WALL RUN" {
             self.tag(x, y, CYAN, "SPACE   KICK OFF");
         } else if s.wave == 0 && s.time > 0 && self.w > 1170. {
@@ -836,7 +844,7 @@ impl Hud<'_> {
             y,
             "OVERSLOP",
             "PAUSED",
-            "JUMP ALONG A WALL TO RUN. FACE A LEDGE AND JUMP TO CLIMB.",
+            "JUMP ALONG A WALL TO RUN. FACE IT AND HOLD W + SPACE TO CLIMB.",
             GOLD,
         );
         self.fit(
@@ -851,7 +859,7 @@ impl Hud<'_> {
             ("WASD", "MOVE"),
             ("SHIFT", "SPRINT"),
             ("V", "TACTICAL SPRINT"),
-            ("SPACE", "JUMP / MANTLE"),
+            ("SPACE", "JUMP / CLIMB / MANTLE"),
             ("C", "SLIDE"),
             ("Q", "DODGE"),
             (
