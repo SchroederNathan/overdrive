@@ -147,6 +147,12 @@ fn transform(v:Vertex,line:bool)->Painted{
                 let spin=tm*select(.54,-.24,model==77.);
                 p=vec3f(rotate(p.xz-hub,spin)+hub,p.y).xzy;
                 n=vec3f(rotate(n.xz,spin),n.y).xzy;
+            }else if model==27. && id== -4. {
+                // The two falls meet the trolley on the same stationary
+                // X axis. world/grips.rs rotates the grapple about it too.
+                let hub=vec2f(0.,21.72);
+                p=vec3f(p.x,rotate(p.yz-hub,t.params.y)+hub);
+                n=vec3f(n.x,rotate(n.yz,t.params.y));
             }else if model==74. {
                 if id<= -2. && id>= -4. {
                     let hub=vec2f((-id-3.)*2.11,-6.471);

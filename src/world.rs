@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 pub(crate) mod fixtures;
 mod grips;
 pub(crate) mod posts;
-pub(crate) use grips::{roll as airship_roll, Riding};
+pub(crate) use grips::{sway, Riding};
 mod roadbed;
 mod routes;
 pub(crate) mod spillway;
@@ -668,16 +668,16 @@ pub(crate) fn anchor_at(
             }
         }
     }
-    let mut keel = None;
+    let mut hinge = None;
     if let Some((t, carrier)) = grips::contact(eye, ray(lo), tick) {
         lo *= t;
-        keel = carrier;
+        hinge = carrier;
     } else if lo == GRAPPLE_RANGE {
         return None;
     }
     let hit = ray(lo - 0.01);
     (lo > 2. && hit[0].abs() <= 500. && (-140. ..=860.).contains(&hit[1]))
-        .then(|| (hit, keel.map(|k| k.catch(hit, tick))))
+        .then(|| (hit, hinge.map(|k| k.catch(hit, tick))))
 }
 
 #[cfg(test)]

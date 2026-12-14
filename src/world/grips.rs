@@ -15,7 +15,24 @@ struct Mesh {
     triangles: Vec<[Vec3; 3]>,
 }
 
+// The rig is one draw, but the static frame and swinging tackle have
+// independent bounds and contact transforms. The extra mesh is CPU only.
+const TACKLE: usize = landscape::DISTANT_WALL;
+const SUSPENSION: Vec3 = Vec3::new(14., 0., 21.72);
+
+impl Mesh {
+    fn include(&mut self, a: Vec3, b: Vec3, c: Vec3) {
+        for p in [a, b, c] {
+            self.bounds.x = self.bounds.x.max(p.x.abs());
+            self.bounds.y = self.bounds.y.max(p.y.abs());
+            self.bounds.z = self.bounds.z.max(p.z.abs());
+        }
+        self.triangles.push([a, b - a, c - a]);
+    }
+}
+
 fn meshes() -> Vec<Mesh> {
+    let mut tackle = Mesh::default();
     let mut models = Vec::new();
     for (positions, faces) in landscape::field_parts() {
         let id = models.len();
@@ -49,16 +66,17 @@ fn meshes() -> Vec<Mesh> {
                 {
                     continue;
                 }
-                for p in [a, b, c] {
-                    mesh.bounds.x = mesh.bounds.x.max(p.x.abs());
-                    mesh.bounds.y = mesh.bounds.y.max(p.y.abs());
-                    mesh.bounds.z = mesh.bounds.z.max(p.z.abs());
+                if id == 27 && face[9] == 3 {
+                    tackle.include(a - SUSPENSION, b - SUSPENSION, c - SUSPENSION);
+                } else {
+                    mesh.include(a, b, c);
                 }
-                mesh.triangles.push([a, b - a, c - a]);
             }
         }
         models.push(mesh);
     }
+    debug_assert_eq!(models.len(), TACKLE);
+    models.push(tackle);
     models
 }
 
@@ -68,21 +86,36 @@ struct Placement {
     axes: [Vec3; 3],
 }
 
-// Ship, cast and reticle all sample this clock. The long axis through
-// the two keel rings is stationary. Rotate the ray into the rest pose,
-// then keep that exact point for subsequent ticks, including restores.
-pub(crate) fn roll(x: f32, y: f32, tick: u32) -> f32 {
+// Draw, cast and reticle all sample the same hinge and wind. Rotate
+// the ray into the rest pose, then keep the exact contact on restores.
+fn trolley(item: Item) -> [f32; 3] {
+    let (_, [x, y, z], [w, _, h], yaw) = item.placement();
+    let (s, c) = sin_cos(yaw);
+    [
+        x + c * (SUSPENSION.x * w),
+        y - s * (SUSPENSION.x * w),
+        z + SUSPENSION.z * h,
+    ]
+}
+
+pub(crate) fn sway(item: Item, tick: u32) -> f32 {
+    let (id, origin, ..) = item.placement();
+    let [x, y, _] = if id == 27 { trolley(item) } else { origin };
+    roll(x, y, tick)
+}
+
+fn roll(x: f32, y: f32, tick: u32) -> f32 {
     let time = tick as f32 / 60.;
     0.047 * sin(time * 0.701 + y) + 0.012 * cos(time * 0.41 + x)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
-pub(crate) struct Keel {
+pub(crate) struct Hinge {
     pivot: Vec3,
     transverse: Vec3,
 }
 
-impl Keel {
+impl Hinge {
     fn turn(self, offset: Vec3, angle: f32) -> Vec3 {
         let (s, c) = sin_cos(angle);
         let y = offset.dot(self.transverse);
@@ -97,7 +130,7 @@ impl Keel {
     pub(super) fn catch(self, hit: [f32; 3], tick: u32) -> Riding {
         let offset = Vec3::new(hit[0], hit[1], hit[2]) - self.pivot;
         Riding {
-            keel: self,
+            hinge: self,
             rest: self.turn(offset, -self.phase(tick)),
         }
     }
@@ -105,22 +138,27 @@ impl Keel {
 
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
 pub(crate) struct Riding {
-    keel: Keel,
+    hinge: Hinge,
     rest: Vec3,
 }
 
 impl Riding {
     pub(crate) fn at(self, tick: u32) -> [f32; 3] {
-        let p = self.keel.pivot + self.keel.turn(self.rest, self.keel.phase(tick));
+        let p = self.hinge.pivot + self.hinge.turn(self.rest, self.hinge.phase(tick));
         [p.x, p.y, p.z]
     }
 }
 
 impl Placement {
-    fn keel(&self) -> Keel {
+    fn hinge(&self) -> Hinge {
         let scale = 1. / self.axes[2].z;
-        Keel {
-            pivot: self.origin - Vec3::Z * (8.52 * scale),
+        let pivot = if self.bounds.kind == 74 {
+            self.origin - Vec3::Z * (8.52 * scale)
+        } else {
+            self.origin
+        };
+        Hinge {
+            pivot,
             transverse: self.axes[1] * scale,
         }
     }
@@ -191,16 +229,20 @@ impl Survey {
 
     fn add(&mut self, item: Item) {
         let (id, [x, y, z], [w, d, h], yaw) = item.placement();
+        if id == 27 {
+            self.add(Item::place(TACKLE, trolley(item), [w, d, h], yaw, 0.));
+        }
         let mesh = &self.mesh[id];
         if mesh.triangles.is_empty() || w * d * h == 0. {
             return;
         }
         let (s, c) = sin_cos(yaw);
         let mut r = mesh.bounds * Vec3::new(w.abs(), d.abs(), h.abs());
-        if id == 74 {
-            // Worst case at the envelope crown for |roll| <= .059 radians.
-            r.y += 0.059 * (r.z + 8.52 * h);
-            r.z += 0.059 * r.y + 0.002 * (r.z + 8.52 * h);
+        if matches!(id, 74 | TACKLE) {
+            // Worst case at the crown or hook for |roll| <= .059 radians.
+            let span = if id == 74 { r.z + 8.52 * h } else { r.z };
+            r.y += 0.059 * span;
+            r.z += 0.059 * r.y + 0.002 * span;
         }
         let hx = r.x * c.abs() + r.y * s.abs();
         let hy = r.x * s.abs() + r.y * c.abs();
@@ -239,14 +281,14 @@ impl Survey {
 
 /// First contact as a fraction of a finite segment. Visit each spanned
 /// instance once and allocate nothing on subsequent casts or line checks.
-pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Option<Keel>)> {
+pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Option<Hinge>)> {
     static DATA: OnceLock<Survey> = OnceLock::new();
     let survey = DATA.get_or_init(Survey::new);
     let delta = std::array::from_fn(|i| b[i] - a[i]);
     let eye = Vec3::new(a[0], a[1], a[2]);
     let ray = Vec3::new(delta[0], delta[1], delta[2]);
     let mut best = 1.;
-    let mut keel = None;
+    let mut hinge = None;
     let x0 = column(a[0].min(b[0]));
     let y0 = row(a[1].min(b[1]));
     for j in y0..=row(a[1].max(b[1])) {
@@ -258,7 +300,7 @@ pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Optio
                     && row(r.y - r.hy).max(y0) == j
                     && r.obstructs(a, delta)
                 {
-                    let moving = (r.kind == 74).then(|| item.keel());
+                    let moving = matches!(r.kind as usize, 74 | TACKLE).then(|| item.hinge());
                     let (start, dir) = if let Some(axis) = moving {
                         let reverse = -axis.phase(tick);
                         (
@@ -271,13 +313,13 @@ pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Optio
                     let hit = item.trace(&survey.mesh[r.kind as usize], start, dir, best);
                     if hit < best {
                         best = hit;
-                        keel = moving;
+                        hinge = moving;
                     }
                 }
             }
         }
     }
-    (best < 1.).then_some((best, keel))
+    (best < 1.).then_some((best, hinge))
 }
 
 #[test]
@@ -370,4 +412,55 @@ fn grapple_hits_both_post_caps_along_a_sloping_road() {
             assert!((hit - 0.5).abs() < 0.005, "missed {id} cap at {t} ({hit})");
         }
     }
+}
+#[test]
+fn both_faces_of_the_ore_blocks_and_their_cables_hold_a_moving_grapple() {
+    use exact_game_core::data;
+    let mut count = 0;
+    for crane in landscape::scenery().iter().filter(|d| d.id == 27) {
+        let (_, [x, y, z], [k, ..], yaw) = crane.item.placement();
+        let (s, c) = sin_cos(yaw);
+        let along = Vec3::new(c, -s, 0.);
+        let transverse = Vec3::new(s, c, 0.);
+        let pivot = Vec3::new(x, y, z) + (along * 14. + Vec3::Z * 21.72) * k;
+        let phase = |tick| roll(pivot.x, pivot.y, tick);
+        let array = |v: Vec3| [v.x, v.y, v.z];
+        for side in [-1., 1.] {
+            for (u, h) in [(0., 13.), (-0.414, 15.8), (0.414, 18.42)] {
+                let center = pivot + along * (u * k) - Vec3::Z * ((21.72 - h) * k);
+                for tick in [18, 219, 440] {
+                    let delta = phase(tick);
+                    let point = center
+                        + transverse * (delta.sin() * (21.72 - h) * k)
+                        + Vec3::Z * ((1. - delta.cos()) * (21.72 - h) * k);
+                    let eye = array(point + transverse * (side * 2.861));
+                    let dir = array(transverse * (-side));
+                    let hit = super::anchor_at(eye, dir, tick);
+                    let Some((p, Some(riding))) = hit else {
+                        panic!("lost moving block at {x},{y} from {eye:?} on {tick}, got {hit:?}")
+                    };
+                    let saved: Riding = data::decode(&data::encode(&riding)).unwrap();
+                    let rest = Vec3::new(p[0], p[1], p[2]) - pivot;
+                    for ahead in [0, 1, 120, 431] {
+                        let at = tick + ahead;
+                        let (sn, cs) = (phase(at) - delta).sin_cos();
+                        let cross = rest.dot(transverse);
+                        let expected = pivot
+                            + along * rest.dot(along)
+                            + transverse * (cross * cs - rest.z * sn)
+                            + Vec3::Z * (rest.z * cs + cross * sn);
+                        let now = saved.at(at);
+                        assert_eq!(now, riding.at(at));
+                        assert!((Vec3::new(now[0], now[1], now[2]) - expected).length() < 0.001);
+                        assert!(
+                            super::clear_at(eye, now, at),
+                            "a stale cable released the grip on {tick}+{ahead}"
+                        );
+                    }
+                    count += 1;
+                }
+            }
+        }
+    }
+    assert_eq!(count, 432);
 }

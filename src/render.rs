@@ -714,8 +714,8 @@ impl Ink {
                 id => id,
             };
             let mut item = i;
-            if id == 74 {
-                item.0[9] = world::airship_roll(i.0[0], i.0[1], s.time);
+            if matches!(id, 27 | 74) {
+                item.0[9] = world::sway(i, s.time);
             }
             if !self.opening
                 && reach < 1000.

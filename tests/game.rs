@@ -20,6 +20,34 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "the grapple travels with the moving ore block over the Bellows",
+        |_| {
+            use rogue_shooter_exact::motion::{Control, Motion};
+            let mut p = Motion::default();
+            p.x = -329.;
+            p.y = 514.14185;
+            p.z = 8.42 - (p.eye() - p.z);
+            p.grounded = false;
+            let mut first = 0.;
+            for tick in 45..=72 {
+                p.step(Control {
+                    tick,
+                    grapple: true,
+                    yaw: FRAC_PI_2,
+                    ..Control::default()
+                });
+                let Some(hit) = p.tether else {
+                    return ConditionValue::new(false, format!("released at {tick}"));
+                };
+                if tick == 45 {
+                    first = hit[0];
+                }
+            }
+            let travel = p.tether.unwrap()[0] - first;
+            ConditionValue::new((0.08..0.15).contains(&travel), format!("travel {travel}"))
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the windward cistern and the foundry exhaust both take a grapple and a landing",
         |_| {
             use rogue_shooter_exact::world::{anchor, floor};
