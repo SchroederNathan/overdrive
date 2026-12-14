@@ -308,15 +308,22 @@ struct Ink {
 
 #[cfg(feature = "handheld")]
 pub(crate) fn phone(renderer: &mut Renderer, display: crate::handheld::DisplayPad) {
-    renderer.add(Ink {
-        phone: Some(display),
-        ..Default::default()
-    });
+    register_ink(
+        renderer,
+        Ink {
+            phone: Some(display),
+            ..Default::default()
+        },
+    );
 }
 
 pub fn register(renderer: &mut Renderer) {
+    register_ink(renderer, Ink::default());
+}
+
+fn register_ink(renderer: &mut Renderer, ink: Ink) {
     renderer.msaa(SampleCount::Four);
-    renderer.add(Ink::default());
+    renderer.add(ink);
 }
 fn append(batches: &mut Vec<Batch>, batch: &Batch, lo: usize, hi: usize) {
     if hi > lo {

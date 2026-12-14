@@ -100,8 +100,9 @@ public final class Game extends Activity implements SurfaceHolder.Callback, Chor
             if (r - l != pr - pl || b - t != pb - pt) {
                 int w = r - l, h = b - t;
                 if (w == 0 || h == 0) return;
-                float cap = getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 960 : 720;
-                float scale = Math.min(1f, cap / Math.min(w, h));
+                // Only the rendering surface is scaled. Gestures stay in view pixels.
+                float cap = getResources().getConfiguration().smallestScreenWidthDp >= 600 ? 1200 : 960;
+                float scale = Math.min(1f, Math.min(cap / h, 2304f / w));
                 view.getHolder().setFixedSize(Math.round(w * scale), Math.round(h * scale));
                 layout(false);
             }

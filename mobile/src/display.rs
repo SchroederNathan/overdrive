@@ -1,4 +1,4 @@
-//! Both platforms present the same single-sample Exact3 frame. The offscreen
+//! Both platforms present the same resolved Exact3 frame. The offscreen
 //! path exercises the identical render commands for phone-size inspections.
 use exact_gpu_device::{
     Command, Device, Frame, Handle, PresentTarget, ReplyBody, Size, SubmissionId, SurfaceId,

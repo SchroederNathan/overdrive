@@ -2,6 +2,8 @@
 
 Both apps run the Rust game locally. They share the same 60 Hz simulation, meshes, shaders, sound bank and purchases as desktop. No account, web server or internet connection is needed to play. Preferences persist on this device. Starting a fresh process starts a fresh run.
 
+The game renders with 4× MSAA at up to 960 pixels high on phones and 1200 on tablets, with a 2304-pixel width limit. It preserves the display aspect ratio and uses the native resolution on smaller screens. Touch targets follow the view and safe areas independently of the render resolution.
+
 ## Two-thumb controls
 
 ![The touch-only pilot returns to Oasis Falls in round 31, with Dynamo and Pacemaker equipped](../docs/phone.jpg)

@@ -112,8 +112,8 @@ static AVAudioEngine *createAudio(Overslop *game) {
     if (!_game || !_metal.window || size.width < 1 || size.height < 1) return;
     UIEdgeInsets safe = _metal.safeAreaInsets;
     // Input stays in UIKit points even on a high-density display.
-    CGFloat limit = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 960 : 720;
-    CGFloat scale = MIN(self.view.window.windowScene.screen.scale, limit / MIN(size.width, size.height));
+    CGFloat limit = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad ? 1200 : 960;
+    CGFloat scale = MIN(self.view.window.windowScene.screen.scale, MIN(limit / size.height, 2304 / size.width));
     OSViewport v = {(uint32_t)lround(size.width * scale), (uint32_t)lround(size.height * scale),
                     size.width, size.height, safe.left, safe.top, safe.right, safe.bottom};
     if (_attached && memcmp(&_viewport, &v, sizeof v) == 0) return;

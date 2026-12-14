@@ -185,7 +185,7 @@ impl Controls {
         }
     }
 
-    /// Install the single-sample producer with a snapshot of the local controls.
+    /// Install the game renderer with a snapshot of the local controls.
     pub fn producers(
         &self,
     ) -> impl Fn(&mut exact_game_render_core::Renderer) + Send + Sync + 'static {
