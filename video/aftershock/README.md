@@ -8,6 +8,8 @@ The film runs **31.5 seconds at 60 fps**. Its 18 desktop takes use the game's re
 
 ## Publish the stream
 
+For the live site, [publish both films together](../daybreak/README.md#publish-both-films). The instructions below build Aftershock on its own.
+
 From the repository root, run `python3 video/aftershock/stream.py` with Python 3.11+ and FFmpeg with libx264, libsvtav1 and ffprobe. The [encoder](stream.py) reads the committed master, so publishing requires no Blender files or replay captures.
 
 Copy `target/relay/site/trailer/` to `trailer/` beside the game’s `index.html` in the staging directory. Keep the [player](index.html), both MP4s, poster and [captions](sound.vtt) together. Serve the movies as `video/mp4` with range requests and the captions as `text/vtt`. The browser selects 1080p AV1 or 720p H.264. Both versions preserve the original stereo AAC track and fit under the 25 MiB Pages file limit.
