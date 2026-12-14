@@ -28,14 +28,11 @@ fn surfaces() -> Vec<Option<Surface>> {
             if !matches!(id, 19..=21|27..=29|35..=37|39|45|48..=50|52..=54|56..=59|67..=73|75..=79|81..=84|87|90..=93|98|101..=121|130..=134|137..=144|152..=156) {
                 return None;
             }
-            let points = model.points()
-                .chunks_exact(16)
-                .map(|v| {
-                    let [x, y, z] =
-                        [0, 4, 8].map(|i| f32::from_le_bytes(v[i..i + 4].try_into().unwrap()));
-                    Vec3::new(x, y, z)
-                })
-                .collect();
+            // Only the silhouette and static fittings survive the filter.
+            // Remap once per mesh so a forest never transforms detached leaf UVs.
+            let bytes = model.points();
+            let mut remap = vec![usize::MAX; bytes.len()/16];
+            let mut points = Vec::new();
             let tris = model.faces()
                 .chunks_exact(10)
                 .filter(|f| match id {
@@ -49,16 +46,51 @@ fn surfaces() -> Vec<Option<Surface>> {
                     102..=117 => !matches!(f[9], 1 | 3 | 5 | 7 | 9 | 10),
                     _ => true,
                 })
-                .map(|f| (corners(f), paint(&f[6..9])))
+                .map(|f| {
+                    let tri = corners(f).map(|i| {
+                        if remap[i] == usize::MAX {
+                            remap[i] = points.len();
+                            let v = &bytes[i*16..];
+                            let coord = |j| f32::from_le_bytes(v[j..j+4].try_into().unwrap());
+                            points.push(Vec3::new(coord(0),coord(4),coord(8)));
+                        }
+                        remap[i]
+                    });
+                    (tri, paint(&f[6..9]))
+                })
                 .collect();
             Some(Surface { points, tris })
         })
         .collect()
 }
 
+// A ray to the sun travels (-.78,-.54,+1). All points along that ray
+// share a projected position. Project a vertex once, then reuse both
+// views on every triangle that meets it. Keep the original depth.
+#[derive(Clone, Copy)]
+struct Projection {
+    sun: Vec3,
+    top: Vec3,
+}
+
+impl Projection {
+    fn new(p: Vec3) -> Self {
+        let x = p.x + 560.;
+        let y = p.y + 200.;
+        Self {
+            sun: Vec3::new(
+                (x + p.z * 0.78) * SCALE - 0.5,
+                (y + p.z * 0.54) * SCALE - 0.5,
+                p.z,
+            ),
+            top: Vec3::new(x * SCALE - 0.5, y * SCALE - 0.5, p.z),
+        }
+    }
+}
+
 struct Atlas {
     pixels: Vec<[u8; 4]>,
-    vertices: Vec<Vec3>,
+    vertices: Vec<Projection>,
 }
 
 impl Atlas {
@@ -75,65 +107,66 @@ impl Atlas {
         self.vertices.extend(mesh.points.iter().map(|p| {
             let u = p.x * w * c + p.y * d * s;
             let v = p.y * d * c - p.x * w * s;
-            Vec3::new(x + u, y + v, z + p.z * h + gx * u + gy * v)
+            Projection::new(Vec3::new(x + u, y + v, z + p.z * h + gx * u + gy * v))
         }));
-        for &(idx, color) in &mesh.tris {
-            let tri = idx.map(|i| self.vertices[i]);
-            self.face(tri, color);
+        for &([i, j, k], color) in &mesh.tris {
+            self.projected(self.vertices[i], self.vertices[j], self.vertices[k], color);
         }
     }
 
-    fn face(&mut self, tri: [Vec3; 3], color: u8) {
-        // A ray to the sun travels (-.78,-.54,+1). All points along
-        // that ray share the same projected XY and differ only by z.
-        for sun in [true, false] {
-            let [a, b, c] = tri.map(|p| {
-                let height = if sun { p.z } else { 0. };
-                Vec3::new(
-                    (p.x + 560. + height * 0.78) * SCALE - 0.5,
-                    (p.y + 200. + height * 0.54) * SCALE - 0.5,
-                    p.z,
-                )
-            });
-            let u = b - a;
-            let v = c - a;
-            let det = u.x * v.y - u.y * v.x;
-            if det.abs() < 0.037 {
-                continue;
-            }
-            let x0 = a.x.min(b.x).min(c.x).ceil() as usize;
-            let y0 = a.y.min(b.y).min(c.y).ceil() as usize;
-            let x1 = (a.x.max(b.x).max(c.x).floor() as usize).min(SIDE - 1);
-            let y1 = (a.y.max(b.y).max(c.y).floor() as usize).min(SIDE - 1);
-            if x1 < x0 || y1 < y0 {
-                continue;
-            }
-            let inv = det.recip();
-            let (du, dv) = (v.y * inv, -u.y * inv);
-            let dx = x0 as f32 - a.x;
-            for y in y0..=y1 {
-                let dy = y as f32 - a.y;
-                let mut m = (dx * v.y - dy * v.x) * inv;
-                let mut n = (dy * u.x - dx * u.y) * inv;
-                for cell in &mut self.pixels[y * SIDE + x0..=y * SIDE + x1] {
-                    if m >= -0.0001 && n >= -0.0001 && m + n <= 1.0001 {
-                        let z = a.z + u.z * m + v.z * n;
-                        if sun {
-                            let depth = ((z + 96.) * 192. + 0.5) as u16;
-                            if depth > u16::from_be_bytes([cell[0], cell[1]]) {
-                                [cell[0], cell[1]] = depth.to_be_bytes();
-                            }
-                        } else {
-                            let top = (z + 64.5) as u8;
-                            if top >= cell[2] {
-                                cell[2] = top;
-                                cell[3] = color;
-                            }
+    fn face(&mut self, [a, b, c]: [Vec3; 3], color: u8) {
+        self.projected(
+            Projection::new(a),
+            Projection::new(b),
+            Projection::new(c),
+            color,
+        );
+    }
+
+    fn projected(&mut self, a: Projection, b: Projection, c: Projection, color: u8) {
+        self.raster::<true>(a.sun, b.sun, c.sun, color);
+        self.raster::<false>(a.top, b.top, c.top, color);
+    }
+
+    fn raster<const SUN: bool>(&mut self, a: Vec3, b: Vec3, c: Vec3, color: u8) {
+        let u = b - a;
+        let v = c - a;
+        let det = u.x * v.y - u.y * v.x;
+        if det.abs() < 0.037 {
+            return;
+        }
+        let x0 = a.x.min(b.x).min(c.x).ceil() as usize;
+        let y0 = a.y.min(b.y).min(c.y).ceil() as usize;
+        let x1 = (a.x.max(b.x).max(c.x).floor() as usize).min(SIDE - 1);
+        let y1 = (a.y.max(b.y).max(c.y).floor() as usize).min(SIDE - 1);
+        if x1 < x0 || y1 < y0 {
+            return;
+        }
+        let inv = det.recip();
+        let (du, dv) = (v.y * inv, -u.y * inv);
+        let dx = x0 as f32 - a.x;
+        for y in y0..=y1 {
+            let dy = y as f32 - a.y;
+            let mut m = (dx * v.y - dy * v.x) * inv;
+            let mut n = (dy * u.x - dx * u.y) * inv;
+            for cell in &mut self.pixels[y * SIDE + x0..=y * SIDE + x1] {
+                if m >= -0.0001 && n >= -0.0001 && m + n <= 1.0001 {
+                    let z = a.z + u.z * m + v.z * n;
+                    if SUN {
+                        let depth = ((z + 96.) * 192. + 0.5) as u16;
+                        if depth > u16::from_be_bytes([cell[0], cell[1]]) {
+                            [cell[0], cell[1]] = depth.to_be_bytes();
+                        }
+                    } else {
+                        let top = (z + 64.5) as u8;
+                        if top >= cell[2] {
+                            cell[2] = top;
+                            cell[3] = color;
                         }
                     }
-                    m += du;
-                    n += dv;
                 }
+                m += du;
+                n += dv;
             }
         }
     }
@@ -214,6 +247,22 @@ pub(crate) fn texture() -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repeated_canopies_only_project_points_referenced_by_shadow_faces() {
+        let parts = surfaces();
+        for (id, surface) in parts.iter().enumerate() {
+            let Some(surface) = surface else { continue };
+            let mut used = vec![false; surface.points.len()];
+            for (triangle, _) in &surface.tris {
+                for &i in triangle {
+                    used[i] = true;
+                }
+            }
+            let waste = used.into_iter().filter(|p| !p).count();
+            assert_eq!(waste, 0, "model {id} still transforms unused vertices");
+        }
+    }
+
     #[test]
     fn the_static_atlas_only_decodes_scenery() {
         let parts = surfaces();
