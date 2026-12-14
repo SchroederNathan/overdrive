@@ -722,10 +722,15 @@ fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
     }
     return color;
 }
-@fragment fn paint(o:Painted)->@location(0) vec4f{
+// Compute derivatives before diverging on material or coverage.
+struct Brush {
+    n:vec3f, l:f32, band:f32, width:f32, pixel:vec3f,
+    dx:vec3f, dy:vec3f, lx:vec3f, ly:vec3f,
+}
+fn brushAt(o:Painted)->Brush {
     var n=normalize(o.normal);
-    let c=o.color;let id=o.info.x;let model=o.info.y;
-    let pos=o.world;let tm=game.clock.x;
+    let id=o.info.x;
+    let pos=o.world;
     if id>0. && dot(pos,n)>0. { n=-n; }
     let l=dot(n,normalize(vec3f(-.78,-.54,1.)));
     let width=clamp(.58*fwidth(l),.008,.075);
@@ -733,11 +738,73 @@ fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
     let dx=dpdx(pos);let dy=dpdy(pos);
     let lx=dpdx(o.local);let ly=dpdy(o.local);
     let band=cel(l,width);
-    let grain=hash(o.clip.xy)-.5;
+    return Brush(n,l,band,width,pixel,dx,dy,lx,ly);
+}
+
+// Keep the whole opaque call tree free of discard so the GPU can reject
+// hidden surfaces before shading them. Only cutouts pay for coverage.
+@fragment fn paint(o:Painted)->@location(0) vec4f{
+    return pigment(o,brushAt(o));
+}
+@fragment fn cutout(o:Painted)->@location(0) vec4f{
+    let brush=brushAt(o);
     if faded(o) {discard;}
+    let model=o.info.y;
+    if model==30. {
+        if o.params.x>=30. {return powerPaint(o);}
+        return finishSurface(o,brush,waterAndMarks(o));
+    }
+    if model==145. && o.info.x== -2. {
+        return finishSurface(o,brush,weirWater(o,game.clock.x));
+    }
+    if model>=90. && model<=93. && o.info.x== -6. {
+        if textureSampleLevel(leaves,linear_sampler,o.border.xy,0.).a<.49 {discard;}
+    }
+    if (model<14. || model==60.) && game.action.z<24. && arrival(o)<0. {discard;}
+    return pigment(o,brush);
+}
+fn waterAndMarks(o:Painted)->vec3f{
+    let tm=game.clock.x;
+    let pos=o.world;
+    let dist=length(pos-eye());
+    var rgb=o.color;
+    let water=o.params.x;
+    if water==5. {
+        // A broken yellow outline can still track the runner. Once
+        // committed, the inner stroke reaches the centre on contact.
+        let rel=o.local.xz-vec2f(0.,.5);
+        let d=length(rel);
+        let tick=o.params.w;
+        let tracking=tick>36.;
+        let lane=fract(atan2(rel.y,rel.x+.0001)*2.54648+tm*.48);
+        let perimeter=abs(d-.46)<.018 && (!tracking || lane>.42);
+        let sweep=!tracking && abs(d-.414*tick/36.)<.014;
+        if !perimeter && !sweep {discard;}
+        rgb=select(vec3f(1.,.122,.061),vec3f(1.,.749,.081),tracking);
+        if sweep || (!tracking && lane>.76) {rgb=vec3f(1.,.985,.736);}
+    }else if water==3. {
+        rgb=poolSurface(pos,dist,tm);
+    }else if water==1. {
+        rgb=fallingWater(pos,o.local,tm);
+    }else{
+        let flow=vec2f(pos.x*2.8,pos.z*.33+tm*4.7);
+        let foam=noise(flow)+.28*noise(flow*2.1)+.081*noise(flow*5.);
+        let height=foam-o.local.z;
+        if height<0. {discard;}
+        rgb=mix(vec3f(.09,.472,.665),vec3f(.98,1.,.976),plate(height,.031,.014));
+        rgb=mix(rgb,vec3f(.53,.913,.974),plate(height,.25,.022));
+    }
+    return rgb;
+}
+
+fn pigment(o:Painted,b:Brush)->vec4f{
+    let n=b.n;let l=b.l;let width=b.width;let band=b.band;
+    let dx=b.dx;let dy=b.dy;let lx=b.lx;let ly=b.ly;
+    let c=o.color;let id=o.info.x;let model=o.info.y;
+    let pos=o.world;let tm=game.clock.x;
     var rgb=c;
-    if model==30. && o.params.x>=30. { return powerPaint(o); }
     if id>0. {
+        let grain=hash(o.clip.xy)-.5;
         let view=normalize(-pos);
         let rim=(1.-plate(abs(dot(view,n)),.24,.039))*plate(l,.03,.032);
         rgb=c*mix(vec3f(.51,.405,.493),vec3f(1.11,1.075,1.035),band)+vec3f(.028,.038,.078)*(1.-band);
@@ -876,7 +943,6 @@ fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
             rgb+=vec3f(.073,.052,.018)*plate(height,.94,.058)*lit;
             if canopy && id== -6. {
                 let rosette=textureSampleLevel(leaves,linear_sampler,o.border.xy,0.);
-                if rosette.a<.49 {discard;}
                 let edge=mix(rosette.r,.69,smoothstep(12.,61.,dist));
                 rgb*=.289+1.13*edge;
             } else if canopy && id== -2. {
@@ -960,7 +1026,6 @@ fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
         rgb=mix(rgb,vec3f(1.,.862,.526),min(f32(u32(o.params.x)&15u)*.066,.44));
         if game.action.z<24. {
             let sweep=arrival(o);
-            if sweep<0. {discard;}
             let flare=mix(vec3f(1.,.33,.028),vec3f(1.,.97,.69),1.-smoothstep(.02,.085,sweep));
             rgb=mix(flare,rgb,smoothstep(.08,.23,sweep));
         }
@@ -1043,8 +1108,6 @@ fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
         rgb=waterlinePaint(o,rgb,n,l,dist);
     }else if model>=152. && model<=156. {
         rgb=signPaint(o,rgb,n,band,dist);
-    }else if model==145. && id== -2. {
-        rgb=weirWater(o,tm);
     }else if model>=145. && model<=151. {
         rgb=sluicePaint(o,rgb,n,band,dist);
     }else if model>=141. && model<=144. {
@@ -1128,36 +1191,18 @@ fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
         rgb+=vec3f(.16,.119,.081)*scratches*plate(weather,.61,.03)*broad;
         rgb=closeInk(uv,grad,rgb,false,wood);
         if model==19. && o.local.z>.22 && o.local.z<.23 {rgb*=.35;}
-    }else if model==30.{
-        let water=o.params.x;
-        if water==5. {
-            // A broken yellow outline can still track the runner. Once
-            // committed, the inner stroke reaches the centre on contact.
-            let rel=o.local.xz-vec2f(0.,.5);
-            let d=length(rel);
-            let tick=o.params.w;
-            let tracking=tick>36.;
-            let lane=fract(atan2(rel.y,rel.x+.0001)*2.54648+tm*.48);
-            let perimeter=abs(d-.46)<.018 && (!tracking || lane>.42);
-            let sweep=!tracking && abs(d-.414*tick/36.)<.014;
-            if !perimeter && !sweep {discard;}
-            rgb=select(vec3f(1.,.122,.061),vec3f(1.,.749,.081),tracking);
-            if sweep || (!tracking && lane>.76) {rgb=vec3f(1.,.985,.736);}
-        }else if water==3. {
-            rgb=poolSurface(pos,dist,tm);
-        }else if water==1. {
-            rgb=fallingWater(pos,o.local,tm);
-        }else{
-            let flow=vec2f(pos.x*2.8,pos.z*.33+tm*4.7);
-            let foam=noise(flow)+.28*noise(flow*2.1)+.081*noise(flow*5.);
-            let height=foam-o.local.z;
-            if height<0. {discard;}
-            rgb=mix(vec3f(.09,.472,.665),vec3f(.98,1.,.976),plate(height,.031,.014));
-            rgb=mix(rgb,vec3f(.53,.913,.974),plate(height,.25,.022));
-        }
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
+    return finishSurface(o,b,rgb);
+}
+
+fn finishSurface(o:Painted,b:Brush,base:vec3f)->vec4f{
+    let n=b.n;let pixel=b.pixel;let band=b.band;
+    let id=o.info.x;let model=o.info.y;let pos=o.world;
+    let dist=length(pos-eye());
+    let grain=hash(o.clip.xy)-.5;
+    var rgb=base;
     let deck=model==135. || model==136. || model==137. || (model>=102. && model<=121.) || (model>=145. && model<=151.) || model==24. || model==28. || model==29. || model==87. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {

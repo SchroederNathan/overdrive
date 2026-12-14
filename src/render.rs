@@ -2,6 +2,7 @@
 mod air;
 mod cast;
 mod contact;
+mod coverage;
 mod fall;
 mod materials;
 mod occlusion;
@@ -279,7 +280,7 @@ pub(crate) fn project(s: &State, aspect: f32, [x, y, z]: [f32; 3]) -> Option<[f3
 struct Art {
     sky: Batch,
     ground: Batch,
-    props: Vec<Batch>,
+    props: Vec<[Batch; 2]>,
     rims: Vec<Batch>,
     arms: [Batch; 2],
     arsenal: Vec<[Batch; 2]>,
@@ -446,6 +447,8 @@ impl Producer for Ink {
         let ink = r.pipeline(Pipeline::new(Role::Color, "expand", &LAYOUT).fragment("outline"));
         let field_color =
             r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("paint"));
+        let field_mask =
+            r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("cutout"));
         let field_ink =
             r.pipeline(Pipeline::new(Role::Color, "expandKit", &KIT_LAYOUT).fragment("outline"));
         let shade = r.pipeline(
@@ -483,7 +486,10 @@ impl Producer for Ink {
         self.art = Some(Art {
             sky: Batch::new(sky, screen).keys(0..1),
             ground: Batch::new(solid, field).keys(0..1),
-            props: kit.iter().map(|g| g.batch(field_color)).collect(),
+            props: kit
+                .iter()
+                .map(|g| [g.batch(field_color), g.batch(field_mask)])
+                .collect(),
             rims: kit.iter().map(|g| g.batch(field_ink)).collect(),
             shade: kit[30].batch(shade),
             arms: held(arms, ink, solid),
@@ -805,6 +811,7 @@ impl Ink {
                 continue;
             }
             let start = items.len();
+            let mut rim_end = start;
             // Submit both passes over the same transform buffer. Near objects
             // occupy the prefix so distant scenery pays for paint only. Keep
             // the full enemy and Court strokes through the cinematics.
@@ -812,13 +819,15 @@ impl Ink {
                 let near = |t: &&Item| (t.0[0] - p.x).powi(2) + (t.0[1] - p.y).powi(2) < 82. * 82.;
                 items.extend(bucket.iter().filter(near));
                 let split = items.len();
-                append(batches, &art.props[id], start, split);
+                coverage::draw(batches, &art.props, id, items, start, start);
                 items.extend(bucket.iter().filter(|t| !near(t)));
-                append(
+                coverage::draw(
                     batches,
-                    &art.props[landscape::DISTANT_TREE + id - 90],
+                    &art.props,
+                    landscape::DISTANT_TREE + id - 90,
+                    items,
                     split,
-                    items.len(),
+                    split,
                 );
                 continue;
             } else if matches!(id, 14..=22 | 24 | 26..=29 | 35..=37 | 39..=41 | 48..=54 | 56..=59 | 67..=87 | 98 | 102..=121 | 130..=134 | 136..=144 | 152..=155 | 159 | 160 | 162)
@@ -829,7 +838,8 @@ impl Ink {
                     dx * dx + dy * dy < 112. * 112.
                 };
                 items.extend(bucket.iter().filter(near));
-                append(batches, &art.rims[id], start, items.len());
+                rim_end = items.len();
+                append(batches, &art.rims[id], start, rim_end);
                 items.extend(bucket.iter().filter(|t| !near(t)));
             } else {
                 items.extend_from_slice(bucket);
@@ -837,7 +847,7 @@ impl Ink {
                     append(batches, &art.rims[id], start, items.len());
                 }
             }
-            append(batches, &art.props[id], start, items.len());
+            coverage::draw(batches, &art.props, id, items, start, rim_end);
         }
         batches.push(art.sky.clone());
         let start = items.len();
