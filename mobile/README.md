@@ -65,14 +65,14 @@ The tests drive actual game inputs, including two simultaneous fingers, taps bet
 
 ### Watch a first run end
 
-This [two-finger recording](examples/knockout.touch) buys Dynamo on Mods, dodges the first attack and takes down two machines. Let it play through the fatal hit at frame 1042. The camera drops, the results appear and the second thumb starts a fresh run at frame 1202. The following commands use FFmpeg to save the native game view and its stereo mix with music off.
+This [two-finger recording](examples/knockout.touch) buys Dynamo on Mods, dodges the first attack and takes down two machines. Let it play through the fatal hit at frame 1322. The camera drops, the results appear and the second thumb starts a fresh run at frame 1482. The following commands use FFmpeg to save the native game view and its stereo mix with music off.
 
 ```sh
 set -o pipefail
 cargo build --locked --manifest-path mobile/Cargo.toml --example take
 out=mobile/target/pilot
 mkdir -p "$out"
-mobile/target/debug/examples/take 1440 720 90 34 0 0 1264 1 \
+mobile/target/debug/examples/take 1440 720 90 34 0 0 1544 1 \
   mobile/examples/knockout.touch "$out/knockout.f32" 2>"$out/knockout.log" |
   ffmpeg -v error -y -f rawvideo -video_size 1440x720 -pixel_format rgba -framerate 60 -i - \
     -c:v libx264 -crf 18 -threads 3 -preset veryfast -pix_fmt yuv420p "$out/picture.mp4"
@@ -91,7 +91,7 @@ To save the gestures and render the final frame, run the following commands from
 ```sh
 OVERSLOP_RECORD=1 cargo test --manifest-path mobile/Cargo.toml --locked --test court -- --nocapture
 cargo build --locked --manifest-path mobile/Cargo.toml --example take
-frames=16552
+frames=15314
 mobile/target/debug/examples/take 1440 720 90 34 0 "$((frames - 1))" "$frames" 1 \
   mobile/target/pilot/court.touch mobile/target/pilot/return.f32 > mobile/target/pilot/return.rgba
 ffmpeg -y -f rawvideo -video_size 1440x720 -pixel_format rgba -i mobile/target/pilot/return.rgba \

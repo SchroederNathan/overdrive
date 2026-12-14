@@ -3,7 +3,9 @@
 //! The screen and audio come from the same Play instance as the native apps.
 #![forbid(unsafe_code)]
 
-use game::{handheld::Phase, preferences::Preferences};
+mod recording;
+
+use game::preferences::Preferences;
 use overslop_mobile::{display::Display, play::Play};
 use std::io::{self, BufWriter, Write};
 
@@ -22,41 +24,9 @@ fn main() -> Result<(), String> {
     }
     let width = size[0] as f32 * 900. / size[1] as f32;
     let edge = number(edge)? as f32;
-    let mut contacts = Vec::new();
-    for (index, row) in std::fs::read_to_string(input)
-        .map_err(|e| format!("{e}. fix: supply a readable touch file"))?
-        .lines()
-        .enumerate()
-    {
-        let error = || {
-            format!(
-                "Row {}. fix: supply ordered frame, finger, phase, x and y",
-                index + 1
-            )
-        };
-        let fields: Vec<_> = row.split_whitespace().collect();
-        let [frame, id, phase, x, y] = fields.as_slice() else {
-            return Err(error());
-        };
-        let frame = frame.parse::<u32>().map_err(|_| error())?;
-        let id = id.parse::<u64>().map_err(|_| error())?;
-        let phase = match *phase {
-            "down" => Phase::Down,
-            "move" => Phase::Move,
-            "up" => Phase::Up,
-            "cancel" => Phase::Cancel,
-            _ => return Err(error()),
-        };
-        let xy = [x, y].map(|n| n.parse::<f32>().unwrap_or(f32::NAN));
-        if !xy.iter().all(|v| v.is_finite())
-            || frame >= end
-            || contacts.last().is_some_and(|&(at, _, _, _)| at > frame)
-        {
-            return Err(error());
-        }
-        contacts.push((frame, id, phase, xy));
-    }
-    let mut contacts = contacts.into_iter().peekable();
+    let text = std::fs::read_to_string(input)
+        .map_err(|e| format!("{e}. fix: supply a readable touch file"))?;
+    let mut contacts = recording::parse(&text, end)?;
     let mut screen = Display::headless(size)?;
     let mut play = Play::new(
         number(entry)?,
@@ -79,9 +49,7 @@ fn main() -> Result<(), String> {
     let mut rgba = io::stdout().lock();
     let error = |e| format!("{e}. fix: check disk space and the video pipe");
     for frame in 0..end {
-        while let Some((_, id, phase, xy)) = contacts.next_if(|event| event.0 == frame) {
-            play.touch(id, phase, xy);
-        }
+        contacts.apply(frame, &mut play);
         let stereo = play.tick()?;
         if stereo.is_empty() {
             return Err("Title held. fix: start the take with a tap on Play".into());
