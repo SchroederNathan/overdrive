@@ -353,11 +353,20 @@ impl Survey {
     }
 }
 
+fn survey() -> &'static Survey {
+    static DATA: OnceLock<Survey> = OnceLock::new();
+    DATA.get_or_init(Survey::new)
+}
+
+// A hostless simulation can still build this lazily on its first cast.
+pub(crate) fn prepare_grips() {
+    survey();
+}
+
 // Traverse each instance once, including geometry spanning multiple bins.
 // A line test uses no margin. The near-miss search expands only the bounds.
 fn visit(a: [f32; 3], b: [f32; 3], margin: f32, mut f: impl FnMut(&Placement, &Mesh)) {
-    static DATA: OnceLock<Survey> = OnceLock::new();
-    let survey = DATA.get_or_init(Survey::new);
+    let survey = survey();
     let delta = std::array::from_fn(|i| b[i] - a[i]);
     let x0 = column(a[0].min(b[0]) - margin);
     let y0 = row(a[1].min(b[1]) - margin);

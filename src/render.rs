@@ -568,6 +568,11 @@ impl Producer for Ink {
         let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
         let playing =
             !self.opening && s.health > 0 && !s.paused && !s.map && !s.choosing && s.gate == 0;
+        // Prepare the index on the title view. The first live reticle
+        // should only need a local query, even after visiting Build.
+        if self.opening {
+            world::prepare_grips();
+        }
         let grip = if playing { s.grip() } else { None };
         let reachable = p.tether.is_some() || grip.is_some();
         let [imprint, sweep] = s.horde.imprint();

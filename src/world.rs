@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 pub(crate) mod fixtures;
 mod grips;
 pub(crate) mod posts;
-pub(crate) use grips::{sway, Riding};
+pub(crate) use grips::{prepare_grips, sway, Riding};
 mod roadbed;
 mod routes;
 pub(crate) mod spillway;
