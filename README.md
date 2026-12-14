@@ -162,13 +162,16 @@ On the web, choose **Settings** on the title screen or press **Esc** or **P** du
 
 Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`.
 
-Clone the game and engine into sibling directories. The game uses the Exact3 revision pinned in [Cargo.toml](Cargo.toml).
+Clone the game and fetch its pinned Exact3 revision into a sibling directory. This revision includes the [GPU frame allocation fix](https://github.com/expo/exact3/pull/1250). Fetch the full commit ID from [Cargo.toml](Cargo.toml) so the build also works while that change is under review.
 
 ```sh
 git clone https://github.com/SchroederNathan/overslop.git
 cd overslop
-git clone https://github.com/expo/exact3.git ../exact3
-git -C ../exact3 checkout --detach e0ab6290b55d9ac5a8e320a0e186b8e9d5104dc2
+git init ../exact3
+git -C ../exact3 remote add origin https://github.com/expo/exact3.git
+pin=$(sed -n 's/^engine = "\([0-9a-f]*\)"$/\1/p' Cargo.toml)
+git -C ../exact3 fetch --depth=1 --no-tags origin "$pin"
+git -C ../exact3 checkout --detach "$pin"
 (cd ../exact3 && bun install --frozen-lockfile)
 ./game engine --at ../exact3
 ```

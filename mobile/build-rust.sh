@@ -21,9 +21,4 @@ case "$1" in
         ;;
     *) echo "Unknown platform. fix: use iphoneos, iphonesimulator or android" >&2; exit 2 ;;
 esac
-set -- build --release --locked --target "$target" --target-dir target
-if [ "$target" = aarch64-apple-ios-sim ]; then
-    config=$(python3 ios/simulator.py)
-    set -- "$@" --config "$config"
-fi
-exec cargo "$@"
+exec cargo build --release --locked --target "$target" --target-dir target

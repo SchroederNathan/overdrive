@@ -30,7 +30,7 @@ Leaving a run pauses it and releases every held control. Returning to a menu pre
 
 ### iOS
 
-Use a Mac with Apple silicon, Xcode with the iOS SDK, rustup and Python 3. The project targets iOS 16 and later on arm64 devices.
+Use a Mac with Apple silicon, Xcode with the iOS SDK and rustup. The project targets iOS 16 and later on arm64 devices.
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -41,7 +41,7 @@ xcodebuild -project mobile/ios/OVERSLOP.xcodeproj -scheme OVERSLOP \
 
 The simulator app is at `target/ios/Build/Products/Release-iphonesimulator/OVERSLOP.app`. For a physical iPhone or iPad, open [OVERSLOP.xcodeproj](ios/OVERSLOP.xcodeproj), select your development team in Signing & Capabilities and run on the selected device. A simulator binary cannot run on a physical phone.
 
-[simulator.py](ios/simulator.py) gives **only** the simulator build a local copy of wgpu-hal 31.0.1 under `mobile/target`. Apple's simulated Metal driver aborts on the indirect command buffer probe. The copy skips that optional optimization. The engine, Cargo registry and device builds stay unchanged.
+The pinned Exact3 checkout selects wgpu 30.0.2 on the iOS simulator to avoid an unsupported Metal probe. Physical devices use wgpu 31.0.1. Both use the [same Cargo build command](build-rust.sh).
 
 ### Android
 
