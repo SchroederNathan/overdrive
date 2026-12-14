@@ -61,8 +61,10 @@ fn mission_title(s: &State, boss: bool) -> &'static str {
         } else {
             "ROUND CLEAR"
         }
+    } else if s.gate != 0 && !boss {
+        "THE SEAL IS BREAKING"
     } else if boss {
-        if s.in_court() {
+        if s.gate != 0 || s.in_court() {
             "BREAK THE CROWN"
         } else if s.wave.is_multiple_of(20) {
             "SLAY WORLD-BREAKER"
@@ -972,6 +974,22 @@ mod tests {
         ] {
             s.wave = wave;
             assert_eq!(mission_title(&s, false), title);
+        }
+    }
+
+    #[test]
+    fn the_map_names_the_court_during_the_entire_gate_sequence() {
+        for wave in [30, 60] {
+            let mut s = State::run(1, 0);
+            s.wave = wave;
+            s.gate = 1;
+            s.wait = 0;
+            assert_eq!(mission_title(&s, false), "THE SEAL IS BREAKING");
+            s.gate = crate::arena::REVEAL + 1;
+            assert_eq!(mission_title(&s, true), "BREAK THE CROWN");
+            s.gate = 0;
+            assert_eq!(mission_title(&s, true), "BREAK THE CROWN");
+            assert_eq!(mission_title(&s, false), "CLEAR THE ESCORT");
         }
     }
 
