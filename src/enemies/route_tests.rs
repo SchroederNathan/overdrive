@@ -95,3 +95,32 @@ fn all_outposts_including_the_raised_freight_decks() {
         }
     }
 }
+
+#[test]
+fn pursuers_can_reach_players_on_top_of_each_kind_of_roadside_fixture() {
+    let mut seen = std::collections::BTreeSet::new();
+    for lot in world::lots() {
+        let d = crate::landscape::scenery()
+            .iter()
+            .find(|d| d.item.placement().1 == [lot.x, lot.y, lot.top])
+            .unwrap();
+        if seen.insert(d.id) {
+            let (s, c) = sin_cos(lot.yaw);
+            let p = terrain([lot.x, lot.y]);
+            defend(21, p, 0, 1500, 2);
+            for (seed, (u, v)) in [(c, -s), (-c, s), (s, c), (-s, -c)].into_iter().enumerate() {
+                // A player's shoe can remain on the rim as the centre of
+                // their body crosses it. A walker still needs full support.
+                let edge = (1..50)
+                    .map(|i| i as f32 * 0.05)
+                    .find(|t| world::floor(lot.x + u * t, lot.y + v * t) < p[2] - 0.01)
+                    .expect("no edge")
+                    + 0.2;
+                let lip = [lot.x + u * edge, lot.y + v * edge, p[2]];
+                assert!(world::fixtures::near(lip[0], lip[1], 0.32).any(|q| q.top == p[2]));
+                defend(21, lip, seed as u32, 1500, 2);
+            }
+        }
+    }
+    assert_eq!(seen.len(), 10);
+}

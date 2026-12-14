@@ -3,6 +3,7 @@
 use exact_game_core::math::{floor as down, sin, sqrt};
 use std::sync::OnceLock;
 
+pub(crate) mod fixtures;
 mod grips;
 pub(crate) use grips::{roll as airship_roll, Riding};
 mod roadbed;
@@ -304,7 +305,7 @@ pub fn water(x: f32, y: f32) -> Option<f32> {
             continue;
         }
         let p = pool(i);
-        if (x - u).abs() <= p.half_width && y >= v - p.length && floor(x, y) < p.level {
+        if (x - u).abs() <= p.half_width && y >= v - p.length && foundation(x, y) < p.level {
             return Some(p.level);
         }
     }
@@ -366,6 +367,12 @@ pub fn nearby(x: f32, y: f32, radius: f32) -> impl Iterator<Item = &'static Bloc
 }
 
 pub fn floor(x: f32, y: f32) -> f32 {
+    fixtures::floor(x, y, foundation(x, y))
+}
+
+// The structures and the land they stand on must be available while the
+// scenery is still being placed. The resulting survey supplies the props.
+pub(crate) fn foundation(x: f32, y: f32) -> f32 {
     let data = layout();
     let mut z = ground(x, y);
     for &i in &data.bins[column(x) + row(y) * CELLS] {
@@ -932,7 +939,7 @@ pub fn clear(a: [f32; 3], b: [f32; 3]) -> bool {
             }
         }
     }
-    terrain_clear(a, b)
+    terrain_clear(a, b) && fixtures::clear(a, b)
 }
 
 /// A ray can cross a terrain triangle edge only when x, y, or x-y is a

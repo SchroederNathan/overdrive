@@ -79,7 +79,7 @@ pub(crate) fn lifts() -> &'static [Lift] {
             let [x, y] = station(site);
             Lift {
                 plate: [x, y, ground(x, y)],
-                lip: floor(x, y - 10.),
+                lip: foundation(x, y - 10.),
             }
         })
     })

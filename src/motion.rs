@@ -7,7 +7,7 @@ use exact_game_core::{
 };
 
 const DT: f32 = 1.0 / 60.0;
-const RADIUS: f32 = 0.32;
+pub(crate) const RADIUS: f32 = 0.32;
 const STEP: f32 = 0.34;
 const EYE: f32 = 1.65;
 pub(crate) const REACH_TICKS: u8 = 18;
@@ -458,7 +458,8 @@ impl Motion {
     }
 
     fn find_wall(&mut self, control: Control, forward: Vec2, wish: Vec2, v: Vec2) {
-        for b in world::nearby(self.x, self.y, RADIUS + 0.24) {
+        let p = Vec2::new(self.x, self.y);
+        let walls = world::nearby(self.x, self.y, RADIUS + 0.24).filter_map(|b| {
             let dx = self.x - b.x;
             let dy = self.y - b.y;
             let normal = if dy.abs() <= b.hy && dx.abs() >= b.hx {
@@ -466,9 +467,13 @@ impl Motion {
             } else if dx.abs() <= b.hx && dy.abs() >= b.hy {
                 Vec2::Y * dy.signum()
             } else {
-                continue;
+                return None;
             };
-            let rise = b.top - self.z;
+            Some((normal, b.top))
+        });
+        let props = world::fixtures::near(self.x, self.y, RADIUS + 0.24).filter_map(|s| s.face(p));
+        for (normal, top) in walls.chain(props) {
+            let rise = top - self.z;
             if (0.07..1.52).contains(&rise)
                 && (control.jump_held || self.vz > 0.0)
                 && control.forward > 0.35
@@ -477,11 +482,11 @@ impl Motion {
             {
                 // Keep the body outside the face until the feet clear the lip.
                 let destination = Vec2::new(self.x, self.y) - normal * 0.98;
-                if support(destination.x, destination.y) != b.top {
+                if support(destination.x, destination.y) != top {
                     continue;
                 }
                 self.start = Vec3::new(self.x, self.y, self.z);
-                self.end = Vec3::new(destination.x, destination.y, b.top);
+                self.end = Vec3::new(destination.x, destination.y, top);
                 self.mantle = 16;
                 self.wall = Vec2::ZERO;
                 self.jump_buffer = 0;
@@ -550,6 +555,19 @@ impl Motion {
         if y != self.y + dy {
             self.vy = 0.0;
         }
+        let mut next = Vec2::new(x, y);
+        let old = Vec2::new(self.x, self.y);
+        for s in world::fixtures::near(x, y, RADIUS) {
+            if s.top <= high {
+                continue;
+            }
+            if let Some(normal) = s.slide(old, &mut next, RADIUS) {
+                let speed = (self.vx * normal.x + self.vy * normal.y).min(0.);
+                self.vx -= speed * normal.x;
+                self.vy -= speed * normal.y;
+            }
+        }
+        (x, y) = (next.x, next.y);
         self.x = x;
         self.y = y;
         let mut floor = support(x, y);
@@ -618,7 +636,9 @@ fn clip_axis(old: f32, new: f32, center: f32, radius: f32) -> f32 {
 }
 
 fn support(x: f32, y: f32) -> f32 {
-    world::nearby(x, y, RADIUS - 0.0001).fold(world::ground(x, y), |z, b| z.max(b.top))
+    let pad = RADIUS - 0.0001;
+    let floor = world::nearby(x, y, pad).fold(world::ground(x, y), |z, b| z.max(b.top));
+    world::fixtures::near(x, y, pad).fold(floor, |z, s| z.max(s.top))
 }
 
 #[cfg(test)]
@@ -659,6 +679,39 @@ mod tests {
         air_jump: false,
         haste: false,
     };
+
+    #[test]
+    fn sluice_yard_ore_skip_stops_a_sprint_and_supports_a_jump() {
+        // Pixel 7, from the eastern Rust Ridge entry. The old camera
+        // travelled straight through the load at the height of the hopper.
+        let (x, y) = (211.88892, 508.45898);
+        let mut p = at(x, y - 5.);
+        advance(&mut p, RUN, 26);
+        assert!(p.y < y - 1.5, "ran through the hopper at {},{}", p.x, p.y);
+        let z = world::floor(x, y);
+        assert!(z > world::ground(x, y) + 1.7);
+        let mut drop = at(x, y);
+        drop.z = z + 4.;
+        drop.grounded = false;
+        advance(&mut drop, Control::default(), 80);
+        assert!(drop.grounded && (drop.z - z).abs() < 0.01);
+        let mut jump = at(x, y - 4.);
+        advance(&mut jump, RUN, 5);
+        jump.step(Control {
+            jump: true,
+            jump_held: true,
+            ..RUN
+        });
+        let mut climbed = false;
+        for _ in 0..68 {
+            jump.step(Control {
+                jump_held: true,
+                ..RUN
+            });
+            climbed |= jump.grounded && (jump.z - z).abs() < 0.01;
+        }
+        assert!(climbed, "failed to mount the load {jump:?}");
+    }
 
     #[test]
     fn accelerate_steer_and_settle_without_a_diagonal_boost() {

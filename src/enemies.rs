@@ -964,6 +964,19 @@ impl Bot {
             steering = steering * ((dist - radius) * 0.55).clamp(-0.45, 1.)
                 + Vec2::new(-steering.y, steering.x) * lateral;
         }
+        // On a narrow perch, sideways separation can keep pushing a
+        // climber off the same lip. Commit to the ascent, then spread out
+        // again when the feet reach the player's level.
+        let climbing_lip = !visible
+            && !self.flies()
+            && (self.vz != 0. || pz > self.z + 0.23)
+            && dist < 2.5
+            && world::fixtures::perch(player).is_some();
+        let separation = if climbing_lip {
+            1.5 - 1.47 * (self.seeking as f32 / 120.).min(1.)
+        } else {
+            1.5
+        };
         for (j, o) in pack.iter().enumerate() {
             if i == j || o.hp == 0 || (self.z - o.z).abs() > 2. {
                 continue;
@@ -972,7 +985,7 @@ impl Bot {
             let gap = (self.width() + o.width()) * 0.48;
             let d = offset.length();
             if d < gap {
-                steering += offset.normalize_or_zero() * ((gap - d) / gap * 1.5);
+                steering += offset.normalize_or_zero() * ((gap - d) / gap * separation);
             }
         }
         let slow = if self.freeze == 0 {
@@ -1011,6 +1024,11 @@ impl Bot {
     // The player can hug cover more tightly than a pursuing bot. Route
     // to a point just clear of the lip so the bot can actually drop down.
     fn approach(&self, [x, y, z]: [f32; 3]) -> Vec2 {
+        if !self.flies() {
+            if let Some(ledge) = world::fixtures::perch([x, y, z]) {
+                return ledge.landing(Vec2::new(x, y), self.width() * 0.22);
+            }
+        }
         let pad = self.width() * 0.32 + 0.25;
         let mut min = Vec2::new(x - pad, y - pad);
         let mut max = Vec2::new(x + pad, y + pad);
@@ -1057,7 +1075,7 @@ impl Bot {
         if !self.flies() && self.kind != 9 {
             return world::floor(x, y);
         }
-        world::nearby(x, y, self.width() * 0.3).fold(world::ground(x, y), |h, b| h.max(b.top))
+        world::nearby(x, y, self.width() * 0.3).fold(world::floor(x, y), |h, b| h.max(b.top))
     }
 
     pub(crate) fn target_span([x, y, z]: [f32; 3]) -> Option<&'static world::Span> {

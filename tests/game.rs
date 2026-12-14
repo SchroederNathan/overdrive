@@ -20,6 +20,47 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "the Sluice Yard ore cart supports a landing and shelters its far side",
+        |_| {
+            use rogue_shooter_exact::world::{clear, floor, ground};
+            let z = floor(211.889, 508.459);
+            let rise = z - ground(211.889, 508.459);
+            let behind = |h| clear([208., 508.459, h], [216., 508.459, h]);
+            ConditionValue::new(
+                rise > 1.7 && !behind(z - 0.85) && behind(z + 0.35),
+                format!("rise {rise} at {z}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
+        "a full pack can climb the Oasis fountain without regrouping across the street",
+        |_| {
+            use rogue_shooter_exact::{enemies::Horde, world::floor};
+            let (x, y) = (-399.55756, -86.774925);
+            let top = floor(x, y);
+            let mut moved = 0f32;
+            let mut reached = [false; 2];
+            for (hit, u) in reached.iter_mut().zip([x, x + 0.42]) {
+                let p = [u, y, top];
+                let mut h = Horde::default();
+                h.spawn(21, p, 0);
+                for t in 0..900 {
+                    let before = h.bots[15].center();
+                    h.tick(p, t);
+                    let b = &h.bots[15];
+                    moved = moved
+                        .max((before[0] - b.x).abs())
+                        .max((before[1] - b.y).abs());
+                    *hit |= b.strike > 0;
+                }
+            }
+            ConditionValue::new(
+                moved < 0.25 && reached == [true; 2],
+                format!("maximum stride {moved}, reached centre and edge {reached:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the Cloud Reach courier carries a grapple as it rolls on the mooring",
         |_| {
             use rogue_shooter_exact::motion::{Control, Motion};

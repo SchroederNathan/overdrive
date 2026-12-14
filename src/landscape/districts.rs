@@ -87,7 +87,7 @@ fn launch_range([x, y, z]: [f32; 3], face: f32, half: f32) -> f32 {
     let blocked = [-1., 1.].map(|side| {
         (0..=8).any(|n| {
             let u = side * (half + n as f32 * 0.56);
-            let v = floor(x + c * u - 2.5 * s, y - s * u - 2.5 * c);
+            let v = foundation(x + c * u - 2.5 * s, y - s * u - 2.5 * c);
             v > z - 0.8
         })
     });
@@ -125,7 +125,7 @@ impl Scenery {
             // Back row for trade, front corners for service and signals.
             // Keep both the approach from the freight steps and the centre
             // open. The beacon and its weather vane face away from the tent.
-            let z = floor(x, y);
+            let z = foundation(x, y);
             let side = if x < 0. { 1. } else { -1. };
             let angle = if side > 0. { 0. } else { PI };
             let (trade, scale, service, size) = match sector(x, y) {
@@ -136,7 +136,13 @@ impl Scenery {
             };
             self.put(
                 trade,
-                [x - 0.31 * side, y + 1.84, z],
+                // The tent's guy ropes flare at the foot. Leave a level
+                // landing between the luggage and the freight steps.
+                [
+                    x - 0.31 * side,
+                    y + if trade == TENT { 2.04 } else { 1.84 },
+                    z,
+                ],
                 [scale; 3],
                 0.072 * side,
                 147.,
@@ -411,7 +417,13 @@ impl Scenery {
         }
         for (i, &[x, y]) in FALLS.iter().enumerate().skip(14) {
             if !spillway::active(i) {
-                self.put(THRESHOLD, [x, y + 5., floor(x, y + 5.)], [1.1; 3], 0., 338.);
+                self.put(
+                    THRESHOLD,
+                    [x, y + 5., foundation(x, y + 5.)],
+                    [1.1; 3],
+                    0.,
+                    338.,
+                );
             }
             let b = shelf(basalt_mark(i));
             if !site(b) && !landing(b.x, b.y) {
@@ -446,7 +458,7 @@ impl Scenery {
                 let t = u + half * (i as f32 * 2. / steps as f32 - 1.);
                 for &offset in distances {
                     let [a, b, _] = at(t, side * (ribs + offset), 0.);
-                    drop = drop.min(z - floor(a, b));
+                    drop = drop.min(z - foundation(a, b));
                 }
             }
             drop

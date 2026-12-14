@@ -108,7 +108,7 @@ pub(crate) fn lots() -> &'static [Lot] {
     })
 }
 
-/// Stalls are scenery, so they do not appear in the block collision grid.
+/// Keep arrivals outside the entire display, including wheels and awnings.
 pub(crate) fn overlaps_stall(x: f32, y: f32, radius: f32) -> bool {
     lots().iter().any(|lot| {
         let dx = lot.x - x;

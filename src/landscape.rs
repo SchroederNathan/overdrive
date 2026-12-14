@@ -750,7 +750,7 @@ impl Scenery {
                                 let mast = x - side * b.hx * 0.61;
                                 // The adjacent intake can stand taller than
                                 // the pennant. Fly down the ledge in that bay.
-                                let heading = if floor(mast - side * 2.57, row) > z + 7.3 {
+                                let heading = if foundation(mast - side * 2.57, row) > z + 7.3 {
                                     FRAC_PI_2
                                 } else {
                                     turn + angle * 0.35
@@ -858,7 +858,7 @@ impl Scenery {
                 length,
                 level,
             } = pool(index);
-            let lip = floor(x, y + 0.1);
+            let lip = foundation(x, y + 0.1);
             let raised = spillway::active(index);
             // One unbroken plane per reservoir. Its perimeter sits behind the
             // bank or under the headwall, including at grazing camera angles.

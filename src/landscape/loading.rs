@@ -184,7 +184,7 @@ impl Scenery {
             for i in -6..=6 {
                 for v in [0.03, 0.36, 0.69] {
                     let [x, y] = end.at(i as f32 * width * 0.23, v);
-                    hi = hi.max(floor(x, y));
+                    hi = hi.max(foundation(x, y));
                 }
             }
             let k = ((eaves - hi - 0.31) / 2.62).min(1.07);
