@@ -261,6 +261,8 @@ node web/replay.mjs --gpu-smoke
 
 For a full run, record the pilot as described above and run `node web/replay.mjs --gpu`. Both commands accept a release directory after the flag. The full replay waits for every GPU frame and reports offscreen timings. These exclude browser composition, display refresh and the audio mixer.
 
+Run `node web/check-play.mjs` with a WebGPU-capable Chromium installed to test the built page in a browser. Set `CHROME` to its executable if Exact cannot find it. The check plays with pointer capture, limits the game worker to about 30 FPS, checks the active 3D and HUD surfaces, and listens to both channels of the audio worklet through pause, mute, resume and reload. It also accepts a local release directory and needs no server.
+
 ### Capture the run
 
 With [FFmpeg](https://ffmpeg.org/) installed, run these commands after recording the pilot. The [capture example](examples/capture.rs) renders one frame per tick and writes synchronized audio. The first value in `victory.hash` gives the exact tick count. To record another starting location with a separate input script, append `--entry N` after the WAV path, where N is 0–7.
