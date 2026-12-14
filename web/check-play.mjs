@@ -186,6 +186,15 @@ try {
       `Obscured ${await field.getAttribute('id')}. fix: keep focused settings above Apply`);
     await page.keyboard.press('Tab');
   }
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 480, height: 270 });
+  await page.evaluate(() => {
+    Element.prototype.requestPointerLock = () => Promise.reject(new DOMException('Blocked', 'NotAllowedError'));
+  });
+  await page.locator('#play').click();
+  await page.locator('#keyboard').waitFor({ state: 'visible' });
+  assert(await page.locator('#keyboard').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+    'Keyboard fallback clipped. fix: fit both the capture notice and the button on short screens');
   assert.deepEqual(errors, []);
   console.log('Chromium passed pointer capture, adaptive and fixed 3D, full-size HUD, mute, resume and reload.');
 } finally {
