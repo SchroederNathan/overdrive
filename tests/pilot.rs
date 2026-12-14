@@ -12,6 +12,9 @@ use rogue_shooter_exact::{
 };
 use std::f32::consts::{PI, TAU};
 
+#[path = "pilot/circuit.rs"]
+mod circuit;
+
 fn host(seed: u64) -> World {
     let mut session = Start::<TheGame>::new(IDENTITY, Args::default())
         .seed(seed)

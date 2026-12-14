@@ -236,7 +236,7 @@ bun web/replay.mjs --defense
 
 The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The default replay plays `target/pilot/victory.script` through the start of round 31 and compares the final state to `target/pilot/victory.hash`.
 
-`--movement` checks a missed sky cast, a near-miss catch and a sprint into a wall climb, mantle and rooftop slide. Add `--gpu` with Node to draw both recordings through Dawn.
+`--movement` checks a missed sky cast, a near-miss catch and a sprint into a wall climb, mantle and rooftop slide. The [third recording](tests/pilot/circuit.rs) links a climb, two assisted catches, two wall runs, a kick and a dodge into the lift behind Oasis Falls. Add `--gpu` with Node to draw all three through Dawn. For an 8.5-second capture, use `circuit.hash` and `circuit.script` in place of the victory files below.
 
 `--defense` replays nine more runs with their original seeds. Four compare the same escape at low health, two cover repair stock and a Failsafe retry, and three take all six modules through the Court in different pairs. Every run must match its native state hash. Pass a downloaded release directory after the flag to check the published game.
 
