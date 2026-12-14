@@ -1,6 +1,6 @@
 {
   "rogue-shooter-exact-stable": {
-    "total": 3160409,
+    "total": 3110358,
     "grow": [
       {
         "bytes": 243489,
@@ -45,7 +45,7 @@
     }
   },
   "rogue-shooter-exact-nightly": {
-    "total": 2605624,
+    "total": 2553783,
     "grow": [
       {
         "bytes": 1214,
