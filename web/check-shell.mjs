@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile, gameWorker, turns } from '../engine/game/web/tests/lifecycle-cases.mjs';
 import page from '../page.mjs';
+import { SceneBudget } from './quality.mjs';
 
 assert.deepEqual(page.start({}), { paused: false, entry: 0 });
 assert.deepEqual(page.start({ paused: true, entry: 0xffffffff }), { paused: true, entry: 0xffffffff });
@@ -34,6 +35,8 @@ for (const path of ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', '
 const { encode, decode, encodedSize } = await import('./dist/wire.mjs');
 const { actions, publications, messagesIn } = await import('./dist/schema.mjs');
 assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab');
+assert.equal(publications.pulse, 'U8');
+assert.deepEqual(read('dist/web/quality.mjs'), read('quality.mjs'));
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const sent = [];
 let worker;
@@ -110,7 +113,9 @@ const grant = () => lock(canvas);
 canvas.requestPointerLock = grant;
 document.exitPointerLock = () => lock(null);
 const store = new Map([['overdrive.preferences', JSON.stringify({ fov: 82 })]]);
+let now = 0;
 const env = {
+  SceneBudget, performance: { now: () => now, mark() {}, measure() {} },
   localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
   actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),
@@ -132,6 +137,13 @@ const click = (name, pointerType = 'mouse') => dispatch($('#menu'), 'click', $(n
 const key = code => window.dispatchEvent(new PageEvent('keydown', { code }));
 const devices = () => sent.filter(m => m.type === 'device').map(m => m.event);
 const clocks = () => sent.filter(m => m.type === 'clock').map(m => m.value);
+const pictures = () => sent.filter(m => m.kind?.[0]?.topic === 'picture').map(m => m.kind[0].payload);
+function slowFrames(n) {
+  for (let i = 0; i < n; i++) {
+    now += 1000 / 30;
+    screenChanged('pulse', i);
+  }
+}
 
 assert.equal(sent[0].options.held, true);
 assert.equal(sent[0].options.entry, 0xffffffff, 'send the full unsigned entry to the worker');
@@ -149,6 +161,13 @@ assert.equal($('#menu').hidden, true);
 assert(!devices().some(e => e.name === 'Button'), 'the opening click cannot fire');
 await game.barrier();
 assert.equal(worker.frames.size, 1, 'the live clock schedules the next frame');
+assert.deepEqual(pictures(), [[100, 1]]);
+screenChanged('panel', 2);
+slowFrames(70);
+screenChanged('panel', 0);
+assert.equal(pictures().length, 1, 'shopping cannot lower scene quality');
+slowFrames(34);
+assert.deepEqual(pictures(), [[100, 1], [80, 1]]);
 canvas.dispatchEvent(new PageEvent('keydown', { code: 'KeyW' }));
 key('KeyP');
 assert.equal(document.pointerLockElement, null);
@@ -158,7 +177,11 @@ await game.barrier();
 assert.equal(worker.frames.size, 0, 'pause must stop frame scheduling');
 $('#settings').onclick();
 assert.equal($('#preferences').hidden, false);
-assert.equal($('#renderSize').textContent, '2560 × 1440');
+assert.equal($('#renderSize').textContent, '2048 × 1152', 'show the active scene dimensions');
+assert.equal($('#adaptive').checked, true);
+assert.equal(+$('#resolution').value, 100, 'automatic changes preserve the selected limit');
+slowFrames(70);
+assert.equal(pictures().length, 2, 'paused frames cannot lower quality');
 assert.equal($('#start').hidden, true);
 assert.equal(+$('#fov').value, 82, 'restore preferences saved before the rename');
 assert.equal(+$('#master').value, 100);
@@ -173,6 +196,9 @@ $('#detail').value = '2';
 $('#sensitivity').value = '145';
 $('#invert').checked = true;
 $('#hookKey').value = '2';
+$('#adaptive').checked = false;
+$('#adaptive').onchange();
+assert.equal($('#renderSize').textContent, '2560 × 1440');
 $('#resolution').value = '80';
 $('#fov').oninput();
 assert.equal($('#renderSize').textContent, '2048 × 1152');
@@ -180,7 +206,7 @@ assert.equal((await game.renderScale()).ratio, 2, 'preview slider changes before
 click('#fov');
 assert.equal(document.pointerLockElement, null, 'changing the lens cannot resume');
 $('#apply').onclick();
-assert.equal((await game.renderScale()).ratio, 1.6);
+assert.equal((await game.renderScale()).ratio, 2, 'the HUD retains the display density');
 assert.equal($('#preferences').hidden, true);
 assert.equal(JSON.parse(store.get('overslop.preferences')).fov, 86);
 assert.equal(worker.frames.size, 0);
@@ -189,12 +215,14 @@ $('#defaults').onclick();
 assert.equal(+$('#fov').value, 78);
 assert.equal(+$('#master').value, 100);
 assert.equal($('#muted').checked, false);
+assert.equal($('#adaptive').checked, true);
 key('Escape');
 $('#settings').onclick();
 assert.equal(+$('#fov').value, 86, 'escape cancels unconfirmed edits');
 assert.equal(+$('#master').value, 55);
 assert.equal(+$('#music').value, 35);
 assert.equal($('#muted').checked, true);
+assert.equal($('#adaptive').checked, false);
 assert.equal(JSON.parse(store.get('overslop.preferences')).master, 55);
 key('Escape');
 click('#play');
@@ -202,6 +230,8 @@ await game.barrier();
 const config = sent.filter(m => m.kind?.name === 'Message').at(-1);
 assert.equal(config.kind[0].topic, 'preferences');
 assert.deepEqual(config.kind[0].payload, [86, 2, 1, 100, 145, 1, 35, 2, 55, 1]);
+slowFrames(75);
+assert.deepEqual(pictures(), [[100, 1], [80, 1], [80, 0]], 'manual scaling ignores late pulses');
 document.exitPointerLock();
 assert.deepEqual(clocks(), ['live', 'held', 'live', 'held']);
 canvas.requestPointerLock = () => Promise.reject(Error('denied'));
@@ -232,8 +262,8 @@ async function display(width, height, density, percent, expected, phone = false)
   const preview = $('#renderSize').textContent;
   $('#apply').onclick();
   const { ratio, renderScale } = await game.renderScale();
-  assert.equal(renderScale, percent / 100);
-  const size = [width, height].map(points => Math.round(points * ratio));
+  assert.equal(renderScale, Math.max(1, percent / 100));
+  const size = [width, height].map(points => Math.floor(Math.round(points * ratio) * Math.min(100, percent) / 100));
   assert.deepEqual(size, expected);
   assert.equal(preview, expected.join(' × '));
 }
@@ -245,6 +275,8 @@ await display(12000, 320, 1, 150, [8192, 218]);
 await display(390, 844, 3, 100, [979, 2118], true);
 await display(844, 390, 3, 100, [2118, 979], true);
 await display(320, 180, 4, 100, [960, 540]);
+await display(1280, 720, 2, 80, [2048, 1152]);
+await display(1033, 613, 1, 75, [774, 459]);
 await display(1280, 720, 2, 80, [2048, 1152]);
 
 sent.length = 0;

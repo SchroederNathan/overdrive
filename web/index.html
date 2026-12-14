@@ -194,6 +194,11 @@
   #preferences button:not(.primary) { padding: 8px; color: var(--paper); }
   #preferences button:not(.primary):hover { color: var(--gold); }
   #preferences :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  @media (max-height: 820px) {
+    #preferences header, #preferences footer { padding-block: 10px; }
+    #preferences .block { padding-block: 4px 8px; }
+    #preferences label { min-height: 36px; }
+  }
   @media (max-width: 415px) {
     #preferences label { grid-template-columns: 1.32fr 1fr 3.2em; gap: 6px; }
     #preferences header, #preferences footer { padding: 12px 4%; }
@@ -354,10 +359,11 @@
       <button id="cancel">Cancel</button>
     </header>
     <div class="block">
-      <h3>Graphics <output id="renderSize" for="resolution"></output></h3>
+      <h3>Graphics <output id="renderSize" for="resolution adaptive" aria-label="3D resolution"></output></h3>
       <label>Vertical FOV<input id="fov" type="range" min="60" max="96" step="2"><output id="fovValue" for="fov"></output></label>
       <label>View distance<select id="detail"><option value="0">Near</option><option value="1">Far</option><option value="2">Ultra</option></select></label>
-      <label>Resolution scale<input id="resolution" type="range" min="60" max="150" step="5"><output id="resolutionValue" for="resolution"></output></label>
+      <label title="Adjust 3D resolution during fights to aim for 60 frames per second. The HUD stays sharp.">Adaptive 60 FPS<input id="adaptive" type="checkbox"></label>
+      <label><span id="scaleLabel">Resolution limit</span><input id="resolution" type="range" min="60" max="150" step="5"><output id="resolutionValue" for="resolution"></output></label>
       <label>Contact shadows<input id="shadows" type="checkbox"></label>
       <label>Camera motion<input id="motion" type="range" min="0" max="100" step="10"><output id="motionValue" for="motion"></output></label>
     </div>
@@ -431,6 +437,7 @@
 </div>
 <script type="module">
 import { open } from './host.mjs';
+import { SceneBudget } from './web/quality.mjs';
 const $ = selector => document.querySelector(selector);
 const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
 let game, playing = false, requesting = false, started = false, failed = false;
@@ -439,7 +446,8 @@ const coarse = matchMedia('(pointer: coarse)');
 // The host applies the scale after clamping devicePixelRatio. Budget for
 // the actual canvas aspect and leave room to supersample at 150%.
 function graphics(percent, { width, height } = canvas.getBoundingClientRect()) {
-  const renderScale = percent / 100;
+  // Below 100% only the 3D pass changes size. Keep the HUD at full density.
+  const renderScale = Math.max(1, percent / 100);
   const budget = coarse.matches ? 1920 * 1080 : 2560 * 1440;
   const maxPixelRatio = Math.min(3, Math.sqrt(budget / Math.max(1, width * height)),
     8192 / (Math.max(1, width, height) * renderScale));
@@ -497,9 +505,15 @@ function releaseFinger(id) {
 }
 
 function screenChanged(name, panel) {
+  if (name === 'pulse') {
+    if (panel != null && playing && config.adaptive && currentPanel === 0 &&
+        budget.sample(performance.now()) !== undefined) sendPicture();
+    return;
+  }
   if (name === 'tab') shopTab = panel;
   if (name !== 'panel' || panel === currentPanel) return;
   currentPanel = panel;
+  budget.reset();
   for (const id of fingers.keys()) releaseFinger(id);
   $('#actions').hidden = stick.hidden = panel !== 0;
   $('#runKeys').hidden = panel === 2;
@@ -618,10 +632,10 @@ function error(reason) {
 }
 
 const prefKey = 'overslop.preferences';
-const defaults = { fov: 78, detail: 1, shadows: 1, motion: 100, sensitivity: 100, invert: 0, music: 100, hook: 0, master: 100, muted: 0, resolution: 100 };
+const defaults = { fov: 78, detail: 1, shadows: 1, motion: 100, sensitivity: 100, invert: 0, music: 100, hook: 0, master: 100, muted: 0, resolution: 100, adaptive: 1 };
 const sliders = ['fov', 'resolution', 'motion', 'sensitivity', 'master', 'music'];
 const field = key => $(key === 'hook' ? '#hookKey' : '#' + key);
-const toggle = key => key === 'shadows' || key === 'invert' || key === 'muted';
+const toggle = key => key === 'shadows' || key === 'invert' || key === 'muted' || key === 'adaptive';
 function readOptions() {
   const options = { ...defaults };
   try {
@@ -631,17 +645,36 @@ function readOptions() {
       const min = Number(el.min || 0), max = Number(el.max || (toggle(key) ? 1 : 2));
       if (Number.isInteger(n) && n >= min && n <= max && (n - min) % Number(el.step || 1) === 0) options[key] = n;
     }
+    // Respect manual scales saved before the adaptive option shipped.
+    if (data?.adaptive == null && options.resolution !== 100) options.adaptive = 0;
   } catch { /* Storage can be disabled. The current session still works. */ }
   return options;
 }
-let config = readOptions(), applied;
+let config = readOptions(), applied, picture;
+function displaySize(percent, box) {
+  const { maxPixelRatio, renderScale } = graphics(percent, box);
+  const ratio = Math.fround(Math.min(devicePixelRatio, maxPixelRatio) * renderScale);
+  return [box.width, box.height].map(n => Math.max(1, Math.round(Math.fround(Math.fround(n) * ratio))));
+}
+function sceneBudget(box = canvas.getBoundingClientRect()) {
+  const [w, h] = displaySize(config.resolution, box);
+  return new SceneBudget(Math.min(100, config.resolution), w * h);
+}
+let budget = sceneBudget();
+function sendPicture() {
+  const scale = budget.percent, adaptive = config.adaptive;
+  if (picture?.scale === scale && picture.adaptive === adaptive) return;
+  picture = { scale, adaptive };
+  game.send('picture', picture).catch(error);
+}
 function labels() {
   for (const key of sliders) $('#' + key + 'Value').textContent = field(key).value + (key === 'fov' ? '°' : '%');
-  const box = canvas.getBoundingClientRect();
-  const { maxPixelRatio, renderScale } = graphics(+$('#resolution').value, box);
-  const ratio = Math.fround(Math.min(devicePixelRatio, maxPixelRatio) * renderScale);
-  const pixels = points => Math.round(Math.fround(Math.fround(points) * ratio));
-  $('#renderSize').textContent = pixels(box.width) + ' × ' + pixels(box.height);
+  const percent = +$('#resolution').value, adaptive = $('#adaptive').checked;
+  const active = adaptive && config.adaptive && percent === config.resolution;
+  const scene = active ? budget.percent : Math.min(100, percent);
+  $('#scaleLabel').textContent = adaptive ? 'Resolution limit' : 'Resolution scale';
+  $('#renderSize').textContent = displaySize(percent, canvas.getBoundingClientRect())
+    .map(n => Math.max(1, Math.floor(n * scene / 100))).join(' × ');
 }
 function populate(values) {
   for (const [key, value] of Object.entries(values)) {
@@ -655,6 +688,7 @@ function hookLabel() {
 }
 hookLabel();
 for (const key of sliders) field(key).oninput = labels;
+$('#adaptive').onchange = labels;
 function settings(visible) {
   $('#preferences').hidden = !visible;
   $('#start').hidden = $('#masthead').hidden = visible;
@@ -668,14 +702,15 @@ $('#settings').onclick = () => settings(true);
 $('#cancel').onclick = () => settings(false);
 $('#defaults').onclick = () => populate(defaults);
 $('#apply').onclick = () => {
-  const prior = config.resolution;
+  const prior = config;
   config = Object.fromEntries(Object.keys(defaults).map(key =>
     [key, Number(toggle(key) ? field(key).checked : field(key).value)]));
   try { localStorage.setItem(prefKey, JSON.stringify(config)); } catch {}
   hookLabel();
   settings(false);
-  if (game && prior !== config.resolution) {
-    resize();
+  if (prior.resolution !== config.resolution || prior.adaptive !== config.adaptive) {
+    if (game) resize();
+    else budget = sceneBudget();
   }
 };
 function guide(visible) {
@@ -689,6 +724,7 @@ function pause(reason) {
   clearTouch();
   const wasPlaying = playing;
   playing = requesting = false;
+  budget.reset();
   if (wasPlaying) game.clock('held').catch(error);
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -707,8 +743,9 @@ function run() {
   menu.hidden = true;
   canvas.focus({ preventScroll: true });
   // Send once on resume. Dragging a range control cannot queue simulation ticks.
+  sendPicture();
   if (applied !== config) {
-    const { resolution, ...preferences } = config;
+    const { resolution, adaptive, ...preferences } = config;
     game.send('preferences', preferences).catch(error);
     applied = config;
   }
@@ -757,6 +794,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 function resize() {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
+  budget = sceneBudget(box);
+  if (playing) sendPicture();
   if (!$('#preferences').hidden) labels();
   game.renderScale(graphics(config.resolution, box)).then(() => !playing && game.draw(1)).catch(error);
 }

@@ -165,7 +165,8 @@ On touchscreens, drag on the left to move and on the right to look. Push farther
 On the web, choose **Settings** on the title screen or press **Esc** or **P** during play. Select **Apply** and resume. The browser remembers the settings on this device when local storage is available.
 
 - Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance.
-- The web **Resolution scale** slider previews the render dimensions before you apply them. At 100%, it uses the screen density up to 3× and a budget of 2560 × 1440 pixels on desktop or 1920 × 1080 on touch devices. The budget follows the canvas aspect ratio. Lower the scale to 60% for more headroom or raise it to 150% for extra detail, up to 3840 × 2160 on a 16:9 desktop. Both the world and HUD use 4× MSAA.
+- **Adaptive 60 FPS** adjusts the 3D resolution when fights slow down. The HUD and menus stay at full display density. The graphics readout shows the current 3D dimensions. During a run, the **Resolution limit** slider sets the highest quality the game can return to. Turn off adaptive mode to use a fixed **Resolution scale**. Existing custom scales stay fixed until you opt in.
+- The web slider runs from 60% to 150%. At 100%, the display budget is 2560 × 1440 pixels on desktop or 1920 × 1080 on touch devices, following the canvas aspect ratio and screen density up to 3×. At 150%, a 16:9 desktop can render at up to 3840 × 2160. The world uses 4× MSAA before scaling. An automatic reduction keeps at least 45% of each dimension and aims to keep at least 960 × 540 pixels unless you choose a lower limit.
 - You can toggle contact shadows, reduce camera motion, adjust look sensitivity and invert vertical look. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
 - **Master volume** controls everything from wind and music to impacts and boss cues. **Mute all sound** keeps your chosen master and music levels for when you unmute. **Music volume** changes just the score.
 - In the desktop app, press **P**, then **O**. Use **W / S** to select a row, **A / D** to adjust, **R** for defaults, **O** to go back and **P** to resume. Settings carry through retries until you quit.
@@ -174,7 +175,7 @@ On the web, choose **Settings** on the title screen or press **Esc** or **P** du
 
 Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`.
 
-Clone the game and fetch its pinned Exact3 revision into a sibling directory. This revision includes the [GPU frame allocation fix](https://github.com/expo/exact3/pull/1250) and [independent world and HUD resolution](https://github.com/expo/exact3/pull/1320). Use the full commit ID from [Cargo.toml](Cargo.toml) to include changes still under review.
+Clone the game and fetch its pinned Exact3 revision into a sibling directory. This revision includes [independent world and HUD resolution](https://github.com/expo/exact3/pull/1320). Use the full commit ID from [Cargo.toml](Cargo.toml) to include changes still under review.
 
 ```sh
 git clone https://github.com/SchroederNathan/overslop.git
@@ -233,12 +234,13 @@ For the page lifecycle check, build the unbundled development page first. The in
 OVERSLOP_RECORD=1 cargo test --locked --test pilot -- --nocapture
 bun web/check-inputs.mjs
 bun web/check-shell.mjs
+node --test web/quality.test.mjs
 bun web/replay.mjs
 bun web/replay.mjs --movement
 bun web/replay.mjs --defense
 ```
 
-The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The default replay plays `target/pilot/victory.script` through the start of round 31 and compares the final state to `target/pilot/victory.hash`.
+The first two Bun checks exercise WebAssembly input, the pause settings message, rebinding the grapple, the page lifecycle and touch navigation in Build. The quality tests cover sustained low FPS, recovery, small displays and interrupted play. The default replay plays `target/pilot/victory.script` through the start of round 31 and compares the final state to `target/pilot/victory.hash`.
 
 `--movement` checks a missed sky cast, a near-miss catch and a sprint into a wall climb, mantle and rooftop slide. The [third recording](tests/pilot/circuit.rs) links a climb, two assisted catches, two wall runs, a kick and a dodge into the lift behind Oasis Falls. The fourth recording punches once during a running reload and again while firing. The fifth connects with the first pack. Add `--gpu` with Node to draw all five through Dawn. For an 8.5-second capture, use `circuit.hash` and `circuit.script` in place of the victory files below.
 
