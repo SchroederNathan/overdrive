@@ -1,116 +1,63 @@
 //! Transient cues follow simulation ticks. Wind and the score persist across draws.
 
 mod arsenal;
+mod cues;
 mod score;
 
+use cues::{AMBIENT, CUES, HIT, SHOT};
 use exact_game_audio::{play, Audio, Gain, Pitch, Samples, SoundId, Source, Voice};
 use exact_game_core::{Present, Registration, World};
 
-const SHOT: &str = "shot";
-const HIT: &str = "hit";
-const AMBIENT: &str = "ambient";
+const BANK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/cues"));
 
-/// The cue generators write canonical mono PCM WAV files.
-fn sample(wav: &[u8]) -> Source {
-    let rate = wav
-        .get(24..28)
-        .and_then(|bytes| bytes.try_into().ok())
-        .map_or(0, u32::from_le_bytes);
-    assert!(
-        wav.len() > 44
-            && wav.starts_with(b"RIFF")
-            && &wav[8..16] == b"WAVEfmt "
-            && wav[20..22] == 1_u16.to_le_bytes() // PCM
-            && wav[22..24] == 1_u16.to_le_bytes() // mono
-            && matches!(rate, 12_000 | 48_000)
-            && wav[34..36] == 16_u16.to_le_bytes()
-            && &wav[36..40] == b"data"
-            && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
-            && wav.len().is_multiple_of(2),
-        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py, uv run sound/encounters.py, uv run sound/updraft.py and uv run sound/glove.py"
-    );
-    let (frames, _) = wav[44..].as_chunks::<2>();
-    // Reserve 2 dB for the music when several effects land on the same beat.
-    let pcm: Vec<_> = frames
-        .iter()
-        .map(|&bytes| (i32::from(i16::from_le_bytes(bytes)) * 4 / 5) as i16)
-        .collect();
-    Source::Samples(Samples::mono(rate, pcm))
+fn unpack<'a>(data: &mut &'a [u8]) -> (u32, impl ExactSizeIterator<Item = i16> + 'a) {
+    let rate = u32::from_le_bytes(data.split_off(..4).unwrap().try_into().unwrap());
+    let frames = u32::from_le_bytes(data.split_off(..4).unwrap().try_into().unwrap()) as usize;
+    let lo = data.split_off(..frames).unwrap();
+    let hi = data.split_off(..frames).unwrap();
+    // Undo build.rs's three differences in the same 16-bit ring. Expand
+    // straight into the mixer bank, once at startup, before any playback.
+    let mut sums = [0i16; 3];
+    let pcm = lo.iter().zip(hi).map(move |(&l, &h)| {
+        let bits = u16::from_le_bytes([l, h]);
+        let mut delta = (bits >> 1) as i16 ^ -((bits & 1) as i16);
+        for sum in &mut sums {
+            *sum = sum.wrapping_add(delta);
+            delta = *sum;
+        }
+        delta
+    });
+    (rate, pcm)
 }
-
-// Entries follow the event bits from least to most significant. Their names
-// are also the file stems produced by the offline synthesizer.
-macro_rules! cue {
-    ($name:literal) => {
-        ($name, include_bytes!(concat!("../sound/", $name, ".wav")))
-    };
-}
-
-const CUES: [(&str, &[u8]); 32] = [
-    cue!("jump"),
-    cue!("dodge"),
-    cue!("land"),
-    cue!("splash"),
-    cue!("grapple"),
-    cue!("slide"),
-    cue!("loot"),
-    cue!("level"),
-    cue!("break"),
-    cue!("hurt"),
-    cue!("relay"),
-    cue!("deploy"),
-    cue!("win"),
-    cue!("enemy"),
-    cue!("step"),
-    cue!("arc"),
-    cue!("solar"),
-    cue!("void"),
-    cue!("gate"),
-    cue!("cast"),
-    cue!("implosion"),
-    cue!("eruption"),
-    cue!("thunder"),
-    cue!("vortex"),
-    cue!("overslop"),
-    cue!("sidewinder"),
-    cue!("wildfire"),
-    cue!("fang"),
-    cue!("breacher"),
-    cue!("goliath"),
-    cue!("breaker"),
-    cue!("incoming"),
-];
-
-const TITANS: [(&str, &[u8]); 12] = [
-    cue!("pistons"),
-    cue!("seismic"),
-    cue!("grind"),
-    cue!("rift"),
-    cue!("reentry"),
-    cue!("starfall"),
-    cue!("vacuum"),
-    cue!("crush"),
-    cue!("choir"),
-    cue!("sweep"),
-    cue!("verdict"),
-    cue!("decree"),
-];
 
 pub fn sounds() -> Audio {
-    let mut bank = Audio::new()
-        .sound(SHOT, sample(include_bytes!("../sound/shot.wav")))
-        .sound(HIT, sample(include_bytes!("../sound/hit.wav")))
-        .sound("fall", sample(include_bytes!("../sound/fall.wav")))
-        .sound("blackout", sample(include_bytes!("../sound/blackout.wav")))
-        .sound("updraft", sample(include_bytes!("../sound/updraft.wav")))
-        .sound("sleeve", sample(include_bytes!("../sound/sleeve.wav")))
-        .sound("knock", sample(include_bytes!("../sound/knock.wav")))
-        .sound("bell", sample(include_bytes!("../sound/bell.wav")))
-        .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
-    for (name, bytes) in CUES.into_iter().chain(TITANS) {
-        bank = bank.sound(name, sample(bytes));
+    let mut data = BANK;
+    let mut bank = Audio::new();
+    for name in cues::names() {
+        let (rate, samples) = unpack(&mut data);
+        // Reserve 2 dB for the music when several effects land on the same beat.
+        let pcm: Vec<_> = samples.map(|v| (i32::from(v) * 4 / 5) as i16).collect();
+        bank = bank.sound(name, Source::Samples(Samples::mono(rate, pcm)));
     }
-    score::register(arsenal::register(bank))
+    score::register(bank)
+}
+
+#[test]
+fn packed_cues_recover_every_original_mono_sample_at_the_authored_rate() {
+    let mut data = BANK;
+    let mut seen = std::collections::HashSet::new();
+    for name in cues::names() {
+        assert!(seen.insert(name), "duplicate cue {name}");
+        let wav =
+            std::fs::read(format!("{}/sound/{name}.wav", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let (rate, samples) = unpack(&mut data);
+        assert_eq!(rate.to_le_bytes(), wav[24..28], "rate for {name}");
+        assert_eq!(samples.len() * 2, wav.len() - 44, "length of {name}");
+        for (i, (actual, expected)) in samples.zip(wav[44..].chunks_exact(2)).enumerate() {
+            assert_eq!(actual.to_le_bytes(), expected, "{name} frame {i}");
+        }
+    }
+    assert!(data.is_empty());
 }
 
 pub fn register(reg: Registration) -> Registration {
@@ -173,7 +120,7 @@ impl<'w> Mix<'w> {
         // an extended run or a burst retains natural changes in timing and tone.
         let variation =
             ((self.world.tick().0.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 56) as f32 - 128.) / 2048.;
-        for (bit, &(name, _)) in CUES.iter().enumerate() {
+        for (bit, &name) in CUES.iter().enumerate() {
             if code & (1 << bit) == 0 {
                 continue;
             }

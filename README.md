@@ -343,6 +343,8 @@ uv run art/handheld.py
 uv run art/icons.py
 ```
 
+The [build script](build.rs) packs the [mono cues](src/audio/cues.rs) from their original WAV files. It separates the high and low bytes of third differences so HTTP compression can exploit the repeating values. The mixer restores the samples once at startup. Run `./game test packed_cues_recover` to compare every sample and rate with the source audio.
+
 The [interactive score](src/audio/score.rs) arranges the [launch trailer](video/OVERSLOP-Launch.mp4) theme *Cold Start* in three stereo layers at 150 BPM. The rhythm eases between waves, the second layer rises with speed and the brass swells during OVERSLOP and as bosses lose health. All three share the beat. The [score generator](sound/score.py) packs the notes into `sound/score.bin` and renders the OVERSLOP activation cue.
 
 The [Hollow Court](src/arena.rs) runs its gate animation for 350 ticks. Its mono 12 kHz cue follows the lock, the moving doors and the arrival of the King. OVERSLOP activation and five [power cues](src/audio.rs) also run at 12 kHz. The glove sweep plays on cast, the vortex builds toward implosion, and eruption and thunder mark fire and lightning impacts. The [Arsenal generator](sound/arsenal.py) adds 24 cues at 12 kHz for the new equipment and titan entrances. The Yellowjacket reload combines synthesized fabric movement with [CC0 recordings of latches, rattles and impacts](sound/foley/README.md).

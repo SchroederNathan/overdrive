@@ -1,11 +1,23 @@
-//! Pack the Blender exports without changing the artist-facing bake format.
+//! Pack the Blender exports and PCM cues without changing their source formats.
 //! Coordinates are stored as bits, including signed zeros. Keep axis deltas,
 //! triangle patterns and paint runs separate so HTTP Brotli sees their repeats.
 #![forbid(unsafe_code)]
 use std::{collections::HashMap, env, fs, hash::Hash, path::PathBuf};
 
+#[path = "src/audio/cues.rs"]
+mod cues;
+
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let mut bank = Vec::new();
+    for name in cues::names() {
+        let path = format!("sound/{name}.wav");
+        println!("cargo:rerun-if-changed={path}");
+        let wav = fs::read(&path)
+            .unwrap_or_else(|e| panic!("{path}: {e}; fix: restore the generated sound effect"));
+        cue(&mut bank, &path, &wav);
+    }
+    fs::write(out.join("cues"), bank).unwrap();
     for (name, sources) in [
         (
             "field",
@@ -56,6 +68,43 @@ fn main() {
             }
         }
         fs::write(out.join(name), archive).unwrap();
+    }
+}
+
+fn cue(out: &mut Vec<u8>, path: &str, wav: &[u8]) {
+    assert!(
+        wav.len() > 44
+            && wav.starts_with(b"RIFF")
+            && &wav[8..16] == b"WAVEfmt "
+            && wav[20..22] == 1_u16.to_le_bytes()
+            && wav[22..24] == 1_u16.to_le_bytes()
+            && matches!(
+                u32::from_le_bytes(wav[24..28].try_into().unwrap()),
+                12_000 | 48_000
+            )
+            && wav[34..36] == 16_u16.to_le_bytes()
+            && &wav[36..40] == b"data"
+            && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
+            && wav.len().is_multiple_of(2),
+        "unsupported {path}; fix: regenerate as a canonical 12 or 48 kHz mono 16-bit PCM WAV"
+    );
+    let frames = wav[44..].as_chunks::<2>().0;
+    out.extend_from_slice(&wav[24..28]);
+    out.extend((frames.len() as u32).to_le_bytes());
+    // Third differences of smooth audio are small. Zigzag maps both signs
+    // close to zero, making the high byte plane mostly zero for Brotli.
+    let start = out.len();
+    out.resize(start + frames.len() * 2, 0);
+    let (lo, hi) = out[start..].split_at_mut(frames.len());
+    let mut history = [0_i16; 3];
+    for (i, &frame) in frames.iter().enumerate() {
+        let mut delta = i16::from_le_bytes(frame);
+        for previous in &mut history {
+            let value = delta;
+            delta = value.wrapping_sub(*previous);
+            *previous = value;
+        }
+        [lo[i], hi[i]] = (delta.wrapping_shl(1) ^ (delta >> 15)).to_le_bytes();
     }
 }
 
