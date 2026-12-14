@@ -362,6 +362,12 @@ fn blackout(point:vec2f,t:f32)->vec4f{
     return vec4f(rgb*(1.-.67*bars),min(1.,alpha+.24*bars));
 }
 
+// Filled on the negative side, feathered across one screen pixel. MSAA
+// covers the triangle boundary, but can't see shapes inside a quad.
+fn inkCoverage(distance:f32,edge:f32)->f32{
+    return 1.-smoothstep(-edge,edge,distance);
+}
+
 @fragment fn hud(@builtin(position) p:vec4f)->@location(0) vec4f {
     let screen=exact_globals.viewport;
     let point=(p.xy-screen*.5)*(1080./screen.y);
@@ -373,16 +379,23 @@ fn blackout(point:vec2f,t:f32)->vec4f{
     let examining=game.action.y>0. || game.reserved.x>0.;
     if game.status.x==0. && !examining && game.action.x==0. && radial<65. {
         let big=max(uv.x,uv.y)-kick*7.;let small=min(uv.x,uv.y);
-        if (big>6. && big<19. && small<2.5) || radial<3. {
-            let core=(small<1.35 && big<18. && big>7.) || radial<1.8;
-            let ready=game.status.z>.5 && radial<3.;
+        let feather=.66*1080./screen.y;
+        let bar=abs(big-12.5);
+        let sight=min(max(bar-6.5,small-2.5),radial-3.);
+        if sight<feather {
+            let ready=game.status.z>.5 && radial<4.;
+            let core=min(max(bar-5.5,small-1.35),radial-select(1.8,2.2,ready));
             let center=select(paper,vec4f(.16,1.,1.,1.),ready);
-            return select(inkColor,center,core || (ready && radial<2.2));
+            let rgb=mix(inkColor.rgb,center.rgb,inkCoverage(core,feather));
+            return vec4f(rgb,inkCoverage(sight,feather));
         }
-        let diagonal=abs(uv.x-uv.y);let gap=radial-hit*1.5;
-        if hit<7. && diagonal<4.7 && gap>15. && gap<30. {
+        let diagonal=abs(uv.x-uv.y)*.707107;
+        let gap=abs(radial-hit*1.5-22.5);
+        let mark=max(diagonal-3.32,gap-7.5);
+        if hit<7. && mark<feather {
             let color=select(gold,vec4f(elementTint(game.lens.w),1.),game.lens.w>0.);
-            return select(inkColor,color,diagonal<2.9 && gap>16. && gap<29.);
+            let core=max(diagonal-2.05,gap-6.5);
+            return vec4f(mix(inkColor.rgb,color.rgb,inkCoverage(core,feather)),inkCoverage(mark,feather));
         }
     }
     if age<12. && radial>34. && game.action.x==0. && game.status.x==0. {
@@ -450,13 +463,14 @@ fn printLabel(o:Overlay)->vec4f{
     let p=o.uv*2.-1.;
     let dist=length(p);
     let taxi=abs(p.x)+abs(p.y);
+    let radiusEdge=1.32*max(min(pixel.x,pixel.y),length(pixel*p)/max(.001,dist));
+    let diamondEdge=1.32*length(pixel);
     if k==128u {return vec4f(chartTerrain(o.uv,pixel),1.);}
     if k==130u {
         // Open centre keeps the exact grapple contact visible.
         let band=abs(taxi-.63);
-        let edge=length(pixel);
-        let ink=smoothstep(.145-edge,.145+edge,band);
-        return vec4f(mix(c,inkColor.rgb,ink),a*(1.-smoothstep(.31-edge,.31+edge,band)));
+        let fill=inkCoverage(band-.145,diamondEdge);
+        return vec4f(mix(inkColor.rgb,c,fill),a*inkCoverage(band-.31,diamondEdge));
     }
     if k==129u {
         // Two upward chevrons on a dark backing over the water.
@@ -496,11 +510,15 @@ fn printLabel(o:Overlay)->vec4f{
             c=mix(inkColor.rgb,c,smoothstep(.3,.81,value));
             a*=smoothstep(.04,.33,value);
         }
-    }else if k==1u {a*=1.-smoothstep(.97,1.,dist);}
-    else if k==2u {a*=1.-smoothstep(.97,1.,taxi);}
-    else if k==4u {if dist>1.||dist<.89{discard;}}
-    else if k==5u {if dist>.76+.21*cos(12.*atan2(p.y,p.x)){discard;}}
-    else if k==6u {if taxi>1.||taxi<.76{discard;}}
+    }else if k==1u {a*=inkCoverage(dist-1.,radiusEdge);}
+    else if k==2u {a*=inkCoverage(taxi-1.,diamondEdge);}
+    else if k==4u {a*=inkCoverage(abs(dist-.945)-.055,radiusEdge);}
+    else if k==5u {
+        let angle=12.*atan2(p.y,p.x+.00001);
+        let slope=2.52*sin(angle)/max(.55,dist);
+        a*=inkCoverage(dist-.76-.21*cos(angle),radiusEdge*sqrt(1.+slope*slope));
+    }
+    else if k==6u {a*=inkCoverage(abs(taxi-.88)-.12,diamondEdge);}
     else if k==7u {
         // Hand-inked bursts and a screen of dots, clipped to the illustration.
         let q=p*vec2f(1.86,1.);
@@ -511,16 +529,21 @@ fn printLabel(o:Overlay)->vec4f{
         let depth=clamp(.22+.5*r-.21*p.x,.19,.93);
         let wedge=smoothstep(.68,.78,spoke)*smoothstep(.36,1.3,r);
         let cell=fract(rotate(q,.43)*12.)-.5;
-        let dotInk=1.-smoothstep(.28*depth,.28*depth+.06,length(cell));
+        let pitch=24.*max(pixel.x*1.86,pixel.y);
+        let radius=.28*depth+.03;
+        let dotInk=mix(inkCoverage(length(cell)-radius,.66*pitch),
+                       3.14159*radius*radius,smoothstep(.4,.87,pitch));
         c=mix(c,dark,clamp(depth+.17*wedge+.40*dotInk,0.,1.));
     }else if k==8u {
         // The pointer tip is the top left corner, including on a scaled sheet.
         let q=o.uv;
         let cut=max(q.x-1.3*q.y,q.y-.98+.61*q.x);
-        if cut>.02 {discard;}
-        if cut>-.172 || q.x<.14 {c=inkColor.rgb;}
+        let edge=.66*length(pixel*vec2f(1.,1.3));
+        a*=inkCoverage(cut-.02,edge);
+        c=mix(inkColor.rgb,c,inkCoverage(max(cut+.172,.14-q.x),edge));
     }else if k==9u {
-        if fract((o.uv.x+.22*o.uv.y)*5.)>.55 {discard;}
+        let stripe=abs(fract((o.uv.x+.22*o.uv.y)*5.+.225)-.5);
+        a*=inkCoverage(stripe-.275,3.3*length(pixel*vec2f(1.,.22)));
     }
     return vec4f(c,a);
 }

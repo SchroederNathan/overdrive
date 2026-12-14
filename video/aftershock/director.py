@@ -61,7 +61,7 @@ edit(
         )
     ],
 )
-edit("src/effects.wgsl", [("if (big>6. && big<19. && small<2.5) || radial<3. {", "if false {")])
+edit("src/effects.wgsl", [("if sight<feather {", "if false {")])
 shutil.copy2("examples/capture.rs", w / "examples/director.rs")
 edit(
     "examples/director.rs",
