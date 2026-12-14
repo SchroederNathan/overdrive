@@ -2219,3 +2219,62 @@ fn flocks_clear_the_water_rooftops_and_moving_cable_cars() {
         }
     }
 }
+
+#[test]
+fn outer_ranges_have_a_saddle_and_a_snow_shelf_without_a_wall_of_matching_peaks() {
+    let mut sides = [[0; 3]; 4];
+    let mut cost = 0;
+    for d in scenery()
+        .iter()
+        .filter(|d| matches!(d.id, MESA | PEAKS | 122..=127))
+    {
+        cost += field_parts().nth(d.id).unwrap().1.len() / 10;
+        let (_, [u, v, _], ..) = d.item.placement();
+        let (x, y) = (u, v - 360.);
+        if x.abs().max(y.abs()) <= 746. {
+            continue;
+        }
+        let side = if x.abs() > y.abs() {
+            usize::from(x < 0.)
+        } else {
+            2 + usize::from(y < 0.)
+        };
+        let slot = match d.id {
+            MESA => 0,
+            PEAKS => 1,
+            125 => 2,
+            _ => continue,
+        };
+        sides[side][slot] += 1;
+    }
+    for [buttes, passes, cornices] in sides {
+        assert!(
+            buttes > 0 && passes > 0 && cornices > 0 && cornices <= 5,
+            "uneven range {sides:?}"
+        );
+    }
+    assert!(cost <= 98_300, "horizon has {cost} triangles");
+    // Measure the two different alpine profiles from the actual baked
+    // vertices. The pass must remain open and the shelf must have a lip.
+    let heights = |id| {
+        let [lo, hi] = bounds(Item::place(id, [0.; 3], [1.; 3], 0., 0.));
+        let mut bars = [0_f32; 24];
+        for [x, _, z] in vertices(Item::place(id, [0.; 3], [1.; 3], 0., 0.)) {
+            let column = (((x - lo[0]) / (hi[0] - lo[0]) * 24.) as usize).min(23);
+            bars[column] = bars[column].max((z - lo[2]) / (hi[2] - lo[2]));
+        }
+        bars
+    };
+    let pass = heights(PEAKS);
+    assert!(
+        pass[..10].iter().any(|&z| z > 0.94)
+            && pass[14..].iter().any(|&z| z > 0.61)
+            && pass[10..14].iter().all(|&z| z < 0.59),
+        "missing pass {pass:?}"
+    );
+    let shelf = heights(125);
+    assert!(
+        shelf.iter().filter(|&&h| h > 0.78).count() >= 5,
+        "missing cornice {shelf:?}"
+    );
+}

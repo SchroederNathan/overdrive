@@ -33,19 +33,19 @@ const EAST: &[Profile] = &[
     (FLUTES, 569., 1.11, 1.24),
     (FIN, 680., 0.96, 0.91),
     (GLACIER, 781., 1.2, 1.39),
-    (GLACIER, 909., 0.72, 0.8),
+    (PEAKS, 909., 0.91, 0.83),
 ];
 const NORTH: &[Profile] = &[
-    (GLACIER, -584., 0.85, 0.65),
+    (PEAKS, -573., 1.12, 0.74),
     (GLACIER, -462., 1.26, 1.1),
-    (FIN, -340., 0.83, 0.73),
-    (GLACIER, -227., 0.76, 1.43),
-    (GLACIER, -106., 1.06, 0.59),
-    (GLACIER, 26., 1.07, 0.7),
+    (MESA, -360., 0.72, 0.9),
+    (GLACIER, -212., 0.71, 1.33),
+    (PEAKS, -106., 0.88, 0.59),
+    (FIN, 26., 0.91, 0.62),
     (FIN, 146., 0.92, 1.18),
     (GLACIER, 254., 1.21, 1.36),
-    (GLACIER, 398., 1.05, 0.94),
-    (FIN, 511., 1.26, 1.31),
+    (PEAKS, 387., 1.33, 0.79),
+    (MESA, 523., 0.99, 1.05),
 ];
 const WEST: &[Profile] = &[
     (ORCHARD, -105., 1., 0.9),
@@ -57,16 +57,75 @@ const WEST: &[Profile] = &[
     (FLUTES, 548., 0.97, 0.87),
     (FLUTES, 642., 0.74, 1.41),
     (GLACIER, 771., 1.11, 0.94),
-    (GLACIER, 897., 1.06, 1.28),
+    (PEAKS, 897., 1.21, 1.18),
 ];
+
+// The second and third horizons are broad enough to read through the fog.
+// Survey along the rim from west to east or south to north, in metres.
+// Leave saddles behind the broken high line, the sun clock and the Court.
+type Summit = (usize, i16, i16, i16, i16, i16); // form, offset, distance, width, height, yaw°
+const DELTA: &[Summit] = &[
+    (PEAKS, -882, 916, 632, 134, -18),
+    (GLACIER, -682, 1084, 562, 249, 8),
+    (MESA, -532, 828, 366, 98, 33),
+    (PEAKS, -272, 1008, 463, 168, -13),
+    (MESA, 10, 841, 300, 73, -19),
+    (GLACIER, 278, 1078, 643, 197, -27),
+    (PEAKS, 463, 881, 497, 133, 13),
+    (MESA, 682, 942, 475, 184, -12),
+    (GLACIER, 914, 1097, 461, 246, 23),
+];
+const SUNRISE: &[Summit] = &[
+    (MESA, -886, 938, 422, 176, -18),
+    (PEAKS, -624, 1045, 782, 182, -15),
+    (GLACIER, -378, 1121, 549, 255, 17),
+    (PEAKS, -142, 835, 602, 96, 22),
+    (MESA, 47, 912, 293, 111, 12),
+    (GLACIER, 322, 1063, 437, 206, -14),
+    (MESA, 418, 854, 407, 147, 37),
+    (PEAKS, 702, 1072, 677, 261, 8),
+    (GLACIER, 887, 1101, 513, 177, -26),
+];
+const ECLIPSE: &[Summit] = &[
+    (MESA, -856, 825, 417, 106, 17),
+    (GLACIER, -685, 1061, 647, 219, -22),
+    (PEAKS, -449, 866, 507, 165, 12),
+    (GLACIER, -258, 1104, 467, 291, 32),
+    (PEAKS, -28, 912, 551, 118, -7),
+    (MESA, 173, 843, 385, 112, -22),
+    (GLACIER, 366, 1090, 526, 223, -19),
+    (PEAKS, 608, 968, 520, 199, 38),
+    (GLACIER, 856, 1052, 586, 276, 6),
+];
+const SUNSET: &[Summit] = &[
+    (GLACIER, -891, 1001, 601, 236, 24),
+    (PEAKS, -659, 912, 589, 187, -11),
+    (MESA, -468, 853, 488, 118, 24),
+    (GLACIER, -255, 1076, 662, 212, -27),
+    (PEAKS, -51, 903, 643, 123, 8),
+    (MESA, 87, 887, 474, 208, 8),
+    (PEAKS, 334, 1092, 644, 181, -21),
+    (GLACIER, 604, 976, 568, 237, -9),
+    (MESA, 829, 893, 412, 126, 32),
+];
+
+// The original Basin meshes have unit height. Frostfall in Skyline
+// uses the full width and elevation of the cirque in metres.
+fn span(id: usize) -> f32 {
+    match id {
+        MESA => 2.4,
+        PEAKS => 3.39,
+        _ => 242.,
+    }
+}
 
 impl Scenery {
     pub(super) fn skyline(&mut self, rand: &mut impl FnMut() -> f32) {
-        for (profile, angle) in [
-            (SOUTH, PI),
-            (EAST, FRAC_PI_2),
-            (NORTH, 0.),
-            (WEST, -FRAC_PI_2),
+        for (profile, divide, angle) in [
+            (SOUTH, DELTA, PI),
+            (EAST, SUNRISE, FRAC_PI_2),
+            (NORTH, ECLIPSE, 0.),
+            (WEST, SUNSET, -FRAC_PI_2),
         ] {
             let position = |u, r| match angle {
                 PI => [u, 360. - r, -18.],
@@ -79,6 +138,10 @@ impl Scenery {
                     0.
                 } else {
                     (rand() - 0.5) * 0.85 + if rand() < 0.5 { PI } else { 0. }
+                };
+                let (width, h) = match id {
+                    MESA | PEAKS => (width * 242. / span(id), h * 147.),
+                    _ => (width, h),
                 };
                 let size = [width, if hero { width } else { width * 0.82 }, h];
                 // Project the rotated mesh onto the local inward normal.
@@ -97,39 +160,13 @@ impl Scenery {
                 let at = position(u, 536. + inward + rand() * 49.);
                 self.put(id, at, size, angle + turn, 2300.);
             }
-            // The low middle ridge and the snow line do not share a
-            // rhythm with the nearer outcrops, even on opposite sides.
-            for i in 0..21 {
-                let range = if i % 2 == 0 { 773. } else { 982. };
-                let along = i as f32 * 98. - 980. + rand() * 67.;
-                let at = position(
-                    if angle.abs() == FRAC_PI_2 {
-                        along + 360.
-                    } else {
-                        along
-                    },
-                    range + rand() * 106.,
-                );
-                let turn = angle + rand() * 1.5;
-                let w = 135. + rand() * 129.;
-                if i % 2 == 0 {
-                    let id = if sector(at[0], at[1]) % 2 == 0 {
-                        MESA
-                    } else {
-                        PEAKS
-                    };
-                    self.put(id, at, [w, w * 0.61, 63. + rand() * 77.], turn, 2410.);
-                } else {
-                    let high = (along * 0.0058 + angle * 3.1).sin() * 81.;
-                    let h = if (angle == PI && (along + 97.).abs() < 203.)
-                        || (angle == FRAC_PI_2 && (along + 92.).abs() < 220.)
-                    {
-                        0.61
-                    } else {
-                        (189. + high + rand() * 84.) / 166.
-                    };
-                    self.put(GLACIER, at, [1.56 + rand() * 0.675, 1.57, h], turn, 2410.);
-                }
+            for &(id, along, r, width, height, yaw) in divide {
+                let offset = f32::from(along) + if angle.abs() == FRAC_PI_2 { 360. } else { 0. };
+                let at = position(offset, f32::from(r));
+                let w = f32::from(width) / span(id);
+                let h = f32::from(height) / if id == GLACIER { 147. } else { 1. };
+                let size = [w, w * 0.81, h];
+                self.put(id, at, size, angle + f32::from(yaw).to_radians(), 2410.);
             }
         }
     }

@@ -8,6 +8,7 @@ from math import cos, sin, tau
 from random import Random
 
 import bpy
+import divide
 import frontier as kit
 from mathutils import Vector as V
 
@@ -766,60 +767,6 @@ def basalt(rng):
     kit.finish()
 
 
-def mesa(rng):
-    kit.begin("Red river escarpment")
-    strata = [
-        (0.12, 0.78, ("D7793D", "D2804B", "EDAA65")),
-        (0.22, 0.72, ("DB7640", "BC5334", "E8884D")),
-        (0.25, 0.54, ("D19453", "F5AD67")),
-        (0.60, 0.428, ("D46B39", "C15D36", "DE743D")),
-        (0.615, 0.426, ("864234", "993C36")),
-        (0.65, 0.46, ("FAC179", "F99B53")),
-        (0.84, 0.419, ("C56337", "D97543", "B85035")),
-        (0.92, 0.443, ("F79C53", "CA6E3B")),
-        (0.994, 0.405, ("EEA05F", "F79B52")),
-    ]
-    for x, y, radius, h, n in [
-        (0.0, 0.0, 0.79, 1.0, 10),
-        (0.379, 0.12, 0.39, 0.7, 6),
-        (-0.254, -0.29, 0.37, 0.452, 5),
-    ]:
-        edge = []
-        for i in range(n):
-            a = i * tau / n
-            p = V((cos(a), sin(a), 0))
-            p *= radius * rng.uniform(0.77, 1.035) / max(abs(p.x), abs(p.y))
-            edge.append(p)
-        profile = [[V((x, y, 0)) + v for v in edge]]
-        bands = []
-        for z, scale, colors in strata:
-            origin = V((x + z * 0.07, y - 0.08 * z, z * h))
-            profile.append(
-                [origin + v * scale + UP * (0.062 * v.x + 0.034 * v.y) for v in edge]
-            )
-            bands.append([rng.choice(colors) for _ in edge])
-        rings(profile, bands, True)
-    kit.finish(1.0)
-
-
-def peaks(rng):
-    kit.begin("Cloud-Reach • granite teeth")
-    for i in range(13):
-        d = direction(i * 2.4)
-        s = 0.007 + i * 0.042
-        h = (1.0 - i * 0.055) * rng.uniform(0.78, 1.11)
-        column(
-            d * s,
-            rng.uniform(0.13, 0.23),
-            V((-0.29 * h + 0.23 * d.x, 0.17 * h + 0.19 * d.y, 0)),
-            h,
-            ["443B5E", "56466B", "685880", "827398", "413A5A"],
-            ["BFA8B7", "ECDABC", "947FA1"],
-            5,
-        )
-    kit.finish(1.0)
-
-
 def build():
     rng = Random(28037)
     for species in (BLOOM, DUSK, RIDGE, FIG):
@@ -829,5 +776,5 @@ def build():
     reeds(rng)
     pads()
     basalt(rng)
-    mesa(rng)
-    peaks(rng)
+    divide.crown()
+    divide.saddle()

@@ -13,6 +13,7 @@ from random import Random
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import bpy
+import divide
 import frontier as kit
 from frontier import begin, box, finish, loft, tube
 from mathutils import Euler
@@ -243,21 +244,7 @@ def beds():
     )
     finish()
 
-    begin("04 • Glacier")
-    for x, y, h, w, r in [
-        (-75, 5, 88, 29, 27),
-        (-52, 14, 108, 32, 28),
-        (-14, 8, 145, 53, 22),
-        (24, 8, 95, 30, -3),
-        (65, 0, 83, 32, 10),
-        (-37, -15, 68, 27, 28),
-        (13, -16, 79, 26, 9),
-        (31, -12, 48, 18, 12),
-    ]:
-        carve(rng, ICE, FIN, (x, y), h, w, w * 0.64, r, 0.67, 7)
-    for x, y, h in [(-18, -17, 129), (19, 20, 111), (47, -16, 64), (-59, -8, 98)]:
-        carve(rng, ICE, FIN, (x, y), h, 14, 12, 26, 0.83, 5)
-    finish()
+    divide.cirque()
 
 
 def broken_span():
