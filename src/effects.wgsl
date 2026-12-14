@@ -451,6 +451,13 @@ fn printLabel(o:Overlay)->vec4f{
     let dist=length(p);
     let taxi=abs(p.x)+abs(p.y);
     if k==128u {return vec4f(chartTerrain(o.uv,pixel),1.);}
+    if k==130u {
+        // Open centre keeps the exact grapple contact visible.
+        let band=abs(taxi-.63);
+        let edge=length(pixel);
+        let ink=smoothstep(.145-edge,.145+edge,band);
+        return vec4f(mix(c,inkColor.rgb,ink),a*(1.-smoothstep(.31-edge,.31+edge,band)));
+    }
     if k==129u {
         // Two upward chevrons on a dark backing over the water.
         let chevron=abs(abs(p.y+.19-.74*abs(p.x))-.29);

@@ -569,7 +569,14 @@ impl Producer for Ink {
         let s = self.state;
         let p = s.body;
         let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
-        let reachable = s.grapple();
+        let playing = !self.opening
+            && s.health > 0
+            && !s.paused
+            && !s.map
+            && !s.choosing
+            && s.gate == 0;
+        let grip = if playing { s.grip() } else { None };
+        let reachable = p.tether.is_some() || grip.is_some();
         let [imprint, sweep] = s.horde.imprint();
         let params = [
             [p.x, p.y, s.yaw, s.pitch],
@@ -640,6 +647,9 @@ impl Producer for Ink {
         out.write(1, HEADER as u64, &crate::grapple::palette(&s, POSES, pose));
         let items = &mut self.items;
         let start = items.len();
+        if let Some(hit) = grip.filter(|g| g.assisted) {
+            crate::hud::assist(&s, aspect, hit.point, items);
+        }
         #[cfg(feature = "handheld")]
         let phone = self.phone.is_some();
         #[cfg(not(feature = "handheld"))]

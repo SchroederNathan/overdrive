@@ -84,6 +84,23 @@ fn boss_rows(width: f32, panel_w: f32) -> (f32, f32, f32) {
     }
 }
 
+// The reticle stays on the gun's sightline. Mark the actual rope contact
+// only when the two are far enough apart to read as separate shapes.
+pub(crate) fn assist(s: &State, aspect: f32, hit: [f32; 3], items: &mut Vec<Item>) {
+    if s.inspect > 0 || s.reload > 0 || s.gloves > 0 {
+        return;
+    }
+    if let Some([x, y]) = project(s, aspect, hit) {
+        let dx = x - 450. * aspect;
+        let dy = y - 450.;
+        let gap = sqrt(dx * dx + dy * dy);
+        let opacity = crate::arena::ease(gap, 17., 27.);
+        if opacity > 0. {
+            items.push(Item::ui(x - 10., y - 10., 20., 20., CYAN, opacity, 130, 0.));
+        }
+    }
+}
+
 pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<Item>) {
     let scale = (900. * aspect / 760.).min(1.);
     let mut hud = Hud {
