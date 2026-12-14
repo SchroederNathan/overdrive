@@ -366,7 +366,7 @@ impl Hud<'_> {
         let counter = format!("{n}/8 MODS    {n_def}/2 DEFENSE");
         self.fit(
             if narrow { 233. } else { 213. },
-            foot + if narrow { 17. } else { 7. },
+            foot + if narrow { 5. } else { 7. },
             21.,
             316.,
             WHITE,
@@ -389,10 +389,13 @@ impl Hud<'_> {
             _ => GOLD,
         };
         let row = if narrow { foot + 83. } else { foot + 6. };
-        if !narrow {
-            let hp = format!("{} HP    /    {} SHIELD", s.health, s.stored_shield());
-            self.fit(w - 181., row, 21., 247., CYAN, &hp);
-        }
+        let hp = format!("{} HP    /    {} SHIELD", s.health, s.stored_shield());
+        let (x, y) = if narrow {
+            (233., foot + 34.)
+        } else {
+            (w - 181., row)
+        };
+        self.fit(x, y, 21., 247., CYAN, &hp);
         self.fit(
             w * 0.5,
             row,

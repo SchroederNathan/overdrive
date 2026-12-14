@@ -1056,6 +1056,24 @@ mod tests {
     }
 
     #[test]
+    fn both_shop_layouts_show_partial_health_and_shield_before_buying_supplies() {
+        let mut s = State::run(1, 0);
+        s.choosing = true;
+        for aspect in [390. / 844., 16. / 9.] {
+            let mut shop = |health, barrier| {
+                s.health = health;
+                s.barrier = barrier;
+                let mut items = Vec::new();
+                compose(&s, aspect, false, &mut items);
+                items
+            };
+            let before = shop(32, 5);
+            assert!(before != shop(23, 5), "health at {aspect}");
+            assert!(before != shop(32, 9), "shield at {aspect}");
+        }
+    }
+
+    #[test]
     fn shop_handles_sold_and_maxed_out_cards_at_both_widths() {
         let mut s = State::run(55, 0);
         s.choosing = true;
