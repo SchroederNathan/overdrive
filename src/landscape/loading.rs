@@ -226,6 +226,7 @@ impl Scenery {
     // Give a cluster of adjoining freight blocks one recognizable face.
     pub(super) fn paint_depots(&mut self, foundations: &[usize]) {
         let mut walls = Vec::new();
+        let mut order: Vec<(f32, usize)> = Vec::new();
         for (i, &index) in foundations.iter().enumerate() {
             if self.0[index].id != 19 {
                 continue;
@@ -236,12 +237,16 @@ impl Scenery {
                 // At a working dock the loading door is a useful landmark.
                 // Prefer it to a similarly sized patch on the adjacent deck.
                 let priority = radius + if b.kind == 1 { 1. } else { 0. };
-                walls.push((priority, index, item, [b.x, b.y]));
+                // Only move small indices while ranking the walls. Insert
+                // after ties so equal bays still win in foundation order.
+                let rank = order.partition_point(|&(p, _)| p >= priority);
+                order.insert(rank, (priority, walls.len()));
+                walls.push((index, item, [b.x, b.y]));
             }
         }
-        walls.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut painted: Vec<[f32; 2]> = Vec::new();
-        for (_, index, item, [x, y]) in walls {
+        for (_, wall) in order {
+            let (index, item, [x, y]) = walls[wall];
             if painted
                 .iter()
                 .any(|&[u, v]| (x - u) * (x - u) + (y - v) * (y - v) < 20. * 20.)
