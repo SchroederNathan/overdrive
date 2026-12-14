@@ -21,20 +21,20 @@ def encode(source, path, *options, first_pass=False):
     subprocess.run(cmd, check=True)
 
 
-def validate(path, codec, height):
+def validate(path, codec, height, *, frames=1890):
     result = subprocess.check_output(["ffprobe", "-v", "error", "-show_streams", "-of", "json", path])
     video, audio = json.loads(result)["streams"]
     if not (
         video["codec_name"] == codec
         and video["height"] == height
         and video["width"] * 9 == height * 16
-        and video["nb_frames"] == "1890"
+        and int(video["nb_frames"]) == frames
         and video["avg_frame_rate"] == "60/1"
         and all(video.get(k) == "bt709" for k in ("color_space", "color_transfer", "color_primaries"))
         and audio["codec_name"] == "aac"
         and audio["sample_rate"] == "48000"
         and audio["channels"] == 2
-        and float(audio["duration"]) == float(video["duration"]) == 31.5
+        and float(audio["duration"]) == float(video["duration"]) == frames / 60
     ):
         raise SystemExit(f"Invalid {path.name}. fix: check the master and FFmpeg codecs")
     size = path.stat().st_size
@@ -58,7 +58,7 @@ def pages():
     print(OUT.parent)
 
 
-def renditions(source, out, stem):
+def renditions(source, out, stem, *, frames=1890):
     """Fit the two fallback formats into separate Pages assets."""
     out.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
@@ -84,10 +84,10 @@ def renditions(source, out, stem):
         opts = ["-vf", scale, *h264, *rate, "-passlogfile", Path(tmp) / "pass"]
         encode(source, avc, *opts, "-pass", "1", first_pass=True)
         encode(source, avc, *opts, "-pass", "2")
-        validate(avc, "h264", 720)
+        validate(avc, "h264", 720, frames=frames)
         svt = ["-c:v", "libsvtav1", "-b:v", "5800k", "-preset", "5", "-g", "120"]
         encode(source, av1, *svt, "-svtav1-params", "lp=2:tune=0")
-        validate(av1, "av1", 1080)
+        validate(av1, "av1", 1080, frames=frames)
         for movie in (avc, av1):
             movie.replace(out / movie.name)
 

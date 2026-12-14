@@ -16,22 +16,27 @@ SITE = ROOT / "target/daybreak/site"
 MOVIE = SITE.parent / "OVERSLOP-Daybreak.mp4"
 
 
-def assemble():
-    for folder, stem in (("trailer", "aftershock"), ("daybreak", "daybreak")):
+def assemble(extra=()):
+    source = HERE.parent / "aftershock/pages"
+    routes = json.loads((source / "_routes.json").read_text())
+    for folder, stem, frames in (
+        ("trailer", "aftershock", 1890),
+        ("daybreak", "daybreak", 1890),
+        *extra,
+    ):
         dest = SITE / folder
         dest.mkdir(exist_ok=True, parents=True)
         for ext, codec, height in ((".mp4", "h264", 720), ("-av1.mp4", "av1", 1080)):
             path = dest / (stem + ext)
             if folder == "trailer":
                 shutil.copyfile(LAUNCH / path.name, path)
-            validate(path, codec, height)
+            else:
+                routes["include"].append(f"/{folder}/{path.name}")
+            validate(path, codec, height, frames=frames)
         for name in ("index.html", "sound.vtt"):
             shutil.copyfile(HERE.parent / stem / name, dest / name)
         shutil.copyfile(ROOT / "docs" / f"{stem}.jpg", dest / "poster.jpg")
 
-    source = HERE.parent / "aftershock/pages"
-    routes = json.loads((source / "_routes.json").read_text())
-    routes["include"].extend(["/daybreak/daybreak.mp4", "/daybreak/daybreak-av1.mp4"])
     sizes = {url: (SITE / url.lstrip("/")).stat().st_size for url in routes["include"]}
     worker = (
         source / "ranges.mjs"
