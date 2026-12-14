@@ -198,6 +198,7 @@ impl Run {
         self.play.suspend();
         if self.play.started() {
             self.play.tick()?;
+            shared.prefs.store(pack(self.play.state().prefs), Release);
         }
         shared.audio.clear();
         Ok(())

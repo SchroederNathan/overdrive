@@ -122,6 +122,7 @@ enum Tap {
     Store(u8),
     Key(&'static str),
     Set(usize, i16),
+    Defaults,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -322,7 +323,7 @@ impl Controls {
                     } else if dx > 150. {
                         key("pause")
                     } else {
-                        key("reload")
+                        Some(Role::Tap(Tap::Defaults))
                     }
                 } else if (SETTING_TOP..SETTING_TOP + SETTING_STEP * SETTING_ROWS as f32)
                     .contains(&y)
@@ -439,11 +440,14 @@ impl Controls {
             if !matches!(self.pick(s,at),Some(Role::Tap(other)) if action==other) {
                 return;
             }
-            if action == Tap::Start {
-                self.started = true;
-                self.screen(s);
-            } else {
-                self.tap = Some(action);
+            match action {
+                Tap::Start => {
+                    self.started = true;
+                    self.screen(s);
+                }
+                Tap::Set(row, amount) => self.settings.get_or_insert(s.prefs).adjust(row, amount),
+                Tap::Defaults => self.settings = Some(Preferences::default()),
+                _ => self.tap = Some(action),
             }
         }
     }
@@ -512,17 +516,9 @@ impl Controls {
             self.browse = Some(tab);
             self.tap = Some(Tap::Key("build"));
         }
-        match self.tap.take() {
-            Some(Tap::Key(name)) => {
-                out.push(InputKind::Pressed(name.into()));
-                out.push(InputKind::Released(name.into()));
-            }
-            Some(Tap::Set(row, amount)) => {
-                let mut settings = self.settings.take().unwrap_or(s.prefs);
-                settings.adjust(row, amount);
-                self.settings = Some(settings);
-            }
-            _ => {}
+        if let Some(Tap::Key(name)) = self.tap.take() {
+            out.push(InputKind::Pressed(name.into()));
+            out.push(InputKind::Released(name.into()));
         }
         if let Some(prefs) = self.settings.take() {
             out.push(InputKind::Message(Inbound {

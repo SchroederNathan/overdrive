@@ -561,3 +561,32 @@ fn moving_the_other_thumb_during_a_store_shortcut_cannot_redirect_the_purchase()
         }
     }
 }
+
+#[test]
+fn settings_taps_between_frames_apply_in_order_before_leaving() {
+    let mut r = Run::new();
+    r.tap(1500., 58.);
+    r.tap(900., 645.);
+    let quick = |r: &mut Run, x, y| {
+        r.touch(2, Down, x, y);
+        r.touch(2, Up, x, y);
+    };
+    quick(&mut r, 1220., 171.);
+    quick(&mut r, 1220., 171.);
+    assert_eq!(r.run(1).prefs.fov, 82);
+    quick(&mut r, 580., 561.);
+    quick(&mut r, 900., 795.);
+    quick(&mut r, 1220., 171.);
+    r.pad.back(&r.state());
+    let s = r.run(1);
+    assert!(!s.options.open);
+    assert_eq!((s.prefs.master, s.prefs.fov), (100, 80));
+    r.tap(900., 645.);
+    quick(&mut r, 1220., 626.);
+    r.pad.suspend(&r.state());
+    assert_eq!(r.run(1).prefs.muted, 1);
+    quick(&mut r, 580., 561.);
+    r.tap(1210., 795.);
+    assert!(!r.state().paused);
+    assert_eq!(r.state().prefs.master, 95);
+}
