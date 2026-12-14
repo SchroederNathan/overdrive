@@ -221,3 +221,101 @@ impl Scenery {
         }
     }
 }
+
+impl Scenery {
+    // Give a cluster of adjoining freight blocks one recognizable face.
+    pub(super) fn paint_depots(&mut self, foundations: &[usize]) {
+        let mut walls = Vec::new();
+        for (i, &index) in foundations.iter().enumerate() {
+            if self.0[index].id != 19 {
+                continue;
+            }
+            let end = foundations.get(i + 1).copied().unwrap_or(self.0.len());
+            let b = &blocks()[i];
+            if let Some((radius, item)) = Self::livery(b, &self.0[index..end]) {
+                // At a working dock the loading door is a useful landmark.
+                // Prefer it to a similarly sized patch on the adjacent deck.
+                let priority = radius + if b.kind == 1 { 1. } else { 0. };
+                walls.push((priority, index, item, [b.x, b.y]));
+            }
+        }
+        walls.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut painted: Vec<[f32; 2]> = Vec::new();
+        for (_, index, item, [x, y]) in walls {
+            if painted
+                .iter()
+                .any(|&[u, v]| (x - u) * (x - u) + (y - v) * (y - v) < 20. * 20.)
+            {
+                continue;
+            }
+            self.0[index].item = item;
+            painted.push([x, y]);
+        }
+    }
+
+    /// Paint the largest exposed bay facing a road. A depot's sign owns one
+    /// long face and a pair of windows frames the opposite one. The shorter
+    /// transfer decks have no fittings, so check all four approaches there.
+    fn livery(b: &Block, kit: &[Decor]) -> Option<(f32, Item)> {
+        let height = b.top - b.base;
+        let head = b.top - height * 0.166;
+        let depot = b.kind == 1;
+        let mut best = f32::NEG_INFINITY;
+        let mut winner = None;
+        'face: for [nx, ny] in [[0., -1.], [-1., 0.], [0., 1.], [1., 0.]] {
+            let (span, depth) = if nx == 0. { (b.hx, b.hy) } else { (b.hy, b.hx) };
+            if depot && span <= depth {
+                continue;
+            }
+            let width = if depot {
+                span * 0.68 - 2.50
+            } else {
+                span * 0.8
+            };
+            let mut sill = b.base + height * 0.125;
+            for d in &kit[1..] {
+                let (_, [x, y, z], [_, _, k], _) = d.item.placement();
+                if (x - b.x) * nx + (y - b.y) * ny < depth {
+                    continue;
+                }
+                let lintel = match d.id {
+                    36 => continue 'face,
+                    SHUTTER => 4.23,
+                    SERVICE => 3.35,
+                    _ => continue,
+                };
+                sill = sill.max(z + lintel * k + 0.18);
+            }
+            let r = width.min((head - sill) * 0.49).min(3.15);
+            if r < 1. {
+                continue;
+            }
+            let cx = b.x + nx * depth * 1.026;
+            let cy = b.y + ny * depth * 1.026;
+            for i in -10..=10 {
+                let u = r * i as f32 * 0.1;
+                for v in [0.05, 0.58, 1.31, 1.95, 2.55, 3.13, 3.77] {
+                    let x = cx - ny * u + nx * v;
+                    let y = cy + nx * u + ny * v;
+                    sill = sill.max(foundation(x, y) + 0.39);
+                }
+            }
+            let radius = r.min((head - sill) * 0.49);
+            if radius < 1. {
+                continue;
+            }
+            let street = path(cx + nx * 5., cy + ny * 5.).clamp(0., 18.);
+            let score = radius - street * 0.042;
+            if score > best {
+                best = score;
+                winner = Some((
+                    radius,
+                    kit[0]
+                        .item
+                        .mural([nx, ny], radius, (sill + head) * 0.5 - b.base),
+                ));
+            }
+        }
+        winner
+    }
+}

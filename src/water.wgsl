@@ -83,6 +83,19 @@ fn poolSurface(pos:vec3f,d:f32,tm:f32)->vec3f {
     let deep=vec3f(.014,.268,.346);
     let pigment=mix(clear,deep,smoothstep(.41,1.46,depth+.38*(broad-.5)));
     var rgb=mix(sand,pigment,smoothstep(.014,.39,depth));
+    // Follow the refracted view ray across the shallow bed. The parallax
+    // vanishes at the bank and the stone relief fades in deeper water.
+    let bottom=(1.-smoothstep(.16,.78,depth))*smoothstep(.12,.61,angle)
+        *(1.-smoothstep(8.,21.,d));
+    if bottom>.001 {
+        let ray=refract(-eyeRay,normal,.751);
+        let travel=min(depth/max(.39,-ray.z),1.36);
+        let bed=p+ray.xy*travel+vec2f(front-.5,ripple-.5)*(.038+.13*depth);
+        let stones=textureSampleLevel(prints,wrap_sampler,bed*vec2f(.32,.338),0.).a;
+        let mineral=mix(vec3f(.538,.701,.544),vec3f(.277,.634,.651),broad);
+        let gravel=mineral*(.47+1.05*stones)+vec3f(.184,.115,.045)*plate(stones,.74,.048);
+        rgb=mix(rgb,gravel,bottom*(.518+.261*plate(broad,.51,.12)));
+    }
     rgb+=near*(caustics*vec3f(.083,.14,.089)+.083*(ripple-.45))*(1.-depth*.73);
     rgb=mix(rgb,mirror,fresnel*(1.-spray*.46));
     let sun=max(0.,dot(reflected,normalize(vec3f(-.78,-.54,1.))));

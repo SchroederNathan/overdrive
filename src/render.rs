@@ -62,6 +62,13 @@ impl Item {
         self.0[10] = v;
         self
     }
+    // Walls stand plumb. Their two spare parameters carry the half-width
+    // and height above the footing, with the signs selecting one of four faces.
+    pub(crate) fn mural(mut self, [nx, ny]: [f32; 2], radius: f32, height: f32) -> Self {
+        self.0[9] = radius * (nx + ny);
+        self.0[10] = if nx != 0. { -height } else { height };
+        self
+    }
     pub(crate) fn place(
         id: usize,
         [x, y, z]: [f32; 3],
@@ -372,6 +379,11 @@ impl Producer for Ink {
             16,
             [256, 128],
             include_bytes!("../assets/reef.rgba").to_vec(),
+        );
+        r.texture(
+            17,
+            [256, 256],
+            include_bytes!("../assets/prints.rgba").to_vec(),
         );
         r.sampler_address(
             10,

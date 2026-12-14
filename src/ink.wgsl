@@ -432,6 +432,17 @@ fn transform(v:Vertex,line:bool)->Painted{
             if model==18. || (model>=48. && model<=50.) {
                 o.params.y=scale.z;
             }
+            if model==19. {
+                // Paint in metres across the whole face. Using the rib's
+                // own normals would break the print at every bevel.
+                let side=abs(p.x)>abs(p.y);
+                let across=select(-p.x*scale.x*sign(p.y),p.y*scale.y*sign(p.x),side);
+                o.local=vec3f(across,p.z*scale.z,p.z);
+                let inward=select(p.y,p.x,side);
+                let mural=((t.params.z<0.)==side) && inward*t.params.y>0.;
+                o.params.y=select(0.,abs(t.params.y),mural);
+                o.params.z=abs(t.params.z);
+            }
             if model==21. {
                 // Physical panel width and height keep circles round even on
                 // very tall landings and very shallow Court lintels.
@@ -961,10 +972,18 @@ fn paperAt(uv:vec2f)->vec4f {
             let pinstripe=1.-plate(abs(horizontal-.073),.009,.003);
             let dash=plate(fract((uv.x+uv.y)*.63),.58,.014);
             let trim=mix(vec3f(.97,.732,.234),vec3f(.089,.126,.213),dash*.78);
-            let enamel=mix(wall,trim,rail*.97+pinstripe*.78);
+            // Stop both stripes at the mural's sides. Keep the heavy
+            // chevrons on the remaining bays and beside the entrances.
+            let gap=plate(abs(o.local.x)+.056*platePaint.g,o.params.y+.093,.015);
+            let panel=select(wall,mix(baseColor,wall,.32),o.params.y>0.);
+            let hazard=select(1.,gap,o.params.y>0.);
+            let enamel=mix(panel,trim,hazard*(rail*.97+pinstripe*.78));
             let siding=mix(enamel,vec3f(.67,.486,.365),worn*.52);
             rgb=siding*mix(vec3f(.525,.509,.697),vec3f(1.1,1.054,.928),band);
             if c.r<.42 && abs(n.z)<.65 {rgb*=.74;}
+            if abs(n.z)<.7 {
+                rgb=tinPrint(o,rgb,weather,platePaint.g,band,dist);
+            }
         }
         rgb*=1.+paint*.81*detail;
         let grime=1.-plate(o.local.z+.13*weather,.246,.029);

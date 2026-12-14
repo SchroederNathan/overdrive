@@ -674,3 +674,45 @@ fn fountainWater(o:Painted,n:vec3f)->vec3f {
     let dye=mix(vec3f(.016,.421,.487),o.color,.84-.48*d+.15*roll);
     return mix(dye,vec3f(.838,1.,1.),clamp(.61*foam+.23*angle+.61*(1.-smoothstep(.04,.126,d)),0.,1.));
 }
+
+// The RGB ink plates share a sheet with the relief on the reservoir floor.
+// Four district stencils each occupy a 128px square with an unpainted gutter.
+@group(1) @binding(17) var prints: texture_2d<f32>;
+
+fn tinPrint(o:Painted,base:vec3f,weather:f32,chips:f32,band:f32,d:f32)->vec3f {
+    let p=o.local.xy;
+    let seed=fract(o.params.x);
+    let radius=o.params.y;
+    let near=1.-smoothstep(10.,41.,d);
+    let phase=fract(p.x*3.26+seed);
+    let ridge=abs(phase-.5);
+    let seam=1.-plate(ridge,.092,.043);
+    let shoulder=1.-plate(abs(phase-.631),.029,.022);
+    let oxide=inkWash(p*vec2f(8.72,.67)+seed);
+    let flake=plate(oxide*.48+.62*weather+chips,.776,.072);
+    var rgb=base;
+    if radius>0. && d<129. {
+        let q=vec2f(p.x,o.params.z-p.y)/radius;
+        if max(abs(q.x),abs(q.y))<.997 {
+            let district=u32(o.params.x);
+            let offset=vec2f(f32(district%2u),f32(district/2u));
+            let mural=textureSampleLevel(prints,linear_sampler,offset*.5+(q+1.)*.25,0.).rgb;
+            let alpha=plate(max(mural.r,max(mural.g,mural.b)),.128,.065);
+            let coat=mural*mix(vec3f(.629,.574,.748),vec3f(1.13,1.097,.97),band);
+            let dry=plate(oxide+.49*chips,.282,.052);
+            let coverage=.91-.34*flake+.04*dry-.26*step(o.color.r,.42);
+            rgb=mix(rgb,coat,coverage*alpha*(1.-smoothstep(78.,129.,d)));
+        }
+    }
+    // Rust collects at the kick plate under the corrugation. A narrow
+    // highlight catches the folded return opposite each recessed screw.
+    let edge=1.-plate(abs(o.local.z-.166),.005,.002);
+    let join=1.-plate(abs(fract(p.x*.64+seed)-.5),.012,.006);
+    let kick=1.-plate(o.local.z,.163,.006);
+    let key=length(vec2f((phase-.5)*.31,abs(fract(p.y*.61)-.5)*1.64));
+    let bolt=1.-plate(key,.022,.008);
+    let streak=plate(oxide-.38*chips,.724,.049);
+    rgb*=1.+near*(.144*shoulder-.214*seam-.106*streak-.296*edge-.25*bolt);
+    rgb=mix(rgb,vec3f(.643,.713,.684)*(.47+.61*band-.23*join+chips),kick*.68);
+    return mix(rgb,vec3f(.487,.239,.101),near*flake*(.13+.3*seam+.22*kick));
+}

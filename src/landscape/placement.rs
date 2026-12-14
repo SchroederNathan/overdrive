@@ -1865,3 +1865,71 @@ fn plant_the_pools_on_the_wet_side_and_keep_the_swimming_lane_clear() {
         );
     }
 }
+
+#[test]
+fn district_murals_clear_the_tinwork_and_loading_lanes() {
+    let mounts: Vec<_> = scenery()
+        .iter()
+        .filter(|d| matches!(d.id, 36 | 85 | 86 | 132..=134))
+        .map(|d| (d.id, bounds(d.item)))
+        .collect();
+    let mut seen = [[0; 2]; 4];
+    let mut addresses: Vec<[f32; 2]> = Vec::new();
+    for d in scenery().iter().filter(|d| d.id == 19) {
+        let (_, [x, y, z], [w, h, k], _) = d.item.placement();
+        let [r, a] = d.item.grade();
+        if r == 0. {
+            continue;
+        }
+        let (normal, width, depth) = if a < 0. {
+            ([r.signum(), 0.], h, w)
+        } else {
+            ([0., r.signum()], w, h)
+        };
+        let b = nearby(x, y, 0.).find(|b| b.x == x && b.y == y).unwrap();
+        let district = sector(x, y);
+        assert!(matches!(b.kind, 1 | 5));
+        assert_eq!(d.item.style() as usize, district);
+        seen[district][usize::from(b.kind == 5)] += 1;
+        for &[a, b] in &addresses {
+            assert!(
+                (x - a) * (x - a) + (y - b) * (y - b) >= 20. * 20.,
+                "repeated stencil near {x} {y}"
+            );
+        }
+        addresses.push([x, y]);
+        let [nx, ny] = normal;
+        let (radius, center) = (r.abs(), z + a.abs());
+        assert!(radius >= 1. && radius <= width * 0.41);
+        assert!(center - radius > z + k * 0.10 && center + radius < z + k * 0.85);
+        let cx = x + nx * depth * 0.513;
+        let cy = y + ny * depth * 0.513;
+        for i in -14..=14 {
+            let u = radius * i as f32 / 14.;
+            for v in [0.01, 0.3, 0.72, 1.35, 1.87] {
+                let (tx, ty) = (cx - ny * u + nx * v, cy + nx * u + ny * v);
+                assert!(
+                    foundation(tx, ty) < center - radius,
+                    "hidden stencil at {tx} {ty}"
+                );
+            }
+        }
+        for &(id, [lo, hi]) in &mounts {
+            let dx = 0.41 * nx.abs() + radius * ny.abs();
+            let dy = 0.41 * ny.abs() + radius * nx.abs();
+            assert!(
+                cx + dx < lo[0]
+                    || cx - dx > hi[0]
+                    || cy + dy < lo[1]
+                    || cy - dy > hi[1]
+                    || center + radius < lo[2]
+                    || center - radius > hi[2],
+                "mural meets fitting {id} near {x} {y}"
+            );
+        }
+    }
+    assert!(
+        seen.iter().all(|&[depot, deck]| depot >= 4 && deck >= 3),
+        "missing district livery {seen:?}"
+    );
+}

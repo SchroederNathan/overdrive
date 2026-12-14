@@ -849,6 +849,7 @@ impl Scenery {
                 }
             }
         }
+        self.paint_depots(&foundations);
         foundations
     }
 
