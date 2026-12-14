@@ -15,10 +15,13 @@ fn lightAt(pos:vec3f,n:vec3f)->f32 {
     let uv=surveyTexel(p.xy+TOWARDS_SHADOW*p.z);
     let ij=vec2i(floor(uv));
     let uvw=fract(uv);
-    // Sampler filtering happens after the four depth comparisons. Linear
-    // filtering of packed depth would light a false slope along every wall.
-    let delta=vec4f(lightDepth(ij),lightDepth(ij+vec2i(1,0)),
-                    lightDepth(ij+vec2i(0,1)),lightDepth(ij+vec2i(1,1)))-p.z;
+    // Gather the packed high and low bytes separately. WGSL starts
+    // at the lower left of the footprint. Reorder to horizontal pairs
+    // before filtering the four comparisons, never the packed depths.
+    let centre=vec2f(ij+vec2i(1))/vec2f(textureDimensions(visibility));
+    let hi=textureGather(0,visibility,linear_sampler,centre).wzxy;
+    let lo=textureGather(1,visibility,linear_sampler,centre).wzxy;
+    let delta=hi*(256.*255./192.)+lo*(255./192.)-96.-p.z;
     let bias=.22+.44*(1.-min(1.,slope));
     let light=vec4f(1.)-smoothstep(vec4f(bias),vec4f(bias+.58),delta);
     return mix(mix(light.x,light.y,uvw.x),mix(light.z,light.w,uvw.x),uvw.y);
