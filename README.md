@@ -174,7 +174,7 @@ On the web, choose **Settings** on the title screen or press **Esc** or **P** du
 
 Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`.
 
-Clone the game and fetch its pinned Exact3 revision into a sibling directory. This revision includes the [GPU frame allocation fix](https://github.com/expo/exact3/pull/1250). Fetch the full commit ID from [Cargo.toml](Cargo.toml) so the build also works while that change is under review.
+Clone the game and fetch its pinned Exact3 revision into a sibling directory. This revision includes the [GPU frame allocation fix](https://github.com/expo/exact3/pull/1250) and [independent world and HUD resolution](https://github.com/expo/exact3/pull/1320). Use the full commit ID from [Cargo.toml](Cargo.toml) to include changes still under review.
 
 ```sh
 git clone https://github.com/SchroederNathan/overslop.git
