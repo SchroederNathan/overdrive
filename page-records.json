@@ -25,11 +25,15 @@
       {
         "bytes": 682337,
         "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
+      },
+      {
+        "bytes": 821623,
+        "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
       }
     ],
     "tierAllowance": {
-      "bytes": 5463040,
-      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
+      "bytes": 6284288,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, stereo cues and adaptive music."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -78,11 +82,15 @@
       {
         "bytes": 689876,
         "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
+      },
+      {
+        "bytes": 804030,
+        "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
       }
     ],
     "tierAllowance": {
-      "bytes": 5435392,
-      "for": "Basin and Court meshes, articulated enemies, eight first-person rigs, poses and shop illustrations, surface, weathering and glyph atlases, cel effects, audio cues and adaptive music."
+      "bytes": 6239232,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, stereo cues and adaptive music."
     }
   }
 }
