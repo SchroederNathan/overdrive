@@ -29,6 +29,23 @@ impl Mesh {
         }
         self.triangles.push([a, b - a, c - a]);
     }
+
+    // Keep the exported five-sided cross sections. The two leads hang
+    // at different depths, with an open gap between them. As in projectKit,
+    // bend at the actual rings, then interpolate within each triangle.
+    fn drape(&self, [rise, sag]: [f32; 2]) -> Self {
+        let mut bent = Mesh::default();
+        bent.triangles.reserve(self.triangles.len());
+        let point = |p: Vec3| {
+            let hang = if p.y > 0. { 1.17 * sag } else { sag };
+            let x = p.x - 0.5;
+            Vec3::new(x, p.y, p.z + (x * rise - 4. * p.x * (1. - p.x) * hang))
+        };
+        for &[a, u, v] in &self.triangles {
+            bent.include(point(a), point(a + u), point(a + v));
+        }
+        bent
+    }
 }
 
 fn meshes() -> Vec<Mesh> {
@@ -39,7 +56,7 @@ fn meshes() -> Vec<Mesh> {
         // The solid terrain and cliff boxes have their own line test.
         // Omit moving parts. Shutters and vents (85, 86) sit on the actual
         // wall, so grazing their trim during a swing must not cut the rope.
-        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98 | 101..=121 | 128..=131 | 138..=144 | 152..=156)
+        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98 | 101..=121 | 128..=131 | 138..=144 | 152..=156 | 160 | 161)
         {
             let positions = source.points();
             let faces = source.faces();
@@ -56,8 +73,8 @@ fn meshes() -> Vec<Mesh> {
                 });
                 if (id >= 71
                     && face[9] != 0
-                    // The cistern channels mark painted parts, all rigid.
-                    && id != 87
+                    // Rigid paint groups on the cistern and roof lines.
+                    && !matches!(id, 87 | 160 | 161)
                     && !(90..=93).contains(&id)
                     && !(id == 131 && face[9] == 1))
                     || ((90..=93).contains(&id) && face[9] >= 2)
@@ -81,6 +98,7 @@ fn meshes() -> Vec<Mesh> {
 }
 
 struct Placement {
+    mesh: usize,
     bounds: Block,
     origin: Vec3,
     axes: [Vec3; 3],
@@ -232,7 +250,14 @@ impl Survey {
         if id == 27 {
             self.add(Item::place(TACKLE, trolley(item), [w, d, h], yaw, 0.));
         }
-        let mesh = &self.mesh[id];
+        let index = if id == 161 {
+            let run = self.mesh[id].drape(item.grade());
+            self.mesh.push(run);
+            self.mesh.len() - 1
+        } else {
+            id
+        };
+        let mesh = &self.mesh[index];
         if mesh.triangles.is_empty() || w * d * h == 0. {
             return;
         }
@@ -260,6 +285,7 @@ impl Survey {
             }
         }
         self.items.push(Placement {
+            mesh: index,
             bounds: Block {
                 x,
                 y,
@@ -310,7 +336,7 @@ pub(super) fn contact(a: [f32; 3], b: [f32; 3], tick: u32) -> Option<(f32, Optio
                     } else {
                         (eye, ray)
                     };
-                    let hit = item.trace(&survey.mesh[r.kind as usize], start, dir, best);
+                    let hit = item.trace(&survey.mesh[item.mesh], start, dir, best);
                     if hit < best {
                         best = hit;
                         hinge = moving;
@@ -463,4 +489,41 @@ fn both_faces_of_the_ore_blocks_and_their_cables_hold_a_moving_grapple() {
         }
     }
     assert_eq!(count, 432);
+}
+
+#[test]
+fn grapple_resolves_each_lamp_lead_and_the_gap_between_them() {
+    let mut sites = 0;
+    for d in landscape::scenery().iter().filter(|d| d.id == 161) {
+        let (_, [x, y, z], [w, _, _], yaw) = d.item.placement();
+        let [rise, sag] = d.item.grade();
+        let (s, c) = sin_cos(yaw);
+        for j in 1..32 {
+            let t = j as f32 / 32.;
+            for (offset, hang, radius) in [(-0.402, 1., 0.039), (0.402, 1.17, 0.026), (0., 1., 0.)]
+            {
+                let u = x + (t - 0.5) * w * c + offset * s;
+                let v = y - (t - 0.5) * w * s + offset * c;
+                let h = z + (t - 0.5) * rise - 4. * t * (1. - t) * sag * hang;
+                // Reach from both sides of the cable. Check the first hit
+                // directly, including near the ends of the shortest lines.
+                for side in [1., -1.] {
+                    let hit = contact([u, v, h + 0.16 * side], [u, v, h - 0.16 * side], 0);
+                    if radius == 0. {
+                        assert!(hit.is_none(), "false grip at {u} {v} {h}");
+                    } else {
+                        assert!(
+                            hit.is_some_and(|(f, moving)| {
+                                let r = (0.5 - f) * 0.32;
+                                moving.is_none() && r > radius * 0.757 && r < radius + 0.001
+                            }),
+                            "missed a line near {u} {v} {h}"
+                        );
+                    }
+                }
+            }
+        }
+        sites += 1;
+    }
+    assert_eq!(sites, 19);
 }

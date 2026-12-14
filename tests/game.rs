@@ -20,6 +20,22 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "the two Greenwash Ferry leads take a hook at different heights and leave the air between clear",
+        |_| {
+            use rogue_shooter_exact::world::anchor;
+            let down = |x, y| anchor(x, y, 22., [0., 0., -1.]).map(|p| p[2]);
+            let heavy = down(-367.07883, -43.39419);
+            let light = down(-366.92117, -42.60581);
+            let gap = down(-367., -43.);
+            ConditionValue::new(
+                heavy.is_some_and(|z| (17.27..17.30).contains(&z))
+                    && light.is_some_and(|z| (17.07..17.10).contains(&z))
+                    && gap.is_none_or(|z| z<16.),
+                format!("lamp lead {heavy:?}, kite lead {light:?}, open gap {gap:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the grapple travels with the moving ore block over the Bellows",
         |_| {
             use rogue_shooter_exact::motion::{Control, Motion};
