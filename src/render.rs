@@ -401,6 +401,7 @@ impl Producer for Ink {
             include_str!("grapple.wgsl"),
             include_str!("court.wgsl"),
             include_str!("ink.wgsl"),
+            include_str!("plants.wgsl"),
             include_str!("air.wgsl"),
             include_str!("chart.wgsl"),
             include_str!("effects.wgsl")
@@ -443,12 +444,15 @@ impl Producer for Ink {
             r,
             &[-1., 0., 0., 1., 1., 0., -1., 0., 1., 0., 0., -1.].repeat(28),
         );
-        let solid = r.pipeline(Pipeline::new(Role::Color, "project", &LAYOUT).fragment("paint"));
+        let solid =
+            r.pipeline(Pipeline::new(Role::Color, "project", &LAYOUT).fragment("paintSurvey"));
         let ink = r.pipeline(Pipeline::new(Role::Color, "expand", &LAYOUT).fragment("outline"));
         let field_color =
             r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("paint"));
         let field_mask =
             r.pipeline(Pipeline::new(Role::Color, "projectKit", &KIT_LAYOUT).fragment("cutout"));
+        let plants = r.pipeline(Pipeline::new(Role::Color, "grow", &KIT_LAYOUT).fragment("garden"));
+        let fronds = r.pipeline(Pipeline::new(Role::Color, "grow", &KIT_LAYOUT).fragment("fronds"));
         let field_ink =
             r.pipeline(Pipeline::new(Role::Color, "expandKit", &KIT_LAYOUT).fragment("outline"));
         let shade = r.pipeline(
@@ -488,7 +492,16 @@ impl Producer for Ink {
             ground: Batch::new(solid, field).keys(0..1),
             props: kit
                 .iter()
-                .map(|g| [g.batch(field_color), g.batch(field_mask)])
+                .enumerate()
+                .map(|(id, g)| {
+                    if matches!(id,23 | 38 | 42..=47 | 90..=97)
+                        || (landscape::DISTANT_TREE..landscape::DISTANT_TREE + 4).contains(&id)
+                    {
+                        [g.batch(plants), g.batch(fronds)]
+                    } else {
+                        [g.batch(field_color), g.batch(field_mask)]
+                    }
+                })
                 .collect(),
             rims: kit.iter().map(|g| g.batch(field_ink)).collect(),
             shade: kit[30].batch(shade),
