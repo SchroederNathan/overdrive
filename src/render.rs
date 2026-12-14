@@ -3,6 +3,7 @@ mod air;
 mod cast;
 mod contact;
 mod fall;
+mod materials;
 mod occlusion;
 mod reactions;
 mod rig;
@@ -353,11 +354,7 @@ impl Producer for Ink {
             [landscape::light::SIDE as u32; 2],
             landscape::light::texture(),
         );
-        r.texture(
-            6,
-            [512, 512],
-            include_bytes!("../assets/surfaces.rgba").to_vec(),
-        );
+        materials::register(r);
         r.texture(
             7,
             [1152, 384],
@@ -367,16 +364,6 @@ impl Producer for Ink {
             8,
             [1536, 384],
             include_bytes!("../assets/arsenal.rgba").to_vec(),
-        );
-        r.texture(
-            9,
-            [256, 256],
-            include_bytes!("../assets/glaze.rgba").to_vec(),
-        );
-        r.texture(
-            14,
-            [256, 256],
-            include_bytes!("../assets/leaves.rgba").to_vec(),
         );
         r.texture(
             16,
@@ -393,6 +380,13 @@ impl Producer for Ink {
             Filter::Linear,
             exact_gpu_device::AddressMode::Repeat,
             Filter::Nearest,
+        );
+        r.sampler_anisotropic(
+            18,
+            Filter::Linear,
+            exact_gpu_device::AddressMode::Repeat,
+            Filter::Linear,
+            4,
         );
         let shader = concat!(
             include_str!("basin.wgsl"),

@@ -673,6 +673,22 @@ fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
 fn paperAt(uv:vec2f)->vec4f {
     return textureSampleLevel(pigments,wrap_sampler,uv,0.)-.502;
 }
+// Evaluate derivatives before the material branches and cutouts. Preserving
+// both directions lets a grazing road keep detail across the path while
+// the many stones along its length filter down to a continuous wash.
+@group(1) @binding(18) var surface_sampler: sampler;
+fn maskAt(tex:texture_2d<f32>,uv:vec2f,frequency:vec2f,grad:mat2x2f)->vec4f{
+    return textureSampleGrad(tex,surface_sampler,uv*frequency,grad[0]*frequency,grad[1]*frequency)-.502;
+}
+fn rockPlane(p:vec3f,n:vec3f)->vec2f{
+    return select(vec2f(select(p.x,p.y,abs(n.x)>abs(n.y)),p.z),p.xy,abs(n.z)>.72);
+}
+fn tinPlane(p:vec3f,n:vec3f)->vec2f{
+    return select(vec2f(p.x+p.y,p.z),p.xy,abs(n.z)>.72);
+}
+fn leavesPlane(p:vec3f)->vec2f{
+    return p.xy*.754+vec2f(.297,-.654)*p.z;
+}
 @fragment fn paint(o:Painted)->@location(0) vec4f{
     var n=normalize(o.normal);
     let c=o.color;let id=o.info.x;let model=o.info.y;
@@ -681,6 +697,8 @@ fn paperAt(uv:vec2f)->vec4f {
     let l=dot(n,normalize(vec3f(-.78,-.54,1.)));
     let width=clamp(.58*fwidth(l),.008,.075);
     let pixel=max(fwidth(o.border),vec3f(.0001));
+    let dx=dpdx(pos);let dy=dpdy(pos);
+    let lx=dpdx(o.local);let ly=dpdy(o.local);
     let band=cel(l,width);
     let grain=hash(o.clip.xy)-.5;
     if faded(o) {discard;}
@@ -718,16 +736,17 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=courtFloor(pos.xy);
     }else if id==0. {
         let uv=pos.xy;
+        let grad=mat2x2f(dx.xy,dy.xy);
         let h=o.border.z;
         let reach=smoothstep(113.,195.,h);
         let dry=smoothstep(333.,403.,h);
         let gate=smoothstep(574.,649.,h);
         let lightMap=textureSampleLevel(shade_map,linear_sampler,(uv+vec2f(500.,140.))*.001,0.);
         let patches=inkWash(uv*.32)*.68+.32*inkWash(uv*1.61);
-        let flecks=inkWash(uv*5.8);
+        let flecks=maskAt(glaze,uv,vec2f(5.8/16.),grad).a+.502;
         let fine=1.-smoothstep(9.,39.,dist);
-        let stamp=paperAt(uv*vec2f(.218,.17));
-        let brush=paperAt(uv*.104+vec2f(.28,.33));
+        let stamp=maskAt(pigments,uv,vec2f(.218,.17),grad);
+        let brush=maskAt(pigments,uv+vec2f(.28,.33)/.104,vec2f(.104),grad);
         // Wide flowing colour masses stay legible from the cables above.
         let broad=inkWash(uv*.036);
         let wash=.46*plate(patches,.38,.035)+.37*plate(patches,.565,.025)+.17*plate(patches,.71,.024);
@@ -750,7 +769,7 @@ fn paperAt(uv:vec2f)->vec4f {
         let tone=.876+.191*wash+.052*plate(flecks,.74,.025)-.156*rut+(.094*ridge-.30*edge)*fine;
         let surface=stamp.g*.96+stamp.b*.76+brush.g*.78;
         let detail=mix(surface,stamp.a*.67+brush.a*.68,grass);
-        let courses=finishAt(uv*.215).b;
+        let courses=maskAt(glaze,uv,vec2f(.215),grad).b;
         let worn=plate(lightMap.a+.12*stamp.g,.927,.054);
         let stoneRoad=max(court,(1.-grass)*plate(broad+.24*patches,.665,.046)*worn);
         let slope=.62*band+.38*plate(l,.786,width);
@@ -808,7 +827,9 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model>=90. && model<=97. {
         let canopy=model<=93.;
         let leaf=(id<= -2. && id>= -4.) || id== -6. || !canopy;
-        let brush=paperAt(vec2f(o.local.x+.38*o.local.y,o.local.z+.45*o.local.y)*.49);
+        let tilt=vec2f(.38,.45);
+        let grad=mat2x2f(lx.xz+tilt*lx.y,ly.xz+tilt*ly.y);
+        let brush=maskAt(pigments,o.local.xz+tilt*o.local.y,vec2f(.49),grad);
         if leaf {
             let height=select(o.local.z*1.45,(o.local.z-1.94)*.451,canopy);
             let tuft=inkWash((o.local.xy+.54*o.local.z)*3.71);
@@ -825,8 +846,7 @@ fn paperAt(uv:vec2f)->vec4f {
                 let edge=mix(rosette.r,.69,smoothstep(12.,61.,dist));
                 rgb*=.289+1.13*edge;
             } else if canopy && id== -2. {
-                let uv=o.local.xy*.754+vec2f(.297,-.654)*o.local.z;
-                let sprays=textureSampleLevel(leaves,wrap_sampler,uv,0.).g;
+                let sprays=textureSampleGrad(leaves,surface_sampler,leavesPlane(o.local),leavesPlane(lx),leavesPlane(ly)).g;
                 rgb*=1.+(sprays-.542)*(.837-.741*smoothstep(11.,54.,dist));
             }
             if model==93. && id== -4. && c.r>c.g {
@@ -911,10 +931,11 @@ fn paperAt(uv:vec2f)->vec4f {
             rgb=mix(flare,rgb,smoothstep(.08,.23,sweep));
         }
     }else if model==18. || model==25. || model==26. || model==56. || (model>=48. && model<=51.) || model==24. {
-        let uv=select(vec2f(select(pos.x,pos.y,abs(n.x)>abs(n.y)),pos.z),pos.xy,abs(n.z)>.72);
+        let uv=rockPlane(pos,n);
+        let grad=mat2x2f(rockPlane(dx,n),rockPlane(dy,n));
         let rock=inkWash(uv*vec2f(.36,.71));
-        let trace=paperAt(uv*vec2f(.112,.17)+rock*.029);
-        let stroke=paperAt(uv*.278);
+        let trace=maskAt(pigments,uv+rock*.029/vec2f(.112,.17),vec2f(.112,.17),grad);
+        let stroke=maskAt(pigments,uv,vec2f(.278),grad);
         let near=1.-smoothstep(18.,69.,dist);
         let fault=inkWash(uv*vec2f(.068,.154));
         let split=fract(pos.z*.316+.43*fault+.16*rock+.013*pos.x+.012*pos.y+.024*stroke.a);
@@ -931,7 +952,7 @@ fn paperAt(uv:vec2f)->vec4f {
             let shell=mix(mix(vec3f(.814,.55,.351),chalk,.42+.51*banding),chalk,upper);
             let crystal=mix(vec3f(.322,.287,.478),vec3f(.642,.517,.658),banding);
             let base=mix(mix(shell,marl,belt.x),crystal,belt.y);
-            let grainLines=finishAt(uv*vec2f(.071,.181)).r;
+            let grainLines=maskAt(glaze,uv,vec2f(.071,.181),grad).r;
             rgb=base*mix(vec3f(.354,.312,.453),vec3f(1.123,1.06,.958),band)*(1.+grainLines*.23*near);
             rgb*=.897+.096*plate(rock,.338,.024)+.079*plate(rock,.721,.03);
             if model>=48. && model<=50. {
@@ -1011,12 +1032,13 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model==59. || (model>=71. && model<=88.) || model==98. || model==101. || model==130. || model==131. {
         rgb=metalwork(o,rgb,n,band,dist);
     }else if model==19. || model==20. || model==35. || model==53. || model==54. || model==57. || model==58. {
-        let uv=select(vec2f(pos.x+pos.y,pos.z),pos.xy,abs(n.z)>.72);
-        let print=paperAt(uv*vec2f(.309,.286));
+        let uv=tinPlane(pos,n);
+        let grad=mat2x2f(tinPlane(dx,n),tinPlane(dy,n));
+        let print=maskAt(pigments,uv,vec2f(.309,.286),grad);
         rgb*=1.+(print.b*1.13+print.r*.35)*(1.-smoothstep(9.,40.,dist));
         let weather=inkWash(uv*vec2f(3.8,.4));
         let scratches=step(.793,noise(uv*vec2f(2.1,21.)));
-        let platePaint=finishAt(uv*vec2f(.137,.189));
+        let platePaint=maskAt(glaze,uv,vec2f(.137,.189),grad);
         let yard=floor(o.params.x);
         let detail=1.-smoothstep(24.,64.,dist);
         let wood=model==35. || model==53. || model==54.;
