@@ -144,7 +144,10 @@ def encode():
         "-i",
         OUT / "mix.wav",
         "-vf",
-        "scale=out_color_matrix=bt709:flags=lanczos+accurate_rnd,format=yuv420p",
+        (
+            "scale=out_color_matrix=bt709:flags=lanczos+accurate_rnd,format=yuv420p,"
+            "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709"
+        ),
         "-color_primaries",
         "bt709",
         "-colorspace",
@@ -196,6 +199,10 @@ def encode():
             ["ffprobe", "-v", "error", "-show_streams", "-of", "json", checkpoint]
         )
     )["streams"]
+    assert all(
+        video.get(k) == "bt709"
+        for k in ("color_space", "color_transfer", "color_primaries")
+    )
     assert video["codec_name"] == "h264" and video["avg_frame_rate"] == "60/1"
     assert int(video["nb_frames"]) == END and (video["width"], video["height"]) == (
         W,
