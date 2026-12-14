@@ -1,5 +1,5 @@
-//! Share the UI atlas with the street signs. All four channels are sampled
-//! as linear coverage. Only the HUD and numbered depot stencils read alpha.
+//! Share the UI atlas with the street signs. RGB stores filtered coverage.
+//! The HUD and numbered depot stencils use signed distance in alpha.
 use super::{letters, FONT};
 use crate::world::wards::NEIGHBORHOODS;
 
@@ -22,9 +22,10 @@ fn print(name: &str, strip: &mut [u8]) {
             let start = 96 + (j / 16 * 56 + y) * 768 + j % 16 * 48;
             for k in 2..advance + 7 {
                 let dst = &mut strip[y * W + x + k - 4];
-                // Remove the HUD ink contour. Paint the enamel through it.
-                let a = FONT[start + k].saturating_sub(85);
-                *dst = (*dst).max(a + a / 2);
+                // Reconstruct one texel of coverage around the zero crossing
+                // at 128 before making the smaller copies for distant signs.
+                let a = FONT[start + k].saturating_sub(112).saturating_mul(8);
+                *dst = (*dst).max(a);
             }
         }
         x += advance + gap;
@@ -68,6 +69,27 @@ pub(super) fn atlas() -> Vec<u8> {
         }
     }
     rgba
+}
+
+#[test]
+fn hud_glyphs_have_a_distance_ramp_and_leave_room_for_sampling() {
+    for ch in b'!'..=b'~' {
+        let j = (ch.to_ascii_uppercase() - 32) as usize;
+        let mut ramp = [false; 4];
+        for y in 0..56 {
+            let start = 96 + (j / 16 * 56 + y) * 768 + j % 16 * 48;
+            for (x, &d) in FONT[start..start + 48].iter().enumerate() {
+                if x == 0 || x == 47 || y == 0 || y == 55 {
+                    assert!(d < 128, "clipped glyph {}", ch as char);
+                }
+                // Two texels on either side of the shared contour.
+                if (64..192).contains(&d) {
+                    ramp[((d - 64) / 32) as usize] = true;
+                }
+            }
+        }
+        assert_eq!(ramp, [true; 4], "missing distances for {}", ch as char);
+    }
 }
 
 #[test]

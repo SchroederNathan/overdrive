@@ -315,7 +315,7 @@ done
 blender -b --factory-startup --python-exit-code 1 -P art/store.py
 ```
 
-On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [grain, enamel, stone and cloud masks](art/glaze.py) in `assets/glaze.rgba`, the [leaf and bark masks](art/leaves.py), [mineral tile](art/reef.py), [wall stencils and gravel](art/prints.py), the [HUD font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
+On macOS the Blender executable is usually `/Applications/Blender.app/Contents/MacOS/Blender`. Use [uv](https://docs.astral.sh/uv/) to regenerate the [surface masks](art/surfaces.py) in `assets/surfaces.rgba`, the [grain, enamel, stone and cloud masks](art/glaze.py) in `assets/glaze.rgba`, the [leaf and bark masks](art/leaves.py), [mineral tile](art/reef.py), [wall stencils and gravel](art/prints.py), the [signed distance font atlas](art/letters.py) in `assets/letters.bin` and the [sound bank](sound/synthesize.py). Only the font step needs a copy of [Barlow Condensed ExtraBold](https://github.com/google/fonts/tree/main/ofl/barlowcondensed) ([font license](assets/Barlow-OFL.txt)). Replace the font path below with the downloaded file.
 
 ```sh
 uv run --with pillow python art/surfaces.py
@@ -323,7 +323,7 @@ uv run --with pillow python art/glaze.py
 uv run --with pillow python art/leaves.py
 uv run --with pillow python art/reef.py
 uv run --with pillow python art/prints.py
-uv run --with pillow python art/letters.py /path/to/BarlowCondensed-ExtraBold.ttf
+uv run --with pillow --with scipy python art/letters.py /path/to/BarlowCondensed-ExtraBold.ttf
 uv run sound/synthesize.py
 uv run sound/arsenal.py
 uv run sound/score.py

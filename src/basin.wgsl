@@ -445,11 +445,14 @@ fn freightPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
             let cell=vec2f(f32(value%16u),f32(value/16u));
             let width=select(22.,14.,value==17u);
             let at=vec2f(4.+width*.5+fract(p.x+.5)*27.-13.5,24.5-38.*p.y);
-            let mask=textureSampleLevel(letters,linear_sampler,(cell+at/vec2f(48.,56.))/vec2f(16.,6.),0.).a;
+            let mask=glyphDistance(cell,at);
+            let view=max(.31,abs(dot(n,normalize(o.world-eye()))));
+            let span=select(.337,.968,dock);
+            let edge=clamp(32.*dist/(span*game.lens.z*exact_globals.viewport.y*view),.2,3.8);
             let rub=paperAt(q.xz*1.22);
             let chips=plate(rub.g+wear.g*.31,.116,.036)*near;
             let paint=select(vec3f(.988,.904,.708),hue,col==0u)*(.837+.276*band);
-            rgb=mix(rgb,paint,smoothstep(.38,.78,mask)*(.96-.78*chips));
+            rgb=mix(rgb,paint,smoothstep(-edge,edge,mask)*(.96-.78*chips));
         }
         let rule=abs(p-vec2f(-1.,-.537));
         rgb=mix(rgb,hue,(1.-plate(max(rule.x*.103,rule.y),.036,.009))*(.891+.29*wear.g)*near);

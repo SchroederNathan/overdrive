@@ -457,6 +457,17 @@ struct Overlay {
 // Three columns per row, arsenal first and then powers.
 @group(1) @binding(7) var storeArt: texture_2d<f32>;
 @group(1) @binding(8) var arsenalArt: texture_2d<f32>;
+// The contour is stored in texels, positive inside. Keep the four taps
+// inside their own glyph even on the smallest map and shop labels.
+fn glyphDistance(cell:vec2f,at:vec2f)->f32 {
+    let size=vec2f(48.,56.);
+    let pos=cell*size+clamp(at,vec2f(.5),size-.5);
+    return (textureSampleLevel(letters,linear_sampler,pos/vec2f(768.,336.),0.).a*255.-128.)/32.;
+}
+fn glyphInk(cell:vec2f,at:vec2f,edge:f32)->vec2f {
+    let d=glyphDistance(cell,at);
+    return smoothstep(vec2f(-edge),vec2f(edge),vec2f(d,d+2.55));
+}
 fn printLabel(o:Overlay)->vec4f{
     let pixel=max(fwidth(o.uv),vec2f(.0001));
     let k=u32(o.paint.z);var c=unpack(o.paint.x);var a=o.paint.y;
@@ -494,21 +505,21 @@ fn printLabel(o:Overlay)->vec4f{
     }
     if k>=32u {
         let i=k-32u;
-        let cell=vec2i(i32(i%16u),i32(i/16u));
-        let uv=(vec2f(cell)+o.uv)/vec2f(16.,6.);
-        let tap=pixel*.24/vec2f(16.,6.);
+        let cell=vec2f(f32(i%16u),f32(i/16u));
+        let at=o.uv*vec2f(48.,56.);
+        let footprint=pixel.y*56.;
+        let edge=clamp(.36*footprint,.08,1.38);
+        let tap=vec2f(.24*footprint);
         let other=vec2f(tap.x,-tap.y);
-        let value=.25*(textureSampleLevel(letters,linear_sampler,uv+tap,0.).a+
-                       textureSampleLevel(letters,linear_sampler,uv-tap,0.).a+
-                       textureSampleLevel(letters,linear_sampler,uv+other,0.).a+
-                       textureSampleLevel(letters,linear_sampler,uv-other,0.).a);
-        // The glyph atlas includes an 85/255 ink contour. When printing
-        // dark lettering onto a bright sheet, use only its interior.
+        // Integrate the fill and the outline separately. Averaging distance
+        // first would close up narrow counters on low resolution screens.
+        let ink=.25*(glyphInk(cell,at+tap,edge)+glyphInk(cell,at-tap,edge)+
+                     glyphInk(cell,at+other,edge)+glyphInk(cell,at-other,edge));
         if c.r<.1 && c.g<.1 && c.b<.15 {
-            a*=smoothstep(.36,.82,value);
+            a*=ink.x;
         }else{
-            c=mix(inkColor.rgb,c,smoothstep(.3,.81,value));
-            a*=smoothstep(.04,.33,value);
+            c=mix(inkColor.rgb,c,ink.x);
+            a*=ink.y;
         }
     }else if k==1u {a*=inkCoverage(dist-1.,radiusEdge);}
     else if k==2u {a*=inkCoverage(taxi-1.,diamondEdge);}
