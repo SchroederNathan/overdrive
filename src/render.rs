@@ -280,7 +280,8 @@ pub(crate) fn project(s: &State, aspect: f32, [x, y, z]: [f32; 3]) -> Option<[f3
 
 struct Art {
     sky: Batch,
-    ground: Batch,
+    ground: landscape::Terrain,
+    survey: PipelineId,
     props: Vec<[Batch; 2]>,
     rims: Vec<Batch>,
     arms: [Batch; 2],
@@ -494,7 +495,8 @@ impl Producer for Ink {
         };
         self.art = Some(Art {
             sky: Batch::new(sky, screen).keys(0..1),
-            ground: Batch::new(solid, field).keys(0..1),
+            ground: field,
+            survey: solid,
             props: kit
                 .iter()
                 .enumerate()
@@ -851,7 +853,7 @@ impl Ink {
         // Fill depth first. Then the expensive cutouts (including the
         // reversed ink hulls) can skip pixels behind opaque surfaces.
         let masks = &mut self.masks;
-        batches.push(art.ground.clone());
+        art.ground.draw(art.survey, &visible, batches);
         for (id, bucket) in sorted.iter().enumerate() {
             if (32..35).contains(&id) {
                 continue;

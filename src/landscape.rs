@@ -4,7 +4,7 @@ use crate::{
     world::*,
 };
 use exact_game_core::math::{atan2, sin_cos, Vec3};
-use exact_game_render_core::{GeometryId, Registrar};
+use exact_game_render_core::{Batch, GeometryId, PipelineId, Registrar};
 
 pub(crate) mod archive;
 mod detail;
@@ -247,18 +247,81 @@ fn indexed_corners_retain_each_link_and_material() {
     assert!(after * 2 < before);
 }
 
-pub fn terrain(r: &mut Registrar<'_>) -> GeometryId {
+const TILE: u32 = 25;
+const TILES: u32 = (VERTS as u32 - 1) / TILE;
+const TILE_INDICES: u32 = TILE * TILE * 6;
+const HALF_TILE: f32 = STEP * TILE as f32 * 0.5;
+
+pub(crate) struct Terrain {
+    geometry: GeometryId,
+    bounds: Vec<([f32; 3], f32)>,
+    count: u32,
+}
+
+impl Terrain {
+    pub(crate) fn draw(
+        &self,
+        pipeline: PipelineId,
+        visible: impl Fn(Item, f32) -> bool,
+        batches: &mut Vec<Batch>,
+    ) {
+        let batch = Batch::new(pipeline, self.geometry).keys(0..1);
+        let mut first = 0;
+        for (tile, &(centre, radius)) in self.bounds.iter().enumerate() {
+            if visible(Item::place(0, centre, [1.; 3], 0., 0.), radius) {
+                continue;
+            }
+            let end = tile as u32 * TILE_INDICES;
+            if first < end {
+                batches.push(batch.clone().range(first, end - first));
+            }
+            first = end + TILE_INDICES;
+        }
+        // The gorge wraps the whole map and always follows the last visible run.
+        batches.push(batch.range(first, self.count - first));
+    }
+}
+
+pub(crate) fn terrain(r: &mut Registrar<'_>) -> Terrain {
     let (verts, indices) = terrain_data();
-    r.geometry(&LAYOUT, verts, Some(indices))
+    let grid = heights();
+    let mut bounds = Vec::with_capacity((TILES * TILES) as usize);
+    for tile in 0..TILES * TILES {
+        let (x, y) = ((tile % TILES) * TILE, (tile / TILES) * TILE);
+        let mut lo = f32::INFINITY;
+        let mut hi = f32::NEG_INFINITY;
+        for row in y..=y + TILE {
+            for col in x..=x + TILE {
+                let z = grid[row as usize * VERTS + col as usize];
+                lo = lo.min(z);
+                hi = hi.max(z);
+            }
+        }
+        let z = (lo + hi) * 0.5;
+        let centre = [
+            WEST + x as f32 * STEP + HALF_TILE,
+            SOUTH + y as f32 * STEP + HALF_TILE,
+            z,
+        ];
+        bounds.push((
+            centre,
+            (2. * HALF_TILE.powi(2) + (hi - z).powi(2)).sqrt() + 0.01,
+        ));
+    }
+    Terrain {
+        bounds,
+        count: indices.len() as u32,
+        geometry: r.geometry(&LAYOUT, verts, Some(indices)),
+    }
 }
 
 fn terrain_data() -> (Vec<u8>, Vec<u32>) {
     let mut verts = Vec::with_capacity((251 * 251 + 6_000) * 48);
     let mut indices = Vec::with_capacity((250 * 250 + 6_000) * 6);
-    for j in 0..=250 {
-        for i in 0..=250 {
-            let x = i as f32 * 4. - 500.;
-            let y = j as f32 * 4. - 140.;
+    for j in 0..VERTS {
+        for i in 0..VERTS {
+            let x = i as f32 * STEP + WEST;
+            let y = j as f32 * STEP + SOUTH;
             let z = ground(x, y);
             let n = Vec3::new(
                 ground(x - 2., y) - ground(x + 2., y),
@@ -279,7 +342,14 @@ fn terrain_data() -> (Vec<u8>, Vec<u32>) {
                 [u, v, belt],
                 0.,
             );
-            if i < 250 && j < 250 {
+        }
+    }
+    // Tile just the indices. Collision, survey normals and the shared seams
+    // use the original lattice. Consecutive visible tiles share a draw.
+    for tile in 0..TILES * TILES {
+        let (x, y) = ((tile % TILES) * TILE, (tile / TILES) * TILE);
+        for j in y..y + TILE {
+            for i in x..x + TILE {
                 let a = i + 251 * j;
                 indices.extend_from_slice(&[a, a + 1, a + 252, a, a + 252, a + 251]);
             }

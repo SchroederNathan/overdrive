@@ -98,11 +98,11 @@ pub struct Block {
     pub kind: u8,
 }
 
-const WEST: f32 = -500.;
-const SOUTH: f32 = -140.;
+pub(crate) const WEST: f32 = -500.;
+pub(crate) const SOUTH: f32 = -140.;
 const SIDE: f32 = 1000.;
-const STEP: f32 = 4.;
-const VERTS: usize = 251;
+pub(crate) const STEP: f32 = 4.;
+pub(crate) const VERTS: usize = 251;
 
 fn smooth(low: f32, high: f32, x: f32) -> f32 {
     let t = ((x - low) / (high - low)).clamp(0., 1.);
@@ -261,7 +261,7 @@ fn sample(x: f32, y: f32) -> f32 {
     z
 }
 
-fn heights() -> &'static [f32] {
+pub(crate) fn heights() -> &'static [f32] {
     static GRID: OnceLock<Vec<f32>> = OnceLock::new();
     GRID.get_or_init(|| {
         let mut grid: Vec<f32> = (0..VERTS * VERTS)

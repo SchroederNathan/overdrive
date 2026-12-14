@@ -2278,3 +2278,23 @@ fn outer_ranges_have_a_saddle_and_a_snow_shelf_without_a_wall_of_matching_peaks(
         "missing cornice {shelf:?}"
     );
 }
+
+#[test]
+fn ground_tiles_share_the_edges_and_diagonal_of_every_collision_cell() {
+    let (_, indices) = terrain_data();
+    let mut cells = vec![false; 250 * 250];
+    for (tile, faces) in indices[..250 * 250 * 6]
+        .chunks_exact(25 * 25 * 6)
+        .enumerate()
+    {
+        for f in faces.chunks_exact(6) {
+            let a = f[0];
+            let (x, y) = (a as usize % 251, a as usize / 251);
+            assert!(x < 250 && y < 250);
+            assert_eq!((x / 25, y / 25), (tile % 10, tile / 10));
+            assert_eq!(f, [a, a + 1, a + 252, a, a + 252, a + 251]);
+            assert!(!std::mem::replace(&mut cells[y * 250 + x], true));
+        }
+    }
+    assert!(cells.into_iter().all(|drawn| drawn));
+}
