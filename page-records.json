@@ -29,10 +29,14 @@
       {
         "bytes": 821623,
         "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
+      },
+      {
+        "bytes": 32451,
+        "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
       }
     ],
     "tierAllowance": {
-      "bytes": 6284288,
+      "bytes": 6317056,
       "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, stereo cues and adaptive music."
     }
   },
@@ -86,10 +90,14 @@
       {
         "bytes": 804030,
         "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
+      },
+      {
+        "bytes": 30387,
+        "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
       }
     ],
     "tierAllowance": {
-      "bytes": 6239232,
+      "bytes": 6269952,
       "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, stereo cues and adaptive music."
     }
   }
