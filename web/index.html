@@ -774,7 +774,7 @@ async function begin(event) {
   // The host cannot take the pointer while suspended. Keep the clock held
   // until it grants capture, including after a denied request.
   game.suspend(false).catch(error);
-  keyboardOnly = event.target === $('#keyboard');
+  keyboardOnly = event.target === $('#keyboard') || (keyboardOnly && !event.pointerType && !event.detail);
   if (keyboardOnly) return run();
   if ((event.pointerType || lastDevice) !== 'mouse') {
     touch.hidden = false;

@@ -258,7 +258,8 @@ assert.deepEqual(clocks(), ['live', 'held', 'live', 'held']);
 $('#settings').onclick();
 $('#muted').checked = false;
 $('#apply').onclick();
-canvas.requestPointerLock = () => Promise.reject(Error('denied'));
+let denied = 0;
+canvas.requestPointerLock = () => { denied++; return Promise.reject(Error('denied')); };
 click('#play');
 await turns();
 assert.equal($('#status').hidden, false);
@@ -268,9 +269,18 @@ assert.equal(document.pointerLockElement, null);
 assert.equal($('#menu').hidden, true);
 await turns();
 assert.deepEqual(output.slice(-3), ['held', 550, 'live'], 'restore the selected volume');
+for (const resume of [() => key('KeyP'), () => click('#play', '')]) {
+  key('KeyP');
+  assert.equal($('#menu').hidden, false);
+  resume();
+  await turns();
+  assert.equal(denied, 1, 'keyboard resume must not ask for pointer capture again');
+  assert.equal($('#menu').hidden, true);
+}
 key('KeyP');
 canvas.requestPointerLock = grant;
 click('#play');
+assert.equal(document.pointerLockElement, canvas, 'a mouse click can still opt back in');
 window.dispatchEvent(new Event('blur'));
 assert.equal($('#menu').hidden, false);
 window.dispatchEvent(new Event('resize'));
