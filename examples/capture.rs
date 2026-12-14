@@ -1,7 +1,8 @@
 //! Render one RGBA frame per game tick to stdout, with held input applied before
 //! its frame. For mouse look, use `0 lock granted` then e.g. `12 motion 2 -1`.
 //! An optional WAV path captures the same ticks through Exact's offline player.
-//! Pass --entry N to reproduce a particular basin entry. With --at T1,T2,...
+//! Pass --entry N to reproduce a basin opening. For seeded pilot recordings,
+//! pass the third field of the .hash file as --seed N. With --at T1,T2,...
 //! draw only the listed completed ticks, in order, and log their simulation
 //! hashes on stderr. Input and optional sound still run for the whole range.
 #![forbid(unsafe_code)]
@@ -46,7 +47,7 @@ fn main() -> Result<(), String> {
     use rogue_shooter_exact::{bindings, Args, TheGame, IDENTITY, SEED};
 
     const USAGE: &str =
-        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--at T1,T2,...]";
+        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...]";
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [width, height, count, path, rest @ ..] = args.as_slice() else {
         return Err(USAGE.into());
@@ -62,11 +63,14 @@ fn main() -> Result<(), String> {
         [out, flags @ ..] if !out.starts_with("--") => (Some(out), flags),
         _ => (None, rest),
     };
-    let (mut entry, mut ticks) = (None, None);
+    let (mut entry, mut seed, mut ticks) = (None, None, None);
     for pair in flags.chunks(2) {
         match pair {
             [key, value] if key == "--entry" && entry.is_none() => {
                 entry = Some(value.parse::<u32>().map_err(|_| USAGE)?)
+            }
+            [key, value] if key == "--seed" && seed.is_none() => {
+                seed = Some(value.parse::<u64>().map_err(|_| USAGE)?)
             }
             [key, value] if key == "--at" && ticks.is_none() => {
                 ticks = Some(selection(value, count)?)
@@ -100,7 +104,7 @@ fn main() -> Result<(), String> {
             paused: false,
         },
     )
-    .seed(SEED)
+    .seed(seed.unwrap_or(SEED))
     .producers(<TheGame as WebGame>::producers);
     let mut session = start.session(None)?;
     let pixels = session.attach(VIEW, size.map(|n| n as f32), 1.0)?;
