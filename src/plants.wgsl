@@ -22,7 +22,7 @@
         if tree && id< -2. {
             // Drop leaf fronds and bark grooves before the canopy
             // switches to its common outer silhouette.
-            o.params.w=min(t.params.w,-smoothstep(56.,82.,distance(t.at.xy,eye().xy)));
+            o.params.w=min(t.params.w,t.params.y);
         }
         if tree {
             // Wind bends the trunk first, with extra flutter at the

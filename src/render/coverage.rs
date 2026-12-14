@@ -7,7 +7,8 @@ fn covered(mesh: usize, items: &mut [Item]) -> usize {
     if matches!(mesh, 0..=13 | 30 | 59 | 60 | 90..=93 | 145 | 158) {
         return 0;
     }
-    let faded = |i: &Item| i.0[11] < 0.;
+    let arch = crate::landscape::stone_span(mesh).is_some();
+    let faded = |i: &Item| i.0[11] < 0. || (arch && i.0[8] < 0.);
     let Some(first) = items.iter().position(faded) else {
         return items.len();
     };
@@ -62,6 +63,11 @@ mod tests {
         assert_eq!(covered(19, &mut wall[2..]), 0);
         assert_eq!(covered(19, &mut wall[..2]), 2);
         assert_eq!(covered(19, &mut []), 0);
+        for mesh in [118, 119, 121] {
+            let mut crossing = [Item::place(mesh, [0.; 3], [1.; 3], 0., -0.65), post(0)];
+            assert_eq!(covered(mesh, &mut crossing), 1);
+            assert_eq!(crossing[0].style(), 0.);
+        }
         // Dynamic holes come from the shader even when no CPU fade is present.
         for mesh in [0, 7, 13, 30, 59, 60, 90, 91, 92, 93, 145, 158] {
             assert_eq!(covered(mesh, &mut [post(0)]), 0, "mesh {mesh}");

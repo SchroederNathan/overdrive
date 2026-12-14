@@ -42,6 +42,7 @@ struct Scene {
     run: State,
     opening: bool,
     pixels: [u32; 2],
+    scale: u8,
 }
 components! { resources: [State, Picture], looks: [Scene] }
 pub struct TheGame;
@@ -125,12 +126,14 @@ impl Game for TheGame {
         // The scene is planned before frame uploads. A resize must invalidate
         // the visible batches even when a paused game advances no ticks.
         let pixels = v.size_pixels();
+        let scale = w.resource::<Picture>().scale;
         #[cfg(target_arch = "wasm32")]
-        exact_game_post::scene_scale(v, w.resource::<Picture>().scale);
+        exact_game_post::scene_scale(v, scale);
         v.instance("overslop").look(Scene {
             run: *w.resource::<State>(),
             opening: w.before(Tick(1)),
             pixels,
+            scale,
         });
     }
 }

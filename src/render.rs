@@ -571,7 +571,7 @@ impl Producer for Ink {
                 if self.state.health == 0 {
                     fall::apply(&mut self.state);
                 }
-                self.plan(scene.pixels);
+                self.plan(scene.pixels, scene.scale);
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
                         out.set(owner, i, Draw::new(i.into()).words([i, 0]));
@@ -718,7 +718,7 @@ impl Producer for Ink {
 // The game has a single local view. Exact plans its draws before it requests
 // per-view uploads. The HUD quads fill the reserved tail at upload time.
 impl Ink {
-    fn plan(&mut self, [width, height]: [u32; 2]) {
+    fn plan(&mut self, [width, height]: [u32; 2], scale: u8) {
         let s = self.state;
         let p = s.body;
         let aspect = width as f32 / height.max(1) as f32;
@@ -736,6 +736,9 @@ impl Ink {
         let court = s.in_court() || s.gate >= 22;
         self.screens.update(&s, aspect, court, &visible);
         let eye = p.eye();
+        // Keep large silhouettes and their draw distances. At reduced
+        // resolution the fine leaves cover less than a pixel sooner.
+        let foliage = (f32::from(scale) * 0.01).max(0.55);
         for d in self.scenery {
             let i = d.item;
             // The sealed walls occlude the entire lower basin from the court.
@@ -791,7 +794,17 @@ impl Ink {
             }
             item.0[7] = id as f32;
             // The simplified batch still carries the original material ID.
-            let bucket = if matches!(id, 19 | 20) && dist > 148. * 148. {
+            let bucket = if let Some(stone) = landscape::stone_span(id) {
+                // Measure from the closest possible end. The structural mesh
+                // takes over only after the last vine has faded completely.
+                let distance = (dist.sqrt() - i.0[4]) / foliage;
+                if distance >= 193. {
+                    stone
+                } else {
+                    item.0[8] = -crate::arena::ease(distance, 140., 193.);
+                    id
+                }
+            } else if matches!(id, 19 | 20) && dist > 148. * 148. {
                 landscape::DISTANT_WALL + (id - 19)
             } else if id == 27 && dist > 123. * 123. {
                 landscape::DISTANT_CRANE
@@ -861,8 +874,13 @@ impl Ink {
                             radius,
                         )
                 };
-                let near = |t: &&Item| (t.0[0] - p.x).powi(2) + (t.0[1] - p.y).powi(2) < 82. * 82.;
-                items.extend(bucket.iter().filter(near).filter(crown));
+                let dist2 = |t: &Item| (t.0[0] - p.x).powi(2) + (t.0[1] - p.y).powi(2);
+                let near = |t: &&Item| dist2(t) < (82. * foliage).powi(2);
+                items.extend(bucket.iter().filter(near).filter(crown).map(|&t| {
+                    let mut tree = t;
+                    tree.0[9] = -crate::arena::ease(dist2(&t).sqrt() / foliage, 56., 82.);
+                    tree
+                }));
                 let split = items.len();
                 coverage::draw(batches, masks, &art.props, id, items, start, start);
                 items.extend(bucket.iter().filter(|t| !near(t)).filter(crown));

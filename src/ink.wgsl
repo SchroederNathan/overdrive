@@ -327,6 +327,9 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p=vec3f(p.xy*(.985+.083*swell),p.z);
                 color=mix(vec3f(.202,.797,.866),vec3f(.93,1.,1.),swell);
             }
+            if (model==118. || model==119. || model==121.) && id== -3. {
+                o.params.w=min(t.params.w,t.params.x);
+            }
             if (model==118. || model==119.) && id== -3. {
                 p.x+=.0024*sin(2.36*tm+p.z*7.2+t.at.y);
                 p.y+=.0035*sin(1.57*tm+p.x*23.+p.z*6.);

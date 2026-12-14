@@ -98,6 +98,14 @@ pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
 pub(crate) const DISTANT_CRANE: usize = DISTANT_MAST + 1;
+const DISTANT_ARCH: usize = DISTANT_CRANE + 1;
+pub(crate) const fn stone_span(id: usize) -> Option<usize> {
+    match id {
+        118 | 119 => Some(DISTANT_ARCH + id - 118),
+        121 => Some(DISTANT_ARCH + 2),
+        _ => None,
+    }
+}
 
 pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
     let kit: Vec<_> = archive::loadouts()

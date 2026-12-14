@@ -18,8 +18,8 @@ impl Mesh {
 }
 
 pub(crate) fn kit(r: &mut Registrar<'_>) -> Vec<Mesh> {
-    let mut meshes = Vec::with_capacity(DISTANT_CRANE + 1);
-    let mut reduced = [None; DISTANT_CRANE + 1 - DISTANT_WALL];
+    let mut meshes = Vec::with_capacity(DISTANT_ARCH + 3);
+    let mut reduced = [None; DISTANT_ARCH + 3 - DISTANT_WALL];
     for (id, model) in archive::field().enumerate() {
         let faces = model.faces();
         let (vertices, mut indices) = model_data(&model.points(), &faces, id, false);
@@ -55,17 +55,18 @@ fn add_indices(id: usize, faces: &[u8], indices: &mut Vec<u32>) -> Option<usize>
         59 => DISTANT_MAST,
         90..=93 => DISTANT_TREE + id - 90,
         WARD..=117 => DISTANT_WARD + id - WARD,
-        _ => return None,
+        _ => stone_span(id)?,
     };
     indices.reserve(indices.len());
     for (i, f) in faces.chunks_exact(10).enumerate() {
         let keep = match id {
             // Omit corrugated ribs between the painted corner posts.
             19 | 20 => f[6..9] != [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][id - 19],
-            27 => f[9] != 2,     // ropes, glass and load remain
-            59 => f[9] < 3,      // mast, flag and moving cups
-            90..=93 => f[9] < 2, // wood and the whole outer crown
-            _ => f[9] != 1,      // frontages retain cloth, moving parts and lamps
+            27 => f[9] != 2,              // ropes, glass and load remain
+            59 => f[9] < 3,               // mast, flag and moving cups
+            90..=93 => f[9] < 2,          // wood and the whole outer crown
+            118 | 119 | 121 => f[9] != 2, // joint 2 is planted in cracks above the stonework
+            _ => f[9] != 1,               // frontages retain cloth, moving parts and lamps
         };
         if keep {
             indices.extend_from_within(i * 3..i * 3 + 3);
@@ -76,7 +77,7 @@ fn add_indices(id: usize, faces: &[u8], indices: &mut Vec<u32>) -> Option<usize>
 
 #[test]
 fn range_draws_match_every_vertex_of_the_standalone_distant_meshes() {
-    let mut seen = [false; DISTANT_CRANE + 1 - DISTANT_WALL];
+    let mut seen = [false; DISTANT_ARCH + 3 - DISTANT_WALL];
     let (mut previous, mut extra) = (0, 0);
     for (id, (points, faces)) in field_parts().enumerate() {
         let expected: Vec<_> = faces
@@ -88,6 +89,7 @@ fn range_draws_match_every_vertex_of_the_standalone_distant_meshes() {
                 59 => f[9] < 3,
                 90..=93 => f[9] < 2,
                 102..=117 => f[9] != 1,
+                118 | 119 | 121 => f[9] != 2,
                 _ => false,
             })
             .flatten()
