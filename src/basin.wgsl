@@ -53,6 +53,30 @@ fn inlay(o:Painted,base:vec3f,n:vec3f,d:f32)->vec3f {
     return mix(ironwood,ironwood*.766+vec3f(.22,.169,.11),sunken)*(.63+.37*plate(n.z,.66,.041));
 }
 
+// Wind-scoured south-west faces expose slate. The snow collects on shelves
+// and runs farther down the sheltered flutes. The broadest strokes survive
+// the approach from the far end of the caldera.
+fn snowLine(p:vec3f,n:vec3f,color:vec3f,dist:f32,ice:f32)->vec3f {
+    let east=p.x+.737*p.y;
+    let across=vec2f(east-.27*p.z,p.z);
+    let weather=inkWash(across*vec2f(.021,.015));
+    let ribsUV=across*vec2f(.348,.086)+vec2f(1.56*weather,.12*weather);
+    let fine=1.-smoothstep(219.,639.,dist);
+    let slots=inkWash(ribsUV*vec2f(3.47,2.7));
+    let flutes=inkWash(ribsUV)+fine*(slots-.5)*.371;
+    let lee=clamp(dot(n,vec3f(.47,.29,.86)),-1.,1.);
+    let drift=44.*weather+41.*flutes+37.*lee;
+    let altitude=p.z+drift;
+    let snow=plate(altitude,196.-19.*ice,1.4+.013*dist);
+    let line=plate(altitude,189.-19.*ice,1.4+.013*dist)-snow;
+    let tint=mix(vec3f(.617,.724,.847),vec3f(1.,.954,.874),plate(lee+.53*flutes,.314,.058));
+    let fracture=1.-plate(abs(flutes-.448),.031,.021+.000071*dist);
+    let rock=color*mix(vec3f(.653,.682,.804),vec3f(1.08,.981,.936),plate(weather+.46*flutes,.711,.043));
+    let cleavage=.201*plate(flutes,.673,.034);
+    let ribs=rock*(1.+(cleavage-.467*fracture)*(1.-smoothstep(327.,704.,dist)));
+    return mix(ribs,tint,.91*snow)+line*vec3f(.074,.181,.212);
+}
+
 // Broad strata for the far sandstone and longer vertical fissures on
 // granite. Fade the pen work first so it never shimmers on the skyline.
 fn valleyPaint(o:Painted,n:vec3f,band:f32,dist:f32)->vec3f{
@@ -103,9 +127,12 @@ fn valleyPaint(o:Painted,n:vec3f,band:f32,dist:f32)->vec3f{
     }
     let base=1.-smoothstep(-12.,41.,p.z);
     let mist=mix(vec3f(.831,.717,.665),vec3f(.709,.414,.593),dusk);
-    let snow=plate(p.z+29.*n.z,177.,5.);
-    let summit=mix(color,vec3f(1.,.944,.862),snow*.89);
-    return mix(summit*mix(shade,sunlight,band),mist,.63*base);
+    if o.info.y==125. || o.info.y==100. || (o.info.y==123. && p.y>595.) {
+        let alpine=select(1.,smoothstep(595.,786.,p.y),o.info.y==123.);
+        let stone=mix(color,vec3f(.486,.438,.577),.65*alpine*step(.062,color.g-color.b));
+        color=mix(color,snowLine(p,n,stone,dist,alpine),alpine);
+    }
+    return mix(color*mix(shade,sunlight,band),mist,.63*base);
 }
 fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     let model=o.info.y;
