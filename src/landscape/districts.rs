@@ -410,7 +410,9 @@ impl Scenery {
             self.put(ORRERY, [b.x, b.y, b.top], [k; 3], i as f32 * 0.7, 395.);
         }
         for (i, &[x, y]) in FALLS.iter().enumerate().skip(14) {
-            self.put(THRESHOLD, [x, y + 5., floor(x, y + 5.)], [1.1; 3], 0., 338.);
+            if !spillway::active(i) {
+                self.put(THRESHOLD, [x, y + 5., floor(x, y + 5.)], [1.1; 3], 0., 338.);
+            }
             let b = shelf(basalt_mark(i));
             if !site(b) && !landing(b.x, b.y) {
                 self.put(BASALT, [b.x, b.y, b.top], [1.34; 3], 0.34, 243.);

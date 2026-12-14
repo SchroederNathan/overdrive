@@ -142,6 +142,35 @@ fn metalwork(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f{
     return color*(.89+.11*plate(q.z,.32,.09)+.036*band);
 }
 
+// Darker damp courses at the foot of the masonry. Fold the ink on
+// fabric and retain the stronger highlights on the brass and enamel.
+fn headgate(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
+    let model=o.info.y;
+    let id=o.info.x;
+    let p=o.local;
+    if id== -5. {
+        let rim=1.-abs(dot(n,normalize(o.world-eye())));
+        return o.color*(.97+.18*cos(game.clock.x*2.19+p.z*1.627))+.33*rim;
+    }
+    let raw=metalwork(o,base,n,band,dist);
+    let near=1.-smoothstep(22.,87.,dist);
+    let uv=select(vec2f(p.x+.52*p.y,p.z),p.xy,abs(n.z)>.684);
+    if id== -2. {
+        let fold=plate(sin(p.z*6.21+p.x*8.77),.27,.08);
+        return raw*(.932+.112*fold+.662*near*paperAt(uv*.68).b);
+    }
+    let stone=(model==141. && o.color.r>.51 && o.color.b>.33 && o.color.g>o.color.b) ||
+        (model==142. && p.z<6.12 && o.color.r>.49) || (model==144. && o.color.r<.454);
+    if stone {
+        let grain=inkWash(uv*3.32);
+        let tool=finishAt(uv*vec2f(.33,.49));
+        let crack=plate(grain+.236*tool.b,.86,.061);
+        let edge=1.-smoothstep(.47,1.75,p.z+.45*grain);
+        return base*(1.06+near*(.871*tool.b+.153*grain-.204*crack))*(1.-edge*.321);
+    }
+    return raw;
+}
+
 // Print each depot's district initial and two-digit delivery number in
 // the same face as the HUD. Wear and slats continue through the stencil.
 fn freightPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {

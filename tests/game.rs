@@ -124,6 +124,18 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the airborne line under the Titan Gate chimes is open at the jump apex",
+        |_| {
+            use rogue_shooter_exact::world::{anchor, floor};
+            let h = floor(-396., 774.) + 7.2;
+            let hit = anchor(-396., 781., h, [0., -1., 0.]);
+            ConditionValue::new(
+                hit.is_none_or(|[_, y, _]| y < 765.),
+                format!("first obstruction {hit:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the western road crosses the hillside with both shoulders underfoot",
         |_| {
             use rogue_shooter_exact::world::ground;

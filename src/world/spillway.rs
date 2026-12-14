@@ -10,6 +10,10 @@ pub(crate) struct Lift {
     pub lip: f32,
 }
 
+pub(crate) fn active(site: usize) -> bool {
+    SITES.contains(&site)
+}
+
 fn station(site: usize) -> [f32; 2] {
     let [x, y] = FALLS[site];
     [x, y + 16.]

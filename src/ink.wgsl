@@ -324,6 +324,35 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p=vec3f(rotate(p.xz-hinge,swing)+hinge,p.y).xzy;
                 n=vec3f(rotate(n.xz,swing),n.y).xzy;
             }
+            // High gates. Each mechanism has a fixed attachment and
+            // follows the simulation clock even during a slow fall.
+            if model==142. && id== -2. {
+                let free=clamp((p.x+3.561)/2.96,0.,1.);
+                let phase=tm*6.2-p.x*3.52+t.at.x;
+                p.y+=free*(.312*sin(phase)+.28*sin(tm*1.74));
+                p.z+=free*.193*cos(phase+.681);
+                n.x+=free*.72*cos(phase)*n.y;
+            }else if model==142. && id== -3. {
+                let pivot=vec2f(4.046,0.);
+                let turn=tm*3.27+.41*sin(tm*1.67+t.at.y);
+                p=vec3f(rotate(p.xy-pivot,turn)+pivot,p.z);
+                n=vec3f(rotate(n.xy,turn),n.z);
+            }else if model==143. && id== -3. {
+                let pivot=vec2f(0.,12.34);
+                let spin=tm*.446+.512*sin(tm*1.42+t.at.x);
+                p=vec3f(p.x,rotate(p.yz-pivot,spin)+pivot);
+                n=vec3f(n.x,rotate(n.yz,spin));
+            }else if model==144. && id== -2. {
+                let free=clamp((6.29-p.z)*.25,0.,1.);
+                let phase=tm*2.84+p.z*2.52+p.x*.8;
+                p.y+=sign(p.y)*free*(.272+.211*sin(phase));
+                n.z+=abs(n.y)*free*.43*cos(phase);
+            }else if model==144. && id== -3. {
+                let bell=vec2f(sign(p.x)*5.841,10.031);
+                let sway=.093*sin(tm*2.89+sign(p.x)*1.58);
+                p=vec3f(rotate(p.xz-bell,sway)+bell,p.y).xzy;
+                n=vec3f(rotate(n.xz,sway),n.y).xzy;
+            }
             if model==134. && id== -4. {
                 let hub=vec2f(-.344,1.607);
                 let spin=tm*(2.21+fract(t.params.x*.73)*2.63)+t.at.y;
@@ -834,6 +863,8 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
         rgb=inlay(o,rgb,n,dist);
+    }else if model>=141. && model<=144. {
+        rgb=headgate(o,rgb,n,band,dist);
     }else if model>=137. && model<=140. {
         if id== -5. {
             // One vertical wave crosses all the couplings, even on the

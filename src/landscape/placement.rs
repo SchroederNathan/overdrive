@@ -347,7 +347,7 @@ fn ore_carts_clear_the_machinery_along_both_lines() {
         let len = (delta.x * delta.x + delta.y * delta.y).sqrt();
         for p in scenery()
             .iter()
-            .filter(|p| matches!(p.id, 27 | 28 | 29 | 37 | 54 | 58 | 77 | 90..=93))
+            .filter(|p| matches!(p.id, 27 | 28 | 29 | 37 | 54 | 58 | 77 | 90..=93 | 141..=144))
         {
             let (id, [x, y, z], scale, yaw) = p.item.placement();
             if (x - a[0]).abs().max((y - a[1]).abs()) > len + 26. {
@@ -414,7 +414,7 @@ fn no_landmark_or_bridge_outlives_its_support_at_distance() {
     };
     for d in scenery() {
         let (id, [x, y, _], ..) = d.item.placement();
-        if matches!(id, 27..=29 | 37 | 58 | 75 | 77 | 79 | 81 | 82 | 87 | 98) {
+        if matches!(id, 27..=29 | 37 | 58 | 75 | 77 | 79 | 81 | 82 | 87 | 98 | 141..=144) {
             check(x, y, d.distance, id);
             anchors += 1;
         }
@@ -437,7 +437,7 @@ fn shelters_and_landmarks_stand_on_the_flat_part_of_the_ledge() {
     let mut checked = 0;
     for d in scenery() {
         let (id, [x, y, z], ..) = d.item.placement();
-        if !matches!(id,27|28|37|58|59|69|72|73|75..=79|81..=84|87|98|FOUNTAIN|CITRUS) {
+        if !matches!(id,27|28|37|58|59|69|72|73|75..=79|81..=84|87|98|FOUNTAIN|CITRUS|141..=144) {
             continue;
         }
         let Some(b) = nearby(x, y, 0.).find(|b| b.top == z) else {
@@ -537,7 +537,10 @@ fn outposts_keep_the_stairs_and_the_middle_of_the_deck_open() {
 fn court_waterfall_gates_have_no_camps_or_trees_inside() {
     for (i, [x, y]) in FALLS.into_iter().enumerate().skip(14) {
         let side = if i % 2 == 0 { 11. } else { -11. };
-        for (u, expect) in [(x, 81), (x + side, 98)] {
+        for (u, expect) in [
+            (x, if spillway::active(i) { 144 } else { 81 }),
+            (x + side, 98),
+        ] {
             let b = nearby(u, y + 6., 0.).next().unwrap();
             let props = scenery()
                 .iter()
@@ -546,7 +549,7 @@ fn court_waterfall_gates_have_no_camps_or_trees_inside() {
                     ((px - b.x).abs() <= b.hx
                         && (py - b.y).abs() <= b.hy
                         && z == b.top
-                        && matches!(id, 58 | 59 | 81 | 90..=93 | 98))
+                        && matches!(id, 58 | 59 | 81 | 90..=93 | 98 | 144))
                     .then_some(id)
                 })
                 .collect::<Vec<_>>();
@@ -595,6 +598,61 @@ fn the_updraft_carries_a_clear_lane_for_the_player_and_rope() {
             "missing turbine {x},{y}"
         );
     }
+}
+
+#[test]
+fn spillways_clear_the_entire_flight_envelope_from_lip_to_pool() {
+    let mut blocked = Vec::new();
+    for lift in spillway::lifts() {
+        let [x, y, _] = lift.plate;
+        for lane in -3..=3 {
+            let u = x + lane as f32 * 0.5;
+            for j in 0..=32 {
+                let h = lift.lip + 0.45 + j as f32 * 0.245;
+                if !crate::world::line_clear([u, y - 3.75, h], [u, y - 18.9, h]) {
+                    blocked.push((x, y, lane, h - lift.lip));
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        blocked.is_empty(),
+        "blocked exits (x,y,half-metre lane,height) {blocked:?}"
+    );
+}
+
+#[test]
+fn arch_braces_and_lintels_clear_five_metres_across_at_full_height() {
+    // Clip the three triangle edges against both sides of the opening.
+    // An edge can be too low even when both endpoints lie outside.
+    let mut gates = [0; 4];
+    for d in scenery()
+        .iter()
+        .filter(|d| (HEADGATE..HEADGATE + 4).contains(&d.id))
+    {
+        let (id, [x, y, z], ..) = d.item.placement();
+        let area = sector(x, y);
+        assert_eq!(id, HEADGATE + area);
+        gates[area] += 1;
+        let points: Vec<_> = vertices(d.item).collect();
+        let (_, faces) = field_parts().nth(id).unwrap();
+        for face in faces.chunks_exact(10) {
+            let [a, b, c] = corners(face).map(|i| points[i]);
+            for ([u, _, lo], [v, _, hi]) in [(a, b), (b, c), (c, a)] {
+                if (u - x).abs() <= 2.5 {
+                    assert!(lo - z >= 8.5, "low vertex in {id} at {x},{y}");
+                }
+                for edge in [x - 2.5, x + 2.5] {
+                    if u.min(v) < edge && edge < u.max(v) {
+                        let h = lo + (hi - lo) * (edge - u) / (v - u);
+                        assert!(h - z >= 8.5, "low brace in {id} at {x},{y}");
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(gates, [5, 4, 2, 1]);
 }
 
 #[test]
@@ -908,13 +966,13 @@ fn every_spillway_arch_is_clear_of_the_palms_behind_it() {
         let lip = floor(x, y + 1.);
         let arch = scenery()
             .iter()
-            .find(|d| d.id == 56 && d.item.placement().1[0] == x)
+            .find(|d| d.id == HEADGATE && d.item.placement().1[0] == x)
             .unwrap();
         let [_, hi] = bounds(arch.item);
         let mut palms = 0;
         for d in scenery().iter().filter(|d| d.id == 93) {
             let (_, [u, v, z], ..) = d.item.placement();
-            if (u - x).abs() < 6. && (v - y).abs() < 5. && (z - lip).abs() < 0.25 {
+            if (u - x).abs() < 6. && (v - y).abs() < 10. && (z - lip).abs() < 0.25 {
                 assert!(
                     vertices(d.item)
                         .filter(|p| p[2] < lip + 2.25)

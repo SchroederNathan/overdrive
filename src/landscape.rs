@@ -131,7 +131,8 @@ pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
 const RIDGES: usize = WARD + FRONTAGES + 4;
 const TURBINE: usize = trail::SLATE + 1;
-pub(crate) const DISTANT_WALL: usize = TURBINE + 4;
+const HEADGATE: usize = TURBINE + 4;
+pub(crate) const DISTANT_WALL: usize = HEADGATE + 4;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -188,6 +189,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/freight.bin")))
         .chain(parts(include_bytes!("../assets/trail.bin")))
         .chain(parts(include_bytes!("../assets/updraft.bin")))
+        .chain(parts(include_bytes!("../assets/headgates.bin")))
 }
 
 fn models<'a>(
@@ -554,7 +556,8 @@ impl Scenery {
                 | 81..=84
                 | 87
                 | 90..=93
-                | 98 => anchors.push((x, y, d.distance)),
+                | 98
+                | 141..=144 => anchors.push((x, y, d.distance)),
                 35 | 56 | 118..=121 => {
                     if let Some(s) = spans().iter().find(|s| s.center[..2] == [x, y]) {
                         for [u, v, _] in s.ends {
@@ -777,6 +780,15 @@ impl Scenery {
                                 yaw = atan2(-v, u);
                             }
                         }
+                        // On the rock beside the dam the hook must face
+                        // the pit. The other end stops short of the tram.
+                        if spillway::lifts().iter().any(|l| {
+                            (l.plate[0] - x).abs() < 19. * k
+                                && (l.plate[1] - 10. - y).abs() < 11.
+                                && z + 12. * k < l.lip + 14.
+                        }) {
+                            yaw = FRAC_PI_2;
+                        }
                         if !occupied {
                             self.put(27, [x, y, z], [k; 3], yaw, 314.);
                         }
@@ -913,6 +925,7 @@ impl Scenery {
                 level,
             } = pool(index);
             let lip = floor(x, y + 0.1);
+            let raised = spillway::active(index);
             // One unbroken plane per reservoir. Its perimeter sits behind the
             // bank or under the headwall, including at grazing camera angles.
             self.styled(
@@ -953,9 +966,17 @@ impl Scenery {
                 0.,
                 270.,
             );
+            if raised {
+                // Leave room for the ore hopper to pass south of the
+                // winches and for the canal palms behind the arch.
+                let inset = if district == 2 { 5.12 } else { 4.47 };
+                self.put(HEADGATE + district, [x, y + inset, lip], [1.; 3], 0., 342.);
+            }
             match district {
                 0 if index % 2 != 0 => {
-                    self.put(56, [x, y + 0.11, lip - 0.32], [4.78, 5.79, 3.7], 0., 246.);
+                    if !raised {
+                        self.put(56, [x, y + 0.11, lip - 0.32], [4.78, 5.79, 3.7], 0., 246.);
+                    }
                     // Work along the sill from left to right. The stream
                     // widths include the entire falling sheet.
                     let mut left = -4.85;
@@ -976,6 +997,7 @@ impl Scenery {
                         left = offset + 0.5 * width;
                     }
                 }
+                _ if raised => {}
                 3 => {
                     for j in 0..3 {
                         let step = j as f32;
@@ -1006,7 +1028,7 @@ impl Scenery {
                         let k = 0.86 + 0.10 * ((index + side) % 3) as f32;
                         self.styled(
                             crate::meadow::canopy(sector(x, y)),
-                            [x + sign * 4.48, y + 3.74, lip],
+                            [x + sign * 4.28, y + if raised { 8.23 } else { 3.74 }, lip],
                             [k; 3],
                             sign,
                             0.85,
@@ -1047,7 +1069,7 @@ impl Scenery {
                         );
                         self.put(
                             59,
-                            [x + sign * 3.56, y + 3.52, lip],
+                            [x + sign * 3.56, y + if raised { 8.28 } else { 3.52 }, lip],
                             [0.84, 0.84, 0.77],
                             std::f32::consts::FRAC_PI_2 * (sign - 1.),
                             145.,
@@ -1072,7 +1094,7 @@ impl Scenery {
                         }
                         self.put(
                             28,
-                            [x + sign * 3.98, y + 3.47, lip],
+                            [x + sign * 3.98, y + if raised { 8.16 } else { 3.47 }, lip],
                             [0.54, 0.54, 0.47 + side as f32 * 0.19],
                             0.,
                             245.,
