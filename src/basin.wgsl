@@ -235,6 +235,78 @@ fn sluicePaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
     return raw*(1.+fine*.41*paperAt(o.world.xy*vec2f(.92,.267)).a);
 }
 
+// Wrap the two rolled jackets in circumferential courses. The same local
+// angle carries the seams, scale trails, strap bolts and crown warning tape.
+fn pressurePlant(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {
+    let q=o.local;
+    let tank=o.info.y==87.;
+    let part=o.info.x;
+    let angle=atan2(q.y,q.x+.00001)*.15915494;
+    let fine=1.-smoothstep(15.,48.,d);
+    let turn=angle*12.;
+    let pulse=.5+.5*sin(game.clock.x*1.91+o.world.y*.017);
+    if part== -3. {
+        if tank {
+            let waterline=5.947+.29*pulse+.047*sin(q.x*18.+game.clock.x*3.17);
+            let wet=1.-plate(q.z,waterline,.019);
+            let mark=1.-plate(abs(fract(q.z*4.)-.5),.078,.027);
+            let glint=plate(dot(n,normalize(eye()-o.world)),.891,.016);
+            let fill=mix(vec3f(.184,.313,.401),vec3f(.068,.814,.953),wet);
+            return fill*(.719+.281*band-.46*fine*mark)+vec3f(.53,.791,.809)*(.61*glint+1.-plate(abs(q.z-waterline),.06,.014));
+        }
+        let row=q.z*6.02;
+        let hole=fract(vec2f(angle*52.+.5*floor(row),row))-.5;
+        let lattice=plate(length(hole),.33,.038);
+        let flame=plate(inkWash(vec2f(angle*8.,q.z-game.clock.x*1.79)),.53,.071);
+        let glow=mix(vec3f(1.32,.424,.068),vec3f(1.49,.993,.396),pulse*.46+flame*.38);
+        return mix(glow,vec3f(.21,.123,.157),mix(.36,lattice,fine));
+    }
+    var body=metalwork(o,base,n,band,d);
+    if part== -1. {return body;}
+    let vertical=vec2f(angle*8.,q.z*.092);
+    let stain=inkWash(vertical*vec2f(3.,1.31));
+    let scratch=paperAt(vertical);
+    if part== -2. {
+        let height=select((q.z-3.87)/2.73,(q.z-2.797)/1.352,tank);
+        let panel=abs(fract(vec2f(angle*6.,height)+.5)-.5);
+        let line=1.-plate(min(panel.x,panel.y),.007,.004);
+        let bolt=length(vec2f((panel.x-.039)*1.72,(fract(q.z*3.21)-.5)*.333));
+        if tank {
+            // Deposit below the retaining bands. Short white runs widen
+            // into a shallow tide mark and leave rust on the lowest course.
+            let fall=1.-fract(height+.007);
+            let run=plate(stain+scratch.g*.168,.641+.517*fall,.043);
+            let salt=plate(stain+.22*scratch.r,.289+3.46*fall,.076);
+            body=mix(body,vec3f(.709,.81,.775)*(.69+.31*band),.69*max(run,salt)*fine);
+        }else if q.z>14.84 {
+            let stripe=plate(abs(q.z-17.03)+.109*scratch.g,.762,.034);
+            body=mix(vec3f(.827,.253,.165),vec3f(.992,.898,.737),stripe)*(.61+.39*band);
+        }
+        let verdigris=plate(stain+scratch.b*.44,.763,.032);
+        body=mix(body,vec3f(.192,.421,.405),.513*verdigris*fine);
+        body*=1.+(.54*scratch.g-.67*line-.69*(1.-plate(bolt,.039,.009))+.952*(1.-plate(bolt,.019,.006)))*fine;
+    }else if part== -4. {
+        let h=select(3.88,2.797,tank);
+        let z=select(min(min(abs(q.z-h),abs(q.z-14.822)),min(abs(q.z-19.2),abs(q.z-21.023))),abs(fract((q.z-h)/1.352+.5)-.5)*1.352,tank);
+        let rivet=length(vec2f((fract(turn*2.)-.5)*.488,z));
+        body*=1.35+fine*(1.56*(1.-plate(rivet,.046,.013))-.713*(1.-plate(rivet,.076,.011)));
+    }else if tank {
+        let seam=1.-plate(abs(fract(angle*16.+.5)-.5),.017,.008);
+        let ring=1.-plate(abs(length(q.xy)-.69),.031,.013);
+        body*=1.23+fine*(scratch.a*.63-.58*select(seam,ring,n.z>.93));
+    }else if n.z>.83 {
+        let bars=abs(fract(q.xy*vec2f(2.71,5.01))-.5);
+        let grate=plate(max(bars.x,bars.y),.398,.034);
+        let heat=mix(vec3f(.212,.115,.156),vec3f(.707,.246,.087),pulse);
+        let iron=vec3f(.484,.394,.376)*(.94+scratch.g);
+        body=mix(body,mix(heat,iron,grate),1.-plate(length(q.xy),1.312,.026));
+    }else{
+        let stripe=plate(fract(turn*2.-q.z*.58),.471,.033);
+        body=mix(vec3f(.112,.078,.146),vec3f(1.,.701,.217),stripe)*(.51+.49*band);
+    }
+    return body*(.947+.136*stain);
+}
+
 // The relay windows cant outwards. Their painted instrument bench slides
 // behind the mullions while the glass reflects cliffs outside the view.
 fn lookout(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {

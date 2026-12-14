@@ -13,6 +13,7 @@ import itertools
 
 import bpy
 import frontier as kit
+import relay
 from frontier import begin, box, finish, loft, solid, tube, wheel
 
 IRON, INK, RIM, SILVER = "35435A", "172035", "6A7D8A", "C4C7BA"
@@ -707,27 +708,7 @@ def housing():
         )
     finish()
 
-    begin("17   Harvest cistern")
-    for i in (-1, 1):
-        for j in (-1, 1):
-            box(i * 1.32, j * 1.32, 2.39, 0.22, 0.22, 4.87, BEAM)
-            tube(
-                (i * 1.32, j * 1.32, 0.11),
-                (-i * 1.32, j * 1.32, 4.48),
-                0.087,
-                CEDAR,
-                n=4,
-            )
-    box(0, 0, 4.66, 3.56, 3.56, 0.44, IRON)
-    tube((0, 0, 4.87), (0, 0, 8.38), 1.79, "648288", n=14)
-    for z in (4.99, 5.32, 7.66, 8.31):
-        tube((0, 0, z), (0, 0, z + 0.135), 1.862, BEAM, n=14)
-    tube((0, 0, 8.44), (0, 0, 9.86), 2.089, RUST, 0.196, 14)
-    for s in (-1, 1):
-        tube((0.31 * s, -1.881, 0.24), (0.31 * s, -1.881, 8.7), 0.048, GOLD, n=5)
-    for j in range(16):
-        box(0, -1.886, 0.54 + j * 0.502, 0.72, 0.09, 0.073, BRASS)
-    finish()
+    relay.cistern(kit)
 
     begin("18   Fair line • signal pennants")
     for i in range(11):

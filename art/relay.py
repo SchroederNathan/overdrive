@@ -4,6 +4,7 @@ Connection points in local metres. Blender face sets 1 and 2 carry glass
 and signal lamps. Both libraries supply their active geometry writer.
 """
 
+from itertools import pairwise
 from math import cos, sin, tau
 
 INK, IRON, STEEL, LIP = "1A1C30", "33324A", "616880", "A8A7A3"
@@ -37,7 +38,7 @@ def dispatch(k):
             for i in range(count + 1):
                 u = (2 * i / count - 1) * dx
 
-                def pos(z, v):
+                def pos(z, v, sign=sign, u=u, side=side):
                     return (sign * v, u, z) if side else (u, sign * v, z)
 
                 k.tube(pos(1.39, dy), pos(2.62, dy + 0.171), 0.076, INK, n=4)
@@ -53,7 +54,7 @@ def dispatch(k):
         # Two enamel access doors with lock plates on opposite diagonals.
         x = -2.21 * sign
 
-        def jamb(y, z, w, h, thickness, c, bevel=0):
+        def jamb(y, z, w, h, thickness, c, bevel=0, x=x, sign=sign):
             box(x, sign * y, z, w, thickness, h, c, bevel)
 
         jamb(2.927, 1.372, 1.396, 2.444, 0.272, IRON)
@@ -124,4 +125,199 @@ def dispatch(k):
         column(k, x, y, z - 0.21, z + 0.012, 0.134, [GLASS, GOLD, RED][i], 6)
         k.joint = 0
         column(k, x, y, z, z + 0.043, 0.146, IRON, 6)
+    k.finish()
+
+
+def elbow(k, points, r, paint):
+    for a, b in pairwise(points):
+        k.tube(a, b, r, paint, n=6)
+
+
+def cistern(k):
+    k.begin("17   Relay • Harvest condenser")
+    # Each foot spans a corner of the braced stand. The rain barrel is
+    # carried by the two cross beams, with the filter box beneath the drain.
+    box = k.box
+    for s in [-1, 1]:
+        box(0, 1.21 * s, 2.24, 3.11, 0.232, 0.25, IRON)
+        for t in [-1, 1]:
+            x, y = s * 1.23, t * 1.23
+            box(x, y, 0.086, 0.546, 0.546, 0.188, IRON, 0.041)
+            box(x, y, 1.2, 0.208, 0.208, 2.25, STEEL)
+            for z in [0.316, 2.01]:
+                box(x, y, z, 0.29, 0.29, 0.31, INK)
+            for a, b in [
+                ((x, y, 0.33), (-x, y, 2.043)),
+                ((x, y, 0.33), (x, -y, 2.043)),
+            ]:
+                k.tube(a, b, 0.094, IRON, n=4)
+    box(0, 0, 2.379, 3.49, 3.49, 0.232, IRON, 0.47)
+    box(0, 0, 2.51, 3.53, 3.53, 0.062, LIP, 0.463)
+    box(0, 0, 0.154, 1.592, 1.52, 0.312, IRON, 0.091)
+    box(0, 0, 0.948, 1.34, 1.32, 1.454, STEEL, 0.094)
+    box(0, -0.673, 0.964, 1.07, 0.073, 1.083, INK)
+    box(0, -0.722, 0.972, 0.979, 0.063, 0.967, PETROL)
+    for z in [0.771, 0.916, 1.061]:
+        box(-0.068, -0.771, z, 0.492, 0.048, 0.041, LIP)
+    box(0.31, -0.789, 1.077, 0.077, 0.072, 0.297, GOLD)
+    column(k, 0, 0, 1.67, 2.29, 0.37, BRASS)
+    column(k, 0, 0, 2.523, 2.727, 1.876, INK, 16)
+
+    # 1 tank panels, 2 sight glass, 3 straps, 4 copper cover.
+    k.joint = 1
+    column(k, 0, 0, 2.682, 8.506, 1.788, "3A6577", 16)
+    k.joint = 3
+    for z in [2.797, 4.151, 5.502, 6.853, 8.204]:
+        column(k, 0, 0, z - 0.106, z + 0.106, 1.851, IRON, 16)
+    k.joint = 0
+    column(k, 0, 0, 8.409, 8.561, 2.059, INK, 16)
+    k.joint = 4
+    k.tube((0, 0, 8.527), (0, 0, 9.631), 2.086, COPPER, 0.819, 16)
+    column(k, 0, 0, 9.603, 9.761, 0.867, IRON, 16)
+    column(k, 0, 0, 9.74, 9.86, 0.822, BRASS, 16)
+
+    # A continuous bypass goes from the sill through the upper strap.
+    k.joint = 0
+    for sign in [-1, 1]:
+        ux, uy = sign * 0.555, -0.832
+
+        def at(r, z, ux=ux, uy=uy):
+            return ux * r, uy * r, z
+
+        z = 5.934 if sign < 0 else 7.79
+        for a, b, r, p in [(1.682, 1.848, 0.219, IRON), (1.835, 1.932, 0.154, GOLD)]:
+            k.tube(at(a, z), at(b, z), r, p, n=8)
+        elbow(
+            k,
+            [at(1.85, z), at(2.013, z), at(2.128, z - 0.112), at(2.128, z - 0.31)],
+            0.109,
+            BRASS,
+        )
+        if sign < 0:
+            column(k, *at(2.128, 0)[:2], 0.069, z - 0.2, 0.098, BRASS, 6)
+            column(k, *at(2.128, 0)[:2], -0.011, 0.213, 0.197, IRON)
+            clamps = [0.297, 2.593, 4.141, z - 0.31]
+        else:
+            k.joint = 2
+            column(k, *at(2.128, 0)[:2], 3.053, z - 0.289, 0.139, GLASS)
+            k.joint = 0
+            elbow(
+                k,
+                [at(2.128, 3.19), at(2.128, 3.013), at(2.001, 2.887), at(1.69, 2.887)],
+                0.115,
+                BRASS,
+            )
+            clamps = [3.194, 5.508, z - 0.321]
+        for v in clamps:
+            column(k, *at(2.128, 0)[:2], v - 0.069, v + 0.069, 0.177, BRASS)
+    for sign in [-1, 1]:
+        x = sign * 0.34
+        column(k, x, -1.952, 0.068, 8.745, 0.055, STEEL, 5)
+        for z in [2.425, 6.832]:
+            k.tube((x, -1.956, z), (x, -1.61, z), 0.062, IRON, n=4)
+        elbow(
+            k, [(x, -1.952, 8.699), (x, -1.853, 8.81), (x, -1.57, 8.834)], 0.062, IRON
+        )
+    for i in range(21):
+        box(
+            0,
+            -1.957,
+            0.318 + i * 0.406,
+            0.752,
+            0.103,
+            0.058,
+            BRASS if i % 5 == 0 else LIP,
+        )
+    k.finish()
+
+
+def chimney(k):
+    k.begin("Relay • Furnace light")
+    box = k.box
+    column(k, 0, 0, -0.033, 0.224, 2.41, IRON, 16)
+    column(k, 0, 0, 0.219, 3.167, 2.174, COPPER, 16)
+    k.tube((0, 0, 3.087), (0, 0, 3.902), 2.181, COPPER, 1.839, 16)
+    # Gussets around the footing and radial teeth around the crown.
+    for j in range(12):
+        a = j * tau / 12
+        u, v = cos(a), sin(a)
+        box(1.727 * u, 1.727 * v, 21.014, 0.397, 0.296, 0.679, STEEL, 0.042, turn=a)
+        if j != 9:
+            k.tube(
+                (2.344 * u, 2.344 * v, 0.226),
+                (2.129 * u, 2.129 * v, 1.26),
+                0.126,
+                IRON,
+                0.059,
+                4,
+            )
+    column(k, 0, 0, 1.194, 1.306, 2.201, IRON, 16)
+
+    # Gasket, arched door and latch. A single profile avoids a straight
+    # horizontal line across the curved top of the frame.
+    for r, y, tint in [
+        (0.928, 2.019, INK),
+        (0.826, 2.103, BRASS),
+        (0.721, 2.155, STEEL),
+    ]:
+        outline = [(-r, 0.187), (r, 0.187)]
+        outline.extend(
+            (cos(i * tau / 16) * r, 1.997 + sin(i * tau / 16) * r) for i in range(9)
+        )
+        k.loft([[(x, -q, z) for x, z in outline] for q in [y, y + 0.169]], tint)
+    for s in [-1, 1]:
+        for z in [0.727, 1.861]:
+            box(0.691 * s, -2.341, z, 0.471, 0.114, 0.163, BRASS, 0.031)
+            k.wheel(0.527 * s, -2.406, z, 0.051, 0.057, INK, 6)
+    for r, x, tint in [
+        (0.643, 2.151, IRON),
+        (0.521, 2.232, BRASS),
+        (0.422, 2.313, HOT),
+    ]:
+        k.tube((x - 0.191, 0, 2.034), (x + 0.074, 0, 2.034), r, tint, n=12)
+    k.tube((2.401, 0, 2.034), (2.401, 0.203, 2.244), 0.055, INK, n=5)
+
+    # 1 rolled sleeve, 2 hot perforations, 3 riveted hoops, 4 top grille.
+    k.joint = 1
+    k.tube((0, 0, 3.77), (0, 0, 19.44), 1.868, "D57645", 1.456, 16)
+    k.joint = 3
+    for z, r, h in [
+        (3.88, 1.962, 0.427),
+        (14.822, 1.712, 0.489),
+        (19.2, 1.606, 0.369),
+        (21.023, 1.741, 0.813),
+    ]:
+        column(k, 0, 0, z - h * 0.5, z + h * 0.5, r, IRON, 16)
+    k.joint = 2
+    column(k, 0, 0, 19.368, 20.667, 1.439, "FFA84E", 16)
+    k.joint = 4
+    column(k, 0, 0, 21.426, 22.22, 1.508, BRASS, 16)
+    k.joint = 0
+    # The conduit crosses the reducing collar outside the jacket.
+    elbow(
+        k,
+        [
+            (0, 2.06, 1.864),
+            (0, 2.353, 1.864),
+            (0, 2.356, 2.97),
+            (0, 2.084, 3.997),
+            (0, 1.823, 16.319),
+            (0, 1.695, 16.452),
+            (0, 1.4, 16.462),
+        ],
+        0.107,
+        BRASS,
+    )
+    for y, z in [
+        (2.348, 2.26),
+        (2.084, 4.01),
+        (1.995, 8.279),
+        (1.88, 13.623),
+        (1.831, 16.125),
+    ]:
+        column(k, 0, y, z - 0.093, z + 0.093, 0.168, IRON)
+    for z in [7.32, 11.8]:
+        k.tube((1.51, 0, z), (2.208, 0, z + 0.406), 0.259, BRASS, n=8)
+        k.tube((2.067, 0, z + 0.318), (2.266, 0, z + 0.444), 0.293, IRON, n=8)
+        k.tube((2.21, 0, z + 0.406), (2.278, 0, z + 0.454), 0.195, INK, n=8)
     k.finish()

@@ -104,6 +104,40 @@ fn dispatch_booths_keep_a_flush_skylight_and_clear_radio_masts() {
 }
 
 #[test]
+fn roof_plant_has_service_lids_and_separate_instrument_surfaces() {
+    for (id, height, radius, gauge) in [(87, 9.86, 0.79, 1.91), (28, 22.22, 1.49, 1.37)] {
+        let (verts, faces) = field_parts().nth(id).unwrap();
+        let mut marks = [0; 5];
+        let mut lid = 0;
+        let mut feet = 0;
+        for f in faces.as_chunks::<10>().0 {
+            marks[f[9] as usize] += 1;
+            for i in corners(f) {
+                let p = &verts[i * 16..];
+                let [x, y, z] =
+                    [0, 4, 8].map(|k| f32::from_le_bytes(p[k..k + 4].try_into().unwrap()));
+                assert!(z <= height + 0.002 && z > -0.065, "plant {id} height {z}");
+                if z < 0.01 {
+                    feet += 1;
+                }
+                let r = x.hypot(y);
+                if (z - height).abs() < 0.002 && r >= radius {
+                    lid += 1;
+                }
+                if f[9] == 2 {
+                    assert!(r > gauge, "buried level glass or furnace lens {id}");
+                }
+            }
+        }
+        assert!(
+            marks.iter().all(|&n| n >= 8) && lid >= 18 && feet >= 24,
+            "plant {id}: {marks:?}, {lid} lid corners, {feet} feet"
+        );
+        assert!(faces.len() <= 3000 * 10, "plant {id} detail budget");
+    }
+}
+
+#[test]
 fn depot_roof_equipment_has_footing_and_separate_bays() {
     let mut cabins = 0;
     let mut tanks = 0;

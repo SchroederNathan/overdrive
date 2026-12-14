@@ -432,13 +432,7 @@ def wild():
         tube((14, y, 22), (14, 0, 13), 0.057, COAL, n=4)
     box(14, 0, 13, 1.4, 1.4, 0.74, SUN, 0.16)
     finish()
-    begin("Coil stack")
-    tube((0, 0, 0), (0, 0, 22), 2.3, "A34E38", 1.54, 12)
-    for z in (14, 17, 20):
-        tube((0, 0, z), (0, 0, z + 1), 2.43 - z * 0.037, WHITE, n=12)
-    for z in (2, 11, 21.8):
-        tube((0, 0, z), (0, 0, z + 0.42), 2.6 - z * 0.038, COAL, n=12)
-    finish()
+    relay.chimney(sys.modules[__name__])
     relay.dispatch(sys.modules[__name__])
     begin("Veil")
     solid([(-0.5, 0, 0), (0.5, 0, 0), (0.5, 0, 1), (-0.5, 0, 1)], [(0, 1, 2, 3)], GLOW)
