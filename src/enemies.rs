@@ -93,20 +93,20 @@ struct Sight {
 struct Admission {
     turn: bool,
     climber: Option<usize>,
+    ranged: Option<usize>,
+    tower: bool,
 }
 
-fn next_climber(bots: &[Bot], player: [f32; 3]) -> Option<usize> {
-    let rim = world::fixtures::perch(player)?;
-    if !rim.narrow() {
-        return None;
-    }
+fn next_climber(bots: &[Bot], player: [f32; 3], tower: bool, close: bool) -> Option<usize> {
     let target = Vec2::new(player[0], player[1]);
     bots.iter()
         .enumerate()
         .filter(|(_, b)| {
             b.hp > 0
                 && b.charge == 0
-                && b.close_quarters()
+                && !b.flies()
+                && b.kind < 12
+                && b.close_quarters() == close
                 && (b.xy() - target).length_squared() < 36.
         })
         .min_by_key(|(_, b)| {
@@ -117,7 +117,11 @@ fn next_climber(bots: &[Bot], player: [f32; 3]) -> Option<usize> {
                 b.cooldown,
                 // Squared distances are finite and nonnegative. Sort the
                 // bits directly to break ties without rounding to metres.
-                (b.xy() - target).length_squared().to_bits(),
+                if tower {
+                    (xyz(b.center()) - xyz(player)).length_squared().to_bits()
+                } else {
+                    (b.xy() - target).length_squared().to_bits()
+                },
             )
         })
         .map(|(i, _)| i)
@@ -594,9 +598,17 @@ impl Horde {
             .count();
         let first = usize::from(self.next) % CAPACITY;
         let pressure = pack.iter().find(|b| b.hp > 0).map_or(0, |b| b.pressure);
+        let rim = world::fixtures::perch(player).filter(|s| s.narrow());
+        let tower = rim.is_some_and(|s| s.drum());
         let mut admission = Admission {
             turn: reserved < 3 + (pressure / 10).min(3) as usize,
-            climber: next_climber(&pack, player),
+            climber: rim.and_then(|_| next_climber(&pack, player, tower, true)),
+            ranged: if tower {
+                next_climber(&pack, player, true, false)
+            } else {
+                None
+            },
+            tower,
         };
         // A slow climber gets priority over a skirmisher already on its
         // third pass. Break ties in the saved round-robin order.
@@ -902,18 +914,41 @@ impl Bot {
             return 0;
         }
         self.yaw = atan2(delta.x, delta.y);
-        let waiting =
-            dist < 5.5 && admission.climber.is_some_and(|j| i != j) && self.close_quarters();
+        let first = if self.close_quarters() {
+            admission.climber
+        } else if !self.flies() && self.kind < 12 {
+            admission.ranged
+        } else {
+            None
+        };
+        let mut waiting = dist < 5.5 && first.is_some_and(|j| i != j);
+        // A tall flue can take two seconds to ascend. Queue on the
+        // winches at staggered heights and reserve just the last step.
+        if waiting && self.vz >= 0. && self.z < pz - 1.5 && admission.tower {
+            if self.climbing()
+                && self.z >= pz - 2.28 - 1.71 * (i % 4) as f32
+                && world::fixtures::near(self.x, self.y, 0.24).any(|q| q.top == pz)
+            {
+                self.stalled = 0;
+                return 0;
+            }
+            waiting = false;
+        }
         // Stop on the preceding tread, or hold at the end of a visible
         // winch under the rim. Never arrest a fall to wait for traffic.
-        if Some(i) == admission.climber
+        if Some(i) == first
             && dist < 1.3
             && self.vz >= 0.
             && self.z > pz - 1.54
+            // Climbers reaching shoulder height must finish the step.
+            // Their cable has reeled all the way into its socket.
+            && (!self.climbing() || self.z + self.height() * 0.62 < pz)
             && pack.iter().enumerate().any(|(j, o)| {
                 i != j
                     && o.hp > 0
-                    && o.close_quarters()
+                    && !o.flies()
+                    && o.close_quarters() == self.close_quarters()
+                    && (!admission.tower || o.charge > 14)
                     && (o.z - pz).abs() < 0.04
                     && (o.xy() - target).length_squared() < 0.84
             })
@@ -1046,7 +1081,7 @@ impl Bot {
             && (self.vz != 0. || pz > self.z + 0.23)
             && dist < 2.5
             && world::fixtures::perch(player).is_some();
-        let separation = if Some(i) == admission.climber && !visible {
+        let separation = if Some(i) == first && !visible {
             0.09
         } else if climbing_lip {
             1.5 - 1.47 * (self.seeking as f32 / 120.).min(1.)
@@ -1246,6 +1281,13 @@ impl Bot {
         // instead of jetting back up it under pressure from another bot.
         if (self.x - px).abs() < 5. && (self.y - py).abs() < 5. {
             let pad = self.width() * 0.3;
+            let mut next = Vec2::new(x, y);
+            for s in world::fixtures::near(x, y, 0.04) {
+                if s.top > target_z + 0.23 {
+                    s.skirt(self.xy(), &mut next, Vec2::new(px, py));
+                }
+            }
+            (x, y) = (next.x, next.y);
             for b in world::nearby(x, y, pad) {
                 if b.top <= target_z + self.attack().reach * 0.5 {
                     continue;

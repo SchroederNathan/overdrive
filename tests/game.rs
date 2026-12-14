@@ -20,6 +20,23 @@ pub fn drive() -> Scenario {
         start(),
     )
     .expect(Expect::world(Condition::new(
+        "the windward cistern and the foundry exhaust both take a grapple and a landing",
+        |_| {
+            use rogue_shooter_exact::world::{anchor, floor};
+            for (x, y, low) in [(-55.973434, -111.11152, 29.), (23.38373, 375.01294, 62.)] {
+                let top = floor(x, y);
+                let rope = anchor(x, y, top.max(low) + 6., [0., 0., -1.]);
+                if top < low || !rope.is_some_and(|p| (top - p[2]).abs() < 0.04) {
+                    return ConditionValue::new(
+                        false,
+                        format!("support {top} at {x},{y}, hook {rope:?}"),
+                    );
+                }
+            }
+            ConditionValue::new(true, "both tops")
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "a landing on the Bath Exchange lookout meets the same roof as the rope",
         |_| {
             use rogue_shooter_exact::world::{anchor, floor};

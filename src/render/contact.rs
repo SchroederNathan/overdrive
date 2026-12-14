@@ -140,24 +140,67 @@ mod tests {
     }
 
     #[test]
+    fn a_cistern_climb_anchors_on_its_outer_band_then_crosses_the_shoulders() {
+        let (x, y) = (-55.973434, -111.11152);
+        let player = [x, y, world::floor(x, y)];
+        let mut pack = crate::enemies::Horde::default();
+        let b = &mut pack.bots[0];
+        (b.kind, b.hp, b.x, b.y) = (4, 100, x, y + 2.16);
+        b.z = world::floor(b.x, b.y);
+        let band = world::floor(x, y + 1.5);
+        assert!(band > b.z + 6. && band < player[2] - 1.);
+        let mut tethered = 0;
+        for tick in 0..110 {
+            pack.tick(player, tick);
+            let b = &pack.bots[0];
+            if b.climbing() && b.z + b.height() * 0.62 < band {
+                let line = cable(b, player).expect("cistern tether");
+                assert_eq!(line.0[6], band);
+                assert!((line.0[5] - y).abs() < 1.67);
+                tethered += 1;
+            }
+            if b.z == player[2] {
+                break;
+            }
+        }
+        assert!(tethered > 20);
+        assert!(pack.bots[0].z >= band);
+    }
+
+    #[test]
     fn waiting_for_the_rim_never_leaves_a_climber_suspended_without_a_cable() {
-        for (x, y) in [(211.66, 90.42), (-432.13275, 186.90903)] {
+        for (x, y) in [
+            (211.66, 90.42),
+            (-432.13275, 186.90903),
+            (23.38373, 375.01294),
+            (109.38206, 389.8974),
+        ] {
             let player = [x, y, world::floor(x, y)];
-            let mut pack = crate::enemies::Horde::default();
-            pack.spawn(21, player, 1);
             let mut held = 0;
-            for tick in 0..1100 {
-                let prev = pack.bots;
-                pack.tick(player, tick);
-                for (b, old) in pack.bots.iter().zip(prev) {
-                    if b.climbing() && b.z == old.z {
-                        let line = cable(b, player).expect("unsupported wait");
-                        assert!(line.0[6] > line.0[2]);
-                        held += 1;
+            for seed in 0..6 {
+                let mut pack = crate::enemies::Horde::default();
+                pack.spawn(21, player, seed);
+                for tick in 0..1100 {
+                    let prev = pack.bots;
+                    pack.tick(player, tick);
+                    for (b, old) in pack.bots.iter().zip(prev) {
+                        if b.climbing() && b.z == old.z {
+                            let line = cable(b, player).unwrap_or_else(|| {
+                                panic!(
+                                    "unsupported wait {x},{y}, tick {tick} gap {} kind {} at {},{}",
+                                    player[2] - b.z,
+                                    b.kind,
+                                    b.x,
+                                    b.y
+                                )
+                            });
+                            assert!(line.0[6] > line.0[2]);
+                            held += 1;
+                        }
                     }
                 }
             }
-            assert!(held > 0);
+            assert!(held > 0, "no cable wait at {x},{y}");
         }
     }
 

@@ -1,4 +1,4 @@
-//! Short, climbable surfaces from the instance transforms used by the renderer.
+//! Climbable surfaces from the instance transforms used by the renderer.
 //! A roadside cart, its small counterpart on a depot, and a full-sized cart
 //! in the loading yard all use the same local measurements in metres.
 use super::{column, lots, row, Block, CELLS};
@@ -11,6 +11,9 @@ pub(crate) struct Shelf {
     right: Vec2,
     back: Vec2,
     half: Vec2,
+    // Circular shelves carry the radius of the next tier up. The cap
+    // has a radius of zero inside its rim. Rectangles use None.
+    inner: Option<f32>,
     base: f32,
     pub top: f32,
     // Some ledges are canopies. Only the counter and the canvas provide cover.
@@ -22,16 +25,47 @@ impl Shelf {
         self.half.x.max(self.half.y) < 2.
     }
 
+    pub fn drum(&self) -> bool {
+        self.inner.is_some()
+    }
+
+    // A machine heading for the foot of a tall column should circle
+    // the jacket, not climb back to the top from the wrong side.
+    pub fn skirt(&self, old: Vec2, next: &mut Vec2, target: Vec2) {
+        if self.inner.is_none() || self.contains(target, 0.) {
+            return;
+        }
+        let step = (*next - old).length();
+        if let Some(normal) = self.slide(old, next, 0.012) {
+            let tangent = Vec2::new(-normal.y, normal.x);
+            let toward = (target - old).dot(tangent);
+            if normal.dot(target - self.center) < self.half.x && toward.abs() > 0.01 {
+                let side = toward.signum();
+                let along = (*next - old).dot(tangent) * side;
+                *next += tangent * side * (step * 0.64 - along).max(0.);
+            }
+        }
+    }
+
     fn local(&self, v: Vec2) -> Vec2 {
         Vec2::new(v.dot(self.right), v.dot(self.back))
     }
 
     fn contains(&self, p: Vec2, pad: f32) -> bool {
+        if self.inner.is_some() {
+            let r = (self.half.x + pad).max(0.);
+            return (p - self.center).length_squared() <= r * r;
+        }
         let v = self.local(p - self.center);
         v.x.abs() <= self.half.x + pad && v.y.abs() <= self.half.y + pad
     }
 
     pub fn face(&self, p: Vec2) -> Option<(Vec2, f32)> {
+        if self.inner.is_some() {
+            let offset = p - self.center;
+            return (offset.length_squared() >= self.half.x * self.half.x)
+                .then(|| (offset.normalize_or_zero(), self.top));
+        }
         let v = self.local(p - self.center);
         if v.x.abs() >= self.half.x && v.y.abs() <= self.half.y {
             Some((self.right * v.x.signum(), self.top))
@@ -45,17 +79,40 @@ impl Shelf {
     // A player can balance on the edge of a platform with their centre
     // beyond it. Give the pursuing machine room to set both feet down.
     pub fn landing(&self, p: Vec2, inset: f32) -> Vec2 {
-        let v = self.local(p - self.center);
-        let inside = |x: f32, half: f32| {
-            let span = (half - inset).max(0.);
-            x.max(-span).min(span)
-        };
-        self.center + self.right * inside(v.x, self.half.x) + self.back * inside(v.y, self.half.y)
+        if let Some(inner) = self.inner {
+            let offset = p - self.center;
+            let radius = offset.length().min((self.half.x - inset).max(0.));
+            // A lower rim can be narrower than the requested inset. Do
+            // not direct a climber inside the next, much taller sleeve.
+            let r = if inner > 0. {
+                radius.max((inner + self.half.x) * 0.5)
+            } else {
+                radius
+            };
+            self.center + offset.normalize_or_zero() * r
+        } else {
+            let v = self.local(p - self.center);
+            let inside = |x: f32, half: f32| {
+                let span = (half - inset).max(0.);
+                x.max(-span).min(span)
+            };
+            self.center
+                + self.right * inside(v.x, self.half.x)
+                + self.back * inside(v.y, self.half.y)
+        }
     }
 
     // Project onto the first face the centre crossed. Keep the tangent
     // velocity so a diagonal sprint glances off a tilted cart naturally.
     pub fn slide(&self, old: Vec2, next: &mut Vec2, pad: f32) -> Option<Vec2> {
+        if self.inner.is_some() {
+            if !self.contains(*next, pad) || self.contains(old, pad - 0.0001) {
+                return None;
+            }
+            let normal = (*next - self.center).normalize_or_zero();
+            *next = self.center + normal * (self.half.x + pad);
+            return Some(normal);
+        }
         let a = self.local(old - self.center);
         let v = self.local(*next - self.center);
         let half = self.half + Vec2::new(pad, pad);
@@ -81,6 +138,31 @@ impl Shelf {
     fn obstructs(&self, a: [f32; 3], d: [f32; 3]) -> bool {
         let p = self.local(Vec2::new(a[0], a[1]) - self.center);
         let v = self.local(Vec2::new(d[0], d[1]));
+        if self.inner.is_some() {
+            // Restrict the segment to this tier before finding the point
+            // nearest its axis. A descending ray can clear a narrow lid
+            // while still clipping the wider shoulder below it.
+            let (lo, hi) = if d[2] == 0. {
+                if a[2] < self.base || a[2] > self.top {
+                    return false;
+                }
+                (0., 1.)
+            } else {
+                let u = (self.base - a[2]) / d[2];
+                let w = (self.top - a[2]) / d[2];
+                (u.min(w).max(0.), u.max(w).min(1.))
+            };
+            if lo > hi {
+                return false;
+            }
+            let speed = v.length_squared();
+            let t = if speed > 0. {
+                (-p.dot(v) / speed).max(lo).min(hi)
+            } else {
+                lo
+            };
+            return (p + v * t).length_squared() <= self.half.x * self.half.x;
+        }
         let solid = |base, top| {
             Block {
                 x: 0.,
@@ -104,7 +186,18 @@ struct Grid {
 }
 
 impl Grid {
-    fn add(&mut self, [x, y, z]: [f32; 3], yaw: f32, [w, d, h]: [f32; 3], counter: f32) {
+    fn add(&mut self, at: [f32; 3], yaw: f32, size: [f32; 3], counter: f32) {
+        self.insert(at, yaw, size, counter, None);
+    }
+
+    fn insert(
+        &mut self,
+        [x, y, z]: [f32; 3],
+        yaw: f32,
+        [w, d, h]: [f32; 3],
+        counter: f32,
+        inner: Option<f32>,
+    ) {
         let (s, c) = sin_cos(yaw);
         let hx = c.abs() * w + s.abs() * d;
         let hy = s.abs() * w + c.abs() * d;
@@ -118,6 +211,7 @@ impl Grid {
             right: Vec2::new(c, -s),
             back: Vec2::new(s, c),
             half: Vec2::new(w, d),
+            inner,
             base: z,
             top: z + h,
             counter: z + counter,
@@ -140,6 +234,24 @@ impl Grid {
         }
         for decor in landscape::scenery() {
             let (id, at, [w, d, h], yaw) = decor.item.placement();
+            // Walkable caps and shoulders in art/relay.py. Use the same
+            // profile for footing, climbing, grazing a wall and cover.
+            let tiers: &[(f32, f32)] = match id {
+                28 => &[(2.17, 3.88), (1.70, 15.06), (1.5, 22.22)],
+                87 => &[(1.79, 8.56), (1.31, 9.19), (0.82, 9.86)],
+                _ => &[],
+            };
+            let mut inside = 0.;
+            for &(radius, top) in tiers.iter().rev() {
+                grid.insert(
+                    at,
+                    0.,
+                    [w * radius, w * radius, h * top],
+                    h * top,
+                    Some(inside),
+                );
+                inside = w * radius;
+            }
             // Leave room beside the rails and between paired displays.
             // Tops follow the load, upper beam or canvas. Narrow supports
             // and moving vanes don't turn into full-width invisible walls.
@@ -247,6 +359,57 @@ pub(super) fn clear(a: [f32; 3], b: [f32; 3]) -> bool {
 mod tests {
     use super::*;
     use crate::world;
+
+    #[test]
+    fn circular_roof_plant_supports_the_lid_but_leaves_the_corners_free() {
+        let mut seen = [0, 0];
+        for d in landscape::scenery()
+            .iter()
+            .filter(|d| matches!(d.id, 28 | 87))
+        {
+            let (id, [x, y, z], [w, _, h], _) = d.item.placement();
+            let (height, radius) = if id == 28 {
+                (22.22, 1.50)
+            } else {
+                (9.86, 0.82)
+            };
+            seen[usize::from(id == 87)] += 1;
+            let top = z + h * height;
+            let cap = perch([x, y, top]).unwrap_or_else(|| panic!("no lid at {x},{y} id {id}"));
+            assert!((world::floor(x, y) - top).abs() < 0.001);
+            let hook = world::anchor(x, y, top + 3., [0., 0., -1.]);
+            assert!(
+                hook.is_some_and(|p| (top - p[2]).abs() < 0.03),
+                "at {x},{y} expected {top} got {hook:?}"
+            );
+            let r = radius * w;
+            let center = Vec2::new(x, y);
+            let p = center + Vec2::new(r * 0.85, r * 0.85);
+            assert!(world::floor(p.x, p.y) < top - 0.1);
+            let q = cap.landing(p, 0.21);
+            assert!(cap.contains(q, -0.2099));
+            assert!(!cap.contains(p, 0.));
+            let v = Vec2::new(-0.18, 0.18) * r;
+            let clear = |p: Vec2, z: f32| {
+                world::clear([p.x - v.x, p.y - v.y, z], [p.x + v.x, p.y + v.y, z])
+            };
+            assert!(clear(p, top - 0.074), "{x} {y} blocked corner");
+            assert!(!clear(center, top - 0.074), "{x} {y} missing lid");
+            assert!(clear(center, top + 0.03));
+            for j in 0..24 {
+                let (s, c) = sin_cos(j as f32 * std::f32::consts::TAU / 24.);
+                let unit = Vec2::new(c, s);
+                let start = center + unit * (r + 0.47);
+                let mut end = center + unit * (r + 0.13) + Vec2::new(-s, c) * 0.11;
+                let normal = cap.slide(start, &mut end, 0.32).unwrap();
+                assert!(normal.dot(unit) > 0.987);
+                assert!(!cap.contains(end, 0.3199));
+                assert!(cap.contains(end, 0.3201));
+                assert!(cap.face(end).unwrap().0.dot(normal) > 0.999);
+            }
+        }
+        assert_eq!(seen, [18, 24]);
+    }
 
     #[test]
     fn every_lookout_takes_a_landing_and_screens_the_far_side() {

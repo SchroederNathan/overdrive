@@ -169,3 +169,24 @@ fn pursuers_can_reach_players_on_top_of_each_kind_of_roadside_fixture() {
     }
     assert_eq!(seen.len(), 10);
 }
+
+#[test]
+fn a_pack_scales_the_high_flue_and_drops_to_the_outer_collar() {
+    for d in crate::landscape::scenery()
+        .iter()
+        .filter(|d| matches!(d.id, 28 | 87))
+    {
+        let (kind, [x, y, _], [w, _, _], _) = d.item.placement();
+        let radius = if kind == 28 { 1.5 } else { 0.82 };
+        let center = terrain([x, y]);
+        defend(21, center, 0, 1500, 2);
+        let rim = [x + w * radius + 0.2, y, center[2]];
+        assert!(world::fixtures::perch(rim).is_some());
+        defend(21, rim, 4, 1500, 2);
+    }
+    for seed in [0, 3, 8, 10] {
+        let shift = if seed < 8 { 0. } else { 1.53 };
+        let p = terrain([23.38373 + shift, 375.01294]);
+        defend(21, p, seed, 1500, 2);
+    }
+}

@@ -39,6 +39,8 @@ fn meshes() -> Vec<Mesh> {
                 });
                 if (id >= 71
                     && face[9] != 0
+                    // The cistern channels mark painted parts, all rigid.
+                    && id != 87
                     && !(90..=93).contains(&id)
                     && !(id == 131 && face[9] == 1))
                     || ((90..=93).contains(&id) && face[9] >= 2)
@@ -142,13 +144,16 @@ impl Placement {
                 continue;
             }
             let d = src - a;
+            // Rays through the shared diagonal of a lid can round a
+            // barycentric weight just beyond the edge on both faces.
+            const EPS: f32 = 0.000001;
             let s = d.dot(p) / det;
-            if !(0. ..=1.).contains(&s) {
+            if !(-EPS..=1. + EPS).contains(&s) {
                 continue;
             }
             let q = d.cross(u);
             let t = dir.dot(q) / det;
-            if t < 0. || s + t > 1. {
+            if t < -EPS || s + t > 1. + EPS {
                 continue;
             }
             let distance = v.dot(q) / det;
