@@ -439,19 +439,7 @@ def wild():
     for z in (2, 11, 21.8):
         tube((0, 0, z), (0, 0, z + 0.42), 2.6 - z * 0.038, COAL, n=12)
     finish()
-    begin("Outpost")
-    box(0, 0, 0, 8, 6, 0.5, COAL)
-    box(0, 0, 1.4, 7.4, 5.7, 2.7, WHITE, 0.15)
-    box(0, 0, 1.6, 7.55, 5.77, 1.27, "236282", 0.16)
-    for i in range(6):
-        box(i * 1.35 - 3.375, -2.91, 1.6, 0.13, 0.17, 1.36, INK)
-    box(0, 0, 2.62, 8, 6, 0.56, "EE541F", 0.19)
-    box(0, 0, 3, 8.3, 6.4, 0.25, COAL)
-    for i in range(3):
-        x, y = 2 - i * 0.72, 1.6
-        tube((x, y, 3), (x, y, 6 + i), 0.078, STEEL)
-        wheel(x, y, 5.9 + i, 0.141, 0.24, EYE)
-    finish()
+    relay.dispatch(sys.modules[__name__])
     begin("Veil")
     solid([(-0.5, 0, 0), (0.5, 0, 0), (0.5, 0, 1), (-0.5, 0, 1)], [(0, 1, 2, 3)], GLOW)
     finish()
@@ -889,6 +877,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import actors
     import courier
+    import relay
 
     cast = actors.bake()
     for k in range(14):

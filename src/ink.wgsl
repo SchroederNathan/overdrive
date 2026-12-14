@@ -865,6 +865,8 @@ fn paperAt(uv:vec2f)->vec4f {
             let leaf=.47+.51*band+.19*plate(rock,.5,.024)+trace.a;
             rgb=mix(rgb,color*leaf,moss*.95);
         }
+    }else if model==29. {
+        rgb=lookout(o,rgb,n,band,dist);
     }else if model==130. && (id== -2. || id== -3.) {
         rgb=fountainWater(o,n);
     }else if model>=118. && model<=121. {
@@ -962,7 +964,7 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    let deck=model==135. || model==136. || model==137. || (model>=102. && model<=121.) || (model>=145. && model<=151.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    let deck=model==135. || model==136. || model==137. || (model>=102. && model<=121.) || (model>=145. && model<=151.) || model==24. || model==29. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);

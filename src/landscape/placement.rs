@@ -73,6 +73,37 @@ fn weather_masts_fly_the_local_colours_with_room_to_turn() {
 }
 
 #[test]
+fn dispatch_booths_keep_a_flush_skylight_and_clear_radio_masts() {
+    let (verts, faces) = field_parts().nth(29).unwrap();
+    let mut panes = 0;
+    let mut lights = [false; 3];
+    for f in faces.as_chunks::<10>().0 {
+        for i in corners(f) {
+            let p = &verts[i * 16..];
+            let [x, y, z] = [0, 4, 8].map(|k| f32::from_le_bytes(p[k..k + 4].try_into().unwrap()));
+            if f[9] == 1 && z > 3.125 {
+                panes += 1;
+                assert!(z < 3.17 && y < 1.);
+            }
+            if z > 3.18 {
+                let j = ((2. - x) / 0.72).round() as usize;
+                assert!(
+                    j < 3 && (x - 2. + 0.72 * j as f32).abs() < 0.227 && (y - 1.6).abs() < 0.227
+                );
+                if f[9] == 2 && z > 5.8 + j as f32 {
+                    lights[j] = true;
+                }
+            }
+        }
+    }
+    assert!(
+        panes >= 6 && lights == [true; 3],
+        "missing skylight or beacons {panes}, {lights:?}"
+    );
+    assert!(faces.len() < 2800 * 10);
+}
+
+#[test]
 fn depot_roof_equipment_has_footing_and_separate_bays() {
     let mut cabins = 0;
     let mut tanks = 0;

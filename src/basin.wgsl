@@ -235,6 +235,49 @@ fn sluicePaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
     return raw*(1.+fine*.41*paperAt(o.world.xy*vec2f(.92,.267)).a);
 }
 
+// The relay windows cant outwards. Their painted instrument bench slides
+// behind the mullions while the glass reflects cliffs outside the view.
+fn lookout(o:Painted,base:vec3f,n:vec3f,band:f32,d:f32)->vec3f {
+    let q=o.local;
+    if o.info.x== -3. {
+        let pulse=plate(sin(game.clock.x*4.12-q.z*1.31),.413,.16);
+        return o.color*(.576+.937*pulse)+vec3f(.196,.149,.101)*pulse;
+    }
+    let horizontal=n.z>.92;
+    let uv=select(vec2f(q.x+q.y,q.z),q.xy,horizontal);
+    let wear=finishAt(uv*vec2f(.201,.357));
+    let brush=paperAt(uv*.28);
+    let fine=1.-smoothstep(14.,53.,d);
+    if o.info.x== -2. {
+        let view=normalize(eye()-o.world);
+        let ray=reflect(-view,n);
+        let dusk=smoothstep(392.,702.,o.world.y);
+        let sky=mix(vec3f(.391,.748,.967),vec3f(.991,.553,.372),dusk);
+        var image=sky*(.427+.573*plate(ray.z,.08,.052));
+        if d<56. && ray.z>-.176 {
+            image=mix(image,reservoirRay(o.world+n*.16,ray,sky),fine);
+        }
+        let slant=dot(view,vec3f(-n.y,n.x,0.));
+        let bench=uv-vec2f(slant,view.z)*.51;
+        let cell=abs(fract(bench*vec2f(1.,1.71))-.5);
+        let screen=(1.-plate(max(cell.x,cell.y),.347,.028))*(1.-plate(bench.y,2.01,.031));
+        let desk=mix(vec3f(.044,.106,.142),vec3f(.085,.291,.337),screen*fine);
+        let fresnel=1.-abs(dot(view,n));
+        let flash=plate(cos(uv.x*2.63-uv.y*1.72+slant*1.65),.856,.028);
+        let reflection=mix(desk,image,.343+.331*fresnel+select(.0,.168,horizontal));
+        return reflection*(.879+.16*band+.428*wear.g*fine)+vec3f(.128,.194,.186)*flash;
+    }
+    var paint=metalwork(o,base,n,band,d);
+    if horizontal && abs(q.z-3.125)<.002 {
+        let seams=abs(fract(uv*vec2f(.502,.642)+.029*wear.g)-.5);
+        let line=plate(max(seams.x,seams.y),.482,.009);
+        let rivet=length(seams-.438);
+        paint*=1.46+fine*(.61*wear.g-.81*line+.79*(1.-plate(rivet,.028,.013)));
+    }
+    let rust=plate(inkWash(uv*vec2f(4.42,.63))+.32*brush.g-.229*uv.y,.703,.042);
+    return mix(paint,vec3f(.361,.228,.202),rust*fine*.537);
+}
+
 // Print each depot's district initial and two-digit delivery number in
 // the same face as the HUD. Wear and slats continue through the stencil.
 fn freightPaint(o:Painted,base:vec3f,n:vec3f,band:f32,dist:f32)->vec3f {
