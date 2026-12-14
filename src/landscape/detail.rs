@@ -25,9 +25,17 @@ fn tree_ranges(vertices: &[u8], indices: &mut [u32]) -> [u32; 3] {
         2..=4 => 1,
         _ => 2,
     };
-    let tris = indices.as_chunks_mut::<3>().0;
-    tris.sort_by_key(layer);
-    [0, 1, 2].map(|band| 3 * tris.partition_point(|tri| layer(tri) <= band) as u32)
+    let source = indices.to_vec();
+    let mut end = 0;
+    [0, 1, 2].map(|band| {
+        for tri in source.as_chunks::<3>().0 {
+            if layer(tri) == band {
+                indices[end..end + 3].copy_from_slice(tri);
+                end += 3;
+            }
+        }
+        end as u32
+    })
 }
 
 pub(crate) fn kit(r: &mut Registrar<'_>) -> (Vec<Mesh>, [[u32; 3]; 4]) {
