@@ -1,6 +1,7 @@
 //! Ground contact for the rigid links exported by the creature kit.
 use super::{world, Item};
 use crate::enemies::Bot;
+use exact_game_core::math::Vec2;
 
 // Give a vertical climb a visible point of support. The line reels in
 // as the shoulder passes the lip, before the feet step onto the surface.
@@ -13,6 +14,17 @@ pub(super) fn cable(b: &Bot, player: [f32; 3]) -> Option<Item> {
         .and_then(|span| span.top_at(b.x, b.y))
         .filter(|&z| z > b.z)
         .map(|z| [b.x, b.y, z])
+        .or_else(|| {
+            // Only a centre crossing a fixture starts a climb. A single
+            // step can span several tiers of a pump or fountain.
+            world::fixtures::near(b.x, b.y, 0.25)
+                .filter(|s| s.top > from[2])
+                .max_by(|a, b| a.top.total_cmp(&b.top))
+                .map(|s| {
+                    let p = s.landing(Vec2::new(b.x, b.y), 0.);
+                    [p.x, p.y, s.top]
+                })
+        })
         .or_else(|| {
             // The leading foot can touch a wall one movement step before
             // the centre reaches it. Attach to the nearest point on its rim.
@@ -97,6 +109,34 @@ mod tests {
             pack.tick(player, t);
         }
         assert!(cable(&pack.bots[0], player).is_none());
+    }
+
+    #[test]
+    fn a_climber_hooks_the_rotated_fountain_rim_instead_of_hanging_in_air() {
+        // The high finial has a much smaller footprint than the basin.
+        let (x, y) = (211.66, 90.42);
+        let player = [x, y, world::floor(x, y)];
+        let mut pack = crate::enemies::Horde::default();
+        let b = &mut pack.bots[0];
+        (b.kind, b.hp, b.x, b.y) = (4, 100, x - 0.4, y);
+        b.z = world::floor(b.x, b.y);
+        let mut hooks = 0;
+        for tick in 0..30 {
+            pack.tick(player, tick);
+            let b = &pack.bots[0];
+            let line = cable(b, player);
+            if b.climbing() && b.z + b.height() * 0.62 < player[2] {
+                let line = line.expect("missing fountain tether");
+                let [u, v, z] = [line.0[4], line.0[5], line.0[6]];
+                assert_eq!(z, player[2]);
+                assert!((x - u).abs() < (x - b.x).abs());
+                assert!(world::fixtures::near(u, v, 0.0001).any(|s| s.top == z));
+                hooks += 1;
+            } else {
+                assert!(line.is_none());
+            }
+        }
+        assert!(hooks >= 4);
     }
 
     #[test]
