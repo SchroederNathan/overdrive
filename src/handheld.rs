@@ -390,6 +390,11 @@ impl Controls {
         if !xy.iter().all(|x| x.is_finite()) {
             return;
         }
+        // Shortcuts open Build one tick before selecting the requested tab.
+        // Do not let a trailing contact act on the intervening sheet.
+        if s.choosing && self.browse.is_some_and(|tab| tab != s.shop.tab) {
+            return;
+        }
         self.screen(s);
         let at = xy.map(|p| p * self.points);
         let existing = self.fingers.iter().position(|f| f.id == id);

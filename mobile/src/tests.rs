@@ -543,3 +543,21 @@ fn changing_volume_during_a_pause_scales_an_existing_sound_once() {
     assert_eq!(adjusted.state().prefs.master, 90);
     assert_eq!(adjusted.state().shots, 1);
 }
+
+#[test]
+fn moving_the_other_thumb_during_a_store_shortcut_cannot_redirect_the_purchase() {
+    for (x, y, tab) in [(1429., 673., 2), (1372., 819., 1)] {
+        for phase in [Move, Up, Cancel] {
+            let mut r = Run::new();
+            r.touch(1, Down, 220., 520.);
+            r.tap(x, y);
+            r.touch(1, phase, 220., 365.);
+            r.tap(900., 297.);
+            let s = r.state();
+            assert!(s.choosing);
+            assert_eq!((s.shop.tab, s.credits), (tab, 100));
+            r.tap(422., 355.);
+            assert!(r.state().credits < 100);
+        }
+    }
+}
