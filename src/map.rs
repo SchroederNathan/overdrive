@@ -10,6 +10,22 @@ const ACCENT: [u32; 4] = [0x88F2BE, 0x8BCDF7, 0xFFAA75, 0xCEA9FC];
 const WATER: u32 = 0x2AC2E5;
 const BRIDGE: u32 = 0xFFDB8B;
 
+// The 5, 20 and 30 round schedules repeat every 60 rounds. Ask the
+// director which boss actually owns each slot, including shared rounds.
+fn next_boss(after: u32, kind: u8) -> Option<u32> {
+    (1..=12)
+        .filter_map(|i| (after / 5 + i).checked_mul(5))
+        .find(|&round| crate::enemies::boss(round) == Some(kind))
+}
+
+fn court_round(s: &State) -> Option<u32> {
+    if s.in_court() || s.gate != 0 {
+        Some(s.wave)
+    } else {
+        next_boss(s.wave, 14)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Chart {
     left: f32,
@@ -154,7 +170,9 @@ impl Hud<'_> {
         let color = if s.in_court() { RED } else { GOLD };
         self.shape([x - d * 0.5, y - d * 0.5, d, d], INK, 0.95, 0, 0.);
         self.mark(x, y, d * 0.78, color, 6);
-        self.centered(x, y - 9., 18., WHITE, "30");
+        if let Some(round) = court_round(s) {
+            self.fit(x, y - 9., 18., d * 0.52, WHITE, &round.to_string());
+        }
     }
 
     fn pins(&mut self, c: Chart, s: &State) {
@@ -238,21 +256,20 @@ impl Hud<'_> {
         self.fit(x + col * 0.5, y + 43., 18., col - 32., CYAN, local);
         self.fit(x + col * 0.5, y + 71., 27., col - 30., WHITE, objective);
         if !compact {
-            let story = [
-                "A TITAN ARRIVES EVERY FIVE ROUNDS.",
-                "WORLD-BREAKER RISES EVERY 20.",
-                "THE HOLLOW COURT OPENS EVERY 30.",
-            ];
             let status = format!("{} KILLS   /   {} HOSTILES", s.kills, s.horde.remaining());
             self.fit(x + col * 0.5, y + 195., 16., col - 42., WHITE, &status);
-            for (i, line) in story.into_iter().enumerate() {
+            let visits = [(12, "GOLIATH"), (13, "WORLD-BREAKER"), (14, "HOLLOW COURT")];
+            for (i, (kind, name)) in visits.into_iter().enumerate() {
+                let Some(round) = next_boss(s.wave, kind) else {
+                    continue;
+                };
                 self.fit(
                     x + col * 0.5,
                     y + 115. + i as f32 * 24.,
                     17.,
                     col - 44.,
                     COOL,
-                    line,
+                    &format!("NEXT {name}   /   ROUND {round}"),
                 );
             }
         }
@@ -391,6 +408,43 @@ impl Hud<'_> {
             );
         }
     }
+}
+
+#[test]
+fn the_court_marker_advances_after_the_player_leaves() {
+    let mut s = State::run(1, 0);
+    for (wave, wait, round) in [
+        (0, 0, 30),
+        (30, 0, 30),
+        (30, 66, 30),
+        (30, 65, 60),
+        (59, 0, 60),
+        (60, 0, 60),
+        (101, 0, 120),
+    ] {
+        s.wave = wave;
+        s.wait = wait;
+        assert_eq!(court_round(&s), Some(round));
+    }
+    s.wave = 60;
+    s.gate = 1;
+    assert_eq!(court_round(&s), Some(60));
+}
+
+#[test]
+fn the_journal_skips_replaced_bosses_and_never_wraps() {
+    for (wave, rounds) in [
+        (0, [5, 20, 30]),
+        (19, [25, 20, 30]),
+        (55, [65, 80, 60]),
+        (60, [65, 80, 90]),
+    ] {
+        assert_eq!(
+            [12, 13, 14].map(|kind| next_boss(wave, kind)),
+            rounds.map(Some)
+        );
+    }
+    assert_eq!(next_boss(u32::MAX, 12), None);
 }
 
 #[test]

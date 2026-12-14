@@ -167,7 +167,7 @@ fn draw(mut seed: u32) -> u32 {
     seed ^ (seed >> 16)
 }
 
-fn boss(wave: u32) -> Option<u8> {
+pub(crate) fn boss(wave: u32) -> Option<u8> {
     if wave == 0 {
         None
     } else if wave.is_multiple_of(30) {
