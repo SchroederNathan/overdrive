@@ -298,6 +298,7 @@ struct Art {
     ground: landscape::Terrain,
     survey: PipelineId,
     props: Vec<[Batch; 2]>,
+    tree_ranges: [[u32; 3]; 4],
     rims: Vec<Batch>,
     arms: [Batch; 2],
     arsenal: Vec<[Batch; 2]>,
@@ -447,7 +448,7 @@ impl Producer for Ink {
         let field = landscape::terrain(r);
         let [starter, arms] = rig::meshes(r);
         let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
-        let kit = landscape::kit(r);
+        let (kit, tree_ranges) = landscape::kit(r);
         self.scenery = landscape::scenery();
         self.sources = air::survey();
         self.sorted = (0..kit.len()).map(|_| Vec::new()).collect();
@@ -519,6 +520,7 @@ impl Producer for Ink {
             sky: Batch::new(sky, screen).keys(0..1),
             ground: field,
             survey: solid,
+            tree_ranges,
             props: kit
                 .iter()
                 .enumerate()
@@ -906,7 +908,15 @@ impl Ink {
                     tree
                 }));
                 let split = items.len();
-                coverage::draw(batches, masks, &art.props, id, items, start, start);
+                coverage::trees(
+                    batches,
+                    masks,
+                    &art.props[id],
+                    art.tree_ranges[id - 90],
+                    items,
+                    start,
+                    s.eye(),
+                );
                 items.extend(bucket.iter().filter(|t| !near(t)).filter(crown));
                 coverage::draw(
                     batches,
