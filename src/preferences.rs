@@ -54,12 +54,17 @@ impl Default for Preferences {
 }
 
 impl Preferences {
-    pub fn volume(&self) -> f32 {
+    /// Exact's listener gain is measured in thousandths.
+    pub fn master_level(&self) -> u16 {
         if self.muted != 0 {
-            0.
+            0
         } else {
-            f32::from(self.master) / 100.
+            u16::from(self.master) * 10
         }
+    }
+
+    pub fn volume(&self) -> f32 {
+        f32::from(self.master_level()) / 1000.
     }
 
     pub(crate) fn rows(&self) -> [(&'static str, u8, u8, u8, u8); 10] {

@@ -1,6 +1,6 @@
 //! Render one RGBA frame per game tick to stdout, with held input applied before
 //! its frame. For mouse look, use `0 lock granted` then e.g. `12 motion 2 -1`.
-//! An optional WAV path captures the same ticks through Exact's offline player.
+//! An optional WAV path captures the same ticks with the recorded listener volume.
 //! Pass --entry N to reproduce a basin opening. For seeded pilot recordings,
 //! pass the third field of the .hash file as --seed N. With --at T1,T2,...
 //! draw only the listed completed ticks, in order, and log their simulation
@@ -188,6 +188,8 @@ fn soundtrack(
     Ok(move |world: &mut World| {
         let mut error_note = None;
         world.read(&reader, &mut |sim, unread| {
+            let prefs = sim.world().resource::<rogue_shooter_exact::State>().prefs;
+            player.volume(exact_game_audio::BusId::MASTER.0, prefs.master_level());
             error_note = player.take(sim, unread);
         })?;
         if let Some(note) = error_note {

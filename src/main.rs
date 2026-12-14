@@ -18,12 +18,7 @@ mod output {
     impl Consume for Output {
         fn take(&mut self, sim: &Sim, unread: Unread<'_>) -> Option<String> {
             let prefs = sim.world().resource::<State>().prefs;
-            let level = if prefs.muted == 0 {
-                u16::from(prefs.master) * 10
-            } else {
-                0
-            };
-            self.0.volume(BusId::MASTER.0, level);
+            self.0.volume(BusId::MASTER.0, prefs.master_level());
             self.0.take(sim, unread)
         }
 
