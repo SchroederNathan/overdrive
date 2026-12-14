@@ -307,6 +307,23 @@ fn transform(v:Vertex,line:bool)->Painted{
                 p.x+=t0*1.4*(fract(color.r*83.)-.5);
                 color=vec3f(.86,.992,1.);
             }
+            // The turbine, four pressure gauges and bell use the same
+            // local bearings as the exported assembly in art/updraft.py.
+            if model==137. && id== -2. {
+                let spin= -4.8*tm;
+                p=vec3f(rotate(p.xy,spin),p.z);
+                n=vec3f(rotate(n.xy,spin),n.z);
+            }else if (model==137. || model==138.) && id== -3. {
+                let axle=select(vec2f(1.76,.301),vec2f(3.04,1.075),model==138.)*vec2f(sign(p.x),1.);
+                let swing=.274*sin(tm*4.3+t.at.y+axle.x)+.037*sin(29.*tm);
+                p=vec3f(rotate(p.xz-axle,swing)+axle,p.y).xzy;
+                n=vec3f(rotate(n.xz,swing),n.y).xzy;
+            }else if model==140. && id== -4. {
+                let hinge=vec2f(0.,-.473);
+                let swing=.192*sin(tm*3.81+t.at.x);
+                p=vec3f(rotate(p.xz-hinge,swing)+hinge,p.y).xzy;
+                n=vec3f(rotate(n.xz,swing),n.y).xzy;
+            }
             if model==134. && id== -4. {
                 let hub=vec2f(-.344,1.607);
                 let spin=tm*(2.21+fract(t.params.x*.73)*2.63)+t.at.y;
@@ -817,6 +834,15 @@ fn paperAt(uv:vec2f)->vec4f {
         rgb=freightPaint(o,rgb,n,band,dist);
     }else if model==135. || model==136. {
         rgb=inlay(o,rgb,n,dist);
+    }else if model>=137. && model<=140. {
+        if id== -5. {
+            // One vertical wave crosses all the couplings, even on the
+            // tallest dam. The three arrows at the base lead the eye up.
+            let pulse=smoothstep(.27,.94,cos(pos.z*1.21-tm*6.3));
+            rgb=mix(vec3f(.079,.689,.782),vec3f(.697,1.312,1.49),pulse);
+        }else{
+            rgb=metalwork(o,rgb,n,band,dist);
+        }
     }else if model==101. && id== -2. {
         rgb=c;
     }else if model==59. && id== -2. {
@@ -887,7 +913,7 @@ fn paperAt(uv:vec2f)->vec4f {
     }else if model==55. || model==31. || (c.g>.84 && c.b>.9 && c.r<.65) {
         rgb=c;
     }
-    let deck=model==135. || model==136. || (model>=102. && model<=121.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
+    let deck=model==135. || model==136. || model==137. || (model>=102. && model<=121.) || model==24. || model==35. || model==56. || (model>=19. && model<=21.) || (model>=48. && model<=50.);
     if game.reserved.w<.5 {rgb=daylight(o,n,band,rgb);}
     if game.titan.w!=0. && (id==0. || (model==30. && o.params.x==3.) || (deck && n.z>.7)) {
         rgb=titanFloor(pos,rgb);

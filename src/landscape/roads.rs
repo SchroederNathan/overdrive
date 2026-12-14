@@ -75,6 +75,10 @@ pub(super) fn plots() -> Vec<Strip> {
                 .iter()
                 .map(|&[x, y, _]| Strip::new(x, y, 0., 1.85, 1.85)),
         )
+        .chain(
+            streets::lift_aprons()
+                .map(|p| Strip::new(p.center[0], p.center[1], p.yaw, p.half[0], p.half[1])),
+        )
         .collect()
 }
 

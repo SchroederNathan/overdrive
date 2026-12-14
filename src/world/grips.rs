@@ -24,7 +24,7 @@ fn meshes() -> Vec<Mesh> {
         // The solid terrain and cliff boxes have their own line test.
         // Omit moving parts. Shutters and vents (85, 86) sit on the actual
         // wall, so grazing their trim during a swing must not cut the rope.
-        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98 | 101..=121 | 128..=131)
+        if matches!(id, 21..=22 | 27..=29 | 35..=37 | 39 | 45 | 52..=54 | 56..=58 | 61..=63 | 67..=79 | 81..=84 | 87 | 90..=93 | 98 | 101..=121 | 128..=131 | 138..=140)
         {
             mesh.triangles.reserve(m);
             for face in faces.chunks_exact(10) {

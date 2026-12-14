@@ -5,6 +5,7 @@ const SMOKE: usize = 1;
 const SPRAY: usize = 2;
 const CINDER: usize = 3;
 const HALO: usize = 4;
+const UPDRAFT: usize = 7;
 
 #[derive(Clone, Copy)]
 pub(super) struct Source {
@@ -17,7 +18,7 @@ pub(super) struct Source {
 pub(super) fn survey() -> Vec<Source> {
     let mut fields = Vec::new();
     for d in landscape::scenery() {
-        if !matches!(d.id, 55 | 110..=112 | 116) {
+        if !matches!(d.id, 55 | 110..=112 | 116 | 137) {
             continue;
         }
         let (id, [x, y, z], [w, _, _], yaw) = d.item.placement();
@@ -34,6 +35,10 @@ pub(super) fn survey() -> Vec<Source> {
         if id == 55 {
             // Splash ribbons already share the exact pool level.
             at(SPRAY, 0., 0., 0., w * 7.7, 11, 8., 146.);
+            continue;
+        }
+        if id == 137 {
+            at(UPDRAFT, 0., 0., 0.18, 0.94, 15, 6., 57.);
             continue;
         }
         for side in [-1., 1.] {
@@ -104,6 +109,7 @@ fn openings_have_exactly_one_plume_and_no_dry_mist() {
     assert_eq!(count(SPRAY), sites(55));
     assert_eq!(count(CINDER), 2 * (sites(110) + sites(111) + sites(112)));
     assert_eq!(count(HALO), 2 * sites(116));
+    assert_eq!(count(UPDRAFT), crate::world::spillway::lifts().len());
     for plume in emitters {
         let (id, [x, y, z], ..) = plume.base.placement();
         if id == SPRAY {

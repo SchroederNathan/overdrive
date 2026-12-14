@@ -578,6 +578,75 @@ fn each_shale_cluster_is_bedded_into_its_bank_and_off_the_road() {
 }
 
 #[test]
+fn the_updraft_carries_a_clear_lane_for_the_player_and_rope() {
+    for lift in spillway::lifts() {
+        let [x, y, z] = lift.plate;
+        for offset in [-1., 0., 1.] {
+            let h = lift.lip + 1.48;
+            assert!(
+                crate::world::line_clear([x + offset, y, h], [x + offset, y - 13., h]),
+                "blocked crest at {x},{y}"
+            );
+        }
+        assert!(
+            scenery()
+                .iter()
+                .any(|d| d.id == 137 && d.item.placement().1 == [x, y, z]),
+            "missing turbine {x},{y}"
+        );
+    }
+}
+
+#[test]
+fn turbine_shoes_are_buried_and_the_risers_meet_both_fittings() {
+    let mut shafts = 0;
+    for lift in spillway::lifts() {
+        let [x, y, z] = lift.plate;
+        let mut next = z;
+        let mut parts = 0;
+        for d in scenery()
+            .iter()
+            .filter(|d| (TURBINE..TURBINE + 4).contains(&d.id))
+        {
+            let (part, [u, v, h], [_, _, scale], _) = d.item.placement();
+            if x != u || (y - v).abs() > 4. {
+                continue;
+            }
+            assert_eq!(v, if part == TURBINE { y } else { y - 4. });
+            let step = part - TURBINE;
+            if step < 2 {
+                for [px, py, pz] in vertices(d.item).filter(|p| p[2] < h - 0.015) {
+                    assert!(pz <= ground(px, py) + 0.015, "floating shoe at {px},{py}");
+                }
+            }
+            // The straight pieces include a flange below their local
+            // origin. Check tube continuity independently of the flange.
+            match step {
+                0 => assert_eq!(h, z),
+                1 => {
+                    assert_eq!(h, z);
+                    next = h + 4.;
+                }
+                2 => {
+                    assert!((h - next).abs() < 0.001);
+                    assert!((0.75..1.26).contains(&scale));
+                    next = h + 4. * scale;
+                    shafts += 1;
+                }
+                3 => {
+                    assert_eq!(h, lift.lip);
+                    assert!((0.01..0.05).contains(&(next - (h - 1.993))));
+                }
+                _ => unreachable!(),
+            }
+            parts |= 1 << step;
+        }
+        assert_eq!(parts, 0b1111);
+    }
+    assert!(shafts >= 54);
+}
+
+#[test]
 fn every_launch_pad_is_seated_on_the_terrain() {
     for d in scenery().iter().filter(|d| d.id == 15) {
         let (_, [x, y, z], ..) = d.item.placement();

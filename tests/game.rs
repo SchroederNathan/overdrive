@@ -101,6 +101,18 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the Storm Port crest has an open line over the spillway",
+        |_| {
+            use rogue_shooter_exact::world::{anchor, floor};
+            let h = floor(264., 346.) + 1.5;
+            let hit = anchor(264., 355., h, [0., -1., 0.]);
+            ConditionValue::new(
+                hit.is_none_or(|[_, y, _]| y < 341.),
+                format!("first obstruction {hit:?}"),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the western road crosses the hillside with both shoulders underfoot",
         |_| {
             use rogue_shooter_exact::world::ground;

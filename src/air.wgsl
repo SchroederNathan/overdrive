@@ -13,7 +13,7 @@ struct Plume {
     let phase=p.at.w;
     // Seed a moving source by socket and particle index. Seeding from its
     // world position would reshuffle the plume on every step.
-    let key=select(p.at.xyz,vec3f(37.,p.params.x*11.8,kind),kind>=5.);
+    let key=select(p.at.xyz,vec3f(37.,p.params.x*11.8,kind),kind==5. || kind==6.);
     let seed=hash(key.xy);
     let r=hash(key.yz+phase*111.);
     let q=hash(key.zx+phase*51.2);
@@ -70,6 +70,16 @@ struct Plume {
         radius=vec2f(.0032,.0094)*p.size.x*(.51+q)*(1.+.42*p.size.z);
         color=mix(vec3f(.76,.31,1.),vec3f(1.,.26,.04),p.params.w)+.51*age;
         a*=smoothstep(0.,.23,age)*(1.-smoothstep(.74,1.,age))*(.61+.39*p.size.z);
+    } else if kind==7. {
+        // Slivers of condensation spiral out of the rim. Keep the
+        // centre clear and let them disappear before passing the eye.
+        age=fract(t*1.26+phase+seed);
+        let theta=phase*43.9823+seed*5.12-age*1.21;
+        let ring=p.size.x*(1.+age*.35);
+        pos+=vec3f(vec2f(cos(theta),sin(theta))*ring,age*(3.72+q));
+        radius=vec2f(.028,.233+.207*q)*(.85+.36*r);
+        color=mix(vec3f(.214,.956,1.),vec3f(.926,1.,1.),r);
+        a*=.765*smoothstep(.04,.18,age)*(1.-smoothstep(.53,1.,age));
     } else {
         radius=vec2f(p.size.x);
         color=vec3f(.341,.91,1.);
@@ -80,6 +90,7 @@ struct Plume {
     a*=smoothstep(.5,2.8,view.y);
     let uv=corner*2.-1.;
     var tilt=select(q*5.8+age*1.02,.36*r-.46,kind>=2.);
+    if kind==7. {tilt=.133*sin(phase*43.9823+seed*5.12-age*1.21-game.eye.z);}
     if kind==6. {tilt=3.14159-phase*53.71-age*(2.87+age*3.8)-t*.61;}
     let offset=rotate(uv*radius,tilt);
     return Plume(clip(view+vec3f(offset.x,0.,offset.y)),uv,vec4f(kind,a,age,q),color);
@@ -96,7 +107,7 @@ struct Plume {
         density=(.17*smoothstep(.025,.061,edge)+.67*smoothstep(.02,.741,edge)+.16*plate(edge,.47,.055))*(1.-smoothstep(.78,1.,d));
         let rim=plate(o.uv.y-o.uv.x+detail*1.33,.674,.08);
         hue+=select(vec3f(.021,.037,.053),vec3f(.209,.128,.069),k==1.)*rim;
-    } else if k==3. || k==6. {
+    } else if k==3. || k==6. || k==7. {
         density=1.-smoothstep(.68,1.,abs(o.uv.x)+abs(o.uv.y));
     } else {
         density=max(0.,1.-d);

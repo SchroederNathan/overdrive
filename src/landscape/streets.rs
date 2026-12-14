@@ -40,8 +40,28 @@ pub(super) fn lanes(items: &[Decor]) -> impl Iterator<Item = Strip> + '_ {
     })
 }
 
+pub(super) fn lift_aprons() -> impl Iterator<Item = Paving> {
+    spillway::lifts().iter().flat_map(|l| {
+        let [x, y, _] = l.plate;
+        [
+            Paving {
+                center: [x, y - 1.],
+                half: [4., 3.],
+                yaw: 0.,
+                finish: 0.96,
+            },
+            Paving {
+                center: [x, y + 3.5],
+                half: [1.65, 1.8],
+                yaw: 0.,
+                finish: 0.62,
+            },
+        ]
+    })
+}
+
 fn lay() -> Vec<Paving> {
-    let mut paving = Vec::new();
+    let mut paving: Vec<_> = lift_aprons().collect();
     for b in blocks() {
         if b.kind == 1 || b.kind == 5 {
             paving.push(Paving {

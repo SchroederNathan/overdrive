@@ -130,7 +130,8 @@ pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
 const RIDGES: usize = WARD + FRONTAGES + 4;
-pub(crate) const DISTANT_WALL: usize = trail::SLATE + 1;
+const TURBINE: usize = trail::SLATE + 1;
+pub(crate) const DISTANT_WALL: usize = TURBINE + 4;
 pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
@@ -186,6 +187,7 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/exchange.bin")))
         .chain(parts(include_bytes!("../assets/freight.bin")))
         .chain(parts(include_bytes!("../assets/trail.bin")))
+        .chain(parts(include_bytes!("../assets/updraft.bin")))
 }
 
 fn models<'a>(
@@ -692,6 +694,10 @@ impl Scenery {
             }
             if matches!(id, 48..=50) {
                 let details = self.0.len();
+                let updraft = b.kind == 4
+                    && spillway::lifts()
+                        .iter()
+                        .any(|l| l.plate[0] == x && l.plate[1] == y + 10.);
                 if h > 4. {
                     if area < 2 || b.kind == 4 || i % 4 == 1 {
                         for j in 0..5 {
@@ -705,9 +711,9 @@ impl Scenery {
                             };
                             let t = rand();
                             let k = (0.84 + rand() * 0.83).min(0.43 * across);
-                            if b.kind == 4 && face == 0 {
-                                // This face is behind a spillway. Plant its
-                                // dry banks separately around the outlets.
+                            if b.kind == 4 && (face == 0 || (updraft && face == 2)) {
+                                // The water runs down the front. On working
+                                // dams the pressure lines own the dry face.
                                 continue;
                             }
                             // The seven root centres span 1.38 local units.
@@ -743,7 +749,7 @@ impl Scenery {
                     // Spillway gates and their paired basalt fans already
                     // own their shelves. Draw the usual random sizes before
                     // filtering so an edit here cannot reshuffle the valley.
-                    let occupied = bearing || sanctuary(b);
+                    let occupied = bearing || sanctuary(b) || updraft;
                     let u = x + side * b.hx * 0.31;
                     if area == 1 && i % 3 == 1 {
                         let k = 0.78 + rand() * 0.65;
@@ -836,6 +842,7 @@ impl Scenery {
                     let angle = rand() * 6.;
                     if !bearing
                         && !sanctuary(b)
+                        && (!updraft || (u - x).abs() > 2.6)
                         && self.0[details..].iter().all(|d| {
                             let (id, [a, b, _], scale, _) = d.item.placement();
                             let r = match id {
@@ -1263,9 +1270,37 @@ impl Scenery {
         }
     }
 
+    // art/updraft.py seats the intake four metres behind the plate. Fit
+    // whole sections of pipe between the couplings on each dam, allowing
+    // the last pipe to run two centimetres into the return bend.
+    fn pressure_lift(&mut self, lift: spillway::Lift) {
+        const REACH: f32 = 168.;
+        let [x, y, z] = lift.plate;
+        let wall = y - 4.;
+        self.put(TURBINE, lift.plate, [1.; 3], 0., REACH);
+        self.put(TURBINE + 1, [x, wall, z], [1.; 3], 0., REACH);
+        let run = lift.lip - z - 4. - 1.97;
+        let sections = (run / 4.).round().max(1.) as usize;
+        let stride = run / sections as f32;
+        for i in 0..sections {
+            self.put(
+                TURBINE + 2,
+                [x, wall, z + 4. + stride * i as f32],
+                [1., 1., stride * 0.25],
+                0.,
+                REACH,
+            );
+        }
+        self.put(TURBINE + 3, [x, wall, lift.lip], [1.; 3], 0., REACH);
+    }
+
     fn launch_plates(&mut self) {
         let feet = contact_points(15);
         for &[x, y, z] in pads() {
+            if let Some(&lift) = spillway::lifts().iter().find(|l| l.plate == [x, y, z]) {
+                self.pressure_lift(lift);
+                continue;
+            }
             let [gx, gy] = gradient(x, y, 1.75);
             // Preserve the luminous ring at z+0.12. Extend the 20 cm base
             // only where the supporting plane falls away underneath it.
