@@ -9,6 +9,7 @@ mod occlusion;
 mod reactions;
 mod rig;
 mod signs;
+mod visibility;
 use crate::{Scene, State};
 use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
@@ -758,6 +759,9 @@ impl Ink {
             if !visible(i, r) {
                 continue;
             }
+            if matches!(d.id, 118..=121) && !visibility::crossing(i, &visible) {
+                continue;
+            }
             // Keep local contact shadows and beams with moving endpoints.
             if dist > 66. * 66.
                 && !matches!(d.id, 24 | 30 | 31 | 35 | 42..=47 | 55 | 80 | 88 | 90..=95 | 118..=121)
@@ -845,11 +849,23 @@ impl Ink {
             // occupy the prefix so distant scenery pays for paint only. Keep
             // the full enemy and Court strokes through the cinematics.
             if (90..=93).contains(&id) {
+                // Keep the original roots for contact shadows even when the
+                // canopy is off camera or an entire building stands in front.
+                let crown = |t: &&Item| {
+                    let (centre, radius) = visibility::canopy(**t);
+                    visible(centre, radius)
+                        && !self.screens.hidden(
+                            centre.0[0] - p.x,
+                            centre.0[1] - p.y,
+                            centre.0[2] - eye,
+                            radius,
+                        )
+                };
                 let near = |t: &&Item| (t.0[0] - p.x).powi(2) + (t.0[1] - p.y).powi(2) < 82. * 82.;
-                items.extend(bucket.iter().filter(near));
+                items.extend(bucket.iter().filter(near).filter(crown));
                 let split = items.len();
                 coverage::draw(batches, masks, &art.props, id, items, start, start);
-                items.extend(bucket.iter().filter(|t| !near(t)));
+                items.extend(bucket.iter().filter(|t| !near(t)).filter(crown));
                 coverage::draw(
                     batches,
                     masks,
