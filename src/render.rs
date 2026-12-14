@@ -850,7 +850,7 @@ impl Ink {
             sorted[id].retain(|t| visible(*t, landscape::radius(id, t.placement().2)));
         }
         if !court {
-            crate::meadow::fill(&p, s.prefs.detail, sorted);
+            crate::meadow::fill(&p, s.prefs.detail, foliage, sorted);
             let time = (s.time as f32 + fall::elapsed(&s)) / 60.;
             landscape::swifts::fill(&s, time, &mut sorted[landscape::SWIFT], &visible);
         }

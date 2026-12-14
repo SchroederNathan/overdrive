@@ -387,9 +387,13 @@ fn ramp(t: f32) -> f32 {
     t * t * (3. - 2. * t)
 }
 
-fn visit([x, y, z]: [f32; 3], detail: u8, mut put: impl FnMut(Plant, f32)) -> usize {
+fn visit([x, y, z]: [f32; 3], detail: u8, foliage: f32, mut put: impl FnMut(Plant, f32)) -> usize {
     let mut misses = 0;
     let [flowers, field, trees] = DISTANCES[detail as usize];
+    // Individual blades resolve over a shorter distance at a lower pixel
+    // count. Only move the overlap with the carpet. Keeping the same tile
+    // window preserves flowers, grapples and the warm cache on every step.
+    let grass = flowers * (0.25 + 0.75 * foliage);
     WINDOWS.with_borrow_mut(|windows| {
         for (layer, (side, reach)) in [(6., flowers), (6., field), (12., trees)]
             .into_iter()
@@ -418,7 +422,7 @@ fn visit([x, y, z]: [f32; 3], detail: u8, mut put: impl FnMut(Plant, f32)) -> us
                         let (dx, dy, dz) = (x - u, y - v, (z - w) * 0.54);
                         let d2 = dx * dx + dy * dy + dz * dz;
                         let end = match plant.id {
-                            GRASS => flowers * 0.78,
+                            GRASS => grass * 0.78,
                             FLOWERS | FERN => flowers,
                             SHRUB | STONE => field * 0.87,
                             TREE => trees,
@@ -432,7 +436,7 @@ fn visit([x, y, z]: [f32; 3], detail: u8, mut put: impl FnMut(Plant, f32)) -> us
                         // The carpet overlaps the individual blades, with neither
                         // mesh stretching or receding as the camera moves past.
                         if plant.id == FIELD {
-                            coverage *= ramp((d - flowers * 0.42) / (flowers * 0.25));
+                            coverage *= ramp((d - grass * 0.42) / (grass * 0.25));
                         }
                         if plant.id == TREE {
                             coverage *= ramp((d - 0.45) / 1.2);
@@ -448,8 +452,8 @@ fn visit([x, y, z]: [f32; 3], detail: u8, mut put: impl FnMut(Plant, f32)) -> us
     misses
 }
 
-pub(crate) fn fill(p: &Motion, detail: u8, sorted: &mut [Vec<Item>]) {
-    visit([p.x, p.y, p.z], detail, |f, alpha| {
+pub(crate) fn fill(p: &Motion, detail: u8, foliage: f32, sorted: &mut [Vec<Item>]) {
+    visit([p.x, p.y, p.z], detail, foliage, |f, alpha| {
         let id = f.mesh();
         sorted[id].push(
             Item::place(id, f.at, f.size, f.yaw, f.style)
@@ -465,8 +469,35 @@ mod tests {
 
     fn plants(x: f32, y: f32) -> Vec<Plant> {
         let mut out = Vec::new();
-        visit([x, y, world::ground(x, y)], 1, |p, _| out.push(p));
+        visit([x, y, world::ground(x, y)], 1, 1., |p, _| out.push(p));
         out
+    }
+
+    #[test]
+    fn lower_resolution_brings_the_carpet_closer_without_moving_the_plants() {
+        let at = [0., 0., world::ground(0., 0.)];
+        let field = |scale| {
+            let mut items: [Vec<_>; 3] = Default::default();
+            let misses = visit(at, 1, scale, |p, alpha| {
+                let i = match p.id {
+                    GRASS => 0,
+                    FIELD => 1,
+                    _ => 2,
+                };
+                items[i].push((p, alpha));
+            });
+            (items, misses)
+        };
+        let (full, _) = field(1.);
+        let (low, misses) = field(0.55);
+        assert_eq!(misses, 0, "a scale change evicted the warm tiles");
+        assert!(low[0].len() * 3 < full[0].len() * 2);
+        assert!(low[1].len() > full[1].len());
+        assert_eq!(low[2], full[2]);
+        for (p, alpha) in &low[0] {
+            assert!(full[0].iter().any(|(other, a)| other == p && alpha <= a));
+        }
+        assert_eq!(field(1.), (full, 0));
     }
 
     #[test]
@@ -478,7 +509,7 @@ mod tests {
             body.x = x;
             body.y = y;
             body.z = world::ground(x, y);
-            fill(&body, 1, &mut sorted);
+            fill(&body, 1, 1., &mut sorted);
             for (i, counts) in sorted[90..96].iter().enumerate() {
                 seen[i] |= !counts.is_empty();
             }
@@ -558,7 +589,7 @@ mod tests {
     fn warm_views_rebuild_no_tiles_and_teleports_preserve_the_field() {
         let start = plants(0., 0.);
         assert!(!start.is_empty());
-        assert_eq!(visit([0.; 3], 1, |_, _| {}), 0);
+        assert_eq!(visit([0.; 3], 1, 1., |_, _| {}), 0);
         let mut peak = 0;
         for y in (-129..860).step_by(53) {
             for x in (-481..500).step_by(69) {
@@ -566,6 +597,7 @@ mod tests {
                 visit(
                     [x as f32, y as f32, world::ground(x as f32, y as f32)],
                     2,
+                    1.,
                     |_, _| count += 1,
                 );
                 peak = peak.max(count);
