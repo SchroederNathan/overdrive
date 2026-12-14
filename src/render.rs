@@ -6,6 +6,7 @@ mod fall;
 mod occlusion;
 mod reactions;
 mod rig;
+mod signs;
 use crate::{Scene, State};
 use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
@@ -328,14 +329,7 @@ impl Producer for Ink {
         r.frame_buffer(1, (HEADER + PALETTE) as u64, Stages::VertexFragment);
         r.frame_buffer(2, (SLOTS * 48) as u64, Stages::Vertex);
         r.frame_buffer(15, cast::BUDGET, Stages::Vertex);
-        r.texture(
-            3,
-            [768, 336],
-            FONT[96..]
-                .iter()
-                .flat_map(|v| [255, 255, 255, *v])
-                .collect(),
-        );
+        r.texture(3, [768, 336], signs::atlas());
         r.sampler(5, Filter::Linear);
         let lamp_side = landscape::lamps::SIDE as u32;
         r.texture(
