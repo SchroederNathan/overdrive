@@ -471,9 +471,9 @@ impl Producer for Ink {
         self.art = Some(Art {
             sky: Batch::new(sky, screen).keys(0..1),
             ground: Batch::new(solid, field).keys(0..1),
-            props: kit.iter().map(|&g| Batch::new(field_color, g)).collect(),
-            rims: kit.iter().map(|&g| Batch::new(field_ink, g)).collect(),
-            shade: Batch::new(shade, kit[30]),
+            props: kit.iter().map(|g| g.batch(field_color)).collect(),
+            rims: kit.iter().map(|g| g.batch(field_ink)).collect(),
+            shade: kit[30].batch(shade),
             arms: held(arms, ink, solid),
             arsenal: arsenal
                 .enumerate()

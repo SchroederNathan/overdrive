@@ -6,6 +6,7 @@ use crate::{
 use exact_game_core::math::{atan2, sin_cos, Vec3};
 use exact_game_render_core::{GeometryId, Registrar};
 
+mod detail;
 mod districts;
 pub(crate) mod lamps;
 pub(crate) mod light;
@@ -77,55 +78,7 @@ fn sheet_ink_skips_the_diagonal() {
     );
 }
 
-pub fn kit(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let mut kit = models(r, field_parts(), false);
-    assert!(
-        kit.len() == DISTANT_WALL,
-        "incomplete field kit; fix: bake the full Blender library"
-    );
-    // Keep the painted corners and coping at range. The corrugations
-    // between them become subpixel lines long before the building fades.
-    for (offset, (source, faces)) in field_parts().skip(19).take(2).enumerate() {
-        let stripped = shell(faces, offset);
-        kit.extend(models(
-            r,
-            [(source, stripped.as_slice())].into_iter(),
-            false,
-        ));
-    }
-    for (source, faces) in field_parts().skip(WARD).take(FRONTAGES) {
-        let hull: Vec<_> = faces
-            .chunks_exact(10)
-            .filter(|f| f[9] != 1)
-            .flatten()
-            .copied()
-            .collect();
-        let (vertices, indices) = model_data(source, &hull, WARD, false);
-        kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
-    }
-    for (i, (source, faces)) in field_parts().skip(90).take(4).enumerate() {
-        let crown: Vec<_> = faces
-            .chunks_exact(10)
-            .filter(|f| f[9] < 2)
-            .flatten()
-            .copied()
-            .collect();
-        let (vertices, indices) = model_data(source, &crown, 90 + i, false);
-        kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
-    }
-    // The flag and cups move at all ranges. The windlass, gauge and
-    // fasteners sit on the opaque body and can drop away independently.
-    let (source, faces) = field_parts().nth(59).unwrap();
-    let signal: Vec<_> = faces
-        .chunks_exact(10)
-        .filter(|f| f[9] < 3)
-        .flatten()
-        .copied()
-        .collect();
-    let (vertices, indices) = model_data(source, &signal, 59, false);
-    kit.push(r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices)));
-    kit
-}
+pub(crate) use detail::kit;
 
 pub(crate) const WARD: usize = PUNT + 1;
 pub(crate) const FRONTAGES: usize = 16;
@@ -138,27 +91,14 @@ pub(crate) const DISTANT_WARD: usize = DISTANT_WALL + 2;
 pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
 
-fn shell(faces: &[u8], offset: usize) -> Vec<u8> {
-    let paint = [[0x84, 0x96, 0x9c], [0xe2, 0x65, 0x2f]][offset];
-    faces
-        .chunks_exact(10)
-        .filter(|face| face[6..9] != paint)
-        .flatten()
-        .copied()
-        .collect()
-}
-
-#[test]
-fn distant_walls_keep_their_frame_and_drop_their_ribs() {
-    for (i, (_, faces)) in field_parts().skip(19).take(2).enumerate() {
-        let simple = shell(faces, i);
-        assert_eq!(&simple[..28 * 10], &faces[..28 * 10]);
-        assert!(simple.len() * 2 < faces.len() && simple.len() > 28 * 10);
-    }
-}
-
 pub fn arsenal(r: &mut Registrar<'_>) -> Vec<GeometryId> {
-    let kit = models(r, parts(include_bytes!("../assets/arsenal.bin")), true);
+    let kit: Vec<_> = parts(include_bytes!("../assets/arsenal.bin"))
+        .enumerate()
+        .map(|(id, (source, faces))| {
+            let (vertices, indices) = model_data(source, faces, id, true);
+            r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices))
+        })
+        .collect();
     assert_eq!(kit.len(), 7, "incomplete arsenal; fix: bake art/arsenal.py");
     kit
 }
@@ -192,19 +132,6 @@ pub(crate) fn field_parts() -> impl Iterator<Item = (&'static [u8], &'static [u8
         .chain(parts(include_bytes!("../assets/updraft.bin")))
         .chain(parts(include_bytes!("../assets/headgates.bin")))
         .chain(parts(include_bytes!("../assets/sluices.bin")))
-}
-
-fn models<'a>(
-    r: &mut Registrar<'_>,
-    data: impl Iterator<Item = (&'a [u8], &'a [u8])>,
-    held: bool,
-) -> Vec<GeometryId> {
-    data.enumerate()
-        .map(|(id, (source, faces))| {
-            let (vertices, indices) = model_data(source, faces, id, held);
-            r.geometry(&crate::render::KIT_LAYOUT, vertices, Some(indices))
-        })
-        .collect()
 }
 
 // Store world and alternate rig meshes in 24 bytes per corner. The source
