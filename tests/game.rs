@@ -72,6 +72,35 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
+        "the pressure lift turns the dead end at Storm Port into an airborne crossing",
+        |_| {
+            use rogue_shooter_exact::{
+                motion::{Control, Motion},
+                world::floor,
+            };
+            let mut p = Motion::default();
+            p.x = 264.;
+            p.y = 361.;
+            p.z = floor(p.x, p.y);
+            let crest = floor(264., 346.);
+            let mut over = false;
+            for tick in 1..=180 {
+                p.step(Control {
+                    tick,
+                    yaw: PI,
+                    forward: 1.,
+                    tactical: true,
+                    ..Control::default()
+                });
+                over |= p.y < 351. && p.z > crest + 2. && !p.grounded;
+            }
+            ConditionValue::new(
+                over,
+                format!("reached {:.2}, {:.2} against a lip at {crest}", p.y, p.z),
+            )
+        },
+    )))
+    .expect(Expect::world(Condition::new(
         "the western road crosses the hillside with both shoulders underfoot",
         |_| {
             use rogue_shooter_exact::world::ground;

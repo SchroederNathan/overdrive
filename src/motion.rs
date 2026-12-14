@@ -54,6 +54,8 @@ pub struct Motion {
     slide_cooldown: u8,
     slide_buffer: u8,
     pad_latched: bool,
+    // A lift redirects forward momentum upwards until the lip is clear.
+    updraft: Option<u8>,
     jump_buffer: u8,
     coyote: u8,
     spent_jump: bool,
@@ -92,6 +94,7 @@ impl Default for Motion {
             slide_cooldown: 0,
             slide_buffer: 0,
             pad_latched: false,
+            updraft: None,
             jump_buffer: 0,
             coyote: 0,
             spent_jump: false,
@@ -120,6 +123,9 @@ impl Motion {
         self.dodge_cooldown > 33
     }
     pub fn mode(&self) -> &'static str {
+        if self.updraft.is_some() {
+            return "UPDRAFT";
+        }
         if self.mantle > 0 {
             return "MANTLE";
         }
@@ -193,8 +199,20 @@ impl Motion {
             self.short_hop = false;
         }
         self.hook(control, forward, &mut v);
+        if let Some(site) = self.updraft {
+            let lift = world::spillway::lifts()[site as usize];
+            if self.vz <= 0.
+                || self.z >= lift.lip
+                || self.tether.is_some()
+                || control.dodge
+                || (self.x - lift.plate[0]).abs() > 3.8
+                || self.y > lift.plate[1] + 2.25
+            {
+                self.updraft = None;
+            }
+        }
         self.wall = Vec2::ZERO;
-        if !self.grounded && self.tether.is_none() && !self.dodging() {
+        if !self.grounded && self.tether.is_none() && self.updraft.is_none() && !self.dodging() {
             self.find_wall(control, forward, wish, v);
             if self.mantle > 0 {
                 self.camera(right);
@@ -424,7 +442,12 @@ impl Motion {
             -(Vec2::new(self.vx, self.vy).dot(right) * 0.003).clamp(-0.07, 0.07)
         };
         self.roll += (lean - self.roll) * 0.16;
-        let widen = ((self.speed() - 5.6) * 0.012).clamp(0.0, 0.20);
+        let rush = if self.updraft.is_some() {
+            self.vz * 0.004
+        } else {
+            0.
+        };
+        let widen = ((self.speed() - 5.6) * 0.012 + rush).clamp(0.0, 0.20);
         self.fov += (widen - self.fov) * 0.12;
     }
 
@@ -502,7 +525,14 @@ impl Motion {
                 x = clip_axis(self.x, x, b.x, b.hx + RADIUS);
             }
         }
-        let mut y = (self.y + self.vy * DT).clamp(-140.0, 860.0);
+        // An updraft bends the flight path around the lip. Keep full
+        // lateral control and carry the incoming velocity over the crest.
+        let mut dy = self.vy * DT;
+        if let Some(site) = self.updraft {
+            let wall = world::spillway::lifts()[site as usize].plate[1] - 4.;
+            dy = dy.max(-0.095 * (self.y - wall - 2.25).max(0.));
+        }
+        let mut y = (self.y + dy).clamp(-140.0, 860.0);
         for b in world::nearby(x, y, RADIUS) {
             if b.top > high && (x - b.x).abs() < b.hx + RADIUS - 0.0001 {
                 y = clip_axis(self.y, y, b.y, b.hy + RADIUS);
@@ -511,7 +541,7 @@ impl Motion {
         if x != self.x + self.vx * DT {
             self.vx = 0.0;
         }
-        if y != self.y + self.vy * DT {
+        if y != self.y + dy {
             self.vy = 0.0;
         }
         self.x = x;
@@ -542,15 +572,29 @@ impl Motion {
         // Trigger on contact. Standing still after landing on the same
         // plate must not launch the player into an endless series of jumps.
         if self.grounded || self.pad_latched {
-            let over_pad = world::pads().iter().any(|&[px, py, pz]| {
+            let plate = world::pads().iter().copied().find(|&[px, py, pz]| {
                 let dx = px - x;
                 let dy = py - y;
                 dx * dx + dy * dy <= 1.35 * 1.35 && (pz - floor).abs() < 0.55
             });
-            if self.grounded && over_pad && !self.pad_latched {
-                self.launch(23.5, false);
+            if self.grounded {
+                self.updraft = None;
+                if let Some(point) = plate.filter(|_| !self.pad_latched) {
+                    let speed = if let Some((site, lift)) = world::spillway::lifts()
+                        .iter()
+                        .enumerate()
+                        .find(|(_, lift)| lift.plate == point)
+                    {
+                        self.updraft = Some(site as u8);
+                        // Account for the first gravity tick before integration.
+                        exact_game_core::math::sqrt(52. * (lift.lip + 5.8 - self.z)) + 13. * DT
+                    } else {
+                        23.5
+                    };
+                    self.launch(speed, false);
+                }
             }
-            self.pad_latched = over_pad;
+            self.pad_latched = plate.is_some();
         }
         self.wet = world::water(x, y).is_some_and(|water| water > self.z + 0.05);
         if self.wet {
@@ -1049,12 +1093,100 @@ mod tests {
     }
 
     #[test]
+    fn lift_routes_carry_momentum_over_each_headwall_and_survive_a_restore() {
+        for site in [0, 1, 3, 4, 5, 7, 9, 10, 11, 12, 13, 14] {
+            let [x, y] = world::FALLS[site];
+            let lip = world::floor(x, y + 6.);
+            for (dx, speed) in [(-1., 5.6), (0., 9.6), (1., 13.2), (0., 19.)] {
+                let mut p = at(x + dx, y + 19.5);
+                p.vy = -speed;
+                let mut twin = p;
+                let mut entry = None;
+                let mut above = false;
+                let mut high = p.z;
+                for tick in 1..=165 {
+                    let input = Control {
+                        tick,
+                        yaw: PI,
+                        forward: 1.,
+                        sprint: speed >= 9.,
+                        tactical: speed >= 13.,
+                        ..Control::default()
+                    };
+                    p.step(input);
+                    twin.step(input);
+                    assert_eq!(p, twin, "pressure route {site}, frame {tick}");
+                    if entry.is_none() && p.vz > 23.5 {
+                        // Ordinary ground friction still applies before
+                        // contact. Preserve the speed at the turbine.
+                        assert!(p.vy < -speed * 0.88);
+                        entry = Some(p.vy);
+                        twin = data::decode(&data::encode(&p)).unwrap();
+                    }
+                    high = high.max(p.z);
+                    if entry.is_some() && p.z < lip && p.vz > 0. {
+                        assert!(p.y > y + 13.9, "pushed into wall at {site}, {tick}");
+                    }
+                    if p.y < y + 11. && p.z > lip + 1. && !above {
+                        assert!(p.vy <= entry.unwrap() + 0.01, "lost speed {site}, {}", p.vy);
+                        above = true;
+                    }
+                    if entry.is_some() && p.grounded {
+                        break;
+                    }
+                }
+                assert!(
+                    entry.is_some() && above && (4.8..6.8).contains(&(high - lip)),
+                    "site {site}, speed {speed}, peak {high}, lip {lip}, at {},{}",
+                    p.x,
+                    p.y
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn updrafts_yield_to_grappling_steering_and_air_dodges() {
+        for lift in world::spillway::lifts() {
+            let [x, y, _] = lift.plate;
+            let mut p = at(x, y);
+            advance(&mut p, Control::default(), 5);
+            assert_eq!(p.mode(), "UPDRAFT");
+            let mut swing = p;
+            swing.step(Control {
+                grapple: true,
+                yaw: PI,
+                pitch: 0.39,
+                ..Control::default()
+            });
+            assert_eq!(swing.mode(), "GRAPPLE", "cannot hook from {x},{y}");
+            assert!(swing.updraft.is_none());
+            let mut dash = p;
+            dash.step(Control {
+                dodge: true,
+                side: 1.,
+                ..Control::default()
+            });
+            assert!(dash.vx > 18. && dash.vz > 0. && dash.updraft.is_none());
+            let turn = Control {
+                side: -1.,
+                sprint: true,
+                ..Control::default()
+            };
+            advance(&mut p, turn, 45);
+            assert!(p.x < x - 3.9 && p.vx < -8. && p.updraft.is_none());
+        }
+    }
+
+    #[test]
     fn every_pad_launches_once_then_rearms_after_walking_off() {
         for &[x, y, z] in world::pads() {
             let mut p = at(x, y);
             p.step(Control::default());
             assert!(p.vz > 20.0, "inert plate at {x}, {y}");
-            advance(&mut p, Control::default(), 125);
+            let air_ticks = (p.vz * 120. / 26.).ceil() as usize;
+            assert!(air_ticks < 270);
+            advance(&mut p, Control::default(), air_ticks + 16);
             assert!(
                 p.grounded && (p.z - z).abs() < 0.01,
                 "repeated launch at {x}, {y}"

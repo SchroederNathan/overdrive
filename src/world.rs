@@ -6,6 +6,7 @@ use std::sync::OnceLock;
 mod grips;
 pub(crate) use grips::{roll as airship_roll, Riding};
 mod roadbed;
+pub(crate) mod spillway;
 mod routes;
 pub(crate) mod wards;
 pub(crate) use routes::landing;
@@ -270,6 +271,7 @@ fn heights() -> &'static [f32] {
             })
             .collect();
         roadbed::grade(&mut grid);
+        spillway::grade(&mut grid);
         wards::grade(&mut grid);
         grid
     })
@@ -615,6 +617,7 @@ pub fn pads() -> &'static [[f32; 3]] {
                 points.push(p);
             }
         }
+        points.extend(spillway::lifts().iter().map(|lift| lift.plate));
         points
     })
 }
