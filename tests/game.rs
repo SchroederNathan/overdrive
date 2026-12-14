@@ -72,7 +72,7 @@ pub fn drive() -> Scenario {
         },
     )))
     .expect(Expect::world(Condition::new(
-        "the pressure lift turns the dead end at Storm Port into an airborne crossing",
+        "the Storm Port pressure lift crosses the bell once on ascent",
         |_| {
             use rogue_shooter_exact::{
                 motion::{Control, Motion},
@@ -84,6 +84,7 @@ pub fn drive() -> Scenario {
             p.z = floor(p.x, p.y);
             let crest = floor(264., 346.);
             let mut over = false;
+            let mut bells = 0;
             for tick in 1..=180 {
                 p.step(Control {
                     tick,
@@ -93,10 +94,14 @@ pub fn drive() -> Scenario {
                     ..Control::default()
                 });
                 over |= p.y < 351. && p.z > crest + 2. && !p.grounded;
+                bells += u32::from(p.mode() == "UPDRAFT" && p.z >= crest);
             }
             ConditionValue::new(
-                over,
-                format!("reached {:.2}, {:.2} against a lip at {crest}", p.y, p.z),
+                over && bells == 1,
+                format!(
+                    "reached {:.2}, {:.2} against a lip at {crest} with {bells} bell crossings",
+                    p.y, p.z
+                ),
             )
         },
     )))

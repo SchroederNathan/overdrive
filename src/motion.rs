@@ -122,6 +122,12 @@ impl Motion {
     pub fn dodging(&self) -> bool {
         self.dodge_cooldown > 33
     }
+    /// Contact with the lip lasts one step. The next input releases the
+    /// lift, and an interrupted launch never reaches this state.
+    pub(crate) fn at_crest(&self) -> bool {
+        self.updraft
+            .is_some_and(|site| self.z >= world::spillway::lifts()[site as usize].lip)
+    }
     pub fn mode(&self) -> &'static str {
         if self.updraft.is_some() {
             return "UPDRAFT";

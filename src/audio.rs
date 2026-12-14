@@ -27,7 +27,7 @@ fn sample(wav: &[u8]) -> Source {
             && &wav[36..40] == b"data"
             && wav[40..44] == ((wav.len() - 44) as u32).to_le_bytes()
             && wav.len().is_multiple_of(2),
-        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py and uv run sound/encounters.py"
+        "Expected 12 or 48 kHz mono 16-bit PCM. fix: run uv run sound/synthesize.py, uv run sound/arsenal.py, uv run sound/encounters.py and uv run sound/updraft.py"
     );
     let (frames, _) = wav[44..].as_chunks::<2>();
     // Reserve 2 dB for the music when several effects land on the same beat.
@@ -102,6 +102,8 @@ pub fn sounds() -> Audio {
         .sound(HIT, sample(include_bytes!("../sound/hit.wav")))
         .sound("fall", sample(include_bytes!("../sound/fall.wav")))
         .sound("blackout", sample(include_bytes!("../sound/blackout.wav")))
+        .sound("updraft", sample(include_bytes!("../sound/updraft.wav")))
+        .sound("bell", sample(include_bytes!("../sound/bell.wav")))
         .sound(AMBIENT, sample(include_bytes!("../sound/ambient.wav")));
     for (name, bytes) in CUES.into_iter().chain(TITANS) {
         bank = bank.sound(name, sample(bytes));
@@ -131,6 +133,9 @@ pub fn tick(w: &mut World, shot: bool, hit: bool, previous: u32, s: &crate::Stat
         play(w, SoundId::named(HIT));
     }
     arsenal::contacts(w, previous, s);
+    if s.body.at_crest() {
+        play(w, SoundId::named("bell"));
+    }
     if let Some((name, speed)) = s.horde.titan_cue() {
         play(w, SoundId::named(name)).pitch(Pitch::new(speed));
     }
@@ -191,6 +196,7 @@ pub fn events(w: &mut World, code: u32, mode: &str) {
             continue;
         }
         let (sound, gain, rate) = match (name, mode) {
+            ("jump", "UPDRAFT") => ("updraft", 1.0, 1.0 + 0.38 * variation),
             ("step", "WADE") => ("splash", 0.61, 1.26 + variation),
             ("step", "WALK") => (name, 0.67, 0.94 + variation),
             ("step", "WALL RUN" | "TAC SPRINT") => (name, 1.0, 1.10 + variation),
@@ -276,6 +282,72 @@ mod tests {
             "clipped mask {flags}"
         );
         audio
+    }
+
+    #[test]
+    fn a_pressure_launch_sounds_the_valve_and_one_bell_at_the_actual_lip() {
+        struct Ride;
+        impl Game for Ride {
+            type Args = crate::Args;
+            fn registration() -> Registration {
+                crate::TheGame::registration()
+            }
+            fn setup(w: &mut World, args: &crate::Args) {
+                let mut s = crate::State::default();
+                let [x, y, z] = crate::world::spillway::lifts()[args.entry as usize].plate;
+                (s.body.x, s.body.y, s.body.z) = (x, y, z);
+                s.wait = 300;
+                w.insert_resource(s);
+            }
+            fn tick(w: &mut World, i: &Input, args: &crate::Args) {
+                crate::TheGame::tick(w, i, args);
+            }
+            fn present(_: &Read, _: &mut Present, _: &Settings) {}
+        }
+        let bank = sounds();
+        for (site, lift) in crate::world::spillway::lifts().iter().enumerate() {
+            let mut sim = Sim::new::<Ride>(
+                crate::Args {
+                    entry: site as u32,
+                    paused: false,
+                },
+                1,
+                Identity::default(),
+            )
+            .unwrap();
+            let mut delivery = Delivery::new(sim.lifetime());
+            let from = sim.tick();
+            let mut crest = None;
+            for i in 0..158 {
+                sim.step(1);
+                let p = sim.world().resource::<crate::State>().body;
+                if p.z >= lift.lip {
+                    crest.get_or_insert(i * 800);
+                }
+            }
+            let cues = sim.deliver(&mut delivery, Policy::Live).unwrap();
+            let mut stream = Stream::begin(1, from, 48000, 60);
+            let mut mixer = Mixer::new(48000, &bank);
+            mixer
+                .push(&stream.batch(Commands::from_delivery(&cues)))
+                .unwrap();
+            let mut mix = Rendered::default();
+            mixer.render(from..sim.tick(), 60, &mut mix).unwrap();
+            assert!(mix.dropped.is_empty() && mix.master().iter().all(|l| l.clipped == 0));
+            let onsets = |name| {
+                mix.sounds
+                    .iter()
+                    .filter_map(|s| (s.sound == SoundId::named(name)).then_some(s.onset))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(onsets("updraft"), [0], "no valve at dam {site}");
+            assert_eq!(
+                onsets("bell"),
+                [crest.unwrap()],
+                "incorrect bell at dam {site}"
+            );
+            assert!(onsets("jump").is_empty());
+        }
     }
 
     #[test]
