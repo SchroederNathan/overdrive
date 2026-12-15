@@ -293,6 +293,84 @@
     #runKeys { bottom: 11%; }
     #stick { left: 21%; top: 70%; }
   }
+  #modes { display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:center; }
+  #duo {
+    display:flex; align-items:center; justify-content:center; gap:.4em; min-width:7.5em;
+    background:linear-gradient(172deg,#aafaf9 38%,#52ddd9 39% 84%,#259ca9 85%);
+  }
+  #duo:not(:disabled):is(:hover,:focus-visible) { background:#c4ffff; }
+  #duo svg { width:1.24em; height:1em; margin:0; }
+  #lobby {
+    --sea:#72eeec;
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:min(92vw,610px); max-height:93%; overflow:auto; padding:clamp(16px,3.6vh,34px);
+    background:linear-gradient(135deg,#20334c,#101a2b 38%,#0c1421);
+    border:4px solid #080f19; box-shadow:6px 6px var(--gold),0 24px 64px #03091099;
+    text-align:left; cursor:default; touch-action:pan-y;
+  }
+  #lobby header,#lobby footer,#inviteRow,#duoCards { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+  #lobby h2 { font:italic 900 clamp(25px,4.4vh,42px)/1 var(--face);margin:0;text-transform:uppercase; }
+  #private { padding:4px 9px; border:1px solid #8fa6ba80; letter-spacing:.1em; font:800 11px system-ui; color:#b6c6dc; }
+  #duoCards { margin:clamp(13px,2.5vh,24px) 0 0;align-items:stretch; }
+  .courier {
+    --team:var(--gold);
+    position:relative; width:50%; height:clamp(106px,21vh,175px);overflow:hidden;
+    background:radial-gradient(#07182740 1.4px,transparent 1.6px) 0 0/6px 6px,
+      linear-gradient(-18deg,#10182200 54%,#ffffff46 54%),var(--team);
+    border:2px solid #070f1a; border-bottom:4px solid var(--team);
+  }
+  #tide { --team:var(--sea); }
+  .courier::before {
+    content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); aspect-ratio:240/216;
+    height:106%; background:url('/web/couriers.webp') left bottom / 200% 100% no-repeat;
+  }
+  #tide::before { background-position:right bottom; }
+  .courier[data-waiting=true] { filter:saturate(.4); }
+  .courier[data-waiting=true]::before { opacity:.56; }
+  .courier strong {
+    position:absolute; bottom:0; left:0; right:0; padding:.32em .5em;
+    background:linear-gradient(165deg,transparent 14%,#101822ec 15%);
+    font:italic 900 clamp(16px,3vh,24px)/1.12 var(--face); text-transform:uppercase;
+    text-shadow:1px 2px #08101b;
+  }
+  .courier small {
+    position:absolute; top:8px; left:8px; background:#101822; color:var(--team);
+    padding:3px 7px; font-size:11px; letter-spacing:.12em; font-weight:900;
+  }
+  .courier em {font:800 clamp(10px,1.7vh,13px) system-ui; color:var(--team);float:right;margin-top:.3em;}
+  #matchText { color:#ffffed; font-size:clamp(15px,2.2vh,19px); margin:1.1em 0 .6em; }
+  #inviteRow {gap:0;}
+  #inviteLink {
+    user-select:text; -webkit-user-select:text; font:600 14px ui-monospace,monospace; background:#08111d;
+    border:1px solid #58728a; border-right:none; padding:0 13px; color:#c3d9eb; height:42px; min-width:0; flex:1;
+  }
+  #copyLink { color:#08111d; background:var(--sea); padding:0 16px; height:42px; font-weight:900; }
+  #copyLink:hover {background:#c3ffff;}
+  #duoTips { font-size:clamp(12px,1.9vh,15px); color:#b8ccdf; margin:1em 0 1.5em; line-height:1.5; }
+  #lobby footer { border-top:1px solid #516077; padding-top:16px; flex-wrap:wrap; }
+  #lobby footer button:not(.primary), #duoKeys {padding:8px 4px; font-weight:800;}
+  #lobby footer button:hover:not(.primary), #duoKeys {color:var(--sea);}
+  #ready {font-size:clamp(16px,2.65vh,22px);min-width:6em;}
+  #ready:disabled {filter:grayscale(.75);opacity:.7;}
+  #standby {
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) skew(-6deg);
+    background:#0b1422f5; border-bottom:4px solid var(--gold); font-weight:900;
+    font-size:clamp(17px,3vw,28px); padding:18px 36px; width:max-content;max-width:90%;text-align:center;pointer-events:none;
+  }
+  #standby small {display:block;font:650 14px system-ui;color:#8fede8;margin-top:.35em;}
+  @media(max-width:490px) {
+    #modes .primary {min-width:7.4em;padding:.73em .8em;}
+    #duoCards {gap:6px;} .courier strong {font-size:17px;} .courier em {display:block;float:none;}
+    #lobby footer {gap:6px;} #lobby footer button {font-size:13px;} #private {font-size:9px;}
+  }
+  @media(max-height:530px) {
+    #lobby {width:min(94vw,770px);padding:12px 18px;display:grid;grid-template-columns:40% auto;gap:8px 20px;align-items:center;}
+    #lobby header,#lobby footer {grid-column:span 2;}
+    #lobby footer {padding-top:6px;}
+    #duoCards {margin:0;grid-row:2 / span 3;}
+    .courier {height:128px;} .courier em {display:block;float:none;}
+    #matchText,#duoTips {margin:0;} #duoKeys {position:absolute;right:170px;bottom:12px;}
+  }
 </style>
 </head>
 <body>
@@ -319,6 +397,7 @@
     <button id="retry" data-key="Enter" hidden>Retry</button>
   </div>
 </div>
+<div id="standby" role="status" hidden><span id="waitingFor"></span><small>Esc or P to pause</small></div>
 <div id="menu">
   <header id="masthead">
     <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
@@ -354,9 +433,15 @@
     <div id="chapter">ENDLESS ARENA</div>
   </header>
   <main id="start">
+    <div id="modes">
     <button id="play" class="primary" disabled>
       <span>Loading</span><svg viewBox="0 0 22 18" aria-hidden="true"><path fill="currentColor" d="M0 0H6L13 9 6 18H0L7 9ZM9 0H15L22 9 15 18H9L16 9Z"/></svg>
     </button>
+    <button id="duo" class="primary" aria-controls="lobby" disabled>
+      <svg aria-hidden="true" viewBox="0 0 28 22" fill="currentColor"><circle cx="10" cy="6" r="5"/><path d="M1 21v-3c0-8 18-8 18 0v3zM16 3a5 5 0 1 1 1 7q3-3-1-7M19 12q9 0 9 7v2h-6q0-6-3-9"/></svg>
+      Co-op
+    </button>
+    </div>
     <div id="links">
       <button id="help" aria-controls="guide"><span>WASD move &nbsp; · &nbsp; Mouse aim &amp; fire</span>Controls</button>
       <button id="settings" aria-controls="preferences">Settings</button>
@@ -364,6 +449,25 @@
     <p id="status" role="status" hidden></p>
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
+  <section id="lobby" role="dialog" aria-modal="true" aria-labelledby="duoTitle" hidden>
+    <header><h2 id="duoTitle">Basin duo</h2><span id="private">PRIVATE &nbsp; / &nbsp; 2 PLAYERS</span></header>
+    <div id="duoCards">
+      <div class="courier" id="sol"><strong>Sol <em id="state0">HOST</em></strong><small id="you0" hidden>YOU</small></div>
+      <div class="courier" id="tide"><strong>Tide <em id="state1">FRIEND</em></strong><small id="you1" hidden>YOU</small></div>
+    </div>
+    <p id="matchText" role="status">Connecting…</p>
+    <div id="inviteRow" hidden>
+      <input id="inviteLink" type="text" aria-label="Private invitation link" readonly spellcheck="false" autocomplete="off">
+      <button id="copyLink">Copy invite</button>
+    </div>
+    <p id="duoTips">Share rewards and choose your own upgrades. Stay within 3 m of a fallen friend for 1.5 s to revive them. Build and Map keep the fight running.</p>
+    <footer>
+      <button id="leave">Back</button>
+      <button id="duoSettings">Settings</button>
+      <button class="primary" id="ready" disabled>Ready up</button>
+    </footer>
+    <button id="duoKeys" hidden>Use keyboard controls</button>
+  </section>
   <section id="preferences" role="dialog" aria-labelledby="settingsTitle" hidden>
     <header>
       <h2 id="settingsTitle">Settings</h2>
@@ -447,6 +551,7 @@
   </section>
 </div>
 <script type="module">
+import { Party, arrival } from './web/party.mjs';
 import { open } from './host.mjs';
 import { SceneBudget } from './web/quality.mjs';
 const $ = selector => document.querySelector(selector);
@@ -714,6 +819,12 @@ function settings(visible) {
     populate(config);
     $('#preferences').scrollTop = 0;
   }
+  if (!visible && fromLobby) {
+    fromLobby = false;
+    showLobby(true);
+    $('#duoSettings').focus();
+    return;
+  }
   (visible ? $('#fov') : $('#settings')).focus();
 }
 $('#settings').onclick = () => settings(true);
@@ -749,13 +860,123 @@ function guide(visible) {
   (visible ? $('#guide') : $('#help')).focus({ preventScroll: true });
 }
 
+const lobby = $('#lobby'), standby = $('#standby'), ready = $('#ready');
+const ticketKey = 'overslop.room.v1';
+let pendingInvite, fromLobby = false, inRun = false, gotTicket;
+try { gotTicket = window.sessionStorage?.getItem(ticketKey); } catch {}
+const arriving = arrival(location, window.history, gotTicket);
+const notes = {
+  expired: 'This room timed out. Start a new duo.',
+  left: 'Your friend left the run.',
+  busy: 'All rooms are busy. Try again shortly.',
+  unavailable: 'This invite was used or has expired. Ask for a new link.',
+  occupied: 'This seat is already in use.',
+  offline: 'Can’t reach the co-op server. Check your connection or play solo.',
+};
+function showLobby(visible) {
+  lobby.hidden = !visible;
+  $('#start').hidden = $('#masthead').hidden = visible;
+  if (visible) lobby.scrollTop = 0;
+}
+function partyScreen(state) {
+  if (!party.active && !pendingInvite) return;
+  const {slot, connected, status, invite, reason} = state;
+  const present = connected.every(Boolean), joining = status === 'invite';
+  for (let i = 0; i < 2; i++) {
+    $('#you' + i).hidden = i !== slot;
+    $(i ? '#tide' : '#sol').dataset.waiting = String(!connected[i]);
+    $('#state' + i).textContent = !connected[i] ? 'WAITING' : state.ready[i] ? 'READY' : i ? 'FRIEND' : 'HOST';
+  }
+  const other = slot === 1 ? 'Sol' : 'Tide';
+  const message = status === 'ended' ? notes[reason] || 'The room closed. Start a new duo.'
+    : status === 'connecting' ? 'Connecting…'
+    : status === 'reconnecting' ? 'Connection lost. Rejoining…'
+    : joining ? 'A friend invited you to the basin.'
+    : invite ? 'Send this one-use invite to a friend.'
+    : !present ? 'Waiting for ' + other + ' to reconnect…'
+    : party.armed ? (state.playing ? 'Entering the basin…' : 'Waiting for ' + other + '…')
+    : state.ready[1-slot] ? other + ' is ready. Join the fight!'
+    : inRun ? 'Run paused for both players.' : 'Both players are here. Ready up!';
+  $('#matchText').textContent = message;
+  $('#inviteRow').hidden = !invite;
+  $('#inviteLink').value = invite ? location.origin + location.pathname + '#join=' + invite : '';
+  ready.hidden = status === 'ended' || !!invite;
+  ready.disabled = !game || !(joining || (status === 'room' && present && !party.armed));
+  ready.textContent = joining ? 'Join friend' : inRun ? 'Resume' : 'Ready up';
+  $('#leave').textContent = inRun || status === 'room' ? 'Leave room' : 'Back';
+  if (status === 'ended' && (playing || requesting)) pause();
+  standby.hidden = !playing || party.live;
+  $('#waitingFor').textContent = message;
+  if (!playing && !requesting && !fromLobby) showLobby(true);
+}
+const party = new Party({
+  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v1'),
+  deliver: bytes => game.send('duo', bytes),
+  clock(live) {
+    if (live) inRun = true;
+    standby.hidden = live || !playing;
+    game.clock(live ? 'live' : 'held').catch(error);
+  },
+  update: partyScreen,
+  save(ticket) {
+    try {
+      if (ticket) window.sessionStorage?.setItem(ticketKey, ticket);
+      else window.sessionStorage?.removeItem(ticketKey);
+    } catch {}
+  },
+  later: (fn,ms) => setTimeout(fn,ms),
+  timeout: (fn,ms) => setTimeout(fn,ms),
+});
+function inviteScreen() {
+  pendingInvite = arriving;
+  partyScreen({status:'invite', connected:[true,false], ready:[false,false], slot:1});
+  ready.focus({preventScroll:true});
+}
+$('#duo').onclick = () => {
+  if (game && !started && !party.active) {
+    party.connect({type:'create'});
+    $('#leave').focus({preventScroll:true});
+  }
+};
+$('#copyLink').onclick = async () => {
+  const link = $('#inviteLink');
+  try {
+    await navigator.clipboard.writeText(link.value);
+    $('#copyLink').textContent = 'Copied!';
+    setTimeout(() => { $('#copyLink').textContent = 'Copy invite'; },2000);
+  } catch {
+    link.focus();
+    link.select();
+    $('#matchText').textContent = 'Copy the selected link to invite your friend.';
+  }
+};
+$('#inviteLink').onclick = () => $('#inviteLink').select();
+$('#leave').onclick = () => {
+  pendingInvite = null;
+  if (party.active) party.leave();
+  $('#inviteLink').value = '';
+  if (inRun) return location.reload();
+  showLobby(false);
+  play.focus({preventScroll:true});
+};
+$('#duoSettings').onclick = () => { fromLobby = true; lobby.hidden = true; settings(true); };
+ready.onclick = event => {
+  if (pendingInvite) {
+    const joining = pendingInvite;
+    pendingInvite = null;
+    party.connect(joining);
+  } else if (!ready.disabled) begin(event);
+};
+$('#duoKeys').onclick = event => { if (!ready.disabled) begin(event); };
+
 function pause(reason) {
   if (!game || failed || (!playing && !requesting)) return;
   clearTouch();
   const wasPlaying = playing;
   playing = requesting = false;
   monitorFrames();
-  if (wasPlaying) game.clock('held').catch(error);
+  if (party.active) party.pause();
+  else if (wasPlaying) game.clock('held').catch(error);
   game.suspend(true).catch(error);
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -765,7 +986,11 @@ function pause(reason) {
   notice.hidden = !reason;
   if (reason) notice.textContent = 'Mouse capture was blocked. Click again or use the keyboard.';
   $('#keyboard').hidden = !reason && !keyboardOnly;
-  play.focus({ preventScroll: true });
+  if (party.active) {
+    $('#duoKeys').hidden = !reason && !keyboardOnly;
+    if (reason) $('#matchText').textContent = 'Click again to capture the mouse or use keyboard controls.';
+    if (!ready.disabled) ready.focus({preventScroll:true});
+  } else play.focus({ preventScroll: true });
 }
 
 function run() {
@@ -781,7 +1006,9 @@ function run() {
     game.send('preferences', preferences).catch(error);
     applied = config;
   }
-  game.clock('live').catch(error);
+  $('#duo').hidden = true;
+  if (party.active) party.ready();
+  else game.clock('live').catch(error);
 }
 
 async function begin(event) {
@@ -793,7 +1020,7 @@ async function begin(event) {
   // The host cannot take the pointer while suspended. Keep the clock held
   // until it grants capture, including after a denied request.
   game.suspend(false).catch(error);
-  keyboardOnly = event.target === $('#keyboard') || (keyboardOnly && !event.pointerType && !event.detail);
+  keyboardOnly = event.target === $('#duoKeys') || event.target === $('#keyboard') || (keyboardOnly && !event.pointerType && !event.detail);
   if (keyboardOnly) return run();
   if ((event.pointerType || lastDevice) !== 'mouse') {
     touch.hidden = false;
@@ -812,6 +1039,7 @@ canvas.addEventListener('click', event => {
   if (keyboardOnly) event.stopImmediatePropagation();
 }, true);
 menu.addEventListener('click', event => {
+  if (!lobby.hidden || party.active || pendingInvite || event.target.closest('#duo, #lobby, #leave, #duoSettings')) return;
   if (!event.target.closest('#guide, #help, #back, #settings, #preferences') && $('#guide').hidden && $('#preferences').hidden) begin(event);
 });
 document.addEventListener('contextmenu', event => event.preventDefault());
@@ -823,7 +1051,9 @@ window.addEventListener('keydown', event => {
   if (!$('#preferences').hidden) settings(false);
   else if (!$('#guide').hidden) guide(false);
   else if (playing || requesting) pause();
-  else if (event.code === 'KeyP' && started) begin(event);
+  else if (!lobby.hidden) {
+    if (event.code === 'KeyP' && !ready.disabled && !pendingInvite) begin(event);
+  } else if (event.code === 'KeyP' && started) begin(event);
 }, true);
 window.addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
@@ -849,6 +1079,7 @@ window.game = open(canvas, {
   ...initial,
   onPointerLockLost: pause,
   onPublish: screenChanged,
+  onMessage: (name, bytes) => party.command(name,bytes),
   onError: error,
 }).then(host => {
   game = host;
@@ -860,10 +1091,12 @@ window.game = open(canvas, {
   coarse.addEventListener('change', resize);
   if (!failed) {
     label('Play');
-    play.disabled = false;
+    play.disabled = $('#duo').disabled = false;
     const latest = graphics(config.resolution);
     if (latest.renderScale !== initial.renderScale || latest.maxPixelRatio !== initial.maxPixelRatio) resize();
-    if ($('#guide').hidden && $('#preferences').hidden) play.focus({ preventScroll: true });
+    if (arriving?.type === 'join') inviteScreen();
+    else if (arriving?.type === 'resume') party.connect(arriving);
+    else if ($('#guide').hidden && $('#preferences').hidden) play.focus({ preventScroll: true });
   }
   return host;
 }).catch(error);

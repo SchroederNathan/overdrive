@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile, gameWorker, turns } from '../engine/game/web/tests/lifecycle-cases.mjs';
 import page from '../page.mjs';
+import { Party, arrival } from './party.mjs';
 import { SceneBudget } from './quality.mjs';
 
 assert.deepEqual(page.start({}), { paused: false, entry: 0 });
@@ -102,7 +103,7 @@ for (const [input, id] of html.matchAll(/<input id="([^"]+)" type="range"[^>]*>/
 for (const [, key] of html.matchAll(/\bdata-key="([^"]+)"/g)) create(key, key);
 for (const name of ['#play span', '#help span', '#stick i']) create(name);
 const $ = document.querySelector = name => elements.get(name);
-for (const id of ['#preferences', '#guide', '#touch']) $(id).hidden = true;
+for (const id of ['#preferences', '#guide', '#touch', '#lobby']) $(id).hidden = true;
 const canvas = create('canvas');
 const coarse = Object.assign(new EventTarget(), { matches: false });
 canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: env.innerWidth, height: env.innerHeight });
@@ -117,7 +118,7 @@ document.exitPointerLock = () => lock(null);
 const store = new Map([['overdrive.preferences', JSON.stringify({ fov: 82 })]]);
 let now = 0;
 const env = {
-  SceneBudget, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
+  Party, arrival, SceneBudget, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
   localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
   actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),
