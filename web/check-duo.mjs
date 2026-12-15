@@ -95,7 +95,9 @@ async function player(slot) {
     });
   });
   const client={p,stats};
-  players.push(client);
+  // The guest browser can finish launching first. Its touch context must
+  // still belong to the second seat when starting and resuming play.
+  players[slot] = client;
   return client;
 }
 async function load(p,link) {
@@ -241,7 +243,7 @@ try {
   console.log('Two WebGPU clients shared one room through Build, pause and a page reload.');
 } catch(error) {
   console.error(errors.slice(0,12));
-  for(const {p,stats:s} of players){
+  for(const {p,stats:s} of players.filter(Boolean)){
     console.error(s.slot,s.snapshots,s.commands,s.frames,await p.locator('body').innerText().catch(()=>'' ).then(t=>t.slice(0,440)));
     await capture(p,'failure-'+s.slot).catch(()=>{});
   }
