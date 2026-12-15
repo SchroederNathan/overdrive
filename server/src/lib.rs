@@ -29,7 +29,7 @@ use tokio::{
     sync::mpsc,
     time::{timeout, Instant},
 };
-use tower_http::{services::ServeDir, set_header::SetResponseHeaderLayer};
+use tower_http::{services::ServeFile, set_header::SetResponseHeaderLayer};
 
 pub struct Config {
     origin: String,
@@ -62,6 +62,13 @@ impl Config {
 fn policy(root: &Path, origin: &str) -> Result<HeaderValue, String> {
     let html=std::fs::read_to_string(root.join("index.html"))
         .map_err(|e|format!("no built game ({e}); fix: run ./game ship and set OVERSLOP_DIST to the output directory"))?;
+    if !html.contains(&protocol())
+        || ["fixture.wasm", "worker.mjs", "web/party.mjs"]
+            .iter()
+            .any(|path| !root.join(path).is_file())
+    {
+        return Err("missing or incompatible co-op page; fix: run ./game ship and build the server from the same checkout".into());
+    }
     let mut scripts = String::new();
     for block in html.split("<script").skip(1) {
         let Some((_, tail)) = block.split_once('>') else {
@@ -79,19 +86,52 @@ fn policy(root: &Path, origin: &str) -> Result<HeaderValue, String> {
         .map_err(|_| "invalid page policy; fix: rebuild the web game".into())
 }
 
+const PUBLIC_FILES: &[&str] = &[
+    "index.html",
+    "favicon.ico",
+    "web/icon.svg",
+    "web/apple-touch-icon.png",
+    "web/overslop.jpg",
+    "web/couriers.webp",
+    "web/quality.mjs",
+    "web/party.mjs",
+    "fixture.wasm",
+    "mixer.wasm",
+    "worker.mjs",
+    "host.mjs",
+    "sound-worker.mjs",
+    "sound.mjs",
+    "worklet.mjs",
+    "bridge-read.mjs",
+    "wire.mjs",
+    "worker-wire.mjs",
+    "frames.mjs",
+    "protocol.mjs",
+    "record.mjs",
+    "refusal.mjs",
+    "schema.mjs",
+    "ring/command-reader.mjs",
+    "ring/reply-schema.mjs",
+    "ring/ring.mjs",
+    "ring/shared/replies.mjs",
+];
+
 pub fn app(config: Config, dist: Option<PathBuf>) -> Result<Router, String> {
     let mut routes = Router::new()
         .route("/coop", get(upgrade))
         .route("/healthz", get(|| async { "ok\n" }));
     if let Some(root) = dist {
         let rules = policy(&root, &config.origin)?;
-        routes =
-            routes
-                .fallback_service(ServeDir::new(root))
-                .layer(SetResponseHeaderLayer::overriding(
-                    header::CONTENT_SECURITY_POLICY,
-                    rules,
-                ));
+        routes = routes.route_service("/", ServeFile::new(root.join("index.html")));
+        // Both the shipped page and local unbundled builds include tooling
+        // reports in the same directory. Only serve the game's asset names.
+        for path in PUBLIC_FILES {
+            routes = routes.route_service(&format!("/{path}"), ServeFile::new(root.join(path)));
+        }
+        routes = routes.layer(SetResponseHeaderLayer::overriding(
+            header::CONTENT_SECURITY_POLICY,
+            rules,
+        ));
     }
     Ok(routes
         .with_state(Hub::new(config))
