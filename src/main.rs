@@ -18,8 +18,12 @@ mod output {
     impl Consume for Output {
         fn take(&mut self, sim: &Sim, unread: Unread<'_>) -> Option<String> {
             let prefs = sim.world().resource::<State>().prefs;
-            self.0.volume(BusId::MASTER.0, prefs.master_level());
+            self.volume(BusId::MASTER.0, prefs.master_level());
             self.0.take(sim, unread)
+        }
+
+        fn volume(&mut self, bus: u64, level: u16) {
+            self.0.volume(bus, level);
         }
 
         fn suspend(&mut self, on: bool) {
@@ -59,6 +63,9 @@ mod output {
             entries: &[],
             history: 0,
         };
+        // Exact can restore a device setting before the first game tick.
+        output.volume(BusId::MASTER.0, 425);
+        assert_eq!(output.0.take(&sim, empty).as_deref(), Some("425"));
         for (master, muted, expected) in
             [(100, 0, "1000"), (35, 1, "0"), (35, 0, "350"), (0, 0, "0")]
         {

@@ -23,7 +23,7 @@ exact-game-web = { path = "engine/game/web" }
 exact-game-web-sound = { path = "engine/game/web/sound" }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
-# Exact3 builds its mixer example as a second module from this workspace.
+# Exact builds its mixer example as a second module from this workspace.
 exact-game-audio-web = { path = "engine/game/audio/web" }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
@@ -35,7 +35,7 @@ exact-game-scenario = { path = "engine/game/scenario" }
 
 # The engine this game builds against, through the `engine` link beside this file.
 [package.metadata.exact-game]
-engine = "8decf75959134e2bd57e6c8626d5c07812b9c980"
+engine = "40a916a82b10ba19144a8fbad8d024b1d8e80f89"
 
 # A workspace of its own: its own lock and target directory. Nothing under the link is a member.
 [workspace]
