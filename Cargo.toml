@@ -7,7 +7,14 @@ license.workspace = true
 [lib]
 crate-type = ["rlib", "cdylib"]
 
+[[bin]]
+name = "rogue-shooter-exact"
+path = "src/main.rs"
+required-features = ["desktop"]
+
 [features]
+default = ["desktop"]
+desktop = ["dep:exact-game-native", "dep:exact-game-native-sound"]
 handheld = []
 
 [dependencies]
@@ -28,15 +35,15 @@ exact-game-web-sound = { path = "engine/game/web/sound" }
 exact-game-audio-web = { path = "engine/game/audio/web" }
 
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios", target_os = "android")))'.dependencies]
-exact-game-native = { path = "engine/game/native" }
-exact-game-native-sound = { path = "engine/game/native/sound" }
+exact-game-native = { path = "engine/game/native", optional = true }
+exact-game-native-sound = { path = "engine/game/native/sound", optional = true }
 
 [dev-dependencies]
 exact-game-scenario = { path = "engine/game/scenario" }
 
 # The engine this game builds against, through the `engine` link beside this file.
 [package.metadata.exact-game]
-engine = "49bd59cfc68beedb0e23d003f8fb2ecb26a7a0f1"
+engine = "d48fdc9ee28784cfcd834b163a0fccfc0e2759bb"
 
 # A workspace of its own: its own lock and target directory. Nothing under the link is a member.
 [workspace]
