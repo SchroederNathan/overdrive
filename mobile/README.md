@@ -29,7 +29,7 @@ Leaving a run pauses it and releases every held control. Returning to a menu pre
 
 ## Build
 
-[Connect the pinned Exact3 checkout](../README.md#run-locally) first. Run the following commands from the repository root. Each platform builds the Rust static library with its own locked workspace and rechecks the engine revision. Assets are already baked.
+[Connect the pinned Exact checkout](../README.md#run-locally) first. Run the following commands from the repository root. Each platform builds the Rust static library with its own locked workspace and rechecks the engine revision. Assets are already baked.
 
 ### iOS
 
@@ -44,7 +44,7 @@ xcodebuild -project mobile/ios/OVERSLOP.xcodeproj -scheme OVERSLOP \
 
 The simulator app is at `target/ios/Build/Products/Release-iphonesimulator/OVERSLOP.app`. For a physical iPhone or iPad, open [OVERSLOP.xcodeproj](ios/OVERSLOP.xcodeproj), select your development team in Signing & Capabilities and run on the selected device. A simulator binary cannot run on a physical phone.
 
-The pinned Exact3 checkout selects wgpu 30.0.2 on the iOS simulator to avoid an unsupported Metal probe. Physical devices use wgpu 31.0.1. Both use the [same Cargo build command](build-rust.sh).
+The pinned Exact checkout selects wgpu 30.0.2 on the iOS simulator to avoid an unsupported Metal probe. Physical devices use wgpu 31.0.1. Both use the [same Cargo build command](build-rust.sh).
 
 ### Android
 

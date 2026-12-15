@@ -1,6 +1,6 @@
 //! UIKit and Android own the view and their audio devices. They give this
 //! bridge display timestamps, stable finger IDs, lifecycle events and PCM
-//! requests. The Exact3 world is created and used on one dedicated thread.
+//! requests. The Exact world is created and used on one dedicated thread.
 use crate::{
     clock::{Clock, Speaker},
     display::Display,

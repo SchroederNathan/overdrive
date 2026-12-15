@@ -103,7 +103,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 62586571D191581B142986A2 /* Build configuration list for PBXNativeTarget "OVERSLOP" */;
 			buildPhases = (
-				96B20D39E63FFF9A98C3F24F /* Compile Exact3 game */,
+				96B20D39E63FFF9A98C3F24F /* Compile Exact game */,
 				3C971F1F2DFEA67BD4C22AEE /* Sources */,
 				F596CF4E00B149D510349CCC /* Frameworks */,
 				A8C73909E28564C1944AFEAD /* Resources */,
@@ -159,7 +159,7 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
-		96B20D39E63FFF9A98C3F24F /* Compile Exact3 game */ = {
+		96B20D39E63FFF9A98C3F24F /* Compile Exact game */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -169,7 +169,7 @@
 			);
 			inputPaths = (
 			);
-			name = "Compile Exact3 game";
+			name = "Compile Exact game";
 			outputFileListPaths = (
 			);
 			outputPaths = (

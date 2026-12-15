@@ -1,4 +1,4 @@
-//! Run the phone controls on a real Exact3 session and save selected RGBA frames.
+//! Run the phone controls on a real Exact session and save selected RGBA frames.
 //! Arguments are the output directory, pixel width and pixel height.
 use game::handheld::Phase;
 use overslop_mobile::{display::Display, play::Play};

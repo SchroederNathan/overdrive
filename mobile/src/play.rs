@@ -1,4 +1,4 @@
-//! Single owner of the Exact3 session, on the rendering thread. A display
+//! Single owner of the Exact session, on the rendering thread. A display
 //! callback drives zero or more 60 Hz simulation ticks and one presentation.
 use exact_game_audio::{Batch, Mixer, Rendered};
 use exact_game_session::{

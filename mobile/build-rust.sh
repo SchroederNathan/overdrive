@@ -7,7 +7,7 @@ pin=$(sed -n 's/^engine = "\([0-9a-f]*\)"$/\1/p' ../Cargo.toml)
 if [ ! -f ../engine/game/dev/game.mjs ] || [ -z "$pin" ] ||
    [ "$(git -C ../engine rev-parse HEAD)" != "$pin" ] ||
    [ -n "$(git -C ../engine status --porcelain)" ]; then
-    echo "Wrong or modified Exact3 checkout. fix: run ./game engine --at <clean checkout of $pin> from the project root" >&2
+    echo "Wrong or modified expo/exact checkout. fix: run ./game engine --at <clean checkout of $pin> from the project root" >&2
     exit 2
 fi
 case "$1" in
