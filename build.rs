@@ -55,6 +55,7 @@ fn main() {
             ][..],
         ),
         ("loadouts", &["arsenal"][..]),
+        ("couriers", &["couriers"][..]),
     ] {
         let mut archive = Vec::new();
         for source in sources {

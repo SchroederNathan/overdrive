@@ -37,6 +37,9 @@ fn models(mut data: &'static [u8]) -> impl Iterator<Item = Model> {
 pub(crate) fn field() -> impl Iterator<Item = Model> {
     models(FIELD)
 }
+pub(super) fn couriers() -> impl Iterator<Item = Model> {
+    models(include_bytes!(concat!(env!("OUT_DIR"), "/couriers")))
+}
 pub(super) fn loadouts() -> impl Iterator<Item = Model> {
     models(LOADOUTS)
 }
@@ -112,6 +115,28 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_couriers_keep_their_rigid_joint_assignments() {
+        let mut items = couriers();
+        for (points, faces) in super::super::parts(include_bytes!("../../assets/couriers.bin")) {
+            let model = items.next().unwrap();
+            assert!(points == model.points() && faces == model.faces());
+            let mut groups = vec![None; points.len() / 16];
+            let mut used = [false; 20];
+            for face in faces.chunks_exact(10) {
+                let joint = face[9];
+                used[joint as usize] = true;
+                for vertex in super::super::corners(face) {
+                    assert_eq!(*groups[vertex].get_or_insert(joint), joint);
+                }
+            }
+            assert!(used.iter().all(|&b| b));
+            assert!(groups.iter().all(Option::is_some));
+        }
+        assert_eq!(couriers().count(), 2);
+        assert!(items.next().is_none());
+    }
 
     #[test]
     fn loadout_models_match_the_bake() {

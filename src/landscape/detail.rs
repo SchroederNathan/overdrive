@@ -39,7 +39,7 @@ fn tree_ranges(vertices: &[u8], indices: &mut [u32]) -> [u32; 3] {
 }
 
 pub(crate) fn kit(r: &mut Registrar<'_>) -> (Vec<Mesh>, [[u32; 3]; 4]) {
-    let mut meshes = Vec::with_capacity(DISTANT_ARCH + 3);
+    let mut meshes = Vec::with_capacity(COURIER + 2);
     let mut reduced = [None; DISTANT_ARCH + 3 - DISTANT_WALL];
     let mut trees = [[0; 3]; 4];
     for (id, model) in archive::field().enumerate() {
@@ -74,6 +74,23 @@ pub(crate) fn kit(r: &mut Registrar<'_>) -> (Vec<Mesh>, [[u32; 3]; 4]) {
         "incomplete field kit; fix: bake the full Blender library"
     );
     meshes.extend(reduced.into_iter().flatten());
+    for (slot, model) in archive::couriers().enumerate() {
+        let (vertices, indices) =
+            model_data(&model.points(), &model.faces(), COURIER_TAG + slot, false);
+        let count = indices.len() as u32;
+        let geometry =
+            crate::render::ink_geometry(r, &crate::render::KIT_LAYOUT, vertices, indices);
+        meshes.push(Mesh {
+            geometry,
+            first: 0,
+            count,
+        });
+    }
+    assert_eq!(
+        meshes.len(),
+        COURIER + 2,
+        "incomplete pair; fix: bake art/couriers/bake.py"
+    );
     (meshes, trees)
 }
 

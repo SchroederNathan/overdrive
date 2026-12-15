@@ -99,6 +99,9 @@ pub(crate) const DISTANT_TREE: usize = DISTANT_WARD + FRONTAGES;
 pub(crate) const DISTANT_MAST: usize = DISTANT_TREE + 4;
 pub(crate) const DISTANT_CRANE: usize = DISTANT_MAST + 1;
 const DISTANT_ARCH: usize = DISTANT_CRANE + 1;
+pub(crate) const COURIER: usize = DISTANT_ARCH + 3;
+// Shader tags are independent of the mesh bucket and its reduced ranges.
+pub(crate) const COURIER_TAG: usize = 200;
 pub(crate) const fn stone_span(id: usize) -> Option<usize> {
     match id {
         118 | 119 => Some(DISTANT_ARCH + id - 118),
