@@ -81,31 +81,51 @@ def rig(name,surface,x):
     return arm,surface.bake(mesh)
 
 def run_loop(arm):
-    """In-place preview at 24 fps. In play the IK solver uses actual ground contacts."""
-    for frame in range(1,26,3):
-        phase=(frame-1)/24*2*math.pi
-        swing=math.sin(phase)
-        def rotate(label,axis,angle):
-            bone=arm.pose.bones[label]
-            rest=bone.bone.matrix_local.to_3x3()
-            rotation=Matrix.Rotation(angle,3,axis)
-            bone.rotation_quaternion=(rest.inverted() @ rotation @ rest).to_quaternion()
-            bone.keyframe_insert(data_path='rotation_quaternion',frame=frame,group=label)
-        rotate('Harness','X',-.14)
-        rotate('Helmet','X',.12)
-        root=arm.pose.bones['Pelvis']
-        root.location.y=-.057+.026*math.cos(2*phase)
-        root.keyframe_insert(data_path='location',frame=frame,group='Pelvis')
-        for s,label in [(-1,'L'),(1,'R')]:
-            t=swing*s
-            curl=.6+.58*math.cos(phase)*s
-            rotate('Thigh.'+label,'X',.24+.57*t)
-            rotate('Shin.'+label,'X',-curl)
-            rotate('Boot.'+label,'X',.55*curl-.39*t)
-            rotate('Upper arm.'+label,'X',-.41-.49*t)
-            rotate('Forearm.'+label,'X',1.04-.33*t)
-            rotate('Scarf.'+label,'X',-.37+.18*math.cos(phase)*s)
-            rotate('Tail.'+label,'X',-.21+.27*t)
+    """Key both legs from ankle targets, preserving the rig's segment lengths."""
+    bones = arm.pose.bones
+
+    def tilt(name, angle):
+        bone = bones[name]
+        basis = bone.bone.matrix_local.to_3x3()
+        bone.rotation_quaternion = (basis.inverted() @ Matrix.Rotation(angle, 3, 'X') @ basis).to_quaternion()
+        bone.keyframe_insert(data_path='rotation_quaternion', frame=frame, group=name)
+
+    def elevation(segment):
+        return math.atan2(segment.y, -segment.z)
+
+    # Each triangle uses the unchanged lengths on either side of the knee.
+    def reach(a, b, d):
+        cosine = (a*a + d*d - b*b) / (2*a*d)
+        return math.acos(max(-1, min(1, cosine)))
+
+    for frame in range(1, 26):
+        phase = (frame - 1) * math.tau / 24
+        beat, cycle = math.sin(phase), math.cos(phase)
+        hip = bones['Pelvis']
+        hip.location.y = -.068 - .027 * math.cos(2 * phase)
+        hip.keyframe_insert(data_path='location', frame=frame, group='Pelvis')
+        tilt('Harness', -.2 + .024 * math.cos(2 * phase))
+        tilt('Helmet', .18 - .02 * math.cos(2 * phase))
+        for sign, side in ((-1, 'L'), (1, 'R')):
+            step = sign * beat
+            lift = max(0, (sign * cycle + .29) / 1.29) ** 1.55
+            thigh, shin, boot = ('Thigh.' + side, 'Shin.' + side, 'Boot.' + side)
+            a, b, c = (bones[key].bone.head_local for key in (thigh, shin, boot))
+            top, lower = b - a, c - b
+            u, v = math.hypot(top.y, top.z), math.hypot(lower.y, lower.z)
+            forward = .31 * step - .16 * lift
+            down = a.z + hip.location.y - c.z - .002 - .33 * lift
+            distance = min(math.hypot(forward, down), u + v - .0001)
+            line = math.atan2(forward, down)
+            upper = line + reach(u, v, distance) - elevation(top)
+            calf = line - reach(v, u, distance) - elevation(lower)
+            tilt(thigh, upper)
+            tilt(shin, calf - upper)
+            tilt(boot, -.56 * lift - calf)
+            tilt('Upper arm.' + side, -.23 - .61 * step)
+            tilt('Forearm.' + side, 1.23 - .28 * step)
+            tilt('Scarf.' + side, -.53 + .16 * sign * cycle)
+            tilt('Tail.' + side, -.23 + .24 * step)
     arm.animation_data.action.name=arm.name.split(' |')[0]+' | Sprint'
     arm.animation_data.action.use_fake_user=True
     arm.animation_data.action=None
