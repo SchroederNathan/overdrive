@@ -1,5 +1,5 @@
-//! A single 60 Hz run with two independent couriers. Only controls enter a tick.
-//! The authority and both clients execute these phases in the same order.
+//! A single 60 Hz run with two to four independent couriers. Only controls enter a tick.
+//! The authority and all clients execute these phases in the same order.
 pub use crate::controls::{button, ACTIONS};
 use crate::{
     arena,
@@ -11,24 +11,49 @@ use crate::{
     world, Runner, State,
 };
 use exact_game_core::{Data, Input, Player};
-use exact_game_net::Controls;
+use exact_game_net::{Controls, Inputs, Seats, MAX_PLAYERS};
 
 pub const REVIVE: u16 = 90;
 pub const RESCUE_METRES: f32 = 3.;
 
 #[derive(Clone, Copy, Debug, PartialEq, Data)]
-pub struct Duo {
+enum Guests {
+    One([Runner; 1]),
+    Two([Runner; 2]),
+    Three([Runner; 3]),
+}
+
+// Store only real participants. The variant also fixes the roster across a save.
+impl Guests {
+    fn all(&self) -> &[Runner] {
+        match self {
+            Self::One(r) => r,
+            Self::Two(r) => r,
+            Self::Three(r) => r,
+        }
+    }
+    fn all_mut(&mut self) -> &mut [Runner] {
+        match self {
+            Self::One(r) => r,
+            Self::Two(r) => r,
+            Self::Three(r) => r,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub struct Squad {
     pub world: State,
-    pub partner: Runner,
-    pub rescue: u16,
-    pub votes: [bool; 2],
+    guests: Guests,
+    pub rescue: [u16; MAX_PLAYERS],
+    pub votes: [bool; MAX_PLAYERS],
     // The owner of each timed fire effect survives later hits and checkpoints.
     ember: [u8; CAPACITY],
 }
 
 // Check both the sole and the sightline. A fixed lateral offset can land
 // beside a cliff or on a different storey of a cable crossing.
-fn alongside(live: &Runner) -> Motion {
+fn alongside(live: &Runner, occupied: &[[f32; 3]]) -> Motion {
     let p = live.body;
     let floor = |x, y| {
         let ground = world::floor(x, y);
@@ -59,7 +84,10 @@ fn alongside(live: &Runner) -> Motion {
         [0., -1.35],
     ] {
         let (x, y) = (p.x + dx, p.y + dy);
-        if x.abs() > 499.66
+        if occupied
+            .iter()
+            .any(|p| (x - p[0]) * (x - p[0]) + (y - p[1]) * (y - p[1]) < 1.21)
+            || x.abs() > 499.66
             || !(-139.66..=859.66).contains(&y)
             || x.abs() < 67.4 && (y - 752.).abs() < 67.4
         {
@@ -148,35 +176,60 @@ impl Before {
     }
 }
 
-impl Duo {
-    pub fn new(seed: u32, entry: u32) -> Self {
+impl Squad {
+    pub fn new(seed: u32, entry: u32, seats: Seats) -> Self {
         let world = State::run(seed, entry);
-        let mut partner = world.runner;
-        partner.body = alongside(&world.runner);
+        let mut guests = match seats {
+            Seats::Two => Guests::One([world.runner; 1]),
+            Seats::Three => Guests::Two([world.runner; 2]),
+            Seats::Four => Guests::Three([world.runner; 3]),
+        };
+        let mut occupied = [[0.; 3]; MAX_PLAYERS - 1];
+        for (i, runner) in guests.all_mut().iter_mut().enumerate() {
+            let p = alongside(&world.runner, &occupied[..i]);
+            runner.body = p;
+            occupied[i] = [p.x, p.y, p.z];
+        }
         Self {
             world,
-            partner,
-            rescue: 0,
-            votes: [false; 2],
+            guests,
+            rescue: [0; MAX_PLAYERS],
+            votes: [false; MAX_PLAYERS],
             ember: [0; CAPACITY],
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        1 + self.guests.all().len()
+    }
+
+    pub fn seats(&self) -> Seats {
+        Seats::new(self.count()).expect("the guest list has one to three members")
+    }
+
+    pub fn runner(&self, slot: usize) -> &Runner {
+        if slot == 0 {
+            &self.world.runner
+        } else {
+            &self.guests.all()[slot - 1]
+        }
+    }
+
+    pub fn runner_mut(&mut self, slot: usize) -> &mut Runner {
+        if slot == 0 {
+            &mut self.world.runner
+        } else {
+            &mut self.guests.all_mut()[slot - 1]
         }
     }
 
     pub fn view(&self, slot: usize) -> State {
         let mut s = self.world;
-        if slot == 1 {
-            s.runner = self.partner;
-            s.horde.second_view();
+        if slot != 0 {
+            s.runner = *self.runner(slot);
+            s.horde.local_view(slot);
         }
         s
-    }
-
-    pub fn teammate(&self, slot: usize) -> &Runner {
-        if slot == 0 {
-            &self.partner
-        } else {
-            &self.world.runner
-        }
     }
 
     pub fn capture(input: &Input, local: &State) -> Controls {
@@ -184,78 +237,113 @@ impl Duo {
     }
 
     pub fn wiped(&self) -> bool {
-        self.world.health == 0 && self.partner.health == 0
+        self.world.health == 0 && self.guests.all().iter().all(|r| r.health == 0)
     }
 
-    // Existing combat and shop rules operate on a State. Change only the
-    // current actor, keeping one horde, gate, wave, RNG and event timeline.
-    fn swap(&mut self) {
-        std::mem::swap(&mut self.world.runner, &mut self.partner);
+    // Only the acting runner changes. The horde, gate, wave and RNG are shared.
+    fn swap(&mut self, slot: usize) {
+        if slot != 0 {
+            std::mem::swap(&mut self.world.runner, &mut self.guests.all_mut()[slot - 1]);
+        }
     }
 
-    fn both(&mut self, mut f: impl FnMut(&mut State, usize)) {
-        f(&mut self.world, 0);
-        self.swap();
-        f(&mut self.world, 1);
-        self.swap();
+    fn each(&mut self, mut f: impl FnMut(&mut State, usize)) {
+        for i in 0..self.count() {
+            self.swap(i);
+            f(&mut self.world, i);
+            self.swap(i);
+        }
     }
 
-    fn rescue(&mut self) {
-        let a = &self.world.runner;
-        let b = &self.partner;
+    pub fn can_rescue(&self, helper: usize, fallen: usize) -> bool {
+        let a = self.runner(helper);
+        let b = self.runner(fallen);
+        if a.health == 0 || b.health != 0 {
+            return false;
+        }
         let [dx, dy, dz] = [
             a.body.x - b.body.x,
             a.body.y - b.body.y,
             a.body.z - b.body.z,
         ];
-        if (a.health == 0) == (b.health == 0)
-            || dx * dx + dy * dy + dz * dz > RESCUE_METRES * RESCUE_METRES
-            || !world::clear(a.eye(), b.eye())
-        {
-            self.rescue = 0;
-            return;
-        }
-        self.rescue += 1;
-        if self.rescue == REVIVE {
-            if a.health == 0 {
-                self.world.return_to_play();
+        dx * dx + dy * dy + dz * dz <= RESCUE_METRES * RESCUE_METRES
+            && world::clear(a.eye(), b.eye())
+    }
+
+    fn rescue(&mut self) {
+        // Resolve from one snapshot. Two helpers never double the rate and a
+        // just-revived player cannot start someone else's timer this tick.
+        let n = self.count();
+        for i in 0..n {
+            self.rescue[i] = if self.runner(i).health == 0 && (0..n).any(|j| self.can_rescue(j, i))
+            {
+                self.rescue[i] + 1
             } else {
-                self.partner.return_to_play();
+                0
+            };
+        }
+        for i in 0..n {
+            if self.rescue[i] == REVIVE {
+                self.runner_mut(i).return_to_play();
+                self.rescue[i] = 0;
             }
-            self.rescue = 0;
         }
     }
 
-    fn start_wave(&mut self) {
-        self.rescue = 0;
-        self.ember = [0; CAPACITY];
-        // A missed rescue never locks a friend out of the next wave. Keep a
-        // separate return point if both runners were active at the handoff.
-        if self.world.health == 0 {
-            self.world.body = alongside(&self.partner);
-            self.world.return_to_play();
-        } else if self.partner.health == 0 {
-            self.partner.body = alongside(&self.world.runner);
-            self.partner.return_to_play();
+    fn start_wave(&mut self, previous: &mut [Motion; MAX_PLAYERS]) {
+        self.rescue.fill(0);
+        self.ember.fill(0);
+        let n = self.count();
+        let anchor = (0..n)
+            .find(|&i| self.runner(i).health > 0)
+            .expect("the team is still playing");
+        let mut occupied = [[0.; 3]; MAX_PLAYERS];
+        let mut placed = 0;
+        for i in 0..n {
+            let runner = self.runner(i);
+            if runner.health > 0 {
+                let p = runner.body;
+                occupied[placed] = [p.x, p.y, p.z];
+                placed += 1;
+            }
         }
-        let p = self.partner.body;
-        self.world.activate(Some([p.x, p.y, p.z]));
-        self.partner.wounded = false;
-        self.partner.round_pay = 0;
-        if self.world.gate != 0 {
-            self.partner.drive = Default::default();
-        } else {
-            self.partner.events |= 1024;
+        for (i, before) in previous.iter_mut().enumerate().take(n) {
+            if self.runner(i).health == 0 {
+                let p = alongside(self.runner(anchor), &occupied[..placed]);
+                occupied[placed] = [p.x, p.y, p.z];
+                placed += 1;
+                self.runner_mut(i).body = p;
+                self.runner_mut(i).return_to_play();
+                *before = p;
+            }
+        }
+        let positions: [[f32; 3]; MAX_PLAYERS] = std::array::from_fn(|i| {
+            if i >= n {
+                return [0.; 3];
+            }
+            let p = self.runner(i).body;
+            [p.x, p.y, p.z]
+        });
+        self.world.activate(&positions[..n]);
+        for partner in self.guests.all_mut() {
+            partner.wounded = false;
+            partner.round_pay = 0;
+            if self.world.gate != 0 {
+                partner.drive = Default::default();
+            } else {
+                partner.events |= 1024;
+            }
         }
     }
 
     fn gate(&mut self) {
-        self.both(|s, i| {
+        let n = self.count();
+        self.each(|s, i| {
             s.choosing = false;
             s.map = false;
-            s.gate_pose(if i == 0 { -1.25 } else { 1.25 });
+            s.gate_pose(arena::lane(i, n));
         });
-        self.world.advance_gate(true);
+        self.world.advance_gate(n);
     }
 
     fn attribute(&mut self, before: &Before, slot: usize) {
@@ -279,14 +367,12 @@ impl Duo {
             pending &= pending - 1;
             let slot = usize::from(owners[i]);
             let prior = Before::new(&self.world.horde);
-            if slot == 1 {
-                self.swap();
-            }
+            self.swap(slot);
             let bounty = self.world.settle_one(i);
-            self.partner.credit(bounty);
-            if slot == 1 {
-                self.swap();
+            for peer in self.guests.all_mut() {
+                peer.credit(bounty);
             }
+            self.swap(slot);
             self.attribute(&prior, slot);
             let extra = prior.living & !living(&self.world.horde);
             pending |= extra;
@@ -301,38 +387,38 @@ impl Duo {
     }
 
     fn act(&mut self, slot: usize, f: impl FnOnce(&mut State)) {
-        if slot == 1 {
-            self.swap();
-        }
+        self.swap(slot);
         let before = Before::new(&self.world.horde);
         if self.world.health != 0 {
             f(&mut self.world);
         }
-        if slot == 1 {
-            self.swap();
-        }
+        self.swap(slot);
         self.settle(before, Some(slot));
     }
 
-    pub fn step(&mut self, pair: [Controls; 2]) {
-        let mut controls = pair.map(Pad::unpack);
+    pub fn step(&mut self, inputs: Inputs) {
+        let n = self.count();
+        let mut controls = inputs.map(Pad::unpack);
         self.world.events = 0;
-        self.partner.events = 0;
+        for runner in self.guests.all_mut() {
+            runner.events = 0;
+        }
         if self.wiped() {
-            for (i, pad) in controls.iter().enumerate() {
+            for (i, pad) in controls[..n].iter().enumerate() {
                 self.votes[i] |= pad.pressed("retry");
             }
-            self.both(|s, _| s.hurt = s.hurt.saturating_add(1).min(FALL_END));
-            if self.votes == [true, true] {
+            self.each(|s, _| s.hurt = s.hurt.saturating_add(1).min(FALL_END));
+            if self.votes[..n].iter().all(|v| *v) {
                 *self = Self::new(
                     self.world.seed.wrapping_add(1),
                     self.world.entry.wrapping_add(3),
+                    self.seats(),
                 );
             }
             return;
         }
         self.world.time = self.world.time.wrapping_add(1);
-        self.both(|s, _| {
+        self.each(|s, _| {
             s.age();
             if s.health == 0 {
                 s.hurt = s.hurt.min(FALL_END);
@@ -343,8 +429,9 @@ impl Duo {
             return;
         }
         self.world.round_age = self.world.round_age.saturating_add(1);
-        let mut previous = [self.world.body, self.partner.body];
-        self.both(|s, i| {
+        let mut previous = [Motion::default(); MAX_PLAYERS];
+        self.each(|s, i| {
+            previous[i] = s.body;
             if s.health == 0 {
                 controls[i] = Pad::default();
                 return;
@@ -362,20 +449,13 @@ impl Duo {
         if self.world.wait > 0 {
             self.world.wait -= 1;
             if self.world.wait == 65 && arena::royal(self.world.wave) {
-                self.both(|s, i| {
+                self.each(|s, i| {
                     s.leave_court();
                     previous[i] = s.body;
                 });
             }
             if self.world.wait == 0 {
-                let fallen = [self.world.health == 0, self.partner.health == 0];
-                self.start_wave();
-                // A teleport is not distance travelled for Dynamo.
-                for (i, back) in fallen.into_iter().enumerate() {
-                    if back {
-                        previous[i] = self.teammate(1 - i).body;
-                    }
-                }
+                self.start_wave(&mut previous);
                 if self.world.gate != 0 {
                     self.gate();
                     return;
@@ -384,8 +464,9 @@ impl Duo {
         }
         let active = self.world.horde.remaining() != 0;
         // Rotate the tie break for simultaneous actions.
-        let first = (self.world.time & 1) as usize;
-        for i in [first, 1 - first] {
+        let first = self.world.time as usize % n;
+        let order = (first..n).chain(0..first);
+        for i in order.clone() {
             self.act(i, |s| {
                 let p = previous[i];
                 s.inventory(controls[i]);
@@ -395,10 +476,8 @@ impl Duo {
             });
         }
         let before = Before::new(&self.world.horde);
-        let damage = self.world.horde.tick_targets(
-            [self.world.target(), self.partner.target()],
-            self.world.time,
-        );
+        let targets = std::array::from_fn(|i| if i < n { self.runner(i).target() } else { None });
+        let damage = self.world.horde.tick_targets(targets, self.world.time);
         self.settle(before, None);
         let impact = self
             .world
@@ -406,7 +485,7 @@ impl Duo {
             .bots
             .iter()
             .any(|b| b.hp > 0 && b.kind < 12 && b.strike == 9);
-        self.both(|s, i| {
+        self.each(|s, i| {
             if s.health == 0 {
                 return;
             }
@@ -418,7 +497,7 @@ impl Duo {
                 s.down();
             }
         });
-        for i in [first, 1 - first] {
+        for i in order {
             self.act(i, |s| {
                 if s.animate(controls[i]) {
                     s.attack();
@@ -430,9 +509,11 @@ impl Duo {
         }
         if active && self.world.horde.remaining() == 0 && !self.wiped() {
             self.world.clear_round();
-            self.swap();
-            self.world.reward();
-            self.swap();
+            for slot in 1..n {
+                self.swap(slot);
+                self.world.reward();
+                self.swap(slot);
+            }
         }
     }
 }

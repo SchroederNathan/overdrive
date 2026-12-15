@@ -877,7 +877,7 @@ impl Hud<'_> {
         if t >= reveal {
             let top = y + 166. + (1. - ease(t, reveal, reveal + 14.)) * 18. * motion;
             let prompt = if let Some(friend) = self.buddy {
-                if friend.votes[1 - friend.slot] {
+                if friend.votes[friend.local] {
                     if friend.slot == 1 {
                         "WAITING FOR TIDE"
                     } else {
@@ -1198,24 +1198,24 @@ mod tests {
 
     #[test]
     fn the_team_panel_shows_a_rescue_and_records_each_retry_vote() {
-        let mut duo = crate::coop::Duo::new(315, 2);
-        let render = |d: &crate::coop::Duo| {
+        let mut duo = crate::coop::Squad::new(315, 2, exact_game_net::Seats::Two);
+        let render = |d: &crate::coop::Squad| {
             let mut items = Vec::new();
             with_buddy(
                 &d.world,
                 16. / 9.,
                 false,
-                Some(&crate::Buddy::from_duo(d, 0)),
+                Some(&crate::Buddy::from_squad(d, 0)),
                 &mut items,
             );
             assert!(items.len() < crate::render::hud_slots(&d.world));
             items
         };
         let play = render(&duo);
-        duo.partner.health = 0;
+        duo.runner_mut(1).health = 0;
         assert!(render(&duo) != play);
         let rescue = render(&duo);
-        duo.rescue = 39;
+        duo.rescue[1] = 39;
         assert!(render(&duo) != rescue);
         duo.world.health = 0;
         duo.world.hurt = 156;
@@ -1232,7 +1232,10 @@ mod tests {
         for aspect in [16. / 9., 4. / 3., 760. / 900., 9. / 16.] {
             let mut check = |s: &State| {
                 items.clear();
-                let buddy = crate::Buddy::from_duo(&crate::coop::Duo::new(4, 0), 0);
+                let buddy = crate::Buddy::from_squad(
+                    &crate::coop::Squad::new(4, 0, exact_game_net::Seats::Two),
+                    0,
+                );
                 with_buddy(s, aspect, s.grapple(), Some(&buddy), &mut items);
                 assert!(
                     items.len() < crate::render::hud_slots(s),

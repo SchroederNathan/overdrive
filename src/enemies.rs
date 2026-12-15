@@ -11,6 +11,7 @@ use exact_game_core::{
     math::{atan2, sin, sin_cos, sqrt, Vec2, Vec3},
     Data,
 };
+use exact_game_net::MAX_PLAYERS;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct Bot {
@@ -41,7 +42,7 @@ pub struct Bot {
     pub(crate) stride: f32,
     pub(crate) pace: f32,
     sequence: u32,
-    tracking_second: bool,
+    tracking: u8,
 }
 
 // Hits, chain reactions and field visits each use one bit per enemy.
@@ -53,7 +54,7 @@ pub struct Horde {
     pub bots: [Bot; CAPACITY],
     next: u8,
     regroup: u8,
-    alert_rest: [u8; 2],
+    alert_rest: [u8; MAX_PLAYERS],
     hazard: Option<boss::Hazard>,
 }
 
@@ -132,7 +133,7 @@ fn next_climber(bots: &[Bot], player: [f32; 3], tower: bool, close: bool) -> Opt
 enum Arrival {
     Encircle,
     Reveal(f32),
-    Conceal([Option<Sight>; 2]),
+    Conceal([Option<Sight>; MAX_PLAYERS]),
 }
 
 /// All target selection uses the same post-movement snapshot.
@@ -144,18 +145,24 @@ pub(crate) struct Target {
     pub velocity: [f32; 2],
 }
 
-fn nearest(bot: &Bot, targets: &[Option<Target>; 2]) -> usize {
-    match targets {
-        [Some(a), Some(b)] => {
-            if bot.charge > 0 {
-                return usize::from(bot.tracking_second);
-            }
-            let d = |t: &Target| (xyz(t.feet) - Vec3::new(bot.x, bot.y, bot.z)).length_squared();
-            usize::from(d(b) < d(a))
-        }
-        [None, Some(_)] => 1,
-        _ => 0,
+fn nearest(bot: &Bot, targets: &[Option<Target>; MAX_PLAYERS]) -> usize {
+    let locked = usize::from(bot.tracking);
+    if bot.charge > 0 && targets.get(locked).is_some_and(Option::is_some) {
+        return locked;
     }
+    let origin = Vec3::new(bot.x, bot.y, bot.z);
+    let mut best = f32::MAX;
+    let mut slot = 0;
+    for (i, t) in targets.iter().enumerate() {
+        if let Some(t) = t {
+            let d = (xyz(t.feet) - origin).length_squared();
+            if d < best {
+                best = d;
+                slot = i;
+            }
+        }
+    }
+    slot
 }
 
 impl Sight {
@@ -384,17 +391,10 @@ impl Horde {
     }
 
     pub(crate) fn spawn_facing(&mut self, wave: u32, player: [f32; 3], seed: u32, yaw: f32) {
-        self.spawn_team(wave, player, seed, yaw, None)
+        self.spawn_team(wave, &[player], seed, yaw)
     }
 
-    pub(crate) fn spawn_team(
-        &mut self,
-        wave: u32,
-        player: [f32; 3],
-        seed: u32,
-        yaw: f32,
-        friend: Option<[f32; 3]>,
-    ) {
+    pub(crate) fn spawn_team(&mut self, wave: u32, players: &[[f32; 3]], seed: u32, yaw: f32) {
         *self = Self::default();
         if wave == 0 {
             return;
@@ -441,8 +441,8 @@ impl Horde {
             // arbitrarily late saves cannot overflow integer health.
             let extra = u64::from(pressure) * u64::from(hp) / if kind >= 12 { 90 } else { 110 };
             let hp = hp.saturating_add(extra.min(u32::MAX as u64) as u32);
-            let hp = if friend.is_some() && kind >= 12 {
-                hp.saturating_add(hp / 2)
+            let hp = if kind >= 12 {
+                hp.saturating_add((hp / 2).saturating_mul(players.len() as u32 - 1))
             } else {
                 hp
             };
@@ -458,11 +458,8 @@ impl Horde {
                 12 | 13 => Arrival::Reveal(yaw),
                 _ => Arrival::Encircle,
             };
-            let (center, other) = match friend {
-                Some(p) if slot % 2 == 1 => (p, Some(player)),
-                _ => (player, friend),
-            };
-            if !self.place(slot, center, roll, arrival, other) {
+            let center = players[slot % players.len()];
+            if !self.place(slot, center, roll, arrival, players) {
                 self.bots[slot] = Bot::default();
             }
         }
@@ -476,7 +473,7 @@ impl Horde {
         [px, py, pz]: [f32; 3],
         seed: u32,
         arrival: Arrival,
-        other: Option<[f32; 3]>,
+        players: &[[f32; 3]],
     ) -> Option<[f32; 3]> {
         let bot = self.bots[slot];
         if bot.kind == 14 && matches!(arrival, Arrival::Encircle) {
@@ -534,7 +531,10 @@ impl Horde {
             } else if in_keep(x, y, radius) {
                 continue;
             }
-            if other.is_some_and(|p| (at - Vec2::new(p[0], p[1])).length_squared() < 12. * 12.) {
+            if players
+                .iter()
+                .any(|p| (at - Vec2::new(p[0], p[1])).length_squared() < 12. * 12.)
+            {
                 continue;
             }
             let mut crowd = 0f32;
@@ -594,12 +594,12 @@ impl Horde {
         player: [f32; 3],
         seed: u32,
         arrival: Arrival,
-        other: Option<[f32; 3]>,
+        players: &[[f32; 3]],
     ) -> bool {
         let n = slot as u32;
         let bot = self.bots[slot];
         let [px, py, _] = player;
-        let Some([x, y, z]) = self.site(slot, player, seed, arrival, other) else {
+        let Some([x, y, z]) = self.site(slot, player, seed, arrival, players) else {
             return false;
         };
         self.bots[slot] = Bot {
@@ -652,12 +652,18 @@ impl Horde {
                     velocity,
                 }),
                 None,
+                None,
+                None,
             ],
             time,
         )[0]
     }
 
-    pub(crate) fn tick_targets(&mut self, targets: [Option<Target>; 2], time: u32) -> [u32; 2] {
+    pub(crate) fn tick_targets(
+        &mut self,
+        targets: [Option<Target>; MAX_PLAYERS],
+        time: u32,
+    ) -> [u32; MAX_PLAYERS] {
         let sights = targets.map(|t| {
             t.map(|t| Sight {
                 eye: t.eye,
@@ -665,7 +671,7 @@ impl Horde {
             })
         });
         let pack = self.bots;
-        let mut damage = [0; 2];
+        let mut damage = [0; MAX_PLAYERS];
         // Round-robin admission keeps fast attackers from reserving all
         // subsequent openings. Waiting units still move, flank and separate.
         let reserved = pack
@@ -718,21 +724,25 @@ impl Horde {
             let admission = admissions[slot].as_mut().unwrap();
             admission.turn = turn;
             if b.charge == 0 {
-                b.tracking_second = slot == 1;
+                b.tracking = slot as u8;
             }
             damage[slot] += b.pursue(target.feet, time, i, &pack, target.velocity, admission);
             turn = admission.turn;
             // The committed footprint is physical. A friend crossing it can
             // be caught, including when the original target dodges away.
             if b.kind < 12 && b.strike == 9 {
-                if let Some(other) = targets[1 - slot] {
+                for (j, other) in targets.iter().enumerate() {
+                    if j == slot {
+                        continue;
+                    }
+                    let Some(other) = other else { continue };
                     let [x, y, z] = other.feet;
                     let chest = [x, y, z + 1.];
                     let attack = b.attack();
                     if (xyz(chest) - xyz(b.aim)).length() <= attack.radius
                         && world::clear(b.center(), chest)
                     {
-                        damage[1 - slot] += attack.damage;
+                        damage[j] += attack.damage;
                     }
                 }
             }
@@ -742,8 +752,9 @@ impl Horde {
             b.advance_gait(&pack[i]);
         }
         let hazard = self.advance_hazard(pack[0].sequence, targets.map(|t| t.map(|t| t.feet)));
-        damage[0] += hazard[0];
-        damage[1] += hazard[1];
+        for (hit, amount) in damage.iter_mut().zip(hazard) {
+            *hit += amount;
+        }
         self.regroup = self.regroup.saturating_sub(1);
         if self.regroup == 0 {
             // Bound even unsuccessful searches at a corner. Rotate the
@@ -780,7 +791,13 @@ impl Horde {
                 };
                 let slot = nearest(&b, &targets);
                 if let Some(p) = targets[slot] {
-                    self.place(i, p.feet, time, arrival, targets[1 - slot].map(|t| t.feet));
+                    let mut positions = [[0.; 3]; MAX_PLAYERS];
+                    let mut n = 0;
+                    for target in targets.iter().flatten() {
+                        positions[n] = target.feet;
+                        n += 1;
+                    }
+                    self.place(i, p.feet, time, arrival, &positions[..n]);
                 }
                 self.regroup = INTERVAL;
                 break;

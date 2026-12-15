@@ -6,7 +6,7 @@ use exact_game_net::Controls;
 use rogue_shooter_exact::{
     arena,
     build::ROLLING,
-    coop::{button, Duo},
+    coop::{button, Squad},
     world, State,
 };
 use std::f32::consts::{PI, TAU};
@@ -35,9 +35,16 @@ fn face(s: &State, target: [f32; 3]) -> ([i16; 2], bool) {
 }
 
 impl Pilot {
-    pub fn input(&mut self, d: &Duo, slot: usize) -> Controls {
+    pub fn input(&mut self, d: &Squad, slot: usize) -> Controls {
         let s = d.view(slot);
-        let mut c = self.play(&s, d.teammate(slot), slot);
+        let peer = (0..d.count())
+            .filter(|&i| i != slot)
+            .min_by_key(|&i| {
+                let p = d.runner(i);
+                (p.health > 0, s.distance([p.body.x, p.body.y]).to_bits())
+            })
+            .unwrap();
+        let mut c = self.play(&s, d.runner(peer), slot);
         c.pressed |= c.held & !self.last;
         self.last = c.held;
         c
@@ -49,7 +56,7 @@ impl Pilot {
         const KEYS: [&str; 9] = [
             "one", "two", "three", "four", "five", "six", "seven", "eight", "nine",
         ];
-        let item = slot + 1;
+        let item = slot % 3 + 1;
         if !s.choosing {
             self.phase = 0;
             return tap("build");
@@ -66,14 +73,14 @@ impl Pilot {
             }
             self.phase += 1;
             let card = match stage {
-                0 if s.defense.count() == 0 => [2, 1][slot],
+                0 if s.defense.count() == 0 => [2, 1, 2, 1][slot],
                 1 if s.tier[item] < 3 => item - 1,
                 2 if s.power_tier[item] == 0
                     || (s.perks.count_ones() >= 6 && s.power_tier[item] < 3) =>
                 {
                     item - 1
                 }
-                3 if s.power != 0 && s.defense.count() == 1 => [3, 7][slot],
+                3 if s.power != 0 && s.defense.count() == 1 => [3, 7, 3, 7][slot],
                 4 if s.power != 0 => {
                     let wanted = [11, 1, 17, 8, 9, 10, 4, 3];
                     ROLLING

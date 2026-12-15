@@ -225,11 +225,11 @@ pub(super) fn gather(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::coop::Duo;
+    use crate::coop::Squad;
 
     #[test]
     fn airborne_tethered_and_fallen_limbs_stay_connected() {
-        let mut buddy = Duo::new(7, 0).partner;
+        let mut buddy = *Squad::new(7, 0, exact_game_net::Seats::Two).runner(1);
         for phase in 0..80 {
             buddy.stride = phase as f32 * 0.15;
             buddy.walk = 1.;
@@ -306,9 +306,9 @@ mod tests {
 
     #[test]
     fn only_the_other_seat_gets_a_palette_and_a_moving_rope_socket() {
-        let mut duo = Duo::new(19, 0);
-        duo.partner.body.tether = Some([1., 4., 26.]);
-        let buddy = Buddy::from_duo(&duo, 0);
+        let mut duo = Squad::new(19, 0, exact_game_net::Seats::Two);
+        duo.runner_mut(1).body.tether = Some([1., 4., 26.]);
+        let buddy = Buddy::from_squad(&duo, 0);
         let mut frame = cast::Frame::default();
         let mut sorted = vec![vec![]; landscape::COURIER + 2];
         gather(&duo.world, &buddy, &mut frame, &mut sorted, &|_, _| true);
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(frame.matrices.len(), JOINTS * 48);
         assert_eq!(sorted[31].len(), 1);
         let cable = sorted[31][0].placement();
-        assert_eq!(cable.2, duo.partner.body.tether.unwrap());
-        assert!(cable.1[2] > duo.partner.body.z + 1.3);
+        assert_eq!(cable.2, duo.runner(1).body.tether.unwrap());
+        assert!(cable.1[2] > duo.runner(1).body.z + 1.3);
     }
 }

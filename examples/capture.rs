@@ -5,7 +5,7 @@
 //! pass the third field of the .hash file as --seed N. With --at T1,T2,...
 //! draw only the listed completed ticks, in order, and log their simulation
 //! hashes on stderr. Input and optional sound still run for the whole range.
-//! With a .duo recording, pass --seat 0 or --seat 1 for Sol or Tide.
+//! With a .duo recording, pass --seat 0 through 3 for a recorded courier.
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,7 +52,7 @@ fn main() -> Result<(), String> {
     };
 
     const USAGE: &str =
-        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...] [--seat 0|1]";
+        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...] [--seat 0|1|2|3]";
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [width, height, count, path, rest @ ..] = args.as_slice() else {
         return Err(USAGE.into());
@@ -73,9 +73,11 @@ fn main() -> Result<(), String> {
     for pair in flags.chunks(2) {
         match pair {
             [key, value]
-                if key == "--seat" && seat.is_none() && matches!(value.as_str(), "0" | "1") =>
+                if key == "--seat"
+                    && seat.is_none()
+                    && matches!(value.as_str(), "0" | "1" | "2" | "3") =>
             {
-                seat = Some(u8::from(value == "1"))
+                seat = Some(value.parse::<u8>().map_err(|_| USAGE)?)
             }
             [key, value] if key == "--entry" && entry.is_none() => {
                 entry = Some(value.parse::<u32>().map_err(|_| USAGE)?)

@@ -270,7 +270,7 @@ impl State {
     pub fn grapple(&self) -> bool {
         self.body.tether.is_some() || self.grip().is_some()
     }
-    pub(crate) fn activate(&mut self, friend: Option<[f32; 3]>) {
+    pub(crate) fn activate(&mut self, players: &[[f32; 3]]) {
         self.wave = self.wave.saturating_add(1);
         self.round_age = 0;
         self.round_pay = 0;
@@ -280,13 +280,11 @@ impl State {
             self.gate = 1;
             return;
         }
-        let p = self.body;
         self.horde.spawn_team(
             self.wave,
-            [p.x, p.y, p.z],
+            players,
             self.seed.wrapping_add(self.wave),
             self.yaw,
-            friend,
         );
         self.events |= 1024;
     }
@@ -489,7 +487,8 @@ impl State {
                 self.leave_court();
             }
             if self.wait == 0 {
-                self.activate(None);
+                let p = self.body;
+                self.activate(&[[p.x, p.y, p.z]]);
                 if self.gate != 0 {
                     self.cross_gate();
                     return (false, false);

@@ -49,6 +49,10 @@ pub fn confine(p: &mut Motion, court: bool) {
     }
 }
 
+pub(crate) fn lane(slot: usize, count: usize) -> f32 {
+    (slot as f32 - (count - 1) as f32 * 0.5) * 2.5
+}
+
 impl State {
     pub fn in_court(&self) -> bool {
         royal(self.wave) && self.gate == 0 && (self.wait == 0 || self.wait > 65)
@@ -71,7 +75,7 @@ impl State {
     // damage during the reveal. All timing, including the exit, is saved.
     pub(crate) fn cross_gate(&mut self) {
         self.gate_pose(0.);
-        self.advance_gate(false);
+        self.advance_gate(1);
     }
     pub(crate) fn gate_pose(&mut self, side: f32) {
         let t = self.gate as f32;
@@ -109,14 +113,15 @@ impl State {
             self.events |= 1024;
         }
     }
-    pub(crate) fn advance_gate(&mut self, duo: bool) {
+    pub(crate) fn advance_gate(&mut self, count: usize) {
         if self.gate == REVEAL {
+            let players: [[f32; 3]; exact_game_net::MAX_PLAYERS] =
+                std::array::from_fn(|i| [lane(i, count), 699., 18.]);
             self.horde.spawn_team(
                 self.wave,
-                [if duo { -1.25 } else { 0. }, 699., 18.],
+                &players[..count],
                 self.seed.wrapping_add(self.wave),
                 0.,
-                duo.then_some([1.25, 699., 18.]),
             );
         }
         self.gate = if self.gate == HANDOFF {

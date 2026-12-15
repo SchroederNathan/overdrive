@@ -31,7 +31,7 @@ pub use sim::{bindings, Runner, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0028,
+    logic: 0xd7d1_011e_ad05_0029,
     content: 0,
 };
 
@@ -46,15 +46,24 @@ struct Buddy {
     slot: usize,
     runner: Runner,
     rescue: u16,
-    votes: [bool; 2],
+    votes: [bool; 4],
+    local: usize,
+    count: usize,
 }
 
 impl Buddy {
-    fn from_duo(run: &coop::Duo, local: usize) -> Self {
+    fn from_squad(run: &coop::Squad, local: usize) -> Self {
+        let slot = if local == 0 { 1 } else { 0 };
         Self {
-            slot: 1 - local,
-            runner: *run.teammate(local),
-            rescue: run.rescue,
+            local,
+            count: run.count(),
+            slot,
+            runner: *run.runner(slot),
+            rescue: run.rescue[if run.runner(local).health == 0 {
+                local
+            } else {
+                slot
+            }],
             votes: run.votes,
         }
     }
@@ -136,7 +145,7 @@ impl Game for TheGame {
             let can_revive = w
                 .resource::<Online>()
                 .live()
-                .is_some_and(|(d, slot)| d.teammate(slot).health > 0);
+                .is_some_and(|(d, _)| !d.wiped());
             out.look(Publish::new(PANEL, &screen_panel(&s, can_revive)));
             out.look(Publish::new(TAB, &s.shop.tab));
         });
@@ -152,7 +161,7 @@ impl Game for TheGame {
         let buddy = w
             .resource::<Online>()
             .live()
-            .map(|(run, slot)| Buddy::from_duo(run, slot));
+            .map(|(run, slot)| Buddy::from_squad(run, slot));
         v.instance("overslop").look(Scene {
             buddy,
             run: *w.resource::<State>(),

@@ -2,7 +2,7 @@
 //! travels only on join or recovery. All ordinary updates contain inputs.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod replay;
-use crate::{coop::Duo, State};
+use crate::{coop::Squad, State};
 use exact_game_core::{
     data::{self, Seq},
     Data, Input, Player, Publication, World,
@@ -18,7 +18,7 @@ pub const CHECKPOINT_LIMIT: usize = 32768;
 pub const RECEIVE: Publication<Seq<u8, CHECKPOINT_LIMIT>> = Publication::named("duo");
 pub const SEND: Publication<Seq<u8, 23>> = Publication::named("command");
 
-/// Every connection starts in an epoch. The epoch changes for both peers on
+/// Every connection starts in an epoch. The epoch changes for all peers on
 /// resume so a command in transit cannot be mistaken for a new one.
 pub fn unpack(packet: &[u8]) -> Option<(u32, &[u8])> {
     let epoch = u32::from_le_bytes(packet.get(1..5)?.try_into().ok()?);
@@ -33,7 +33,7 @@ fn packet(kind: u8, epoch: u32, bytes: &[u8]) -> Vec<u8> {
     out
 }
 
-pub fn snapshot(epoch: u32, slot: u8, tick: u32, run: &Duo) -> Vec<u8> {
+pub fn snapshot(epoch: u32, slot: u8, tick: u32, run: &Squad) -> Vec<u8> {
     let mut out = packet(SNAPSHOT, epoch, &[slot]);
     out.extend_from_slice(&tick.to_le_bytes());
     let bytes = data::encode(run);
@@ -42,7 +42,7 @@ pub fn snapshot(epoch: u32, slot: u8, tick: u32, run: &Duo) -> Vec<u8> {
     out
 }
 
-pub fn frame(epoch: u32, frame: &Frame, run: &Duo) -> Vec<u8> {
+pub fn frame(epoch: u32, frame: &Frame, run: &Squad) -> Vec<u8> {
     let mut out = packet(FRAME, epoch, &data::encode(frame));
     if frame.tick.is_multiple_of(DIGEST_PERIOD) {
         out.extend_from_slice(&digest(run).to_le_bytes());
@@ -51,7 +51,7 @@ pub fn frame(epoch: u32, frame: &Frame, run: &Duo) -> Vec<u8> {
 }
 
 /// A determinism check only. The server never takes game state from clients.
-pub fn digest(run: &Duo) -> u64 {
+pub fn digest(run: &Squad) -> u64 {
     data::fnv1a(&data::encode(run))
 }
 
@@ -60,8 +60,8 @@ struct Client {
     epoch: u32,
     slot: u8,
     prediction: Prediction,
-    confirmed: Duo,
-    live: Duo,
+    confirmed: Squad,
+    live: Squad,
     stalled: bool,
     deferred: Controls,
 }
@@ -73,13 +73,14 @@ impl Client {
         }
         let &slot = payload.first()?;
         let tick = u32::from_le_bytes(payload.get(1..5)?.try_into().ok()?);
-        let prediction = Prediction::new(Player(slot), tick, crate::coop::ACTIONS).ok()?;
         let checksum = u64::from_le_bytes(payload.get(5..13)?.try_into().ok()?);
         let bytes = &payload[13..];
         if checksum != data::fnv1a(bytes) {
             return None;
         }
-        let confirmed = data::decode::<Duo>(bytes).ok()?;
+        let confirmed = data::decode::<Squad>(bytes).ok()?;
+        let prediction =
+            Prediction::new(confirmed.seats(), Player(slot), tick, crate::coop::ACTIONS).ok()?;
         Some(Self {
             epoch,
             slot,
@@ -94,13 +95,17 @@ impl Client {
     fn advance(&mut self, batch: &[Frame], expected: Option<u64>) -> Result<(), ()> {
         let check = expected.map(|hash| (hash, self.live));
         self.prediction
-            .reconcile(&mut self.confirmed, &mut self.live, batch, Duo::step, |d| {
-                *d
-            })
+            .reconcile(
+                &mut self.confirmed,
+                &mut self.live,
+                batch,
+                Squad::step,
+                |d| *d,
+            )
             .map_err(|_| ())?;
         if let Some((hash, previous)) = check {
             if digest(&self.confirmed) != hash {
-                // Keep the two cameras on the last known presentation until
+                // Keep the cameras on the last known presentation until
                 // the host replaces this stream with a verified checkpoint.
                 self.live = previous;
                 return Err(());
@@ -131,13 +136,13 @@ pub struct Online {
 }
 
 impl Online {
-    pub fn confirmed(&self) -> Option<&Duo> {
+    pub fn confirmed(&self) -> Option<&Squad> {
         self.client
             .as_ref()
             .filter(|c| !c.stalled)
             .map(|c| &c.confirmed)
     }
-    pub fn live(&self) -> Option<(&Duo, usize)> {
+    pub fn live(&self) -> Option<(&Squad, usize)> {
         self.client.as_ref().map(|c| (&c.live, c.slot as usize))
     }
     pub fn tick(&self) -> Option<u32> {
@@ -170,12 +175,13 @@ impl Online {
             if epoch != c.epoch || bytes[0] != FRAME {
                 return Err(());
             }
-            let frame = data::decode::<Frame>(payload.get(..40).ok_or(())?).map_err(|_| ())?;
+            let size = c.confirmed.seats().frame_bytes();
+            let frame = data::decode::<Frame>(payload.get(..size).ok_or(())?).map_err(|_| ())?;
             let expected = if frame.tick.is_multiple_of(DIGEST_PERIOD) {
                 Some(u64::from_le_bytes(
-                    payload[40..].try_into().map_err(|_| ())?,
+                    payload[size..].try_into().map_err(|_| ())?,
                 ))
-            } else if payload.len() == 40 {
+            } else if payload.len() == size {
                 None
             } else {
                 return Err(());
@@ -221,7 +227,7 @@ pub(crate) fn play(w: &World, input: &Input) -> Option<Update> {
         return Some(Update::Waiting);
     }
     let slot = client.slot as usize;
-    let c = Duo::capture(input, &view);
+    let c = Squad::capture(input, &view);
     if let Some(bytes) = client.predict(c) {
         w.emit("command", bytes);
     } else if prior == Some(client.prediction.tick()) {

@@ -1,7 +1,7 @@
 use exact_game_core::{data, Delivery, InputEvent, InputKind, Outbound, Player, Policy, Sim};
 use exact_game_net::{Room, Sample};
 use rogue_shooter_exact::{
-    coop::{Duo, ACTIONS},
+    coop::{Squad, ACTIONS},
     online::{self, Online},
     Args, State, TheGame, IDENTITY, SEED,
 };
@@ -29,14 +29,14 @@ fn sent(sim: &mut Sim, delivery: &mut Delivery) -> Vec<Vec<u8>> {
 #[test]
 fn two_real_games_predict_immediately_and_agree_after_batched_delivery_and_resume() {
     let mut clients = [game(), game()];
-    let mut duo = Duo::new(7, 0);
-    let mut room = Room::new(0, ACTIONS);
+    let mut duo = Squad::new(7, 0, exact_game_net::Seats::Two);
+    let mut room = Room::new(exact_game_net::Seats::Two, 0, ACTIONS);
     let mut frames: Vec<Vec<u8>> = Vec::new();
     let mut epoch = 1;
     for step in 0..480u32 {
         let reset = step == 0 || step == 227;
         if reset {
-            room = Room::new(step, ACTIONS);
+            room = Room::new(exact_game_net::Seats::Two, step, ACTIONS);
             frames.clear();
             epoch += 1;
         }
@@ -95,7 +95,7 @@ fn two_real_games_predict_immediately_and_agree_after_batched_delivery_and_resum
             frames.clear();
         }
         let frame = room.step().unwrap();
-        duo.step(frame.players.map(|p| p.controls));
+        duo.step(frame.controls());
         frames.push(online::frame(epoch, &frame, &duo));
     }
 }
@@ -103,11 +103,13 @@ fn two_real_games_predict_immediately_and_agree_after_batched_delivery_and_resum
 #[test]
 fn a_gap_requests_only_one_fresh_checkpoint_and_an_old_epoch_is_inert() {
     let (mut sim, mut delivery) = game();
-    let d = Duo::new(1, 1);
+    let d = Squad::new(1, 1, exact_game_net::Seats::Two);
     sim.send("duo", online::snapshot(1, 0, 0, &d)).unwrap();
     sim.step(1);
     sent(&mut sim, &mut delivery);
-    let gap = Room::new(5, ACTIONS).step().unwrap();
+    let gap = Room::new(exact_game_net::Seats::Two, 5, ACTIONS)
+        .step()
+        .unwrap();
     for i in 0..3 {
         sim.send("duo", online::frame(1, &gap, &d)).unwrap();
         sim.step(1);
@@ -144,8 +146,8 @@ fn a_full_prediction_window_holds_the_view_without_repeating_sound_and_retains_a
     use exact_game_net::WINDOW;
     use rogue_shooter_exact::coop::button;
     let (mut sim, mut delivery) = game();
-    let mut run = Duo::new(7, 0);
-    let mut room = Room::new(0, ACTIONS);
+    let mut run = Squad::new(7, 0, exact_game_net::Seats::Two);
+    let mut room = Room::new(exact_game_net::Seats::Two, 0, ACTIONS);
     sim.send("duo", online::snapshot(1, 0, 0, &run)).unwrap();
     let mut frames = Vec::new();
     for step in 1..=WINDOW {
@@ -157,7 +159,7 @@ fn a_full_prediction_window_holds_the_view_without_repeating_sound_and_retains_a
         let (_, raw) = online::unpack(&packet[0]).unwrap();
         room.receive(Player(0), raw).unwrap();
         let f = room.step().unwrap();
-        run.step(f.players.map(|s| s.controls));
+        run.step(f.controls());
         frames.push(online::frame(1, &f, &run));
     }
     let shown = *sim.world().resource::<State>();
@@ -193,14 +195,16 @@ fn a_full_prediction_window_holds_the_view_without_repeating_sound_and_retains_a
 #[test]
 fn a_bad_digest_hides_unverified_state_until_the_next_checkpoint() {
     let (mut sim, mut delivery) = game();
-    let mut duo = Duo::new(234, 3);
+    let mut duo = Squad::new(234, 3, exact_game_net::Seats::Two);
     let tick = online::DIGEST_PERIOD - 1;
     sim.send("duo", online::snapshot(9, 1, tick, &duo)).unwrap();
     sim.step(1);
     sent(&mut sim, &mut delivery);
     let before = *sim.world().resource::<Online>().live().unwrap().0;
-    let f = Room::new(tick, ACTIONS).step().unwrap();
-    duo.step(f.players.map(|p| p.controls));
+    let f = Room::new(exact_game_net::Seats::Two, tick, ACTIONS)
+        .step()
+        .unwrap();
+    duo.step(f.controls());
     let mut bad = online::frame(9, &f, &duo);
     *bad.last_mut().unwrap() ^= 1;
     sim.send("duo", bad).unwrap();
@@ -242,16 +246,23 @@ impl Link {
 }
 
 #[test]
-fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
-    let mut peers = [game(), game()];
-    let mut up: [Link; 2] = Default::default();
-    let mut down: [Link; 2] = Default::default();
-    let mut room = Room::new(0, ACTIONS);
-    let mut run = Duo::new(97, 2);
+fn every_roster_confirms_the_same_run_through_asymmetric_jitter_and_long_stalls() {
+    for n in 2..=4 {
+        jitter(n);
+    }
+}
+
+fn jitter(n: usize) {
+    let mut peers: Vec<_> = (0..n).map(|_| game()).collect();
+    let seats = exact_game_net::Seats::new(n).unwrap();
+    let mut up: Vec<_> = (0..n).map(|_| Link::default()).collect();
+    let mut down: Vec<_> = (0..n).map(|_| Link::default()).collect();
+    let mut room = Room::new(seats, 0, ACTIONS);
+    let mut run = Squad::new(97, 2, seats);
     let mut digests = vec![online::digest(&run)];
-    let mut holds = [0; 2];
-    let mut max_gap = [0; 2];
-    let mut confirmed = [0; 2];
+    let mut holds = vec![0; n];
+    let mut max_gap = vec![0; n];
+    let mut confirmed = vec![0; n];
     for (slot, (sim, _)) in peers.iter_mut().enumerate() {
         sim.send("duo", online::snapshot(1, slot as u8, 0, &run))
             .unwrap();
@@ -324,13 +335,26 @@ fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
             }
         }
         let f = room.step().unwrap();
-        run.step(f.players.map(|s| s.controls));
+        run.step(f.controls());
         digests.push(online::digest(&run));
         let packet = online::frame(1, &f, &run);
         down[0].send(now + 2 + now % 4, packet.clone());
-        down[1].send(now + 6 + now % 3 + if now == 905 { 51 } else { 0 }, packet);
+        for (i, link) in down.iter_mut().enumerate().skip(1) {
+            let delay = i as u32;
+            link.send(
+                now + 5
+                    + delay
+                    + now % 3
+                    + if now == 905 + 100 * (delay - 1) {
+                        51
+                    } else {
+                        0
+                    },
+                packet.clone(),
+            );
+        }
     }
-    assert_eq!(confirmed, [END; 2]);
+    assert_eq!(confirmed, vec![END; n]);
     assert!(holds.iter().all(|&n| n > 0) && max_gap[1] > 50);
     eprintln!("confirmed={confirmed:?}, bounded holds={holds:?}, max confirmation delay in ticks={max_gap:?}");
 }

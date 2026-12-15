@@ -208,9 +208,9 @@ impl Horde {
     pub(super) fn advance_hazard(
         &mut self,
         old_sequence: u32,
-        players: [Option<[f32; 3]>; 2],
-    ) -> [u32; 2] {
-        let mut damage = [0; 2];
+        players: [Option<[f32; 3]>; MAX_PLAYERS],
+    ) -> [u32; MAX_PLAYERS] {
+        let mut damage = [0; MAX_PLAYERS];
         let boss = &self.bots[0];
         if boss.kind < 12 || boss.hp == 0 {
             self.hazard = None;
@@ -240,10 +240,11 @@ impl Horde {
         damage
     }
 
-    /// Project the second player's warning into the local view only.
-    pub(crate) fn second_view(&mut self) {
+    /// Warning logic reads bit zero. Exchange it with this seat on a view copy.
+    pub(crate) fn local_view(&mut self, slot: usize) {
         if let Some(h) = &mut self.hazard {
-            h.spent = h.spent >> 1 | (h.spent & 1) << 1;
+            let different = (h.spent ^ (h.spent >> slot)) & 1;
+            h.spent ^= different | (different << slot);
         }
     }
 
@@ -336,19 +337,22 @@ mod tests {
         for kind in 12..=14 {
             for second in [true, false] {
                 let (mut h, p) = locked(kind, second, false);
-                let mut hits = [0; 2];
+                let mut hits = [0; MAX_PLAYERS];
                 let hazard = h.hazard.unwrap();
                 for _ in 1..=hazard.windup + hazard.duration() {
-                    let damage = h.advance_hazard(h.bots[0].sequence, [Some(p), Some(p)]);
-                    for i in 0..2 {
+                    let damage = h.advance_hazard(h.bots[0].sequence, [Some(p); MAX_PLAYERS]);
+                    for i in 0..MAX_PLAYERS {
                         hits[i] += u32::from(damage[i] > 0);
                     }
                 }
-                assert_eq!(hits, [1, 1]);
+                assert_eq!(hits, [1; MAX_PLAYERS]);
                 let (mut offsite, p) = locked(kind, second, false);
                 for _ in 1..=hazard.windup + hazard.duration() {
                     assert_eq!(
-                        offsite.advance_hazard(offsite.bots[0].sequence, [None, Some(p)])[0],
+                        offsite.advance_hazard(
+                            offsite.bots[0].sequence,
+                            [None, Some(p), None, Some(p)]
+                        )[0],
                         0
                     );
                 }

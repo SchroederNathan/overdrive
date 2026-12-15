@@ -612,15 +612,15 @@ pub fn drive() -> Scenario {
     .expect(picture_target())
     .expect(Expect::pin(Pin::default()))
     .step(Step::message(P, "duo", exact_game_core::data::encode(&rogue_shooter_exact::online::snapshot(
-        1, 1, 0, &rogue_shooter_exact::coop::Duo::new(47,0)
+        1, 3, 0, &rogue_shooter_exact::coop::Squad::new(47,0, exact_game_net::Seats::Four)
     ))))
     .step(Step::press(P,"build"))
     .step(Step::advance(3))
     .expect(Expect::world(Condition::new(
-        "the guest sees their own build and predicts while waiting for a server frame",
+        "the fourth player sees their own build and predicts while waiting for a server frame",
         |read| {
             let s=read.resource::<State>();
-            ConditionValue::new(s.choosing && s.time==5 && s.body.x>1.,format!("guest at {}, time {}",s.body.x,s.time))
+            ConditionValue::new(s.choosing && s.time==5 && read.resource::<rogue_shooter_exact::online::Online>().live().is_some_and(|(run,slot)| slot==3 && run.count()==4 && s.body==run.runner(3).body && !run.world.choosing),format!("guest at {}, time {}",s.body.x,s.time))
         },
     )))
     .expect(Expect::pin(Pin::default()))

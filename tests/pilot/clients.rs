@@ -1,8 +1,8 @@
-//! Drive two real client simulations through the Court. Replay the identical
+//! Drive two to four real client simulations through the Court. Replay the identical
 //! event streams with web/check-court.mjs on each compiled Wasm page.
-use super::{game, sent, Duo, Online, Player, Room, ACTIONS};
+use super::{game, sent, Online, Player, Room, Squad, ACTIONS};
 use exact_game_core::{data, Data, Inbound, InputEvent, InputKind, Sim};
-use exact_game_net::Controls;
+use exact_game_net::{Controls, Seats};
 use rogue_shooter_exact::{coop::button, online};
 
 #[path = "party.rs"]
@@ -63,15 +63,29 @@ impl Seat {
 
 #[test]
 fn both_clients_confirm_the_court_after_delayed_batches() {
-    let mut run = Duo::new(47, 0);
-    let mut room = Room::new(0, ACTIONS);
-    let mut peers = [game(), game()];
-    let mut seats: [Seat; 2] = Default::default();
+    drive(Seats::Two, 11606, 0xb8e5_f909_0e0e_ab9b, "duo");
+}
+
+#[test]
+fn three_clients_confirm_the_court_after_delayed_batches() {
+    drive(Seats::Three, 11088, 0xe333_67ae_7ae0_540f, "squad/trio");
+}
+
+#[test]
+fn four_clients_confirm_the_court_after_delayed_batches() {
+    drive(Seats::Four, 10163, 0x144c_886c_1319_6bca, "squad");
+}
+
+fn drive(roster: Seats, expected_tick: u32, expected_hash: u64, dir: &str) {
+    let mut run = Squad::new(47, 0, roster);
+    let mut room = Room::new(roster, 0, ACTIONS);
+    let mut peers: Vec<_> = (0..roster.count()).map(|_| game()).collect();
+    let mut seats: Vec<_> = (0..roster.count()).map(|_| Seat::default()).collect();
+    let mut tape = online::replay::Tape::new(47, 0, roster);
     let mut queue: Vec<Vec<u8>> = Vec::new();
     let record = std::env::var_os("OVERSLOP_RECORD").is_some();
     let mut entered = false;
-    const RETURN: u32 = 11606;
-    for tick in 0..=RETURN {
+    for tick in 0..=60 * 1200 {
         let done = run.world.wave == 31 && run.world.gate == 0;
         let deliver = done || tick % 6 == 0;
         for (i, (seat, (sim, delivery))) in seats.iter_mut().zip(&mut peers).enumerate() {
@@ -102,24 +116,35 @@ fn both_clients_confirm_the_court_after_delayed_batches() {
             queue.clear();
         }
         let f = room.step().unwrap();
-        run.step(f.players.map(|s| s.controls));
+        run.step(f.controls());
+        if record {
+            tape.push(&f);
+        }
         queue.push(online::frame(1, &f, &run));
         entered |= run.world.in_court();
         assert!(!run.wiped(), "team fell on tick {tick}");
     }
     assert!(entered && !run.world.in_court());
     assert_eq!(run.world.wave, 31);
-    assert_eq!(room.tick(), RETURN);
-    assert_eq!(online::digest(&run), 0x5dd6_f39f_3777_de4b);
     eprintln!(
-        "Both clients confirmed round 31 on tick {} ({:016x})",
+        "{} clients confirmed round 31 on tick {} ({:016x})",
+        run.count(),
         room.tick(),
         online::digest(&run)
     );
+    assert_eq!(room.tick(), expected_tick);
+    assert_eq!(online::digest(&run), expected_hash);
     if record {
-        std::fs::create_dir_all("target/duo").unwrap();
+        std::fs::create_dir_all(format!("target/{dir}")).unwrap();
+        if roster != Seats::Two {
+            std::fs::write(format!("target/{dir}/court.duo"), tape.finish(&run)).unwrap();
+        }
         for (i, seat) in seats.into_iter().enumerate() {
-            std::fs::write(format!("target/duo/seat-{i}.inputs"), seat.tape.as_bytes()).unwrap();
+            std::fs::write(
+                format!("target/{dir}/seat-{i}.inputs"),
+                seat.tape.as_bytes(),
+            )
+            .unwrap();
         }
     }
 }
