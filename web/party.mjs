@@ -156,8 +156,20 @@ export class Party {
     this.io.update(this.state);
   }
   leave() {
+    const open = this.admitted && this.socket?.readyState === 1 ? this.socket : null;
     this.signal('leave');
     this.active = false;
+    if (open) this.socket = null;
     this.finish('left');
+    if (!open) return;
+    // Let the host end both seats before the page navigates away. A broken
+    // route must not keep the user in a lobby they have already left.
+    return new Promise(done => {
+      open.onclose = done;
+      this.io.timeout(() => {
+        if (open.readyState < 2) open.close();
+        done();
+      }, 1500);
+    });
   }
 }

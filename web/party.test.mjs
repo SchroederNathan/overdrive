@@ -116,3 +116,18 @@ test('reconnect uses the private ticket, stale socket events do nothing, and lea
   assert.equal(party.active,false);
   assert.deepEqual(history.filter(([k])=>k==='save').at(-1),['save',null]);
 });
+
+test('leaving clears local credentials immediately and waits for the room to close before navigating', async () => {
+  const {party,history,sockets:[s],timers}=rig();
+  let closed=0;
+  s.close=()=>{ closed++; };
+  const returned=party.leave();
+  assert.equal(s.sent.at(-1),'{"type":"leave"}');
+  assert.equal(party.active,false);
+  assert.deepEqual(history.filter(([k])=>k==='save').at(-1),['save',null]);
+  assert.equal(closed,0);
+  s.onclose();
+  await returned;
+  for(const fn of timers) fn();
+  assert.equal(history.filter(([k])=>k==='retry').length,0);
+});

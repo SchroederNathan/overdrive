@@ -951,10 +951,12 @@ $('#copyLink').onclick = async () => {
   }
 };
 $('#inviteLink').onclick = () => $('#inviteLink').select();
-$('#leave').onclick = () => {
+$('#leave').onclick = async () => {
   pendingInvite = null;
-  if (party.active) party.leave();
+  $('#leave').disabled = ready.disabled = true;
   $('#inviteLink').value = '';
+  if (party.active) await party.leave();
+  $('#leave').disabled = false;
   // Ready can enter pointer capture before the other player is ready.
   // Discard that pending run too, restoring both play buttons on the title.
   if (started) return location.reload();
