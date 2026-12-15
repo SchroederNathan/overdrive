@@ -45,34 +45,65 @@ pub struct Args {
 struct Buddy {
     slot: usize,
     runner: Runner,
-    rescue: u16,
-    votes: [bool; 4],
-    local: usize,
-    count: usize,
+    distance: f32,
+    helping: bool,
+    rescues_local: bool,
 }
 
-impl Buddy {
+#[derive(Clone, Copy, PartialEq)]
+struct Team {
+    local: usize,
+    count: usize,
+    votes: [bool; exact_game_net::MAX_PLAYERS],
+    rescue: [u16; exact_game_net::MAX_PLAYERS],
+    peers: [Option<Buddy>; exact_game_net::MAX_PLAYERS - 1],
+}
+
+impl Team {
     fn from_squad(run: &coop::Squad, local: usize) -> Self {
-        let slot = if local == 0 { 1 } else { 0 };
+        let here = run.runner(local).body;
+        let mut slots = (0..run.count()).filter(|&i| i != local);
+        let peers = std::array::from_fn(|_| {
+            let slot = slots.next()?;
+            let runner = *run.runner(slot);
+            let p = runner.body;
+            let (dx, dy, dz) = (p.x - here.x, p.y - here.y, p.z - here.z);
+            Some(Buddy {
+                slot,
+                runner,
+                distance: (dx * dx + dy * dy + dz * dz).sqrt(),
+                helping: run.can_rescue(local, slot),
+                rescues_local: run.can_rescue(slot, local),
+            })
+        });
         Self {
             local,
             count: run.count(),
-            slot,
-            runner: *run.runner(slot),
-            rescue: run.rescue[if run.runner(local).health == 0 {
-                local
-            } else {
-                slot
-            }],
             votes: run.votes,
+            rescue: run.rescue,
+            peers,
         }
+    }
+
+    fn others(&self) -> impl Iterator<Item = &Buddy> {
+        self.peers.iter().flatten()
+    }
+
+    fn watch(&self) -> Option<&Buddy> {
+        self.others()
+            .filter(|b| b.runner.health > 0)
+            .min_by(|a, b| {
+                b.rescues_local
+                    .cmp(&a.rescues_local)
+                    .then_with(|| a.distance.total_cmp(&b.distance))
+            })
     }
 }
 
 #[derive(Clone, PartialEq)]
 struct Scene {
     run: State,
-    buddy: Option<Buddy>,
+    team: Option<Team>,
     opening: bool,
     pixels: [u32; 2],
     scale: u8,
@@ -158,12 +189,12 @@ impl Game for TheGame {
         let scale = w.resource::<Picture>().scale;
         #[cfg(target_arch = "wasm32")]
         exact_game_post::scene_scale(v, scale);
-        let buddy = w
+        let team = w
             .resource::<Online>()
             .live()
-            .map(|(run, slot)| Buddy::from_squad(run, slot));
+            .map(|(run, slot)| Team::from_squad(run, slot));
         v.instance("overslop").look(Scene {
-            buddy,
+            team,
             run: *w.resource::<State>(),
             opening: w.before(Tick(1)),
             pixels,

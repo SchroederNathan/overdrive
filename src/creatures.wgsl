@@ -12,7 +12,7 @@ fn creaturePose(pos:vec3f,normal:vec3f,pigment:vec3f,id:f32,model:f32,t:Item,tm:
     let p=vec4f(pos,1.);
     var body=Creature(vec3f(dot(p,u),dot(p,v),dot(p,w)),
         vec3f(dot(normal,u.xyz),dot(normal,v.xyz),dot(normal,w.xyz)),pigment);
-    if model==200. || model==201. {return body;}
+    if (model>=200. && model<204.) {return body;}
     let packed=u32(t.params.x);
     let recoil=f32((packed>>4u)&15u)/9.;
     let rage=f32((packed>>21u)&1u);

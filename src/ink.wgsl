@@ -127,7 +127,7 @@ fn transform(v:Vertex,line:bool)->Painted{
         let t=atlas[exact_record(v.instance).word0];
         model=t.size.w;
         o.params=t.params;
-        let creature=model<14. || model==60. || model==200. || model==201.;
+        let creature=model<14. || model==60. || (model>=200. && model<204.);
         let scale=select(t.size.xyz,vec3f(t.size.x),creature);
         if model==30. && t.params.x>=30. {
             o.clip=powerPlate(t,p);
@@ -785,8 +785,11 @@ fn waterAndMarks(o:Painted)->vec3f{
 fn rigColor(o:Painted,b:Brush)->vec4f{
     let n=b.n;let l=b.l;let band=b.band;
     var c=o.color;let id=o.info.x;
-    if game.condition.w==2. && id>=4. && id<38. && c.r>.77 && c.g>.39 && c.b<.40 {
-        c=vec3f(.192,.805,.802)*c.r;
+    if game.condition.w>1. && id>=4. && id<38. && c.r>.77 && c.g>.39 && c.b<.40 {
+        var tint=vec3f(.192,.805,.802);
+        if game.condition.w==3. { tint=vec3f(.663,.448,.862); }
+        if game.condition.w==4. { tint=vec3f(.971,.352,.292); }
+        c=tint*c.r;
     }
     let pos=o.world;let tm=game.clock.x;
     var rgb=c;
@@ -905,19 +908,22 @@ fn pigment(o:Painted,b:Brush)->vec4f{
         rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
         rgb=c*1.13;
-    }else if model==200. || model==201. {
+    }else if (model>=200. && model<204.) {
         let tide=model==201.;
         let view=normalize(eye()-pos);
         let rim=1.-plate(abs(dot(view,n)),.25,.065);
         let sheen=plate(dot(n,normalize(view+vec3f(-.56,-.39,.717))),.94,.012);
-        let accent=select(vec3f(.99,.594,.113),vec3f(.145,.868,.893),tide);
+        var accent=select(vec3f(.99,.594,.113),vec3f(.145,.868,.893),tide);
+        if model==202. { accent=vec3f(.70,.45,.99); }
+        if model==203. { accent=vec3f(.99,.31,.23); }
         // Enamel catches the sun while the suit stays matte and dark.
         let lacquer=plate(max(c.g,c.r),.47,.06);
         rgb+=c*.136+lacquer*sheen*vec3f(.31,.28,.219);
         rgb+=rim*(accent*.123+vec3f(.112,.09,.085))*plate(l,-.39,.03);
         let cyan=c.g>.90 && c.b>.88 && c.r<.77;
         let gold=c.r>.99 && ((c.b<.22 && c.g>.62) || (c.b>.64 && c.b<.71));
-        let lens=select(cyan,gold,tide);
+        let lemon=c.r>.99 && c.g>.89 && c.b<.70;
+        let lens=select(select(cyan,gold,tide),lemon,model==202.);
         if (id== -3. || id== -20.) && lens {
             rgb=c*1.25+vec3f(.117,.094,.083)*sin(tm*4.);
         }

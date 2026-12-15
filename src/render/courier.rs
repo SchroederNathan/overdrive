@@ -305,19 +305,32 @@ mod tests {
     }
 
     #[test]
-    fn only_the_other_seat_gets_a_palette_and_a_moving_rope_socket() {
-        let mut duo = Squad::new(19, 0, exact_game_net::Seats::Two);
-        duo.runner_mut(1).body.tether = Some([1., 4., 26.]);
-        let buddy = Buddy::from_squad(&duo, 0);
-        let mut frame = cast::Frame::default();
-        let mut sorted = vec![vec![]; landscape::COURIER + 2];
-        gather(&duo.world, &buddy, &mut frame, &mut sorted, &|_, _| true);
-        assert!(sorted[landscape::COURIER].is_empty());
-        assert_eq!(sorted[landscape::COURIER + 1].len(), 1);
-        assert_eq!(frame.matrices.len(), JOINTS * 48);
-        assert_eq!(sorted[31].len(), 1);
-        let cable = sorted[31][0].placement();
-        assert_eq!(cable.2, duo.runner(1).body.tether.unwrap());
-        assert!(cable.1[2] > duo.runner(1).body.z + 1.3);
+    fn each_remote_courier_has_a_distinct_pose_and_moving_rope_socket() {
+        let mut squad = Squad::new(19, 0, exact_game_net::Seats::Four);
+        for i in 0..4 {
+            squad.runner_mut(i).body.tether = Some([i as f32, 4., 26.]);
+        }
+        for local in 0..4 {
+            let team = crate::Team::from_squad(&squad, local);
+            let mut frame = cast::Frame::default();
+            let mut sorted = vec![vec![]; landscape::COURIER + 4];
+            let view = squad.view(local);
+            for friend in team.others() {
+                gather(&view, friend, &mut frame, &mut sorted, &|_, _| true);
+            }
+            assert_eq!(team.others().count(), 3);
+            assert!(sorted[landscape::COURIER + local].is_empty());
+            assert_eq!(frame.matrices.len(), 3 * JOINTS * 48);
+            assert!(frame.matrices.len() as u64 <= cast::BUDGET);
+            assert_eq!(sorted[31].len(), 3);
+            for (i, peer) in team.others().enumerate() {
+                let actors = &sorted[landscape::COURIER + peer.slot];
+                assert_eq!(actors.len(), 1);
+                assert_eq!(actors[0].0[5], (i * 3 * JOINTS) as f32);
+                let cable = sorted[31][i].placement();
+                assert_eq!(cable.2, peer.runner.body.tether.unwrap());
+                assert!(cable.1[2] > peer.runner.body.z + 1.3);
+            }
+        }
     }
 }

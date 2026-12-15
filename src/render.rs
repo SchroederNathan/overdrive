@@ -326,7 +326,7 @@ struct Ink {
     #[cfg(feature = "handheld")]
     phone: Option<crate::handheld::DisplayPad>,
     state: State,
-    buddy: Option<crate::Buddy>,
+    team: Option<crate::Team>,
     opening: bool,
     art: Option<Art>,
     scenery: &'static [landscape::Decor],
@@ -574,7 +574,7 @@ impl Producer for Ink {
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
                 self.state = scene.run;
-                self.buddy = scene.buddy;
+                self.team = scene.team;
                 self.opening = scene.opening;
                 if self.opening {
                     // Keep clear sky under the masthead. Leave the two
@@ -611,7 +611,7 @@ impl Producer for Ink {
                         + (1.166 - f32::from(self.state.runner.prefs.fov).to_radians()) * cinema;
                 }
                 if self.state.health == 0 {
-                    if let Some(buddy) = self.buddy.as_ref().filter(|b| b.runner.health > 0) {
+                    if let Some(buddy) = self.team.as_ref().and_then(crate::Team::watch) {
                         fall::watch(&mut self.state, &buddy.runner);
                     } else {
                         fall::apply(&mut self.state);
@@ -672,12 +672,12 @@ impl Producer for Ink {
                 s.hurt as f32,
                 p.speed(),
                 // Zero triggers the solo blackout. Keep the arena visible during rescue.
-                if s.health == 0 && self.buddy.as_ref().is_some_and(|b| b.runner.health > 0) {
+                if s.health == 0 && self.team.as_ref().and_then(crate::Team::watch).is_some() {
                     -1.
                 } else {
                     s.health as f32
                 },
-                self.buddy.as_ref().map_or(0., |b| (2 - b.slot) as f32),
+                self.team.as_ref().map_or(0., |t| (t.local + 1) as f32),
             ],
             [
                 (s.paused || s.map || s.gate != 0 || s.choosing || s.health == 0) as u8 as f32,
@@ -733,7 +733,7 @@ impl Producer for Ink {
             crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, items);
         }
         if !phone && !self.opening {
-            crate::hud::with_buddy(&s, aspect, reachable, self.buddy.as_ref(), items);
+            crate::hud::with_team(&s, aspect, reachable, self.team.as_ref(), items);
         }
         assert!(items.len() - start <= hud_slots(&s));
         items.resize(start + hud_slots(&s), Item::default());
@@ -888,7 +888,7 @@ impl Ink {
             });
         }
         self.cast.gather(&s, sorted, &visible);
-        if let Some(buddy) = &self.buddy {
+        for buddy in self.team.iter().flat_map(crate::Team::others) {
             courier::gather(&s, buddy, &mut self.cast, sorted, &visible);
         }
         crate::grapple::cable(&s, &mut sorted[31]);
@@ -1068,7 +1068,11 @@ impl Ink {
         }
         append(batches, &art.air, start, items.len());
         let start = items.len();
-        let other = self.buddy.iter().flat_map(|buddy| &buddy.runner.effects);
+        let other = self
+            .team
+            .iter()
+            .flat_map(crate::Team::others)
+            .flat_map(|b| &b.runner.effects);
         for e in s.effects.iter().chain(other) {
             if e.age < 34 {
                 items.push(Item([

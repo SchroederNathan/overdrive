@@ -231,7 +231,7 @@ impl Hud<'_> {
                 &format!(
                     "ROUND {:02}    /    {}",
                     s.wave.max(1),
-                    if self.buddy.is_some() {
+                    if self.team.is_some() {
                         "RUN LIVE"
                     } else {
                         "RUN PAUSED"
@@ -254,13 +254,13 @@ impl Hud<'_> {
                 ),
             );
         }
-        if self.buddy.is_some() && narrow {
+        if self.team.is_some() && narrow {
             self.label(121., 111., 18., GOLD, "RUN LIVE");
         }
         let [bx, by, bw, bh] = close(narrow);
         self.action(
             [bx, by, bw, bh],
-            if self.buddy.is_some() {
+            if self.team.is_some() {
                 "B    CLOSE"
             } else if TOUCH {
                 "RESUME"
@@ -455,8 +455,8 @@ impl Hud<'_> {
                 COOL,
                 if TOUCH {
                     "TAP A CARD TO BUY, EQUIP OR UPGRADE"
-                } else if self.buddy.is_some() {
-                    "Q / E   BROWSE       B   CLOSE       P   PAUSE FOR BOTH"
+                } else if self.team.is_some() {
+                    "Q / E   BROWSE       B   CLOSE       P   PAUSE SQUAD"
                 } else if mods {
                     "Q / E   BROWSE       1 - 9   INSTALL OR UPGRADE       B   RESUME"
                 } else if index == 1 {

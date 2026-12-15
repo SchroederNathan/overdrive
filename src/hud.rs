@@ -118,19 +118,19 @@ pub(crate) fn assist(s: &State, aspect: f32, hit: [f32; 3], items: &mut Vec<Item
 
 #[cfg(test)]
 fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<Item>) {
-    with_buddy(s, aspect, reachable, None, items);
+    with_team(s, aspect, reachable, None, items);
 }
 
-pub(crate) fn with_buddy(
+pub(crate) fn with_team(
     s: &State,
     aspect: f32,
     reachable: bool,
-    buddy: Option<&crate::Buddy>,
+    team: Option<&crate::Team>,
     items: &mut Vec<Item>,
 ) {
     let scale = (900. * aspect / 760.).min(1.);
     let mut hud = Hud {
-        buddy,
+        team,
         items,
         scale,
         origin: [0.; 2],
@@ -142,8 +142,8 @@ pub(crate) fn with_buddy(
         return;
     }
     if s.health == 0 {
-        if let Some(friend) = buddy.filter(|f| f.runner.health > 0) {
-            hud.teammate(s, aspect, friend);
+        if let Some(group) = team.filter(|t| t.watch().is_some()) {
+            hud.teammates(s, aspect, group);
         } else {
             hud.ending(s);
         }
@@ -173,8 +173,8 @@ pub(crate) fn with_buddy(
     hud.loadout(s, reachable);
     hud.prompts(s);
     hud.threat(s);
-    if let Some(friend) = buddy {
-        hud.teammate(s, aspect, friend);
+    if let Some(group) = team {
+        hud.teammates(s, aspect, group);
     }
     if crate::arena::royal(s.wave) && s.wait > 0 {
         let fade = 1. - crate::arena::ease((s.wait as f32 - 65.).abs(), 2., 24.);
@@ -224,7 +224,7 @@ impl Slab {
 }
 
 struct Hud<'a> {
-    buddy: Option<&'a crate::Buddy>,
+    team: Option<&'a crate::Team>,
     items: &'a mut Vec<Item>,
     scale: f32,
     origin: [f32; 2],
@@ -465,7 +465,7 @@ impl Hud<'_> {
                 self.mark(u, v, 10., if b.charge > 0 { WHITE } else { RED }, 1);
             }
         }
-        if let Some(friend) = self.buddy {
+        for friend in self.team.into_iter().flat_map(crate::Team::others) {
             let p = friend.runner.body;
             let [u, v] = map(p.x, p.y);
             let r = ((u - x) * (u - x) + (v - y) * (v - y)).sqrt();
@@ -789,7 +789,7 @@ impl Hud<'_> {
             self.tag(x, y, CYAN, "TAP SPACE TO KICK OFF");
         } else if p.mode() == "WALL RUN" {
             self.tag(x, y, CYAN, "SPACE   KICK OFF");
-        } else if self.buddy.is_some() && s.wave == 0 && s.time > 0 {
+        } else if self.team.is_some() && s.wave == 0 && s.time > 0 {
             self.tag(x, y, CYAN, "STAY WITHIN 3 M TO REVIVE");
         } else if s.wave == 0 && s.time > 0 && self.w > 1170. {
             self.tag(
@@ -876,15 +876,27 @@ impl Hud<'_> {
         let reveal = RETRY_DELAY as f32;
         if t >= reveal {
             let top = y + 166. + (1. - ease(t, reveal, reveal + 14.)) * 18. * motion;
-            let prompt = if let Some(friend) = self.buddy {
-                if friend.votes[friend.local] {
-                    if friend.slot == 1 {
-                        "WAITING FOR TIDE"
+            let prompt = if let Some(team) = self.team {
+                let spacing = 226_f32.min((self.w - 64.) / team.count as f32);
+                for (i, name) in buddy::NAMES[..team.count].iter().enumerate() {
+                    let (tint, value) = if team.votes[i] {
+                        (GREEN, "READY")
                     } else {
-                        "WAITING FOR SOL"
-                    }
-                } else if friend.votes[friend.slot] {
-                    "ENTER   /   REJOIN FRIEND"
+                        (COOL, "WAITING")
+                    };
+                    self.fit(
+                        x + (i as f32 - (team.count - 1) as f32 * 0.5) * spacing,
+                        top - 42.,
+                        18.,
+                        spacing - 14.,
+                        tint,
+                        &format!("{name}  /  {value}"),
+                    );
+                }
+                if team.votes[team.local] {
+                    "WAITING FOR SQUAD"
+                } else if TOUCH {
+                    "TAP   /   VOTE TO RETRY"
                 } else {
                     "ENTER   /   VOTE TO RETRY"
                 }
@@ -893,19 +905,6 @@ impl Hud<'_> {
             } else {
                 "ENTER   /   NEW RUN"
             };
-            if let Some(friend) = self.buddy {
-                for (i, name) in ["SOL", "TIDE"].into_iter().enumerate() {
-                    let value = if friend.votes[i] { "READY" } else { "VOTING" };
-                    let tint = if friend.votes[i] { GREEN } else { COOL };
-                    self.centered(
-                        x + (i as f32 - 0.5) * 248.,
-                        top - 42.,
-                        18.,
-                        tint,
-                        &format!("{name}   /   {value}"),
-                    );
-                }
-            }
             let width = width(26., prompt) + 84.;
             let rect = Slab::within([x - width * 0.5, top, width, 62.]);
             self.paint(rect.part(-4., 7., rect.w, rect.h), 0xA62630, 1.);
@@ -1198,32 +1197,38 @@ mod tests {
 
     #[test]
     fn the_team_panel_shows_a_rescue_and_records_each_retry_vote() {
-        let mut duo = crate::coop::Squad::new(315, 2, exact_game_net::Seats::Two);
+        let mut squad = crate::coop::Squad::new(315, 2, exact_game_net::Seats::Four);
         let render = |d: &crate::coop::Squad| {
             let mut items = Vec::new();
-            with_buddy(
+            with_team(
                 &d.world,
                 16. / 9.,
                 false,
-                Some(&crate::Buddy::from_squad(d, 0)),
+                Some(&crate::Team::from_squad(d, 0)),
                 &mut items,
             );
             assert!(items.len() < crate::render::hud_slots(&d.world));
             items
         };
-        let play = render(&duo);
-        duo.runner_mut(1).health = 0;
-        assert!(render(&duo) != play);
-        let rescue = render(&duo);
-        duo.rescue[1] = 39;
-        assert!(render(&duo) != rescue);
-        duo.world.health = 0;
-        duo.world.hurt = 156;
-        let votes = render(&duo);
-        duo.votes[0] = true;
-        assert!(render(&duo) != votes);
-        duo.votes[1] = true;
-        assert!(render(&duo) != votes);
+        let play = render(&squad);
+        squad.runner_mut(1).health = 0;
+        assert!(render(&squad) != play);
+        let rescue = render(&squad);
+        squad.rescue[1] = 39;
+        assert!(render(&squad) != rescue);
+        squad.world.health = 0;
+        squad.world.hurt = 156;
+        squad.runner_mut(2).health = 0;
+        assert_eq!(crate::Team::from_squad(&squad, 0).watch().unwrap().slot, 3);
+        let waiting = render(&squad);
+        squad.rescue[0] = 77;
+        assert!(render(&squad) != waiting);
+        squad.runner_mut(3).health = 0;
+        for i in 0..squad.count() {
+            let before = render(&squad);
+            squad.votes[i] = true;
+            assert!(render(&squad) != before, "vote {i} was invisible");
+        }
     }
 
     #[test]
@@ -1232,16 +1237,23 @@ mod tests {
         for aspect in [16. / 9., 4. / 3., 760. / 900., 9. / 16.] {
             let mut check = |s: &State| {
                 items.clear();
-                let buddy = crate::Buddy::from_squad(
-                    &crate::coop::Squad::new(4, 0, exact_game_net::Seats::Two),
-                    0,
-                );
-                with_buddy(s, aspect, s.grapple(), Some(&buddy), &mut items);
-                assert!(
-                    items.len() < crate::render::hud_slots(s),
-                    "party needs {} quads",
-                    items.len()
-                );
+                let mut squad = crate::coop::Squad::new(4, 0, exact_game_net::Seats::Four);
+                squad.world = *s;
+                for down in 0..=3 {
+                    if down != 0 {
+                        squad.runner_mut(down).health = 0;
+                        squad.rescue[down] = 50;
+                    }
+                    let team = crate::Team::from_squad(&squad, 0);
+                    items.clear();
+                    with_team(s, aspect, s.grapple(), Some(&team), &mut items);
+                    assert!(
+                        items.len() < crate::render::hud_slots(s),
+                        "party with {down} down needs {} quads at wave {}",
+                        items.len(),
+                        s.wave
+                    );
+                }
                 items.clear();
                 compose(s, aspect, s.grapple(), &mut items);
                 assert!(
@@ -1277,6 +1289,9 @@ mod tests {
                     fx.pos = [0., 12., 2.];
                 }
                 check(&s);
+                s.map = true;
+                check(&s);
+                s.map = false;
                 s.choosing = true;
                 for tab in 0..3 {
                     s.shop.tab = tab;

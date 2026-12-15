@@ -1,16 +1,47 @@
 //! One colour per seat. Shape and text also carry direction and rescue state.
 use super::*;
-use crate::Buddy;
+use crate::{Buddy, Team};
+
+pub(super) const NAMES: [&str; exact_game_net::MAX_PLAYERS] = ["SOL", "TIDE", "GALE", "EMBER"];
+
+// Prefer labels above the pin. Stagger only when two names would overlap.
+#[derive(Default)]
+pub(super) struct Labels {
+    taken: [Option<[f32; 2]>; exact_game_net::MAX_PLAYERS - 1],
+}
+
+impl Labels {
+    pub(super) fn place(&mut self, [x, y]: [f32; 2], width: f32, bounds: [f32; 2]) -> f32 {
+        let y = y.clamp(bounds[0], bounds[1]);
+        for dy in [0., -32., 32., -64., 64., -96., 96., -128., 128.] {
+            let u = y + dy;
+            if u >= bounds[0]
+                && u <= bounds[1]
+                && self
+                    .taken
+                    .iter()
+                    .flatten()
+                    .all(|[px, py]| (px - x).abs() >= width || (py - u).abs() >= 30.)
+            {
+                if let Some(space) = self.taken.iter_mut().find(|v| v.is_none()) {
+                    *space = Some([x, u]);
+                }
+                return u;
+            }
+        }
+        y
+    }
+}
 
 impl Buddy {
     pub(super) fn name(&self) -> &'static str {
-        ["SOL", "TIDE"][self.slot]
+        NAMES[self.slot]
     }
     pub(super) fn tint(&self) -> u32 {
         if self.runner.health == 0 {
             RED
         } else {
-            [0xFFB240, 0x58F1DD][self.slot]
+            [0xFFB240, 0x58F1DD, 0xDBACFF, 0xFF806C][self.slot]
         }
     }
 }
@@ -26,13 +57,60 @@ impl Hud<'_> {
         }
     }
 
-    pub(super) fn teammate(&mut self, s: &State, aspect: f32, b: &Buddy) {
+    pub(super) fn teammates(&mut self, s: &State, aspect: f32, team: &Team) {
+        let mut names = Labels::default();
+        for (row, peer) in team.others().enumerate() {
+            self.teammate(s, aspect, peer, row, &mut names);
+        }
+
+        // There can be several simultaneous rescues. The one this player
+        // can affect takes priority over someone else's progress.
+        let (slot, message) = if s.health == 0 {
+            let Some(b) = team.watch() else { return };
+            let text = if b.rescues_local && team.rescue[team.local] > 0 {
+                format!("{} IS REVIVING YOU", b.name())
+            } else {
+                "DOWN   /   WAIT FOR HELP OR THE NEXT ROUND".into()
+            };
+            (team.local, text)
+        } else {
+            let Some(b) = team
+                .others()
+                .filter(|b| b.runner.health == 0)
+                .min_by(|a, b| {
+                    b.helping
+                        .cmp(&a.helping)
+                        .then_with(|| (team.rescue[a.slot] > 0).cmp(&(team.rescue[b.slot] > 0)))
+                        .then_with(|| a.distance.total_cmp(&b.distance))
+                })
+            else {
+                return;
+            };
+            let name = b.name();
+            let text = if b.helping {
+                format!("REVIVING {name}   /   STAY CLOSE")
+            } else if team.rescue[b.slot] > 0 {
+                format!("SQUAD REVIVING {name}")
+            } else {
+                format!("{name} DOWN   /   GET WITHIN 3 M")
+            };
+            (b.slot, text)
+        };
+        let progress = team.rescue[slot] as f32 / f32::from(crate::coop::REVIVE);
+        let x = self.w * 0.5;
+        let y = self.h * 0.63;
+        let tint = if progress > 0. { GREEN } else { RED };
+        self.panel([x - 251., y, 502., 56.], Some((9., tint)));
+        self.fit(x, y + 9., 21., 445., WHITE, &message);
+        self.meter([x - 219., y + 38., 438., 8.], progress, tint, 1);
+    }
+
+    fn teammate(&mut self, s: &State, aspect: f32, b: &Buddy, row: usize, names: &mut Labels) {
         let r = &b.runner;
         let p = r.body;
         let dx = p.x - s.body.x;
         let dy = p.y - s.body.y;
-        let dz = p.z - s.body.z;
-        let distance = (dx * dx + dy * dy + dz * dz).sqrt();
+        let distance = b.distance;
         let meters = format!("{} M", distance.round() as u32);
         let colour = b.tint();
         let down = r.health == 0;
@@ -52,11 +130,11 @@ impl Hud<'_> {
             193.
         } else {
             170.
-        };
+        } + row as f32 * 44.;
         if s.health > 0 {
             let face = self.panel([30., y, 252., 41.], Some((6., colour)));
             let x = face.left_at(20.);
-            self.label(x + 16., y + 11., 18., colour, b.name());
+            self.fit(x + 39., y + 11., 18., 60., colour, b.name());
             self.meter(
                 [x + 75., y + 14., 87., 12.],
                 r.health as f32 / 100.,
@@ -72,6 +150,7 @@ impl Hud<'_> {
             let label = format!("{}   {}", b.name(), meters);
             // The reticle and bottom-of-screen controls always take precedence.
             if distance > 0.7 && (y - self.h * 0.5).abs() < self.h * 0.36 {
+                let y = names.place([x, y], 124., [50., self.h - 184.]);
                 self.slab(x - 60., y, 120., 26., INK);
                 self.fit(x, y + 5., 16., 102., colour, &label);
                 for side in [-1., 1.] {
@@ -83,7 +162,7 @@ impl Hud<'_> {
             let (sn, cs) = sin_cos(s.yaw);
             let side = if cs * dx - sn * dy < 0. { -1. } else { 1. };
             let x = self.w * 0.5 + side * (self.w * 0.5 - 32.);
-            let y = self.h * 0.48;
+            let y = self.h * 0.48 + (row as f32 - 0.5) * 76.;
             self.mark(x, y, 38., INK, 1);
             for h in [-1., 1.] {
                 self.line([x - side * 4., y + 9. * h], [x + side * 6., y], 4., colour);
@@ -91,21 +170,23 @@ impl Hud<'_> {
             self.slab(x - 31., y + 24., 62., 23., INK);
             self.fit(x, y + 28., 14., 51., WHITE, &meters);
         }
-        if down || s.health == 0 {
-            let name = b.name();
-            let progress = b.rescue as f32 / f32::from(crate::coop::REVIVE);
-            let message = match (down, b.rescue > 0) {
-                (true, true) => format!("REVIVING {name}   /   STAY CLOSE"),
-                (true, false) => format!("{name} DOWN   /   GET WITHIN 3 M"),
-                (false, true) => format!("{name} IS REVIVING YOU"),
-                (false, false) => format!("DOWN   /   WAIT FOR {name} OR THE NEXT ROUND"),
-            };
-            let x = self.w * 0.5;
-            let y = self.h * 0.63;
-            let tint = if progress > 0. { GREEN } else { RED };
-            self.panel([x - 251., y, 502., 56.], Some((9., tint)));
-            self.fit(x, y + 9., 21., 445., WHITE, &message);
-            self.meter([x - 219., y + 38., 438., 8.], progress, tint, 1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_stay_separate_for_three_stacked_teammates_at_either_boundary() {
+        for y in [-10., 20., 59., 361., 420.] {
+            let mut labels = Labels::default();
+            let placed: [f32; 3] =
+                std::array::from_fn(|i| labels.place([40., y + 2. * i as f32], 124., [20., 380.]));
+            for (i, &top) in placed.iter().enumerate() {
+                assert!((20.0..=380.).contains(&top));
+                assert!(placed[..i].iter().all(|other| (other - top).abs() >= 30.));
+            }
         }
     }
 }

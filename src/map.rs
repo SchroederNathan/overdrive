@@ -101,12 +101,12 @@ impl Hud<'_> {
             },
         );
         if !stacked {
-            if self.buddy.is_some() {
+            if self.team.is_some() {
                 self.label(left + 288., top - 45., 17., GOLD, "RUN LIVE");
             } else {
                 self.label(left + 288., top - 45., 17., COOL, "RUN PAUSED");
             }
-        } else if self.buddy.is_some() {
+        } else if self.team.is_some() {
             self.label(left, top - 27., 16., GOLD, "RUN LIVE");
         }
         // North and the scale belong to the frame. No point in the playable
@@ -208,16 +208,13 @@ impl Hud<'_> {
                 self.mark(x, y, 10., RED, 1);
             }
         }
-        if let Some(friend) = self.buddy {
+        let mut names = super::buddy::Labels::default();
+        for friend in self.team.into_iter().flat_map(crate::Team::others) {
             let p = friend.runner.body;
             let [x, y] = c.pin([p.x, p.y]);
-            let label = if friend.runner.health == 0 {
-                "REVIVE"
-            } else {
-                friend.name()
-            };
+            let label = friend.name();
             let tx = crate::render::limit(x, c.left + 55., c.left + c.side - 55.);
-            let ty = (y - 40.).max(c.top + 9.);
+            let ty = names.place([tx, y - 46.], 98., [c.top + 9., c.top + c.side - 32.]);
             self.line([x, y], [tx, ty + 11.], 3., INK);
             self.friend_pin(friend, [x, y], 24.);
             self.slab(tx - 47., ty, 94., 24., INK);
@@ -489,7 +486,7 @@ fn the_map_tracks_a_live_titan_before_the_last_ten() {
     let count = |s: &State| {
         let mut items = Vec::new();
         Hud {
-            buddy: None,
+            team: None,
             items: &mut items,
             w: 1600.,
             h: 900.,
@@ -532,7 +529,7 @@ fn every_walkable_span_marks_both_landings_on_the_printed_chart() {
         side: 555.,
     };
     Hud {
-        buddy: None,
+        team: None,
         items: &mut items,
         scale: 1.,
         origin: [0.; 2],
@@ -561,7 +558,7 @@ fn a_lift_pin_marks_the_dry_pressure_plate_at_each_working_spillway() {
         side: 555.,
     };
     Hud {
-        buddy: None,
+        team: None,
         items: &mut items,
         scale: 1.,
         origin: [0.; 2],

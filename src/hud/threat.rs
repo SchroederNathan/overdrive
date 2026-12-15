@@ -86,7 +86,7 @@ mod tests {
             let count = |s: &State| {
                 let mut items = Vec::new();
                 Hud {
-                    buddy: None,
+                    team: None,
                     items: &mut items,
                     w: 760.,
                     h: 900.,
