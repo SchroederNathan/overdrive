@@ -23,10 +23,12 @@ function codec(text, worker) {
 let sum = 0;
 for (const mode of ['pageRoundTrip', 'workerMessage']) {
   const worker = mode === 'workerMessage';
-  for (const size of [23, 45, 8192]) {
+  // One input, each roster's ordinary host frame, the 8 KiB reference
+  // payload and the first four-player checkpoint.
+  for (const size of [23, 49, 67, 85, 8192, 8657]) {
     const payload = Array.from({length:size}, (_, i) => i & 255);
     const event = { at:83n, player:1, kind:{name:'Message', 0:{topic:'duo', payload}} };
-    const count = size === 8192 ? 8 : 600;
+    const count = size >= 8192 ? 8 : 600;
     const pair = sources.map(raw => codec(raw, worker));
     const bytes = pair.map(c => worker ? c.encode(event, input) : c.encode(payload, shape));
     assert.deepEqual(bytes[0], bytes[1]);
