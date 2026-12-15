@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 DUO = ROOT / "target/duo"
 REPLAY = DUO / "court.duo"
-TAPE_HASH = "5b2b85254a28e2864148a4e1fde829bf1e4d973f6c5ea67d15c67e60bd01a401"
+TAPE_HASH = "be4003eff66fb8cf9e3b55fbad08edc75032f04d0224432d5e07ef739b4e5346"
 FPS = 60
 W, H = 2240, 762
 INK, GOLD, TEAL, FOG, MUTED = "#0b121f", "#ffd05e", "#5be6dc", "#f6f2e8", "#adbacb"
@@ -28,9 +28,9 @@ CUTS = [
     (14, 205, "ROUND 01   /   OASIS FALLS"),
     (1130, 1409, "ROUND 05   /   GOLIATH"),
     (6380, 6789, "ROUND 20   /   WORLD-BREAKER"),
-    (10260, 10649, "INTO THE HOLLOW COURT"),
-    (10960, 11199, "ROUND 30   /   THE HOLLOW KING"),
-    (11442, 11561, "RETURN TO THE BASIN"),
+    (10325, 10714, "INTO THE HOLLOW COURT"),
+    (11025, 11264, "ROUND 30   /   THE HOLLOW KING"),
+    (11487, 11606, "RETURN TO THE BASIN"),
 ]
 FFMPEG = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
 

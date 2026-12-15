@@ -26,6 +26,6 @@ uv run video/duo/compose.py
 
 The [paired pilot test](../../tests/duo.rs) saves `target/duo/court.duo` with the seed, entry, applied controls and final digest. It contains no invitations or reconnect tickets. [Playback](../../src/online/replay.rs) checks the recording before [capture](../../examples/capture.rs) renders it once for each seat. The 27.2-second edit shows six excerpts at the game's original speed. Each selected tick has exactly 800 stereo samples at 48 kHz. The mix favors Sol on the left and Tide on the right.
 
-The edit targets the run that reaches round 31 on tick 11,561. When game rules change, verify the scenes and the end tick before updating the tape digest and cut list. Use `--reuse-tracks` to recomposite existing camera tracks after editing only the captions or mix.
+The edit targets the run that reaches round 31 on tick 11,606. When game rules change, verify the scenes and the end tick before updating the tape digest and cut list. Use `--reuse-tracks` to recomposite existing camera tracks after editing only the captions or mix.
 
 Both commands write H.264 and stereo AAC under `target/duo/results`. The compositor verifies the frame count, BT.709 tags and audio duration before replacing a film.

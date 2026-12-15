@@ -29,7 +29,7 @@ function replay(slot, tape, omitJoin = false) {
   try {
     put(start);
     assert.equal(game.make(session), 0, fix);
-    for (let tick = 0; tick <= 11561; tick++) {
+    for (let tick = 0; tick <= 11606; tick++) {
       const count = take(4).readUInt32LE();
       for (let i = 0; i < count; i++) {
         const input = take(take(4).readUInt32LE());
@@ -47,7 +47,7 @@ function replay(slot, tape, omitJoin = false) {
     }
     assert.equal(offset, tape.length, fix);
     assert.equal(game.panicked(session), 0, fix);
-    console.log(`Seat ${slot} · ${events} events and 11,562 native/Wasm state hashes agree.`);
+    console.log(`Seat ${slot} · ${events} events and 11,607 native/Wasm state hashes agree.`);
   } finally {
     game.session_free(session);
   }

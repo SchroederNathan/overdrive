@@ -1,5 +1,7 @@
 //! Two independent test drivers. A pilot sees its own copy of the room and
 //! emits the same packed buttons, sticks and relative look as a browser.
+//! Use Exact math here too so a new recording is identical on Linux and macOS.
+use exact_game_core::math::{atan2, round, sin_cos, sqrt};
 use exact_game_net::Controls;
 use rogue_shooter_exact::{
     arena,
@@ -26,9 +28,9 @@ fn tap(key: &str) -> Controls {
 fn face(s: &State, target: [f32; 3]) -> ([i16; 2], bool) {
     let [x, y, z] = s.eye();
     let [dx, dy, dz] = [target[0] - x, target[1] - y, target[2] - z];
-    let yaw = (dx.atan2(dy) - s.yaw + PI).rem_euclid(TAU) - PI;
-    let pitch = dz.atan2(dx.hypot(dy)) - s.pitch;
-    let look = [yaw, pitch].map(|v| (v.clamp(-0.13, 0.13) * 8192.).round() as i16);
+    let yaw = (atan2(dx, dy) - s.yaw + PI).rem_euclid(TAU) - PI;
+    let pitch = atan2(dz, sqrt(dx * dx + dy * dy)) - s.pitch;
+    let look = [yaw, pitch].map(|v| round(v.clamp(-0.13, 0.13) * 8192.) as i16);
     (look, yaw.abs() <= 0.13 && pitch.abs() <= 0.13)
 }
 
@@ -151,21 +153,21 @@ impl Pilot {
             let [x, y] = world::STARTS[s.entry as usize % world::STARTS.len()];
             [x, y - 6.]
         };
-        let (u, v) = (s.time as f32 * 0.021 + slot as f32 * PI).sin_cos();
+        let (u, v) = sin_cos(s.time as f32 * 0.021 + slot as f32 * PI);
         let [x, y] = if friend.health == 0 {
             [friend.body.x, friend.body.y]
         } else {
             [home[0] + 8. * u, home[1] + 8. * v]
         };
         let (dx, dy) = (x - s.body.x, y - s.body.y);
-        let (a, b) = s.yaw.sin_cos();
-        if dx.hypot(dy) > 0.95 {
+        let len = sqrt(dx * dx + dy * dy);
+        if len > 0.95 {
             let yaw = s.yaw + f32::from(c.look[0]) / 8192.;
-            let (a, b) = yaw.sin_cos();
-            let len = dx.hypot(dy);
-            c.movement = [dx * b - dy * a, dx * a + dy * b].map(|v| (v * 127. / len).round() as i8);
+            let (a, b) = sin_cos(yaw);
+            c.movement = [dx * b - dy * a, dx * a + dy * b].map(|v| round(v * 127. / len) as i8);
             c.held |= button("sprint");
         } else if friend.health == 0 {
+            let (a, b) = sin_cos(s.yaw);
             c.movement = [(dx * b - dy * a) * 45., (dx * a + dy * b) * 45.].map(|v| v as i8);
         }
         let hazard = s.horde.danger([s.body.x, s.body.y, s.body.z]);

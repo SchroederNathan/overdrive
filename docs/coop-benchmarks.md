@@ -55,7 +55,9 @@ The [nginx HTTPS test](../server/check-https.mjs) played a separate round throug
 
 ## Replay and engine cost
 
-The [paired pilots](../tests/duo.rs) cleared the Hollow Court, entered round 31 on tick 11,561 and accounted for 547 defeats. In the [two-client replay](../tests/pilot/clients.rs), each client received updates in batches of six. The final shared-world digest was `ccbca25546ccf98d`, matching the video recording. Each WebAssembly build replayed 36,291 events for Sol and 36,149 for Tide. Every one of the 11,562 state hashes per seat agreed with native Rust, including the final confirmation step. Omitting the first checkpoint failed the comparison at tick zero.
+The [paired pilots](../tests/duo.rs) cleared the Hollow Court, entered round 31 on tick 11,606 and accounted for 547 defeats. In the [two-client replay](../tests/pilot/clients.rs), each client received updates in batches of six. The final shared-world digest was `5dd6f39f3777de4b`, matching the video recording. Each WebAssembly build replayed 36,460 events for Sol and 36,310 for Tide. Every one of the 11,607 state hashes per seat agreed with native Rust, including the final confirmation step. Omitting the first checkpoint failed the comparison at tick zero.
+
+The macOS ARM64, Linux ARM64 and Linux x86-64 runs produced byte-identical replay files, event streams and per-tick hashes. Linux ran in a Debian ARM64 guest on the Mac, using QEMU user mode for the x86-64 tests. Each Linux target passed 16 server tests, 13 shared-game tests and six network tests. Each server served the release page and Wasm module and completed a two-socket run with 480 verified frame deliveries. The performance figures above are for macOS.
 
 Both hardware WebGPU release checks produced the same rendering digest. The stable delivery occupied 5,861,528 Brotli bytes and the pinned nightly delivery occupied 5,814,934 bytes.
 
@@ -86,5 +88,18 @@ node web/check-court.mjs
 git -C engine fetch --no-tags --depth=1 origin e5527fa52028004d0982632c7c1e27a6262d5671
 bun web/bench-wire.mjs
 ```
+
+To compare machines, run the following in each checkout. The recordings include no room invitations or player tickets. The pilot uses Exact math to make the same choices across platforms.
+
+```sh
+OVERSLOP_RECORD=1 cargo test --locked --release --no-default-features --test duo --test network
+shasum -a 256 target/duo/court.duo target/duo/seat-*.inputs
+```
+
+| Recording | SHA-256 |
+| --- | --- |
+| `court.duo` | `be4003eff66fb8cf9e3b55fbad08edc75032f04d0224432d5e07ef739b4e5346` |
+| `seat-0.inputs` | `bad110b81bc1fbde5725818b4b34a94954db6c18aac0810cf57686d55624f2da` |
+| `seat-1.inputs` | `2800c86979fd327fbe71f5a2e357ac2852885356b3cde1f8597e99119879df5b` |
 
 Repeat the mixed test with `OVERSLOP_LOAD` set to 1, 128 and 256, using a separate capture directory each time. The driver prints JSON lines. Each browser run saves `clients.json` and, when pilots run, `background.json`. Use `sampleAck` for the mixed runs and `delayed` for the delay runs.

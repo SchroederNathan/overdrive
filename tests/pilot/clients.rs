@@ -70,7 +70,8 @@ fn both_clients_confirm_the_court_after_delayed_batches() {
     let mut queue: Vec<Vec<u8>> = Vec::new();
     let record = std::env::var_os("OVERSLOP_RECORD").is_some();
     let mut entered = false;
-    for tick in 0..=11561 {
+    const RETURN: u32 = 11606;
+    for tick in 0..=RETURN {
         let done = run.world.wave == 31 && run.world.gate == 0;
         let deliver = done || tick % 6 == 0;
         for (i, (seat, (sim, delivery))) in seats.iter_mut().zip(&mut peers).enumerate() {
@@ -108,8 +109,8 @@ fn both_clients_confirm_the_court_after_delayed_batches() {
     }
     assert!(entered && !run.world.in_court());
     assert_eq!(run.world.wave, 31);
-    assert_eq!(room.tick(), 11561);
-    assert_eq!(online::digest(&run), 0xccbc_a255_46cc_f98d);
+    assert_eq!(room.tick(), RETURN);
+    assert_eq!(online::digest(&run), 0x5dd6_f39f_3777_de4b);
     eprintln!(
         "Both clients confirmed round 31 on tick {} ({:016x})",
         room.tick(),
