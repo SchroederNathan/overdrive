@@ -22,6 +22,8 @@ const TICK: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const INVITE: Duration = Duration::from_secs(300);
 const GRACE: Duration = Duration::from_secs(45);
 const PAUSED: Duration = Duration::from_secs(180);
+const INPUT_TIMEOUT: Duration = Duration::from_secs(3);
+const SYNC_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
@@ -35,6 +37,7 @@ struct Peer {
     id: u64,
     out: Reply,
     ready: bool,
+    last_input: Instant,
 }
 struct Run {
     lease: Lease,
@@ -44,7 +47,10 @@ struct Run {
     clock: Room,
     tick: u32,
     epoch: u32,
+    invitation_expires: Instant,
     last_sync: Option<Instant>,
+    sync_pending: bool,
+    dropped: bool,
     state: Duo,
 }
 
@@ -73,6 +79,7 @@ impl Run {
         {
             self.players[i] = None;
             self.deadline = Some(Instant::now() + GRACE);
+            self.dropped = true;
         }
     }
     fn broadcast(&mut self, msg: Message) {
@@ -108,13 +115,17 @@ impl Run {
             id,
             out,
             ready: false,
+            last_input: Instant::now(),
         });
         let mut reply = json!({"type":"seat","slot":i,"ticket":self.lease.tickets[i]});
         if !self.joined {
             reply["invite"] = json!(self.lease.invite);
         }
         self.send(i, text(reply));
-        if self.connected() == [true; 2] {
+        if !self.joined {
+            // A host who reopens an unused invitation retains its original expiry.
+            self.deadline = Some(self.invitation_expires);
+        } else if self.connected() == [true; 2] {
             self.deadline = Some(Instant::now() + PAUSED);
         }
         self.status();
@@ -135,7 +146,10 @@ impl Run {
         self.epoch = epoch;
         self.clock = Room::new(self.tick);
         self.deadline = None;
-        self.last_sync = Some(Instant::now());
+        self.sync_pending = false;
+        for peer in self.players.iter_mut().flatten() {
+            peer.last_input = Instant::now();
+        }
         self.status();
         for i in 0..2 {
             let bytes = online::snapshot(self.epoch, i as u8, self.tick, &self.state);
@@ -191,18 +205,16 @@ impl Run {
                             .is_err()
                         {
                             self.detach(id);
+                        } else if let Some(p) = &mut self.players[i] {
+                            p.last_input = Instant::now();
                         }
                     }
                     online::SYNC if epoch == self.epoch && payload.is_empty() => {
-                        // Bound checkpoint traffic even when a client is stuck.
-                        if self
-                            .last_sync
-                            .is_some_and(|t| t.elapsed() < Duration::from_millis(500))
-                        {
-                            self.detach(id);
-                        } else {
-                            return self.checkpoint();
-                        }
+                        // The initial checkpoint is free. Multiple recovery requests
+                        // in one interval share the next checkpoint, without dropping
+                        // either peer or losing the only request from a stalled client.
+                        self.sync_pending = true;
+                        return self.recover();
                     }
                     _ => self.detach(id),
                 }
@@ -212,7 +224,37 @@ impl Run {
         true
     }
 
+    fn recover(&mut self) -> bool {
+        if !self.sync_pending
+            || self
+                .last_sync
+                .is_some_and(|at| at.elapsed() < SYNC_INTERVAL)
+        {
+            return true;
+        }
+        self.last_sync = Some(Instant::now());
+        self.checkpoint()
+    }
+
     fn step(&mut self) -> bool {
+        // Even idle clients send a sample every tick. A healthy TCP connection
+        // alone does not mean that a suspended mobile game is still playing.
+        if let Some(id) = self
+            .players
+            .iter()
+            .flatten()
+            .find(|p| p.last_input.elapsed() >= INPUT_TIMEOUT)
+            .map(|p| p.id)
+        {
+            self.detach(id);
+            return true;
+        }
+        if !self.recover() {
+            return false;
+        }
+        if !self.live() {
+            return true;
+        }
         let Ok(frame) = self.clock.step() else {
             return false;
         };
@@ -221,20 +263,21 @@ impl Run {
         self.broadcast(Message::Binary(
             online::frame(self.epoch, &frame, &self.state).into(),
         ));
-        if !self.live() {
-            self.status();
-        }
         true
     }
 }
 
 pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [u8; 8]) {
     let seed = u64::from_le_bytes(seed);
+    let invitation_expires = Instant::now() + INVITE;
     let mut room = Run {
         lease,
         players: [None, None],
         joined: false,
-        deadline: Some(Instant::now() + INVITE),
+        deadline: Some(invitation_expires),
+        invitation_expires,
+        sync_pending: false,
+        dropped: false,
         clock: Room::default(),
         tick: 0,
         epoch: 0,
@@ -259,6 +302,11 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
                 None=>break "closed",
             }
         }
+        // A full writer can also fail while sending a ping or a checkpoint.
+        // Immediately freeze the survivor in all of those cases.
+        if std::mem::take(&mut room.dropped) {
+            room.status();
+        }
         if !live && room.live() {
             clock.reset();
         }
@@ -273,3 +321,6 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
             .try_send(text(json!({"type":"ended","reason":reason})));
     }
 }
+
+#[cfg(test)]
+mod tests;

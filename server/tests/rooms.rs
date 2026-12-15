@@ -35,8 +35,10 @@ async fn open(addr: SocketAddr, hello: Value) -> Socket {
     let mut req = format!("ws://{addr}/coop").into_client_request().unwrap();
     req.headers_mut()
         .insert("Origin", format!("http://{addr}").parse().unwrap());
-    req.headers_mut()
-        .insert("Sec-WebSocket-Protocol", "overslop-v1".parse().unwrap());
+    req.headers_mut().insert(
+        "Sec-WebSocket-Protocol",
+        overslop_server::protocol().parse().unwrap(),
+    );
     let (mut socket, _) = connect_async(req).await.unwrap();
     send(&mut socket, hello).await;
     socket
@@ -163,4 +165,57 @@ fn cleartext_binds_to_local_play_and_origin_is_canonical() {
     }
     assert!(Config::new("https://play.example.com".into(), 2).is_ok());
     assert!(Config::new("http://localhost:8787".into(), 0).is_err());
+}
+
+#[tokio::test]
+async fn recovery_right_after_ready_advances_the_epoch_without_ejecting_either_player() {
+    let addr = start(1).await;
+    let (mut a, mut b, _, _) = pair(addr).await;
+    for s in [&mut a, &mut b] {
+        send(s, json!({"type":"ready"})).await;
+    }
+    let first = binary(&mut a).await;
+    let _ = binary(&mut b).await;
+    let mut request = vec![online::SYNC];
+    request.extend_from_slice(&first[1..5]);
+    a.send(Message::binary(request)).await.unwrap();
+    for s in [&mut a, &mut b] {
+        let mut next = binary(s).await;
+        while next[0] == online::FRAME {
+            next = binary(s).await;
+        }
+        assert_eq!(next[0], online::SNAPSHOT);
+        assert_ne!(next[1..5], first[1..5]);
+    }
+}
+
+#[tokio::test]
+async fn pausing_either_seat_holds_time_and_resume_requires_a_fresh_checkpoint() {
+    let addr = start(1).await;
+    let (mut a, mut b, _, _) = pair(addr).await;
+    for s in [&mut a, &mut b] {
+        send(s, json!({"type":"ready"})).await;
+    }
+    let first = binary(&mut a).await;
+    let _ = binary(&mut b).await;
+    let _ = binary(&mut b).await;
+    send(&mut b, json!({"type":"pause"})).await;
+    let paused = event(&mut a, "room").await;
+    assert_eq!(paused["playing"], false);
+    assert_eq!(paused["ready"], json!([true, false]));
+    tokio::time::sleep(Duration::from_millis(55)).await;
+    send(&mut b, json!({"type":"ready"})).await;
+    let resumed = binary(&mut a).await;
+    assert_eq!(resumed[0], online::SNAPSHOT);
+    assert_ne!(resumed[1..5], first[1..5]);
+    assert_eq!(
+        paused["tick"],
+        u32::from_le_bytes(resumed[6..10].try_into().unwrap())
+    );
+}
+
+#[test]
+fn browser_and_server_advertise_the_same_rules() {
+    let page = include_str!("../../web/index.html");
+    assert!(page.contains(&format!("'{}'", overslop_server::protocol())));
 }

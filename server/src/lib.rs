@@ -113,13 +113,17 @@ pub fn app(config: Config, dist: Option<PathBuf>) -> Result<Router, String> {
         )))
 }
 
+pub fn protocol() -> String {
+    format!("overslop-v1.{:016x}", game::IDENTITY.logic)
+}
+
 async fn upgrade(
     State(hub): State<Arc<Hub>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    let ws = ws.protocols(["overslop-v1"]);
+    let ws = ws.protocols([protocol()]);
     if headers.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(&hub.origin)
         || ws.selected_protocol().is_none()
     {
@@ -187,10 +191,18 @@ async fn connection(mut socket: WebSocket, hub: Arc<Hub>) {
     let read = async {
         let mut last = Instant::now();
         let mut tokens = 90.;
+        let mut signals = 12.;
         while let Ok(Some(Ok(msg))) = timeout(Duration::from_secs(18), reader.next()).await {
             let now = Instant::now();
             tokens = (tokens + now.duration_since(last).as_secs_f32() * 90.).min(90.);
+            signals = (signals + now.duration_since(last).as_secs_f32() * 6.).min(12.);
             last = now;
+            if matches!(msg, Message::Text(_)) {
+                if signals < 1. {
+                    break;
+                }
+                signals -= 1.;
+            }
             if tokens < 1. {
                 break;
             }
