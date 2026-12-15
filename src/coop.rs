@@ -5,6 +5,7 @@ use crate::{
     arena,
     controls::Pad,
     enemies::{Horde, Target, CAPACITY},
+    motion::Motion,
     powers,
     sim::FALL_END,
     world, Runner, State,
@@ -23,6 +24,67 @@ pub struct Duo {
     pub votes: [bool; 2],
     // The owner of each timed fire effect survives later hits and checkpoints.
     ember: [u8; CAPACITY],
+}
+
+// Check both the sole and the sightline. A fixed lateral offset can land
+// beside a cliff or on a different storey of a cable crossing.
+fn alongside(live: &Runner) -> Motion {
+    let p = live.body;
+    let floor = |x, y| {
+        let ground = world::floor(x, y);
+        world::span_support(x, y, p.z + 0.34)
+            .unwrap_or(ground)
+            .max(ground)
+    };
+    let base = floor(p.x, p.y);
+    let mut body = Motion::default();
+    let mut at = [p.x, p.y, base];
+    let mut best = f32::MAX;
+    for [dx, dy] in [
+        [2., 0.],
+        [-2., 0.],
+        [1.6, 1.6],
+        [1.6, -1.6],
+        [-1.6, 1.6],
+        [-1.6, -1.6],
+        [1.35, 0.],
+        [-1.35, 0.],
+        [1.25, 2.],
+        [1.25, -2.],
+        [-1.25, 2.],
+        [-1.25, -2.],
+        [0., 2.],
+        [0., -2.],
+        [0., 1.35],
+        [0., -1.35],
+    ] {
+        let (x, y) = (p.x + dx, p.y + dy);
+        if x.abs() > 499.66
+            || !(-139.66..=859.66).contains(&y)
+            || x.abs() < 67.4 && (y - 752.).abs() < 67.4
+        {
+            continue;
+        }
+        let z = floor(x, y);
+        let change = (z - base).abs();
+        let cost = change + if dx == 0. { 0.4 } else { 0. };
+        if change > 0.36
+            || cost >= best
+            || !world::clear([p.x, p.y, base + 1.55], [x, y, z + 1.55])
+            || [[0.32, 0.], [-0.32, 0.], [0., 0.32], [0., -0.32]]
+                .into_iter()
+                .any(|[u, v]| (floor(x + u, y + v) - z).abs() > 0.34)
+        {
+            continue;
+        }
+        at = [x, y, z];
+        best = cost;
+        if best < 0.08 {
+            break;
+        }
+    }
+    [body.x, body.y, body.z] = at;
+    body
 }
 
 impl Runner {
@@ -90,9 +152,7 @@ impl Duo {
     pub fn new(seed: u32, entry: u32) -> Self {
         let world = State::run(seed, entry);
         let mut partner = world.runner;
-        let p = &mut partner.body;
-        p.x += 2.;
-        p.z = world::floor(p.x, p.y);
+        partner.body = alongside(&world.runner);
         Self {
             world,
             partner,
@@ -172,10 +232,10 @@ impl Duo {
         // A missed rescue never locks a friend out of the next wave. Keep a
         // separate return point if both runners were active at the handoff.
         if self.world.health == 0 {
-            self.world.body = self.partner.body;
+            self.world.body = alongside(&self.partner);
             self.world.return_to_play();
         } else if self.partner.health == 0 {
-            self.partner.body = self.world.body;
+            self.partner.body = alongside(&self.world.runner);
             self.partner.return_to_play();
         }
         let p = self.partner.body;
@@ -283,7 +343,7 @@ impl Duo {
             return;
         }
         self.world.round_age = self.world.round_age.saturating_add(1);
-        let previous = [self.world.body, self.partner.body];
+        let mut previous = [self.world.body, self.partner.body];
         self.both(|s, i| {
             if s.health == 0 {
                 controls[i] = Pad::default();
@@ -302,10 +362,20 @@ impl Duo {
         if self.world.wait > 0 {
             self.world.wait -= 1;
             if self.world.wait == 65 && arena::royal(self.world.wave) {
-                self.both(|s, _| s.leave_court());
+                self.both(|s, i| {
+                    s.leave_court();
+                    previous[i] = s.body;
+                });
             }
             if self.world.wait == 0 {
+                let fallen = [self.world.health == 0, self.partner.health == 0];
                 self.start_wave();
+                // A teleport is not distance travelled for Dynamo.
+                for (i, back) in fallen.into_iter().enumerate() {
+                    if back {
+                        previous[i] = self.teammate(1 - i).body;
+                    }
+                }
                 if self.world.gate != 0 {
                     self.gate();
                     return;

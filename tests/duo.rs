@@ -251,3 +251,57 @@ fn a_wipe_freezes_the_arena_and_restarts_from_one_fresh_seed() {
     d.step([IDLE, tap("retry")]);
     assert_eq!(d, Duo::new(0, 2));
 }
+
+#[test]
+fn every_entry_places_a_visible_partner_on_the_same_level() {
+    let together = |duo: &Duo| {
+        let a = &duo.world;
+        let b = &duo.partner;
+        let distance = a.distance([b.body.x, b.body.y]);
+        (1.25..=2.9).contains(&distance)
+            && (a.body.z - b.body.z).abs() < 0.38
+            && world::clear(a.eye(), b.eye())
+    };
+    for entry in 0..world::STARTS.len() as u32 {
+        let mut duo = Duo::new(31, entry);
+        for t in 0..32 {
+            assert!(
+                together(&duo),
+                "entry {entry}, tick {t}, eyes {:?} vs {:?}",
+                duo.world.eye(),
+                duo.partner.eye()
+            );
+            duo.step([IDLE; 2]);
+        }
+        duo.partner.body = duo.world.body;
+        assert!(!together(&duo), "a stacked spawn passed");
+    }
+}
+
+#[test]
+fn a_wave_return_does_not_copy_the_survivors_momentum_or_line() {
+    for fallen in 0..2 {
+        let mut duo = Duo::new(47, 0);
+        duo.world.wait = 1;
+        let (down, live) = if fallen == 0 {
+            (&mut duo.world.runner, &mut duo.partner)
+        } else {
+            (&mut duo.partner, &mut duo.world.runner)
+        };
+        down.health = 0;
+        down.body.y = -20.;
+        live.body.vy = 12.;
+        live.body.tether = Some([3., 7., 12.]);
+        let grapple = Controls {
+            held: button("grapple"),
+            ..IDLE
+        };
+        duo.step([grapple; 2]);
+        let back = duo.view(fallen);
+        let other = duo.teammate(fallen);
+        assert_eq!(back.health, 50);
+        assert_eq!(back.body.speed(), 0.);
+        assert!(back.body.tether.is_none());
+        assert!((1.0..3.).contains(&back.distance([other.body.x, other.body.y])));
+    }
+}
