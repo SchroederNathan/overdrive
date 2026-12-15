@@ -12,9 +12,19 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 In [Aftershock](https://overslop.nathanschroeder.dev/trailer/), the same jump carries you from desktop to touch. [See how Blender puts the game on four screens](video/aftershock/README.md). Earlier films include the [basin flyover](video/OVERSLOP-Basin.mp4) and [Slipstream](video/OVERSLOP-Slipstream.mp4), with [replayable movement chains](video/slipstream/README.md).
 
+## Play with a friend
+
+[![Sol and Tide in the basin and the Hollow Court, from both players’ cameras](docs/duo.jpg)](server/README.md)
+
+Open the same co-op server in two WebGPU browsers. Select **Co-op → Copy invite**. Your friend opens the one-use link and chooses **Join friend**. Both players select **Ready up**. You can play on keyboard and mouse or touch. The installed desktop and mobile apps support solo play.
+
+Sol and Tide both earn the bounty for each defeat. You each spend your credits independently. **Build and Map keep the fight running in co-op.** Press **P** or tap Pause to stop the room for both players. Stay in sight within 3 m of a fallen friend for 1.5 seconds to revive them. Clear the wave and they return even if you could not reach them. After a team wipe, both players vote to retry.
+
+After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host the room over HTTPS](server/README.md#host-over-https) for a friend on another network. The static site alone runs solo.
+
 ## Your first run
 
-Select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. On Mods, press **3** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
+For solo play, select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. On Mods, press **3** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
 
 The first nine machines arrive after one second of play. The next wave finds you wherever you go. Explore 1 km² of interlinked trails across Oasis Falls, Cloud-Reach, Rust Ridge and Titan Gate. Take the high route over a cable bridge or stone arch, or slide underneath. Press **M** to pause and check the map for launch pads, your heading and your current build. Once ten or fewer hostiles remain, the map and radar show their positions.
 
@@ -47,7 +57,7 @@ Slides, running jumps at 7 m/s or faster, wall runs or climbs, mantles, grapples
 
 ## Build your run
 
-Open **Build** during a fight or between rounds. The action and the next wave's countdown stop until you resume. Regular enemies pay **4 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
+Open **Build** during a fight or between rounds. In solo play, the action and the next wave's countdown stop until you resume. In co-op, your partner and enemies keep moving while you shop. Regular enemies pay **4 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
 
 ![Round 16 in the Powers tab with Gravity Bomb, four mods, both defense slots filled and 67 credits](docs/build.jpg)
 
@@ -154,7 +164,7 @@ The World-Breaker replaces Goliath every 20 rounds. The Court takes priority ove
 | M | Open or close the map |
 | P | Pause or resume |
 | Esc in the browser | Pause and release the pointer |
-| Enter after defeat | Start a fresh run with a new seed |
+| Enter after defeat | Start a fresh solo run or vote to retry in co-op |
 
 You can also move the mouse in Build and click a tab, card, Reroll or Resume. If the browser blocks pointer capture, click again or select the keyboard option.
 
@@ -313,6 +323,13 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 ```
 
 ## Art and sound
+
+[Couriers.blend](assets/Couriers.blend) has two original, editable 20-joint rigs. Sol wears amber and Tide wears teal. Antigravity CLI generated the [design sheet](art/couriers/concept.jpg) from [this prompt](art/couriers/prompt.txt) with Nano Banana. The tool did not report an exact image model version. Blender MCP ran [the bake](art/couriers/bake.py) in a separate Blender scene. The game reads the packed geometry and joint data. Run these commands from the game root with Blender and Pillow installed.
+
+```sh
+blender --background --factory-startup --python art/couriers/bake.py
+python3 art/couriers/portraits.py
+```
 
 The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then layers on painted cracks, mineral seams, enamel wear and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed edges so the ink follows the animation. The [sky](src/effects.wgsl) carries four moving cloud layers and a ringed eclipse above Titan Gate.
 
