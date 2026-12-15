@@ -1,15 +1,15 @@
-//! Loopback measurement for benchmark.py. Two real WebSockets per room.
-//! Every pair reconstructs a copy of the authority and checks its digest.
+//! Loopback measurement for benchmark.py. Two to four real WebSockets per room.
+//! Each room reconstructs a copy of the authority and checks its digest.
 #![forbid(unsafe_code)]
 extern crate game as rogue_shooter_exact;
 #[path = "../../tests/pilot/party.rs"]
 mod party;
 
 use exact_game_core::data;
-use exact_game_net::{Frame, Sample};
-use futures_util::{SinkExt, StreamExt};
+use exact_game_net::{Frame, Sample, Seats};
+use futures_util::{future::try_join_all, SinkExt, StreamExt};
 use game::{
-    coop::{button, Duo},
+    coop::{button, Squad},
     online,
 };
 use serde_json::{json, Value};
@@ -120,6 +120,7 @@ fn percentiles(mut values: Vec<f64>) -> Value {
 struct Settings {
     port: u16,
     rooms: usize,
+    seats: Seats,
     warmup: u32,
     ticks: u32,
     gate: Barrier,
@@ -127,35 +128,61 @@ struct Settings {
 }
 async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
     let admission = config.admission.acquire().await.unwrap();
-    let (mut a, host) = enter(config.port, json!({"type":"create"})).await?;
-    let (mut b, _) = enter(config.port, json!({"type":"join","invite":host["invite"]})).await?;
+    let n = config.seats.count();
+    let (host, _) = enter(config.port, json!({"type":"create"})).await?;
+    let mut sockets = vec![host];
+    for i in 1..n {
+        let invite = loop {
+            let Message::Text(raw) = receive(&mut sockets[0]).await? else {
+                return Err(format!("missing invitation; {FIX}"));
+            };
+            let info: Value =
+                serde_json::from_str(&raw).map_err(|_| format!("bad roster; {FIX}"))?;
+            if info["type"] == "room" && info["connected"].as_array().is_some_and(|r| r.len() == i)
+            {
+                break info["invite"].clone();
+            }
+        };
+        let (guest, info) = enter(config.port, json!({"type":"join","invite":invite})).await?;
+        if info["slot"] != i {
+            return Err(format!("unexpected seat; {FIX}"));
+        }
+        sockets.push(guest);
+    }
     drop(admission);
     config.gate.wait().await;
     // Spread room starts over one display interval, as on a busy host.
     tokio::time::sleep(Duration::from_micros((16666 * index / config.rooms) as u64)).await;
-    for socket in [&mut a, &mut b] {
+    for socket in &mut sockets {
         send(socket, Message::text(r#"{"type":"ready"}"#)).await?;
     }
-    let ((left, _), (right, _)) = tokio::try_join!(
-        binary(&mut a, online::SNAPSHOT),
-        binary(&mut b, online::SNAPSHOT)
-    )?;
-    if left[6..] != right[6..] || left[5] != 0 || right[5] != 1 {
+    let snapshots = try_join_all(sockets.iter_mut().map(|s| binary(s, online::SNAPSHOT))).await?;
+    let left = &snapshots[0].0;
+    if snapshots
+        .iter()
+        .enumerate()
+        .any(|(i, (s, _))| s.len() <= 18 || s[6..] != left[6..] || usize::from(s[5]) != i)
+    {
         return Err(format!("seats disagree; {FIX}"));
     }
-    let mut duo: Duo = data::decode(&left[18..]).map_err(|_| format!("bad checkpoint; {FIX}"))?;
-    let mut players = [party::Pilot::default(), party::Pilot::default()];
-    let mut pending: [VecDeque<(u32, Instant)>; 2] = Default::default();
+    let mut game: Squad =
+        data::decode(&left[18..]).map_err(|_| format!("bad checkpoint; {FIX}"))?;
+    if game.seats() != config.seats || left[10..18] != online::digest(&game).to_le_bytes() {
+        return Err(format!("checkpoint mismatch; {FIX}"));
+    }
+    let end = 5 + config.seats.frame_bytes();
+    let mut players: Vec<_> = (0..n).map(|_| party::Pilot::default()).collect();
+    let mut pending = vec![VecDeque::<(u32, Instant)>::new(); n];
     let mut result = Results {
         checkpoint: left.len(),
         ..Default::default()
     };
     let mut started = Instant::now();
-    let mut previous = [started; 2];
+    let mut previous = vec![started; n];
     for tick in 1..=config.ticks + config.warmup {
-        for (slot, s) in [&mut a, &mut b].into_iter().enumerate() {
-            let mut controls = players[slot].input(&duo, slot);
-            if duo.wiped() {
+        for (slot, s) in sockets.iter_mut().enumerate() {
+            let mut controls = players[slot].input(&game, slot);
+            if game.wiped() {
                 controls.pressed |= button("retry");
             }
             let packet = Sample {
@@ -172,20 +199,27 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
             }
             send(s, Message::binary(bytes)).await?;
         }
-        let ((msg, at), (copy, bt)) =
-            tokio::try_join!(binary(&mut a, online::FRAME), binary(&mut b, online::FRAME))?;
-        if msg != copy || msg[1..5] != left[1..5] {
+        let messages = try_join_all(sockets.iter_mut().map(|s| binary(s, online::FRAME))).await?;
+        let msg = &messages[0].0;
+        if msg.len() < end
+            || messages.iter().any(|(copy, _)| msg != copy)
+            || msg[1..5] != left[1..5]
+        {
             return Err(format!("non-identical broadcasts; {FIX}"));
         }
-        let frame: Frame = data::decode(&msg[5..45]).map_err(|_| format!("bad frame; {FIX}"))?;
-        if frame.tick != tick {
+        let frame: Frame = data::decode(&msg[5..end]).map_err(|_| format!("bad frame; {FIX}"))?;
+        if frame.tick != tick
+            || frame.players.len() != n
+            || msg.len() != end + 8 * usize::from(tick.is_multiple_of(online::DIGEST_PERIOD))
+        {
             return Err(format!("gap at {tick}; {FIX}"));
         }
         if tick == config.warmup {
-            started = at.max(bt);
+            started = messages.iter().map(|(_, time)| *time).max().unwrap();
             result.ready_ms = wall_ms();
         }
-        for (slot, now) in [at, bt].into_iter().enumerate() {
+        for (slot, (_, now)) in messages.iter().enumerate() {
+            let now = *now;
             let ack = frame.players[slot].sequence;
             while let Some(&(n, since)) = pending[slot].front().filter(|p| p.0 <= ack) {
                 if n > config.warmup {
@@ -198,9 +232,9 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
             }
             previous[slot] = now;
         }
-        duo.step(frame.players.map(|p| p.controls));
+        game.step(frame.controls());
         if tick % online::DIGEST_PERIOD == 0 {
-            if msg[45..] != online::digest(&duo).to_le_bytes() {
+            if msg[end..] != online::digest(&game).to_le_bytes() {
                 return Err(format!("divergence at {tick}; {FIX}"));
             }
             if tick > config.warmup {
@@ -208,29 +242,30 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
             }
         }
         if tick > config.warmup {
-            result.payload += 2 * msg.len();
-            result.battle += u64::from(duo.world.horde.remaining() > 0 && !duo.wiped());
-            result.wiped_ticks += u64::from(duo.wiped());
+            result.payload += n * msg.len();
+            result.battle += u64::from(game.world.horde.remaining() > 0 && !game.wiped());
+            result.wiped_ticks += u64::from(game.wiped());
         }
     }
     result.finished_ms = wall_ms();
     result
         .hz
-        .push(f64::from(config.ticks) / (previous[0].max(previous[1]) - started).as_secs_f64());
-    send(&mut a, Message::text(r#"{"type":"leave"}"#)).await?;
+        .push(f64::from(config.ticks) / (*previous.iter().max().unwrap() - started).as_secs_f64());
+    send(&mut sockets[0], Message::text(r#"{"type":"leave"}"#)).await?;
     Ok(result)
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let [port, rooms, warmup, ticks] = args.as_slice() else {
+    let [port, rooms, warmup, ticks, size] = args.as_slice() else {
         return Err(FIX.into());
     };
     let rooms: usize = rooms.parse().map_err(|_| FIX)?;
     let cfg = Arc::new(Settings {
         port: port.parse().map_err(|_| FIX)?,
         rooms,
+        seats: Seats::new(size.parse().map_err(|_| FIX)?).map_err(|_| FIX)?,
         warmup: warmup.parse().map_err(|_| FIX)?,
         ticks: ticks.parse().map_err(|_| FIX)?,
         gate: Barrier::new(rooms),
@@ -245,7 +280,7 @@ async fn main() -> Result<()> {
     // Real clients initialize the terrain before they ready up. Without this
     // step the first client tick blocks every pilot on the shared world data.
     let init = Instant::now();
-    Duo::new(1, 0).step(Default::default());
+    Squad::new(1, 0, cfg.seats).step(Default::default());
     let pilot_setup_ms = (ms(init.elapsed()) * 1000.).round() / 1000.;
     let mut tasks = JoinSet::new();
     for i in 0..rooms {
@@ -272,12 +307,13 @@ async fn main() -> Result<()> {
     }
     let ticks = rooms * cfg.ticks as usize;
     let seconds: f64 = total.hz.iter().map(|hz| f64::from(cfg.ticks) / hz).sum();
-    let per_player = |bytes: usize| (bytes as f64 / (2. * seconds)).round() as u64;
+    let n = cfg.seats.count();
+    let per_player = |bytes: usize| (bytes as f64 / (n as f64 * seconds)).round() as u64;
     println!(
         "{}",
-        json!({"pilot_setup_ms":pilot_setup_ms,"rooms":rooms,"players":2*rooms,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
+        json!({"pilot_setup_ms":pilot_setup_ms,"rooms":rooms,"players":n*rooms,"players_per_room":n,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
         "all_rooms_active_ms":[total.ready_ms,total.finished_ms],
-        "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":2*ticks,
+        "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":n*ticks,
         "checkpoint_bytes":total.checkpoint,"downlink_bytes_per_player_s":per_player(total.payload),
         "uplink_bytes_per_player_s":per_player(total.commands),"peak_pending":total.max_lead,
         "room_hz":percentiles(total.hz),"ack_ms":percentiles(total.ack),"frame_gap_ms":percentiles(total.gaps)})

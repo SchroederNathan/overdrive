@@ -101,28 +101,47 @@ try {
   }
   assert.equal(page?.status, 200);
   assert.ok(page.headers.get('strict-transport-security'));
-  const protocol = (await page.text()).match(/overslop-v1\.[0-9a-f]{16}/)?.[0];
+  const protocol = (await page.text()).match(/overslop-v2\.[0-9a-f]{16}/)?.[0];
   assert(protocol);
-  const a = await connect(origin, protocol);
-  a.send({ type: 'create' });
-  const { invite } = await a.next('seat');
-  const b = await connect(origin, protocol);
-  b.send({ type: 'join', invite });
-  assert.equal((await b.next('seat')).slot, 1);
-  a.send({ type: 'ready' });
-  b.send({ type: 'ready' });
-  const [left, right] = await Promise.all([a.next(1), b.next(1)]);
-  assert.deepEqual(left.subarray(6), right.subarray(6));
-  for (let tick = 1; tick <= 60; tick++) {
-    const [x, y] = await Promise.all([a.next(2), b.next(2)]);
-    assert.deepEqual(x, y);
-    assert.equal(x.readUInt32LE(5), tick);
+  const host = await connect(origin, protocol);
+  host.send({ type: 'create' });
+  const clients = [host];
+  assert.equal((await host.next('seat')).slot, 0);
+  const used = new Set();
+  while (clients.length < 4) {
+    const state = await host.next('room');
+    assert.equal(state.connected.length, clients.length);
+    assert.match(state.invite, /^[\w-]{32}$/);
+    assert.ok(!used.has(state.invite), 'invite did not rotate');
+    used.add(state.invite);
+    const guest = await connect(origin, protocol);
+    guest.send({ type: 'join', invite: state.invite });
+    const admitted = await guest.next('seat');
+    assert.equal(admitted.slot, clients.length);
+    assert.equal(admitted.invite, undefined);
+    clients.push(guest);
   }
-  a.send({ type: 'leave' });
-  assert.equal((await b.next('ended')).reason, 'left');
-  console.log('HTTPS page, WSS invitation, shared checkpoint, 60 identical frames and room closure passed.');
+  const full = await host.next('room');
+  assert.equal(full.invite, undefined);
+  assert.deepEqual(full.connected, [true,true,true,true]);
+  for (const client of clients) client.send({ type: 'ready' });
+  const checkpoints = await Promise.all(clients.map(c => c.next(1)));
+  for (const [slot, packet] of checkpoints.entries()) {
+    assert.equal(packet[5], slot);
+    assert.deepEqual(packet.subarray(6), checkpoints[0].subarray(6));
+  }
+  for (let tick = 1; tick <= 120; tick++) {
+    const frames = await Promise.all(clients.map(c => c.next(2)));
+    for (const frame of frames) assert.deepEqual(frame, frames[0]);
+    assert.equal(frames[0].readUInt32LE(5), tick);
+    assert.equal(frames[0].readUInt32LE(9), 4);
+    assert.equal(frames[0].length, tick === 120 ? 93 : 85);
+  }
+  host.send({ type: 'leave' });
+  for (const guest of clients.slice(1)) assert.equal((await guest.next('ended')).reason, 'left');
+  console.log('HTTPS page, three single-use WSS invitations, four slots, shared checkpoint, 120 identical frames and closure passed.');
   if (process.argv.includes('--browsers')) {
-    // Trust just this test's ephemeral public key in the two temporary profiles.
+    // Trust just this test's ephemeral public key in the temporary profiles.
     const cert = new X509Certificate(readFileSync(file('cert.pem')));
     const spki = cert.publicKey.export({ format: 'der', type: 'spki' });
     const pin = createHash('sha256').update(spki).digest('base64');

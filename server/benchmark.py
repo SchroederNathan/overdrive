@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent
 BIN = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
 
 
-def run(rooms, warmup, ticks):
+def run(rooms, warmup, ticks, players):
     env = dict(os.environ, OVERSLOP_ADDR="127.0.0.1:0", OVERSLOP_ROOMS=str(rooms))
     env.pop("OVERSLOP_ORIGIN", None)
     env.setdefault("OVERSLOP_DIST", str(ROOT.parent / "web/dist"))
@@ -29,7 +29,7 @@ def run(rooms, warmup, ticks):
         if not address:
             raise SystemExit("host did not start; fix: build the page and set OVERSLOP_DIST")
         output = subprocess.check_output(
-            [BIN / "examples/load", address[1], str(rooms), str(warmup), str(ticks)],
+            [BIN / "examples/load", address[1], str(rooms), str(warmup), str(ticks), str(players)],
             timeout=60 + (ticks + warmup) / 30,
             text=True,
         )
@@ -57,9 +57,10 @@ if __name__ == "__main__":
     parser.add_argument("rooms", type=int, nargs="+")
     parser.add_argument("--ticks", type=int, default=900)
     parser.add_argument("--warmup", type=int, default=120)
+    parser.add_argument("--players", type=int, choices=[2,3,4], default=4)
     args = parser.parse_args()
     if not (all(1 <= n <= 512 for n in args.rooms)
             and 120 <= args.ticks <= 18000 and 1 <= args.warmup <= 600):
         parser.error("out of range; fix: use 1–512 rooms, 120–18000 ticks and 1–600 warmup ticks")
     for count in args.rooms:
-        run(count, args.warmup, args.ticks)
+        run(count, args.warmup, args.ticks, args.players)
