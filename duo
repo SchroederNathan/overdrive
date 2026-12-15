@@ -1,0 +1,11 @@
+#!/bin/sh
+# Build the page once, then serve the game and its private rooms together.
+set -eu
+cd "$(dirname "$0")"
+case "${1:-}" in
+    '') if [ -z "${OVERSLOP_DIST:-}" ] && [ ! -f web/dist/index.html ]; then ./game ship; fi ;;
+    --build) ./game ship ;;
+    *) echo 'unknown option; fix: use ./duo or ./duo --build' >&2; exit 2 ;;
+esac
+export OVERSLOP_DIST="${OVERSLOP_DIST:-$PWD/web/dist}"
+exec cargo run --locked --release --manifest-path server/Cargo.toml --bin overslop-server
