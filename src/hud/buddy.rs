@@ -12,7 +12,7 @@ pub(super) struct Labels {
 
 impl Labels {
     pub(super) fn place(&mut self, [x, y]: [f32; 2], width: f32, bounds: [f32; 2]) -> f32 {
-        let y = y.clamp(bounds[0], bounds[1]);
+        let y = crate::render::limit(y, bounds[0], bounds[1]);
         for dy in [0., -32., 32., -64., 64., -96., 96., -128., 128.] {
             let u = y + dy;
             if u >= bounds[0]

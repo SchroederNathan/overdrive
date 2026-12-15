@@ -657,7 +657,7 @@ fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
     let cool=vec3f(.032,.057,.116)*(1.-lit);
     return base+thick*(dust+cool);
 }
-// Four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
+// The four periodic channels store cracks, loose gravel, pen strokes and leaf litter.
 fn paperAt(uv:vec2f)->vec4f {
     return textureSampleLevel(pigments,wrap_sampler,uv,0.)-.502;
 }

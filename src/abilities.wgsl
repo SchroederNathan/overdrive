@@ -40,7 +40,7 @@ fn gearPaint(o:Painted, base:vec3f)->vec3f {
     let tm=game.clock.x;
     let discharge=max(0.,1.-age/10.);
     let tier=floor(game.clock.w/64.);
-    // Three nearly identical ivory inks in the Blender originals. Their
+    // The original Blender models use three similar ivory inks. Their
     // blue channel stores the first rank at which each bar lights up.
     let ink=round(c*255.);
     if ink.r==253. && ink.g==254. && ink.b>=212. && ink.b<=214. {
@@ -196,7 +196,7 @@ fn powerPaint(o:Painted)->vec4f {
             if ridge<width*.38 {c=core;}
         }
     }else if shape==33. {
-        // Three different rise speeds leave cut-outs between the tips.
+        // The three rise speeds leave cut-outs between the tips.
         // The bottom joins a common white-hot bed. Dark lines go on the
         // outer silhouette, with gold and tangerine curls inside.
         let h=o.local.z;

@@ -454,7 +454,7 @@ struct Overlay {
     o.uv=uv;o.paint=t.size;
     return o;
 }
-// Three columns per row, arsenal first and then powers.
+// Each row has three columns, arsenal first and then powers.
 @group(1) @binding(7) var storeArt: texture_2d<f32>;
 @group(1) @binding(8) var arsenalArt: texture_2d<f32>;
 // The contour is stored in texels, positive inside. Keep the four taps

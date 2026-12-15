@@ -733,7 +733,7 @@ fn fountainWater(o:Painted,n:vec3f)->vec3f {
 }
 
 // The RGB ink plates share a sheet with the relief on the reservoir floor.
-// Four district stencils each occupy a 128px square with an unpainted gutter.
+// Each of the four district stencils occupies a 128px square with an unpainted gutter.
 @group(1) @binding(17) var prints: texture_2d<f32>;
 
 fn tinPrint(o:Painted,base:vec3f,weather:f32,chips:f32,band:f32,d:f32)->vec3f {
