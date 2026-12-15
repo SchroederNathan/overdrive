@@ -33,3 +33,5 @@ xcuserdata/
 *.jks
 *.keystore
 *.mobileprovision
+
+/server/target/
