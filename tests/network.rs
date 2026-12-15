@@ -361,3 +361,47 @@ fn jitter(n: usize) {
 
 #[path = "pilot/clients.rs"]
 mod clients;
+
+#[test]
+fn a_new_epoch_cannot_change_character_roster_or_reverse_the_host_clock() {
+    use exact_game_net::Seats;
+    let original = Squad::new(81, 4, Seats::Four);
+    let trio = Squad::new(81, 4, Seats::Three);
+    let mut damaged = online::snapshot(2, 2, 40, &original);
+    *damaged.last_mut().unwrap() ^= 1;
+    for wrong in [
+        online::snapshot(2, 3, 40, &original),
+        online::snapshot(2, 2, 40, &trio),
+        online::snapshot(2, 2, 39, &original),
+        damaged,
+    ] {
+        let (mut sim, mut delivery) = game();
+        sim.send("duo", online::snapshot(1, 2, 40, &original))
+            .unwrap();
+        sim.step(1);
+        sent(&mut sim, &mut delivery);
+        let before = *sim.world().resource::<Online>().live().unwrap().0;
+        sim.send("duo", wrong.clone()).unwrap();
+        sim.step(1);
+        assert_eq!(
+            sent(&mut sim, &mut delivery),
+            vec![vec![online::SYNC, 2, 0, 0, 0]]
+        );
+        {
+            let session = sim.world().resource::<Online>();
+            assert!(session.confirmed().is_none());
+            assert_eq!(session.live(), Some((&before, 2)));
+        }
+        sim.send("duo", wrong).unwrap();
+        sim.step(1);
+        assert!(sent(&mut sim, &mut delivery).is_empty());
+        sim.send("duo", online::snapshot(3, 2, 40, &original))
+            .unwrap();
+        sim.step(1);
+        assert_eq!(sent(&mut sim, &mut delivery)[0][0], online::INPUT);
+        assert_eq!(
+            sim.world().resource::<Online>().confirmed(),
+            Some(&original)
+        );
+    }
+}

@@ -161,10 +161,24 @@ impl Online {
             let bytes = msg.value::<Vec<u8>>().map_err(|_| ())?;
             let (epoch, payload) = unpack(&bytes).ok_or(())?;
             if bytes[0] == SNAPSHOT {
-                if self.client.as_ref().is_some_and(|c| c.epoch >= epoch) {
-                    continue;
+                if let Some(current) = &mut self.client {
+                    if current.epoch >= epoch {
+                        continue;
+                    }
+                    // A recovery request must reach the new stream even when
+                    // its checkpoint is incomplete. Keep the last good view.
+                    current.epoch = epoch;
+                    current.stalled = false;
                 }
-                self.client = Some(Client::join(epoch, payload).ok_or(())?);
+                let next = Client::join(epoch, payload).ok_or(())?;
+                if self.client.as_ref().is_some_and(|current| {
+                    current.slot != next.slot
+                        || current.confirmed.seats() != next.confirmed.seats()
+                        || current.prediction.tick() > next.prediction.tick()
+                }) {
+                    return Err(());
+                }
+                self.client = Some(next);
                 n = 0;
                 continue;
             }
