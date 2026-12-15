@@ -124,7 +124,7 @@ mod tests {
             assert!(points == model.points() && faces == model.faces());
             let mut groups = vec![None; points.len() / 16];
             let mut used = [false; 20];
-            for face in faces.chunks_exact(10) {
+            for face in faces.as_chunks::<10>().0 {
                 let joint = face[9];
                 used[joint as usize] = true;
                 for vertex in super::super::corners(face) {

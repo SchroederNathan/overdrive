@@ -10,7 +10,8 @@ const JOINT: usize = 120;
 const HEADER: usize = 16;
 const RIG: usize = HEADER + LINKS * JOINT;
 const ROWS: usize = 3 * 16;
-pub(super) const BUDGET: u64 = (crate::enemies::CAPACITY * LINKS * ROWS) as u64;
+pub(super) const BUDGET: u64 =
+    ((crate::enemies::CAPACITY * LINKS + super::courier::JOINTS) * ROWS) as u64;
 const LIBRARY: &[u8; 15 * RIG] = include_bytes!("../../assets/joints.bin");
 
 fn joints(kind: u8) -> impl Iterator<Item = Joint> {
@@ -61,19 +62,19 @@ impl Joint {
     }
 }
 
-fn rotate(a: Vec3) -> Quat {
+pub(super) fn rotate(a: Vec3) -> Quat {
     Quat::from_axis_angle(Vec3::Z, a.z)
         * Quat::from_axis_angle(Vec3::Y, a.y)
         * Quat::from_axis_angle(Vec3::X, a.x)
 }
-fn hinge(at: Vec3, q: Quat) -> Pose {
+pub(super) fn hinge(at: Vec3, q: Quat) -> Pose {
     Pose {
         translation: at - q.rotate(at),
         rotation: q,
         ..Pose::IDENTITY
     }
 }
-fn grade_rotation(s: Vec2) -> Quat {
+pub(super) fn grade_rotation(s: Vec2) -> Quat {
     let right = Vec3::new(1., 0., s.x).normalize_or_zero();
     let up = Vec3::new(-s.x, -s.y, 1.).normalize_or_zero();
     Quat::from_columns(right, up.cross(right), up)
@@ -81,7 +82,7 @@ fn grade_rotation(s: Vec2) -> Quat {
 
 // Map one rigid piece from its bind pivot to the live joint. The shortest
 // arc preserves the authored twist of the armour and each hinge cap.
-fn link(at: Vec3, target: Vec3, from: Vec3, to: Vec3) -> Pose {
+pub(super) fn link(at: Vec3, target: Vec3, from: Vec3, to: Vec3) -> Pose {
     let a = from.normalize_or_zero();
     let b = to.normalize_or_zero();
     let axis = a.cross(b);
@@ -94,7 +95,7 @@ fn link(at: Vec3, target: Vec3, from: Vec3, to: Vec3) -> Pose {
     .normalize();
     place(at, target, q)
 }
-fn place(at: Vec3, target: Vec3, q: Quat) -> Pose {
+pub(super) fn place(at: Vec3, target: Vec3, q: Quat) -> Pose {
     Pose {
         rotation: q,
         translation: target - q.rotate(at),
@@ -415,6 +416,18 @@ pub(super) struct Frame {
 }
 
 impl Frame {
+    pub(super) fn palette(&mut self, item: &mut Item, rows: &[Pose]) {
+        let buf = &mut self.matrices;
+        item.0[5] = (buf.len() / 16) as f32;
+        for pose in rows {
+            let t = pose.translation;
+            let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
+            for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
+                buf.extend_from_slice(&word.to_le_bytes());
+            }
+        }
+    }
+
     pub(super) fn gather(
         &mut self,
         s: &State,
@@ -527,15 +540,7 @@ impl Frame {
             shade(b, &rows, alpha, &mut self.shadows);
         }
         if paint {
-            let buf = &mut self.matrices;
-            item.0[5] = (buf.len() / 16) as f32;
-            for pose in &rows[..n] {
-                let t = pose.translation;
-                let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
-                for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
-                    buf.extend_from_slice(&word.to_le_bytes());
-                }
-            }
+            self.palette(&mut item, &rows[..n]);
         }
         // A launched arc keeps its departure point while the hand retracts.
         // Charging bots hold their position and yaw from lock until impact.

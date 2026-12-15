@@ -41,9 +41,29 @@ pub struct Args {
     pub entry: u32,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct Buddy {
+    slot: usize,
+    runner: Runner,
+    rescue: u16,
+    votes: [bool; 2],
+}
+
+impl Buddy {
+    fn from_duo(run: &coop::Duo, local: usize) -> Self {
+        Self {
+            slot: 1 - local,
+            runner: *run.teammate(local),
+            rescue: run.rescue,
+            votes: run.votes,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq)]
 struct Scene {
     run: State,
+    buddy: Option<Buddy>,
     opening: bool,
     pixels: [u32; 2],
     scale: u8,
@@ -129,7 +149,12 @@ impl Game for TheGame {
         let scale = w.resource::<Picture>().scale;
         #[cfg(target_arch = "wasm32")]
         exact_game_post::scene_scale(v, scale);
+        let buddy = w
+            .resource::<Online>()
+            .live()
+            .map(|(run, slot)| Buddy::from_duo(run, slot));
         v.instance("overslop").look(Scene {
+            buddy,
             run: *w.resource::<State>(),
             opening: w.before(Tick(1)),
             pixels,

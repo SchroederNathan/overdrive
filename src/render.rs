@@ -2,6 +2,7 @@
 mod air;
 mod cast;
 mod contact;
+mod courier;
 mod coverage;
 mod fall;
 mod materials;
@@ -313,6 +314,7 @@ struct Ink {
     #[cfg(feature = "handheld")]
     phone: Option<crate::handheld::DisplayPad>,
     state: State,
+    buddy: Option<crate::Buddy>,
     opening: bool,
     art: Option<Art>,
     scenery: &'static [landscape::Decor],
@@ -560,6 +562,7 @@ impl Producer for Ink {
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
                 self.state = scene.run;
+                self.buddy = scene.buddy;
                 self.opening = scene.opening;
                 if self.opening {
                     // Keep clear sky under the masthead. Leave the two
@@ -864,6 +867,9 @@ impl Ink {
             });
         }
         self.cast.gather(&s, sorted, &visible);
+        if let Some(buddy) = &self.buddy {
+            courier::gather(&s, buddy, &mut self.cast, sorted, &visible);
+        }
         crate::grapple::cable(&s, &mut sorted[31]);
         crate::enemies::draw_attacks(&s, sorted);
         crate::powers::draw(&s, sorted);
@@ -935,7 +941,7 @@ impl Ink {
                 items.extend(bucket.iter().filter(|t| !near(t)));
             } else {
                 items.extend_from_slice(bucket);
-                if matches!(id, 0..=13 | 60..=65 | 128..=129) {
+                if matches!(id, 0..=13 | 60..=65 | 128..=129) || id >= landscape::COURIER {
                     append(masks, &art.rims[id], start, items.len());
                 }
             }
@@ -1041,7 +1047,8 @@ impl Ink {
         }
         append(batches, &art.air, start, items.len());
         let start = items.len();
-        for e in &s.effects {
+        let other = self.buddy.iter().flat_map(|buddy| &buddy.runner.effects);
+        for e in s.effects.iter().chain(other) {
             if e.age < 34 {
                 items.push(Item([
                     e.pos[0],

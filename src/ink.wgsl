@@ -127,7 +127,7 @@ fn transform(v:Vertex,line:bool)->Painted{
         let t=atlas[exact_record(v.instance).word0];
         model=t.size.w;
         o.params=t.params;
-        let creature=model<14. || model==60.;
+        let creature=model<14. || model==60. || model==200. || model==201.;
         let scale=select(t.size.xyz,vec3f(t.size.x),creature);
         if model==30. && t.params.x>=30. {
             o.clip=powerPlate(t,p);
@@ -158,7 +158,7 @@ fn transform(v:Vertex,line:bool)->Painted{
             if creature {
                 let pose=creaturePose(p,n,color,id,model,t,tm);
                 p=pose.p; n=pose.n; color=pose.color;
-                if game.reserved.z>=242. {
+                if game.reserved.z>=242. && model<200. {
                     let rise=smoothstep(242.,select(282.,303.,model==60.),game.reserved.z);
                     p.z-=(1.-rise)*(1.37+2.6/scale.z);
                 }
@@ -902,6 +902,24 @@ fn pigment(o:Painted,b:Brush)->vec4f{
         rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
         rgb=c*1.13;
+    }else if model==200. || model==201. {
+        let tide=model==201.;
+        let view=normalize(eye()-pos);
+        let rim=1.-plate(abs(dot(view,n)),.25,.065);
+        let sheen=plate(dot(n,normalize(view+vec3f(-.56,-.39,.717))),.94,.012);
+        let accent=select(vec3f(.99,.594,.113),vec3f(.145,.868,.893),tide);
+        // Enamel catches the sun while the suit stays matte and dark.
+        let lacquer=plate(max(c.g,c.r),.47,.06);
+        rgb+=c*.136+lacquer*sheen*vec3f(.31,.28,.219);
+        rgb+=rim*(accent*.123+vec3f(.112,.09,.085))*plate(l,-.39,.03);
+        let cyan=c.g>.90 && c.b>.88 && c.r<.77;
+        let gold=c.r>.99 && ((c.b<.22 && c.g>.62) || (c.b>.64 && c.b<.71));
+        let lens=select(cyan,gold,tide);
+        if (id== -3. || id== -20.) && lens {
+            rgb=c*1.25+vec3f(.117,.094,.083)*sin(tm*4.);
+        }
+        rgb=mix(rgb,vec3f(1.,.269,.151),.41*o.params.x);
+        rgb+=o.params.y*rim*vec3f(.46,.135,.036)*(.6+.4*cos(6.3*tm));
     }else if model<14. || model==60. {
         let charging=o.params.y>0.;
         let view=normalize(eye()-pos);
