@@ -115,7 +115,7 @@ impl Game for Playback {
         let Ok(f) = data::decode::<Frame>(&b[5..]) else {
             return;
         };
-        let Ok(prediction) = Prediction::new(Player(slot), f.tick) else {
+        let Ok(prediction) = Prediction::new(Player(slot), f.tick, ACTIONS) else {
             return;
         };
         let old = *w.resource::<State>();

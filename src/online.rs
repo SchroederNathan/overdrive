@@ -73,7 +73,7 @@ impl Client {
         }
         let &slot = payload.first()?;
         let tick = u32::from_le_bytes(payload.get(1..5)?.try_into().ok()?);
-        let prediction = Prediction::new(Player(slot), tick).ok()?;
+        let prediction = Prediction::new(Player(slot), tick, crate::coop::ACTIONS).ok()?;
         let checksum = u64::from_le_bytes(payload.get(5..13)?.try_into().ok()?);
         let bytes = &payload[13..];
         if checksum != data::fnv1a(bytes) {
