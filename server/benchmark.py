@@ -1,0 +1,65 @@
+"""Run local games on an isolated release host and report measured resource use.
+
+From the game root after building the page and release binaries, run
+    python3 server/benchmark.py 1 32 128
+Values are JSON lines. The host and clients use separate processes.
+"""
+import argparse
+import json
+import os
+from pathlib import Path
+import re
+import signal
+import subprocess
+import sys
+import time
+
+ROOT = Path(__file__).resolve().parent
+BIN = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
+
+
+def run(rooms, warmup, ticks):
+    env = dict(os.environ, OVERSLOP_ADDR="127.0.0.1:0", OVERSLOP_ROOMS=str(rooms))
+    env.pop("OVERSLOP_ORIGIN", None)
+    env.setdefault("OVERSLOP_DIST", str(ROOT.parent / "web/dist"))
+    start = time.monotonic()
+    host = subprocess.Popen([BIN / "overslop-server"], env=env, stdout=subprocess.PIPE, text=True)
+    try:
+        address = re.search(r"at http://127\.0\.0\.1:(\d+)", host.stdout.readline())
+        if not address:
+            raise SystemExit("host did not start; fix: build the page and set OVERSLOP_DIST")
+        output = subprocess.check_output(
+            [BIN / "examples/load", address[1], str(rooms), str(warmup), str(ticks)],
+            timeout=60 + (ticks + warmup) / 30,
+            text=True,
+        )
+    finally:
+        host.send_signal(signal.SIGINT)
+        _, status, usage = os.wait4(host.pid, 0)
+        host.returncode = os.waitstatus_to_exitcode(status)
+        elapsed = time.monotonic() - start
+        host.stdout.close()
+    result = json.loads(output)
+    if host.returncode != 0:
+        raise SystemExit("host failed; fix: check the host log before measuring again")
+    peak = usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024)
+    cpu = usage.ru_utime + usage.ru_stime
+    result.update(
+        host_peak_mib=round(peak / 2**20, 2),
+        host_average_cores=round(cpu / elapsed, 4),
+        elapsed_seconds=round(elapsed, 3),
+    )
+    print(json.dumps(result, sort_keys=True), flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rooms", type=int, nargs="+")
+    parser.add_argument("--ticks", type=int, default=900)
+    parser.add_argument("--warmup", type=int, default=120)
+    args = parser.parse_args()
+    if not (all(1 <= n <= 512 for n in args.rooms)
+            and 120 <= args.ticks <= 18000 and 1 <= args.warmup <= 600):
+        parser.error("out of range; fix: use 1–512 rooms, 120–18000 ticks and 1–600 warmup ticks")
+    for count in args.rooms:
+        run(count, args.warmup, args.ticks)
