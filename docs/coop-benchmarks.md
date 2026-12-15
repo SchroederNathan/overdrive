@@ -1,6 +1,6 @@
 # OVERSLOP co-op measurements
 
-The release host sustained about 60 ticks per second from one to 512 private two-player rooms on one Apple M5 Pro. Input acknowledgment time changed more than the tick rate. With 512 rooms, the 15-second test measured **50.65 ms** at the 95th percentile, up from **17.93 ms** at 256 rooms. Keep the default of 128 rooms until you measure the intended host and network.
+At 512 simultaneous two-player rooms, both five-minute runs measured a median **59.997 Hz** per room. The corresponding 95th-percentile input acknowledgment times were **50.53 and 50.73 ms**. Shorter runs varied more. Keep the default of 128 rooms until you measure the intended host and network.
 
 These tests ran on December 15, 2026 on a 15-core Apple M5 Pro with 24 GiB RAM and macOS 27.2.1. They used Rust 1.100.1, Chrome for Testing 159.0.8154.6, Node 26.13.0 and Bun 1.4.5. The game uses [Exact 64faf14596](https://github.com/expo/exact/pull/4774) and protocol `overslop-v1.d7d1011ead050028`. All sockets used loopback. Public internet latency, packet loss, region routing, real phones and production capacity remain unmeasured.
 
@@ -9,6 +9,8 @@ These tests ran on December 15, 2026 on a 15-core Apple M5 Pro with 24 GiB RAM a
 The [driver](../server/examples/load.rs) opens two real WebSockets per room from a separate process. Each pair controls two automated players and simulates one independent copy of its room. It compares the broadcasts byte for byte, checks tick order, and compares its shared state hash to the server every 120 ticks. The pilots make purchases, play through waves and vote to retry after a wipe. These trials exclude browser rendering and TLS.
 
 Each test starts a fresh host and excludes 120 warmup ticks from the timing sample. The duration column gives the measured ticks divided by 60. Room Hz uses the observed elapsed time. Gap measures the interval between received updates. Ack measures the time from sending input to receiving a frame that acknowledges it, including the server tick wait. Samples still pending at the end have no ack measurement. Each p95 or p99 pools individual observations across both seats and all rooms in one trial.
+
+### Initial trials
 
 | Rooms | Seconds | Median Hz | p95 gap ms | p95 ack ms | p99 ack ms | Mean CPU cores | Peak MiB |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -21,13 +23,30 @@ Each test starts a fresh host and excludes 120 warmup ticks from the timing samp
 | 512 | 60 | 60.000 | 18.116 | 33.801 | 34.665 | 1.69 | 41.41 |
 | 512 | 300 | 59.997 | 18.092 | 50.526 | 51.233 | 1.65 | 40.97 |
 
-The five-minute run checked 18,432,000 frame deliveries and 76,800 shared state hashes. Across all eight trials the driver verified 26,862,600 deliveries and 111,463 hashes without a divergence. Each pair checks one digest per interval after comparing the two frames.
+### Repeat trials
 
-The [host measurements](../server/benchmark.py) use peak resident memory and CPU time divided by wall time over the entire server process lifetime. Client and GPU costs are separate. The two players each sent about 1,380 and received 2,704 application bytes per second at 60 Hz. A checkpoint was 6,089 bytes. These rates exclude setup, checkpoints, heartbeats, WebSocket framing, network headers and encryption.
+The repeat uses the packaged server with the room expiry fixes and the portable pilot. Both series use the same game simulation, protocol and WebGPU page. Room seeds, scheduling and other work on the machine vary. These measurements cannot isolate the effect of the code changes.
+
+| Rooms | Seconds | Median Hz | p95 gap ms | p95 ack ms | p99 ack ms | Mean CPU cores | Peak MiB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 15 | 59.997 | 18.430 | 18.414 | 19.164 | 0.01 | 13.56 |
+| 32 | 15 | 59.943 | 18.228 | 33.722 | 36.486 | 0.12 | 16.11 |
+| 128 | 15 | 59.864 | 18.699 | 50.352 | 52.019 | 0.36 | 21.59 |
+| 256 | 15 | 59.999 | 17.899 | 17.857 | 18.185 | 0.76 | 27.41 |
+| 512 | 15 | 58.257 | 22.547 | 93.832 | 132.975 | 1.16 | 41.05 |
+| 128 | 200 | 59.965 | 18.197 | 51.110 | 55.308 | 0.35 | 21.16 |
+| 512 | 60 | 59.982 | 18.222 | 51.148 | 56.573 | 1.28 | 38.73 |
+| 512 | 300 | 59.997 | 18.140 | 50.732 | 51.268 | 1.55 | 41.05 |
+
+The slower 15-second run at 512 rooms measured 58.257 Hz. Its largest gap between deliveries was 199.971 ms, with 11 inputs pending at peak. The same room count over 60 seconds reached 59.982 Hz. The per-room median can mask a stall.
+
+Each five-minute run checked 18,432,000 frame deliveries and 76,800 shared state hashes. Across all 16 trials the driver verified 53,725,200 deliveries and 222,926 hashes without a divergence. The driver compares both frames before checking one digest per room per interval.
+
+The [host measurements](../server/benchmark.py) use peak resident memory and CPU time divided by wall time over the entire server process lifetime. Client and GPU costs are separate. In the initial five-minute run the two players each sent about 1,380 and received 2,704 application bytes per second at 60 Hz. A checkpoint was 6,089 bytes. These rates exclude setup, checkpoints, heartbeats, WebSocket framing, network headers and encryption.
 
 ## Two browsers while other rooms play
 
-One room ran two isolated Chromium processes at 1280 × 720 each. All other rooms used the pilot driver on the same computer. The entire ten-second browser sample fits inside the common active interval of the other rooms. The driver figures cover the full 1,680-tick measurement, including the browsers starting up. All clients in the browser pair received continuous tick sequences while connected, with matching checkpoints and zero requests to resynchronize.
+The mixed tests, added delays and first HTTPS check used the initial server. One room ran two isolated Chromium processes at 1280 × 720 each. All other rooms used the pilot driver on the same computer. The entire ten-second browser sample fits inside the common active interval of the other rooms. The driver figures cover the full 1,680-tick measurement, including the browsers starting up. All clients in the browser pair received continuous tick sequences while connected, with matching checkpoints and zero requests to resynchronize.
 
 | Total rooms | Sol / Tide fps | Sol / Tide p95 ack ms | Other rooms, median Hz | Other rooms, p95 ack ms |
 | ---: | ---: | ---: | ---: | ---: |
@@ -52,6 +71,17 @@ The [browser check](../web/check-duo.mjs) runs the optimized page. The delay tes
 The clients predicted locally during the delay. The 32-input window covers about 533 ms at 60 Hz. If that window fills, the view holds until an acknowledgment arrives. Separate native tests drive asymmetric delays and two stalls beyond the ordinary jitter range. Both clients eventually confirmed tick 1,800.
 
 The [nginx HTTPS test](../server/check-https.mjs) played a separate round through two secure WebSockets with no added delay. Sol and Tide measured 59.6 / 59.7 fps and 36.69 / 36.54 ms p95 ack. The test paused and resumed, disconnected Tide and let the tab reconnect, then reloaded it. Both clients agreed at all four checkpoints. A second run with a touch guest in Chromium also passed. The proxy used an ephemeral local certificate.
+
+## Extracted builds
+
+The Apple silicon archive ran the same two-browser test through its included launcher. The direct run used a touch guest. The HTTPS run used a keyboard and mouse for both seats. Both clients agreed at all four checkpoints in each run, including automatic reconnection and a page reload. Neither client requested a resync.
+
+| Mac launcher | Sol / Tide fps | Sol / Tide p95 ack ms |
+| --- | ---: | ---: |
+| HTTP on loopback | 60.01 / 60.00 | 17.37 / 33.92 |
+| HTTPS through nginx | 60.01 / 60.01 | 37.78 / 37.80 |
+
+The Linux tests extracted the ARM64 and x86-64 archives into fresh directories in a Debian guest. Each checked all 24 file hashes, launched `play` from outside the extracted directory and compared the served page and Wasm bytes with the originals. Two concurrent rooms per architecture verified another 2,400 deliveries and ten state hashes each. These checks are separate from the 16 timed host trials.
 
 ## Replay and engine cost
 
