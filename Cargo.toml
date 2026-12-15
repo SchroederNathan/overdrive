@@ -43,7 +43,7 @@ exact-game-scenario = { path = "engine/game/scenario" }
 
 # The engine this game builds against, through the `engine` link beside this file.
 [package.metadata.exact-game]
-engine = "4fd06c30b006323f5a5cd0a61f0a7b859bdd30b8"
+engine = "ace60e99554a8816c99254521ec44502cb8a5653"
 
 # A workspace of its own: its own lock and target directory. Nothing under the link is a member.
 [workspace]

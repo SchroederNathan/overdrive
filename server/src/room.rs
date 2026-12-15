@@ -45,7 +45,6 @@ struct Run {
     joined: bool,
     deadline: Option<Instant>,
     clock: Room,
-    tick: u32,
     epoch: u32,
     invitation_expires: Instant,
     last_sync: Option<Instant>,
@@ -89,7 +88,7 @@ impl Run {
     fn status(&mut self) {
         self.broadcast(text(
             json!({"type":"room","connected":self.connected(),"ready":self.ready(),
-            "tick":self.tick,"playing":self.live()}),
+            "tick":self.clock.tick(),"playing":self.live()}),
         ));
     }
 
@@ -144,7 +143,7 @@ impl Run {
             return false;
         };
         self.epoch = epoch;
-        self.clock = Room::new(self.tick);
+        self.clock = Room::new(self.clock.tick());
         self.deadline = None;
         self.sync_pending = false;
         for peer in self.players.iter_mut().flatten() {
@@ -152,7 +151,7 @@ impl Run {
         }
         self.status();
         for i in 0..2 {
-            let bytes = online::snapshot(self.epoch, i as u8, self.tick, &self.state);
+            let bytes = online::snapshot(self.epoch, i as u8, self.clock.tick(), &self.state);
             self.send(i, Message::Binary(bytes.into()));
         }
         true
@@ -258,7 +257,6 @@ impl Run {
         let Ok(frame) = self.clock.step() else {
             return false;
         };
-        self.tick = frame.tick;
         self.state.step(frame.players.map(|p| p.controls));
         self.broadcast(Message::Binary(
             online::frame(self.epoch, &frame, &self.state).into(),
@@ -279,7 +277,6 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
         sync_pending: false,
         dropped: false,
         clock: Room::default(),
-        tick: 0,
         epoch: 0,
         last_sync: None,
         state: Duo::new(seed as u32, (seed >> 32) as u32),
