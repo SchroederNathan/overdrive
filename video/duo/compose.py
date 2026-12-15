@@ -200,13 +200,13 @@ def browser_edit(folder, work, seats):
     return inputs, count, start - sound
 
 
-def check(movie, count, seats):
+def check(movie, count, size):
     streams = json.loads(sp.check_output(
         ["ffprobe", "-v", "error", "-show_streams", "-of", "json", movie]
     ))["streams"]
     video, audio = streams
     require((video["codec_name"], video["width"], video["height"], video["pix_fmt"],
-             video["avg_frame_rate"], int(video["nb_frames"])) == ("h264", *dimensions(seats), "yuv420p", "60/1", count),
+             video["avg_frame_rate"], int(video["nb_frames"])) == ("h264", *size, "yuv420p", "60/1", count),
             "Frame count or format changed. fix: check all source timelines and the FFmpeg log.")
     require(video.get("color_range") == "tv"
             and all(video.get(k) == "bt709" for k in ("color_space", "color_primaries", "color_transfer")),
@@ -281,7 +281,7 @@ def compose(args):
             "-pix_fmt", "yuv420p", "-r", str(FPS), "-c:a", "aac", "-b:a", "192k", "-t", str(count / FPS),
             "-movflags", "+faststart", movie,
         ], check=True)
-        check(movie, count, seats)
+        check(movie, count, dimensions(seats))
         out = results / movie.name
         movie.replace(out)
         print(f"{out} · {count} frames · {count/FPS:.2f} seconds")

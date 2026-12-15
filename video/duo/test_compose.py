@@ -10,6 +10,17 @@ import compose
 
 
 class Captures(unittest.TestCase):
+    def test_short_edit_uses_all_four_cameras_without_repeating_a_tick(self):
+        import highlights
+
+        shots = list(highlights.timeline(compose.recording(4)[2]))
+        self.assertEqual({seat for seat, *_ in shots}, set(range(4)))
+        seen = [tick for _, _, start, length, _ in shots for tick in range(start, start + length)]
+        self.assertEqual(len(seen), 24 * compose.FPS)
+        self.assertEqual(seen, sorted(set(seen)))
+        with self.assertRaisesRegex(SystemExit, "fix:"):
+            list(highlights.timeline([(1, 2, "Too short")]))
+
     def test_presentation_time_selects_the_original_file_even_after_late_delivery(self):
         for seats in (2, 3, 4):
             with self.subTest(seats=seats), TemporaryDirectory() as tmp:

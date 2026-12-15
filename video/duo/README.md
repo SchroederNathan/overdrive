@@ -37,4 +37,6 @@ The [squad pilots](../../tests/pilot/clients.rs) write tapes for three and four 
 
 Each folder holds `court.duo`, native camera tracks under `reel` and the two H.264 films with stereo AAC under `results`. The four-player edit shows six excerpts in 30 seconds at the game’s original speed. The compositor verifies the frame count, BT.709 tags and audio duration before replacing a film.
 
+For a phone-sized preview, keep the four native tracks and run `uv run video/duo/highlights.py`. This cuts between the four players over 24 seconds at 1280 × 784. Each shot uses that courier’s own stereo sound for the exact ticks shown. The color strip names the active camera. The output is `target/squad/results/overslop-highlights.mp4`.
+
 When game rules change, check the scenes and the end tick before updating the tape digest and cut list together. Use `--reuse-tracks` with the matching player count to change captions or the mix without capturing again. Run `uv run --with numpy --with Pillow python -B video/duo/test_compose.py` to verify that a late image keeps its correct timestamp and camera.
