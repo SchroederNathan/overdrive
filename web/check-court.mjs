@@ -1,4 +1,4 @@
-// Replay the two event streams from tests/pilot/clients.rs using the
+// Replay every event stream from tests/pilot/clients.rs using the
 // shipped session ABI. Compare every predicted tick, including the last
 // client step that confirms the end of the recording.
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ const start = Buffer.concat([encode({ paused: false, entry: 0 }, argumentsShape)
 start.writeBigUInt64LE(seed, start.length - 8);
 const fix = 'fix: run OVERSLOP_RECORD=1 cargo test --locked --test network confirm_the_court and rebuild the page';
 
-function replay(slot, tape, omitJoin = false) {
+function replay(slot, tape, end, omitJoin = false) {
   const game = new WebAssembly.Instance(module, {}).exports;
   const session = game.session_new(1, 1n);
   let offset = 0, events = 0;
@@ -29,7 +29,7 @@ function replay(slot, tape, omitJoin = false) {
   try {
     put(start);
     assert.equal(game.make(session), 0, fix);
-    for (let tick = 0; tick <= 11606; tick++) {
+    for (let tick = 0; tick <= end; tick++) {
       const count = take(4).readUInt32LE();
       for (let i = 0; i < count; i++) {
         const input = take(take(4).readUInt32LE());
@@ -47,14 +47,17 @@ function replay(slot, tape, omitJoin = false) {
     }
     assert.equal(offset, tape.length, fix);
     assert.equal(game.panicked(session), 0, fix);
-    console.log(`Seat ${slot} · ${events} events and 11,607 native/Wasm state hashes agree.`);
+    console.log(`Seat ${slot} · ${events} events and ${end+1} native/Wasm state hashes agree.`);
   } finally {
     game.session_free(session);
   }
 }
 
-for (const slot of [0, 1]) {
-  const tape = readFileSync(`target/duo/seat-${slot}.inputs`);
-  assert.throws(() => replay(slot, tape, true), /diverged at tick 0\./);
-  replay(slot, tape);
+for (const [dir, players, end] of [['duo', 2, 11606], ['squad/trio', 3, 11088], ['squad', 4, 10163]]) {
+  console.log(`${players} players`);
+  for (let slot = 0; slot < players; slot++) {
+    const tape = readFileSync(`target/${dir}/seat-${slot}.inputs`);
+    assert.throws(() => replay(slot, tape, end, true), /diverged at tick 0\./);
+    replay(slot, tape, end);
+  }
 }
