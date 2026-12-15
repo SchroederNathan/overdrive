@@ -22,7 +22,7 @@ Sol and Tide both earn the bounty for each defeat. You each spend your credits i
 
 After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host the room over HTTPS](server/README.md#host-over-https) for a friend on another network. The static site alone runs solo.
 
-[Record both browsers or replay the Hollow Court](video/duo/README.md) from both players’ cameras.
+[Record both browsers or replay the Hollow Court](video/duo/README.md) from both players’ cameras. [See the co-op benchmarks](docs/coop-benchmarks.md) for host load, browser frame rates, input delay and replay checks.
 
 ## Your first run
 

@@ -73,6 +73,8 @@ The implementation is original Rust and JavaScript. [Exact PR #4774](https://git
 
 ## Verify a local build
 
+The [co-op benchmarks](../docs/coop-benchmarks.md) include resource measurements, the simultaneous room test and commands for reproducing them.
+
 Start with a [shipped page](../README.md#web) in `web/dist`. Run the following from the game root with Rust, Node.js 24.5 or later and WebGPU-capable Chromium. Set `CHROME` if the engine cannot find your Chromium executable.
 
 ```sh
@@ -86,6 +88,7 @@ node web/check-duo.mjs
 OVERSLOP_TOUCH=1 CAPTURE=target/duo/touch node web/check-duo.mjs
 OVERSLOP_DROP=1 CAPTURE=target/duo/rejoin node web/check-duo.mjs
 OVERSLOP_DELAY=80 OVERSLOP_SAMPLE=10000 CAPTURE=target/duo/delay node web/check-duo.mjs
+OVERSLOP_LOAD=512 OVERSLOP_SAMPLE=10000 CAPTURE=target/duo/busy512 node web/check-duo.mjs
 ```
 
 [The Court check](../web/check-court.mjs) compares both client simulations on every tick with native Rust. The [pilots](../tests/pilot/clients.rs) play 30 rounds and receive six host frames together. A final client step confirms entry to round 31. The check also requires each recording to diverge if its initial checkpoint is omitted. Pass a built page directory as the first argument to check another compiler.
