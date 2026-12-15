@@ -16,6 +16,7 @@ mod hud;
 mod landscape;
 mod meadow;
 pub mod motion;
+pub mod online;
 pub mod powers;
 pub mod preferences;
 mod punch;
@@ -24,6 +25,7 @@ mod sim;
 pub mod world;
 use exact_game_core::{math::Pose, *};
 use exact_game_web::{Renderer, WebGame};
+use online::Online;
 use preferences::Picture;
 pub use sim::{bindings, Runner, State};
 
@@ -46,7 +48,7 @@ struct Scene {
     pixels: [u32; 2],
     scale: u8,
 }
-components! { resources: [State, Picture], looks: [Scene] }
+components! { resources: [State, Picture, Online], looks: [Scene] }
 pub struct TheGame;
 
 /// Touch controls follow the same screen as the in-game HUD, even when a
@@ -84,6 +86,7 @@ impl Game for TheGame {
         let seed = w.roll(0u64, "overdrive.run") as u32;
         w.insert_resource(State::run(seed ^ args.entry.rotate_left(13), args.entry));
         w.insert_resource(Picture::default());
+        w.insert_resource(Online::default());
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {
         for msg in input.messages().iter().filter(|m| m.topic == "picture") {
@@ -97,7 +100,8 @@ impl Game for TheGame {
             let s = w.resource::<State>();
             (s.time, s.reload)
         };
-        let (shot, hit) = w.resource_mut::<State>().step(input);
+        let (shot, hit) =
+            online::play(w, input).unwrap_or_else(|| w.resource_mut::<State>().step(input));
         let s = *w.resource::<State>();
         let mix = audio::Mix::new(w);
         if s.health == 0 {

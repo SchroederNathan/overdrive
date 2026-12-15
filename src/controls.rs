@@ -1,6 +1,6 @@
 //! Resolve device preferences before sharing a command. Solo retains full precision.
 use crate::preferences::Preferences;
-use exact_game_core::{PlayerInput, PointerPhase};
+use exact_game_core::{math::round, PlayerInput, PointerPhase};
 use exact_game_net::Controls;
 
 const BUTTONS: [&str; 26] = [
@@ -71,10 +71,8 @@ impl Pad {
         Controls {
             held: self.held,
             pressed: self.pressed,
-            movement: self
-                .movement
-                .map(|v| quantize(v.clamp(-1., 1.) * 127.) as i8),
-            look: self.look.map(|v| quantize(v * 8192.) as i16),
+            movement: self.movement.map(|v| round(v.clamp(-1., 1.) * 127.) as i8),
+            look: self.look.map(|v| round(v * 8192.) as i16),
         }
     }
     pub fn unpack(input: Controls) -> Self {
@@ -85,8 +83,4 @@ impl Pad {
             look: input.look.map(|v| f32::from(v) / 8192.),
         }
     }
-}
-
-fn quantize(x: f32) -> f32 {
-    x + if x < 0. { -0.5 } else { 0.5 }
 }
