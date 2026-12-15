@@ -108,3 +108,5 @@ Add `--browsers` to play through the same proxy with two isolated Chromium proce
 ```sh
 OVERSLOP_DROP=1 OVERSLOP_SAMPLE=10000 CAPTURE=target/duo/tls node server/check-https.mjs --browsers
 ```
+
+The HTTPS check starts `./duo` by default. To check a particular build, set `OVERSLOP_SERVER` to the absolute path of the release binary or an extracted launcher such as `Play.command`. A bare binary reads the page from `OVERSLOP_DIST`. The packaged launcher selects its own page.

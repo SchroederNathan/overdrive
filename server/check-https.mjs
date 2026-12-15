@@ -74,7 +74,9 @@ try {
   await once(listen, 'listening', { signal });
   const port = listen.address().port;
   const origin = 'https://127.0.0.1:' + port;
-  const server = launch('./duo', [], { OVERSLOP_ADDR: '127.0.0.1:0', OVERSLOP_ORIGIN: origin });
+  const server = launch(process.env.OVERSLOP_SERVER ?? './duo', [], {
+    OVERSLOP_ADDR: '127.0.0.1:0', OVERSLOP_ORIGIN: origin,
+  });
   const [line] = await once(server.stdout, 'data', { signal });
   const backend = String(line).match(/listening on (127\.0\.0\.1:\d+)/)?.[1];
   assert(backend, 'no loopback listener. fix: run ./game ship first');
