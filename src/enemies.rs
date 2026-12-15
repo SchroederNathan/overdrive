@@ -41,6 +41,7 @@ pub struct Bot {
     pub(crate) stride: f32,
     pub(crate) pace: f32,
     sequence: u32,
+    tracking_second: bool,
 }
 
 // Hits, chain reactions and field visits each use one bit per enemy.
@@ -52,7 +53,7 @@ pub struct Horde {
     pub bots: [Bot; CAPACITY],
     next: u8,
     regroup: u8,
-    alert_rest: u8,
+    alert_rest: [u8; 2],
     hazard: Option<boss::Hazard>,
 }
 
@@ -131,7 +132,30 @@ fn next_climber(bots: &[Bot], player: [f32; 3], tower: bool, close: bool) -> Opt
 enum Arrival {
     Encircle,
     Reveal(f32),
-    Conceal(Sight),
+    Conceal([Option<Sight>; 2]),
+}
+
+/// All target selection uses the same post-movement snapshot.
+#[derive(Clone, Copy)]
+pub(crate) struct Target {
+    pub feet: [f32; 3],
+    pub eye: [f32; 3],
+    pub forward: [f32; 3],
+    pub velocity: [f32; 2],
+}
+
+fn nearest(bot: &Bot, targets: &[Option<Target>; 2]) -> usize {
+    match targets {
+        [Some(a), Some(b)] => {
+            if bot.charge > 0 {
+                return usize::from(bot.tracking_second);
+            }
+            let d = |t: &Target| (xyz(t.feet) - Vec3::new(bot.x, bot.y, bot.z)).length_squared();
+            usize::from(d(b) < d(a))
+        }
+        [None, Some(_)] => 1,
+        _ => 0,
+    }
 }
 
 impl Sight {
@@ -336,13 +360,17 @@ impl Horde {
     /// Keep a whole volley to a single audible double tap. Give the player a
     /// full reaction window and never start a chirp right before impact.
     pub(crate) fn alert(&mut self, p: &crate::motion::Motion) -> bool {
-        self.alert_rest = self.alert_rest.saturating_sub(1);
-        if self.alert_rest == 0
+        self.alert_for(p, 0)
+    }
+
+    pub(crate) fn alert_for(&mut self, p: &crate::motion::Motion, slot: usize) -> bool {
+        self.alert_rest[slot] = self.alert_rest[slot].saturating_sub(1);
+        if self.alert_rest[slot] == 0
             && self
                 .incoming(p)
                 .is_some_and(|b| (24..=32).contains(&b.charge))
         {
-            self.alert_rest = 36;
+            self.alert_rest[slot] = 36;
             return true;
         }
         false
@@ -356,6 +384,17 @@ impl Horde {
     }
 
     pub(crate) fn spawn_facing(&mut self, wave: u32, player: [f32; 3], seed: u32, yaw: f32) {
+        self.spawn_team(wave, player, seed, yaw, None)
+    }
+
+    pub(crate) fn spawn_team(
+        &mut self,
+        wave: u32,
+        player: [f32; 3],
+        seed: u32,
+        yaw: f32,
+        friend: Option<[f32; 3]>,
+    ) {
         *self = Self::default();
         if wave == 0 {
             return;
@@ -402,6 +441,11 @@ impl Horde {
             // arbitrarily late saves cannot overflow integer health.
             let extra = u64::from(pressure) * u64::from(hp) / if kind >= 12 { 90 } else { 110 };
             let hp = hp.saturating_add(extra.min(u32::MAX as u64) as u32);
+            let hp = if friend.is_some() && kind >= 12 {
+                hp.saturating_add(hp / 2)
+            } else {
+                hp
+            };
             self.bots[slot] = Bot {
                 kind,
                 hp,
@@ -414,7 +458,11 @@ impl Horde {
                 12 | 13 => Arrival::Reveal(yaw),
                 _ => Arrival::Encircle,
             };
-            if !self.place(slot, player, roll, arrival) {
+            let (center, other) = match friend {
+                Some(p) if slot % 2 == 1 => (p, Some(player)),
+                _ => (player, friend),
+            };
+            if !self.place(slot, center, roll, arrival, other) {
                 self.bots[slot] = Bot::default();
             }
         }
@@ -428,6 +476,7 @@ impl Horde {
         [px, py, pz]: [f32; 3],
         seed: u32,
         arrival: Arrival,
+        other: Option<[f32; 3]>,
     ) -> Option<[f32; 3]> {
         let bot = self.bots[slot];
         if bot.kind == 14 && matches!(arrival, Arrival::Encircle) {
@@ -485,6 +534,9 @@ impl Horde {
             } else if in_keep(x, y, radius) {
                 continue;
             }
+            if other.is_some_and(|p| (at - Vec2::new(p[0], p[1])).length_squared() < 12. * 12.) {
+                continue;
+            }
             let mut crowd = 0f32;
             let blocked = self.bots.iter().enumerate().any(|(i, other)| {
                 if i == slot || other.hp == 0 {
@@ -518,7 +570,7 @@ impl Horde {
                 bot.width() * 0.5
             };
             if !bot.fits(x, y, z, clearance)
-                || matches!(arrival, Arrival::Conceal(view) if view.sees(&bot, x, y, z))
+                || matches!(arrival, Arrival::Conceal(views) if views.iter().flatten().any(|view| view.sees(&bot, x, y, z)))
             {
                 continue;
             }
@@ -536,11 +588,18 @@ impl Horde {
         site
     }
 
-    fn place(&mut self, slot: usize, player: [f32; 3], seed: u32, arrival: Arrival) -> bool {
+    fn place(
+        &mut self,
+        slot: usize,
+        player: [f32; 3],
+        seed: u32,
+        arrival: Arrival,
+        other: Option<[f32; 3]>,
+    ) -> bool {
         let n = slot as u32;
         let bot = self.bots[slot];
         let [px, py, _] = player;
-        let Some([x, y, z]) = self.site(slot, player, seed, arrival) else {
+        let Some([x, y, z]) = self.site(slot, player, seed, arrival, other) else {
             return false;
         };
         self.bots[slot] = Bot {
@@ -584,12 +643,29 @@ impl Horde {
         forward: [f32; 3],
         velocity: [f32; 2],
     ) -> u32 {
-        let sight = Sight {
-            eye,
-            forward: xyz(forward),
-        };
+        self.tick_targets(
+            [
+                Some(Target {
+                    feet: player,
+                    eye,
+                    forward,
+                    velocity,
+                }),
+                None,
+            ],
+            time,
+        )[0]
+    }
+
+    pub(crate) fn tick_targets(&mut self, targets: [Option<Target>; 2], time: u32) -> [u32; 2] {
+        let sights = targets.map(|t| {
+            t.map(|t| Sight {
+                eye: t.eye,
+                forward: xyz(t.forward),
+            })
+        });
         let pack = self.bots;
-        let mut damage = 0;
+        let mut damage = [0; 2];
         // Round-robin admission keeps fast attackers from reserving all
         // subsequent openings. Waiting units still move, flank and separate.
         let reserved = pack
@@ -598,21 +674,27 @@ impl Horde {
             .count();
         let first = usize::from(self.next) % CAPACITY;
         let pressure = pack.iter().find(|b| b.hp > 0).map_or(0, |b| b.pressure);
-        let rim = world::fixtures::perch(player).filter(|s| s.narrow());
-        let tower = rim.is_some_and(|s| s.drum());
-        let mut admission = Admission {
-            turn: reserved < 3 + (pressure / 10).min(3) as usize,
-            climber: rim.and_then(|_| next_climber(&pack, player, tower, true)),
-            ranged: if tower {
-                next_climber(&pack, player, true, false)
-            } else {
-                None
-            },
-            tower,
-        };
+        let mut turn = reserved < 3 + (pressure / 10).min(3) as usize;
+        let mut admissions = targets.map(|t| {
+            t.map(|t| {
+                let player = t.feet;
+                let rim = world::fixtures::perch(player).filter(|s| s.narrow());
+                let tower = rim.is_some_and(|s| s.drum());
+                Admission {
+                    turn,
+                    climber: rim.and_then(|_| next_climber(&pack, player, tower, true)),
+                    ranged: if tower {
+                        next_climber(&pack, player, true, false)
+                    } else {
+                        None
+                    },
+                    tower,
+                }
+            })
+        });
         // A slow climber gets priority over a skirmisher already on its
         // third pass. Break ties in the saved round-robin order.
-        for &i in attack_order(&pack, first, admission.turn, &mut [0; CAPACITY]) {
+        for &i in attack_order(&pack, first, turn, &mut [0; CAPACITY]) {
             let b = &mut self.bots[i];
             b.flash = b.flash.saturating_sub(1);
             b.strike = b.strike.saturating_sub(1);
@@ -629,16 +711,41 @@ impl Horde {
                     }
                 }
             }
-            damage += b.pursue(player, time, i, &pack, velocity, &mut admission);
+            let slot = nearest(b, &targets);
+            let Some(target) = targets[slot] else {
+                continue;
+            };
+            let admission = admissions[slot].as_mut().unwrap();
+            admission.turn = turn;
+            if b.charge == 0 {
+                b.tracking_second = slot == 1;
+            }
+            damage[slot] += b.pursue(target.feet, time, i, &pack, target.velocity, admission);
+            turn = admission.turn;
+            // The committed footprint is physical. A friend crossing it can
+            // be caught, including when the original target dodges away.
+            if b.kind < 12 && b.strike == 9 {
+                if let Some(other) = targets[1 - slot] {
+                    let [x, y, z] = other.feet;
+                    let chest = [x, y, z + 1.];
+                    let attack = b.attack();
+                    if (xyz(chest) - xyz(b.aim)).length() <= attack.radius
+                        && world::clear(b.center(), chest)
+                    {
+                        damage[1 - slot] += attack.damage;
+                    }
+                }
+            }
             if b.kind < 12 && b.charge != 0 && pack[i].charge == 0 {
                 self.next = ((i + 1) % CAPACITY) as u8;
             }
             b.advance_gait(&pack[i]);
         }
-        damage += self.advance_hazard(pack[0].sequence, player);
+        let hazard = self.advance_hazard(pack[0].sequence, targets.map(|t| t.map(|t| t.feet)));
+        damage[0] += hazard[0];
+        damage[1] += hazard[1];
         self.regroup = self.regroup.saturating_sub(1);
         if self.regroup == 0 {
-            let target = Vec2::new(player[0], player[1]);
             // Bound even unsuccessful searches at a corner. Rotate the
             // first slot so a large body cannot hold up the whole pack.
             const INTERVAL: u8 = 8;
@@ -649,21 +756,32 @@ impl Horde {
                 if b.hp == 0 || b.charge != 0 || b.strike != 0 {
                     continue;
                 }
-                let far = !b.chamber && (b.xy() - target).length_squared() > 83. * 83.;
+                let far = !b.chamber
+                    && targets.iter().flatten().all(|p| {
+                        (b.xy() - Vec2::new(p.feet[0], p.feet[1])).length_squared() > 83. * 83.
+                    });
                 if !far && b.stalled <= 480 {
                     continue;
                 }
                 // Distance alone never removes a watched enemy. A genuinely
                 // trapped one gets four more seconds before a forced rescue.
-                if b.stalled <= 720 && sight.sees(&b, b.x, b.y, b.z) {
+                if b.stalled <= 720
+                    && sights
+                        .iter()
+                        .flatten()
+                        .any(|sight| sight.sees(&b, b.x, b.y, b.z))
+                {
                     continue;
                 }
                 let arrival = if b.stalled <= 900 {
-                    Arrival::Conceal(sight)
+                    Arrival::Conceal(sights)
                 } else {
                     Arrival::Encircle
                 };
-                self.place(i, player, time, arrival);
+                let slot = nearest(&b, &targets);
+                if let Some(p) = targets[slot] {
+                    self.place(i, p.feet, time, arrival, targets[1 - slot].map(|t| t.feet));
+                }
                 self.regroup = INTERVAL;
                 break;
             }

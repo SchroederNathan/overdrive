@@ -25,7 +25,7 @@ pub(super) struct Hazard {
     windup: u32,
     age: u32,
     damage: u32,
-    spent: bool,
+    spent: u8,
 }
 
 fn normal(v: Vec2) -> Vec2 {
@@ -58,7 +58,7 @@ impl Hazard {
             windup: b.charge,
             age: 0,
             damage: b.attack().damage,
-            spent: false,
+            spent: 0,
         }
     }
 
@@ -205,31 +205,46 @@ impl Horde {
         }
     }
 
-    pub(super) fn advance_hazard(&mut self, old_sequence: u32, player: [f32; 3]) -> u32 {
+    pub(super) fn advance_hazard(
+        &mut self,
+        old_sequence: u32,
+        players: [Option<[f32; 3]>; 2],
+    ) -> [u32; 2] {
+        let mut damage = [0; 2];
         let boss = &self.bots[0];
         if boss.kind < 12 || boss.hp == 0 {
             self.hazard = None;
-            return 0;
+            return damage;
         }
         if old_sequence != boss.sequence {
             self.hazard = Some(Hazard::lock(boss));
-            return 0;
+            return damage;
         }
         let Some(h) = &mut self.hazard else {
-            return 0;
+            return damage;
         };
         h.age += 1;
         if let Some(t) = h.age.checked_sub(h.windup) {
             if t > h.last_frame() {
                 self.hazard = None;
-            } else if !h.spent && t <= h.duration() && h.can_hit(player, t) {
-                // Only one contact, even when a player dodges through
-                // overlapping spokes or several meteor footprints.
-                h.spent = true;
-                return h.damage;
+            } else if t <= h.duration() {
+                // A sweep has one clock and one contact per living runner.
+                for (i, p) in players.into_iter().enumerate() {
+                    if h.spent & (1 << i) == 0 && p.is_some_and(|at| h.can_hit(at, t)) {
+                        h.spent |= 1 << i;
+                        damage[i] = h.damage;
+                    }
+                }
             }
         }
-        0
+        damage
+    }
+
+    /// Project the second player's warning into the local view only.
+    pub(crate) fn second_view(&mut self) {
+        if let Some(h) = &mut self.hazard {
+            h.spent = h.spent >> 1 | (h.spent & 1) << 1;
+        }
     }
 
     fn active_hazard(&self) -> Option<Hazard> {
@@ -261,7 +276,7 @@ impl Horde {
     /// Replays and HUD clocks can predict without mutating or advancing state.
     pub fn danger(&self, player: [f32; 3]) -> Option<(u32, bool)> {
         let h = self.active_hazard()?;
-        if h.spent {
+        if h.spent & 1 != 0 {
             return None;
         }
         let start = h.age.saturating_sub(h.windup);
@@ -272,7 +287,7 @@ impl Horde {
 
 pub(crate) fn warning(s: &State) -> Option<(&'static str, &'static str)> {
     let h = s.horde.active_hazard()?;
-    if h.spent || h.age > h.windup + h.duration() {
+    if h.spent & 1 != 0 || h.age > h.windup + h.duration() {
         return None;
     }
     Some(match h.pattern {
@@ -314,6 +329,31 @@ mod tests {
         assert_eq!(h.tick(p, 0), 0);
         assert!(h.bots[0].charge > 0);
         (h, p)
+    }
+
+    #[test]
+    fn both_players_can_be_hit_once_by_one_sweep() {
+        for kind in 12..=14 {
+            for second in [true, false] {
+                let (mut h, p) = locked(kind, second, false);
+                let mut hits = [0; 2];
+                let hazard = h.hazard.unwrap();
+                for _ in 1..=hazard.windup + hazard.duration() {
+                    let damage = h.advance_hazard(h.bots[0].sequence, [Some(p), Some(p)]);
+                    for i in 0..2 {
+                        hits[i] += u32::from(damage[i] > 0);
+                    }
+                }
+                assert_eq!(hits, [1, 1]);
+                let (mut offsite, p) = locked(kind, second, false);
+                for _ in 1..=hazard.windup + hazard.duration() {
+                    assert_eq!(
+                        offsite.advance_hazard(offsite.bots[0].sequence, [None, Some(p)])[0],
+                        0
+                    );
+                }
+            }
+        }
     }
 
     #[test]
