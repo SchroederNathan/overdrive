@@ -37,11 +37,15 @@
       {
         "bytes": 32144,
         "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
+      },
+      {
+        "bytes": 86062,
+        "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
       }
     ],
     "tierAllowance": {
-      "bytes": 5505024,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues and adaptive stereo music."
+      "bytes": 5538816,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two-player co-op."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -102,11 +106,15 @@
       {
         "bytes": 28789,
         "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
+      },
+      {
+        "bytes": 81796,
+        "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
       }
     ],
     "tierAllowance": {
-      "bytes": 5458944,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues and adaptive stereo music."
+      "bytes": 5485568,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two-player co-op."
     }
   }
 }
