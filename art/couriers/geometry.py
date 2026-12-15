@@ -1,4 +1,4 @@
-"""Bind-space shapes for the two sky couriers. Blender axes are +Y forward and +Z up."""
+"""Bind-space shapes for the sky couriers. Blender axes are +Y forward and +Z up."""
 import math
 import struct
 from mathutils import Vector, Matrix

@@ -1,4 +1,4 @@
-"""Sol and Tide, built from the front and back studies in concept.jpg."""
+"""Four courier designs from concept.jpg and gale-ember.jpg."""
 from math import sin,cos,pi
 from geometry import Surface, angle, Y, Z
 
@@ -23,7 +23,8 @@ def skeleton():
     parts.append(('Reel',1,(0,-.197,1.251),(0,-.27,1.251)))
     return parts
 
-def model(tide):
+def model(name):
+    tide, gale, ember = name=='Tide', name=='Gale', name=='Ember'
     palette=dict(
         ink='101A2B', night='203047', suit='35445B', seam='657589', boot='263447',
         sole='111C2A', steel='A4B4BA', warm='E4DDC1', pearl='FFF2C6',
@@ -35,6 +36,18 @@ def model(tide):
         light='FFF4AD' if tide else 'BDFFFF', cloth='258896' if tide else 'B64828',
         fold='59CBD0' if tide else 'F88339', hem='175266' if tide else '7C3229',
     )
+    if gale:
+        palette.update(
+            ink='171528', night='27243F', suit='3D395A', seam='766D91', boot='312A48',
+            shell='9269BA', edge='D6B2F4', shade='564273', lid='77509D',
+            crown='B292D3', cheek='50336C', trim='AB8EC4', band='463655',
+            lens='211C36', glass='413A55', gleam='FFEE4D', light='FFFCA8',
+            cloth='915BAD', fold='D19DE7', hem='623775', warm='B69BCB')
+    elif ember:
+        palette.update(
+            shell='E64E40', edge='FF9676', shade='9A343B', lid='EC5147', crown='FF8473',
+            cheek='9B3838', trim='E78F67', band='754942', gleam='66F1F5', light='C9FFFF',
+            cloth='C23733', fold='FF7554', hem='94212E', warm='F4E7CF')
     m=Surface(palette)
     ring=m.loft
     cap=m.barrel
@@ -110,9 +123,17 @@ def model(tide):
         m.joint=15+i*2
         a,b,c=skeleton()[m.joint][2], skeleton()[m.joint][3], skeleton()[m.joint+1][3]
         w=.093 if tide else (.116 if i==0 else .064)
+        if gale:
+            w=.078 if i==0 else .106
+        if ember:
+            w=.128 if i==0 else .052
         stripe([a,(s*.148,-.201,1.443),b],[w*.6,w,w*.91],.021,['fold','cloth'])
         m.joint+=1
         end=(c[0],c[1],c[2]+(.116 if not tide and i else 0.))
+        if gale:
+            end=(s*.347,-.48,end[2]+.04)
+        if ember and i:
+            end=(.265,-.404,1.29)
         stripe([b,(s*.228,-.373,1.303),end,(s*.349,-.49,end[2]-.08)],[w*.93,w,w*.74,.006],
                .022,['cloth','cloth','hem'])
         stripe([(s*.178,-.31,1.347),(s*.228,-.385,1.303),(end[0],end[1]-.011,end[2]+.015)],
@@ -129,13 +150,19 @@ def model(tide):
     m.window([(1.542,.064,.126,.049,.035),(1.588,.13,.158,.031,.02),
               (1.669,.151,.175,.011,.014),(1.691,.146,.173,.009,.009)],'lens',1.028)
     m.window([(1.561,.073,.164,.032,.018),(1.633,.139,.174,.012,.014)],'glass',.72)
-    m.window([(1.641,.148,.178,.017,.014),(1.669,.149,.18,.012,.014)],'gleam',1.018)
-    m.window([(1.652,.152,.181,.013,.015),(1.665,.151,.181,.012,.015)],'light',.965)
+    m.window([(1.641,.148,.178,.017,.055 if gale else .014),(1.669,.149,.18,.012,.049 if gale else .014)],'gleam',1.018)
+    m.window([(1.652,.152,.181,.013,.054 if gale else .015),(1.665,.151,.181,.012,.051 if gale else .015)],'light',.965)
     m.window([(1.698,.156,.178,.006,.011),(1.724,.15,.159,.007,.006),
               (1.782,.116,.126,0.,-.006)],'lid',1.22)
     m.window([(1.700,.157,.18,.006,.011),(1.71,.156,.177,.006,.009)],'crown',1.22)
     m.window([(1.511,.068,.112,.018,.04),(1.529,.095,.134,.019,.036),
               (1.562,.053,.153,.009,.037)],'lid',.94,8)
+    if ember:
+        # The racing stripe wraps over the crown and continues down the nape.
+        stripe([(0,.192,1.707),(0,.169,1.731),(0,.132,1.784),(0,.077,1.814),
+                (0,.025,1.827),(0,-.05,1.826),(0,-.105,1.81),(0,-.157,1.758),
+                (0,-.165,1.7),(0,-.151,1.64),(0,-.14,1.599)],
+               [.06,.062,.064,.066,.066,.066,.064,.064,.066,.071,.071],.008,'warm')
     for s in [-1,1]:
         for x1,x2,r,c in [(.124,.153,.072,'ink'),(.15,.172,.064,'cheek'),(.165,.179,.055,'shell'),
                           (.178,.185,.045,'shade'),(.183,.187,.035,'edge')]:
@@ -145,7 +172,15 @@ def model(tide):
         stripe([(s*.138,.071,1.6),(s*.115,.109,1.565)],.009,.026,'ink',Z)
         stripe([(s*.09,.123,1.723),(s*.087,.087,1.77),(s*.073,.001,1.818),
                 (s*.091,-.09,1.782),(s*.117,-.117,1.716)],.009,.009,'cheek')
-        if not tide:
+        if gale:
+            # Folded fins swept away from the visor with a raised leading edge.
+            ring((s*.139,-.017,1.672),[(0,.028,.063),(.049,.036,.071,-.025,s*.016),
+                  (.117,.027,.053,-.077,s*.043),(.197,.011,.019,-.152,s*.067),
+                  (.225,.003,.004,-.18,s*.077)],['shade','lid','crown','edge'],6,.75)
+            stripe([(s*.159,.028,1.699),(s*.177,-.012,1.758),(s*.206,-.124,1.864),
+                    (s*.217,-.195,1.897)],[.013,.012,.009,.003],.008,'edge')
+            cap((s*.179,0,1.646),(s*.19,0,1.646),.026,'trim',8)
+        elif not tide and not ember:
             cap((s*.139,-.016,1.684),(s*.166,-.078,1.86),(.032,.007),'shade',7)
             cap((s*.145,.001,1.702),(s*.164,-.065,1.851),(.024,.004),'edge',7)
         else:
@@ -164,7 +199,20 @@ def model(tide):
              ['ink','night','suit','suit','night'],10,.88,arm)
         ring(shoulder,[(-.156,.079,.075),(-.122,.086,.084),(-.113,.083,.08)],
              ['seam' if tide else 'warm','ink'],10,.9,arm)
-        if not tide:
+        if gale:
+            ring(shoulder,[(-.098,.09,.102),(-.065,.106,.119),(.015,.113,.128),
+                           (.077,.063,.074),(.087,.036,.04)],
+                 ['shade','shell','shell','edge'],9,.8,arm)
+            stripe([(s*.298,.067,1.386),(s*.314,.063,1.36),(s*.314,.056,1.337)],
+                   [.03,.022,.003],.008,'edge',Y)
+        elif ember:
+            ring(shoulder,[(-.096,.096,.105),(-.052,.114,.12),(.02,.117,.118),
+                           (.061,.086,.092),(.075,.051,.065)],
+                 ['shade','shell','shell','edge'],14,.94,arm)
+            ring(shoulder,[(-.25,.066,.068),(-.226,.074,.074),(-.133,.085,.092)],
+                 ['edge','shade'],10,.91,arm)
+            pad((s*.321,.044,1.362),(.02,.041,.046),'warm',.005,angle('Y',-s*.22))
+        elif not tide:
             ring(shoulder,[(-.107,.087,.097),(-.088,.098,.105),(-.015,.106,.109),
                            (.035,.098,.096),(.077,.069,.067),(.084,.043,.043)],
                  ['shade','shell','shell','shell','edge'],12,.82,arm)

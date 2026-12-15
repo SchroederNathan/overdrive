@@ -1,4 +1,4 @@
-"""Bake both couriers in an empty Blender process.
+"""Bake four couriers in an empty Blender process.
 
     blender --background --factory-startup --python art/couriers/bake.py
 
@@ -136,7 +136,7 @@ def studio(scene):
     scene.render.engine='CYCLES'
     scene.cycles.samples=12
     scene.cycles.use_denoising=True
-    scene.render.resolution_x,scene.render.resolution_y=1200,1080
+    scene.render.resolution_x,scene.render.resolution_y=2160,1080
     scene.render.resolution_percentage=100
     scene.render.image_settings.file_format='PNG'
     scene.render.film_transparent=False
@@ -149,7 +149,7 @@ def studio(scene):
     cam=make('Lookbook',bpy.data.cameras.new('Orthographic'))
     scene.camera=cam
     cam.data.type='ORTHO'
-    cam.data.ortho_scale=2.39
+    cam.data.ortho_scale=4.40
     cam.location=(0,6,1.65)
     cam.rotation_euler=(Vector((0,0,.92))-cam.location).to_track_quat('-Z','Y').to_euler()
     for name,where,power,size,color in [
@@ -184,8 +184,8 @@ def bake():
     out=bytearray()
     stats={}
     arms=[]
-    for i,name in enumerate(['Sol','Tide']):
-        arm,data=rig(name,design.model(i==1),.54-i*1.08)
+    for i,name in enumerate(['Sol','Tide','Gale','Ember']):
+        arm,data=rig(name,design.model(name),1.59-i*1.06)
         run_loop(arm)
         arms.append(arm)
         out.extend(data)
@@ -198,9 +198,19 @@ def bake():
     STUDIES.mkdir(parents=True,exist_ok=True)
     for side,angle in [('back',math.pi),('front',0.)]:
         for i,arm in enumerate(arms):
-            arm.rotation_euler.z=angle+(.37 if i==0 else -.37)
+            arm.rotation_euler.z=angle+(.35 if i%2==0 else -.35)
         scene.render.filepath=str(STUDIES/(side+'.png'))
         bpy.ops.render.render(write_still=True)
+    # Leave each action attached so pressing Play after opening the scene
+    # previews the same one-second stride exported with every mesh.
+    for arm in arms:
+        name=arm.name.split(' | ')[0]
+        action=bpy.data.actions[name+' | Sprint']
+        arm.animation_data.action=action
+        arm.animation_data.action_slot=action.slots[0]
+    scene.frame_set(8)
+    scene.render.filepath=str(STUDIES/'sprint.png')
+    bpy.ops.render.render(write_still=True)
     scene.render.filepath='//../target/couriers/'
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=arms[0]

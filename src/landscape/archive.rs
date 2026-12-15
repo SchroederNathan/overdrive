@@ -117,10 +117,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_couriers_keep_their_rigid_joint_assignments() {
+    fn four_distinct_couriers_keep_their_rigid_joint_assignments() {
         let mut items = couriers();
+        let mut shapes = Vec::new();
+        let mut finishes = Vec::new();
         for (points, faces) in super::super::parts(include_bytes!("../../assets/couriers.bin")) {
             let model = items.next().unwrap();
+            let paint: Vec<_> = faces.as_chunks::<10>().0.iter().map(|f| &f[6..9]).collect();
+            let helmet: Vec<_> = faces
+                .as_chunks::<10>()
+                .0
+                .iter()
+                .filter(|f| f[9] == 2)
+                .map(|f| &f[6..9])
+                .collect();
+            assert!(paint.len() > helmet.len() && !helmet.is_empty());
+            assert!(!shapes.contains(&points));
+            assert!(!finishes.contains(&helmet));
+            shapes.push(points);
+            finishes.push(helmet);
             assert!(points == model.points() && faces == model.faces());
             let mut groups = vec![None; points.len() / 16];
             let mut used = [false; 20];
@@ -134,7 +149,7 @@ mod tests {
             assert!(used.iter().all(|&b| b));
             assert!(groups.iter().all(Option::is_some));
         }
-        assert_eq!(couriers().count(), 2);
+        assert_eq!(couriers().count(), exact_game_net::MAX_PLAYERS);
         assert!(items.next().is_none());
     }
 

@@ -8,12 +8,12 @@ root = Path(__file__).resolve().parents[2]
 if Path(bpy.data.filepath).resolve() != (root / 'assets/Couriers.blend').resolve():
     raise RuntimeError('missing rig scene; fix: open assets/Couriers.blend before running the exporter')
 
-out = root / 'target/duo/results'
+out = root / 'target/squad/results'
 out.mkdir(parents=True, exist_ok=True)
 scene = bpy.context.scene
 # The last key repeats the first. Keep it so the glTF loop lasts one second.
 scene.frame_end = 25
-for name in ('Sol', 'Tide'):
+for name in ('Sol', 'Tide', 'Gale', 'Ember'):
     arm = bpy.data.objects[name + ' | Runner']
     mesh = bpy.data.objects[name + ' | Mesh']
     action = bpy.data.actions[name + ' | Sprint']
