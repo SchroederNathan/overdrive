@@ -924,7 +924,7 @@ function partyScreen(state) {
   if (!playing && !requesting && !fromLobby) showLobby(true);
 }
 const party = new Party({
-  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v1.d7d1011ead050028'),
+  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v2.d7d1011ead050029'),
   deliver: bytes => game.send('duo', bytes),
   clock(live) {
     if (live) inRun = true;

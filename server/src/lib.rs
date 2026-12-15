@@ -156,7 +156,7 @@ pub fn app(config: Config, dist: Option<PathBuf>) -> Result<Router, String> {
 }
 
 pub fn protocol() -> String {
-    format!("overslop-v1.{:016x}", game::IDENTITY.logic)
+    format!("overslop-v2.{:016x}", game::IDENTITY.logic)
 }
 
 async fn upgrade(

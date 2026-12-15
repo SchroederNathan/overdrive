@@ -30,7 +30,7 @@ async fn main() -> Result<(), String> {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web/dist"));
     let routes = app(config, Some(dist))?;
     // Build shared terrain and collision tables before the first room starts.
-    game::coop::Duo::new(1, 0).step(Default::default());
+    game::coop::Squad::new(1, 0, exact_game_net::Seats::Four).step(Default::default());
     println!("OVERSLOP at {origin} (listening on {bound}, up to {capacity} rooms)");
     axum::serve(
         // Send each small update without waiting for a previous TCP acknowledgment.

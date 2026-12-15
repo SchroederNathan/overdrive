@@ -6,9 +6,9 @@ use crate::{
 };
 use axum::extract::ws::Message;
 use exact_game_core::Player;
-use exact_game_net::Room;
+use exact_game_net::{Room, Seats, MAX_PLAYERS};
 use game::{
-    coop::{Duo, ACTIONS},
+    coop::{Squad, ACTIONS},
     online,
 };
 use serde::Deserialize;
@@ -39,25 +39,30 @@ struct Peer {
     ready: bool,
     last_input: Instant,
 }
+struct Game {
+    clock: Room,
+    state: Squad,
+}
+
 struct Run {
     lease: Lease,
-    players: [Option<Peer>; 2],
-    joined: bool,
+    players: [Option<Peer>; MAX_PLAYERS],
+    count: usize,
     deadline: Option<Instant>,
-    clock: Room,
+    seed: u64,
+    game: Option<Box<Game>>,
     epoch: u32,
     invitation_expires: Instant,
     last_sync: Option<Instant>,
     sync_pending: bool,
     dropped: bool,
-    state: Duo,
 }
 
 impl Run {
-    fn connected(&self) -> [bool; 2] {
+    fn connected(&self) -> [bool; MAX_PLAYERS] {
         self.players.each_ref().map(Option::is_some)
     }
-    fn ready(&self) -> [bool; 2] {
+    fn ready(&self) -> [bool; MAX_PLAYERS] {
         self.players
             .each_ref()
             .map(|p| p.as_ref().is_some_and(|p| p.ready))
@@ -89,21 +94,39 @@ impl Run {
         }
     }
     fn broadcast(&mut self, msg: Message) {
-        self.send(0, msg.clone());
-        self.send(1, msg);
+        for i in 0..self.count {
+            self.send(i, msg.clone());
+        }
     }
+
     fn status(&mut self) {
-        self.broadcast(text(
-            json!({"type":"room","connected":self.connected(),"ready":self.ready(),
-            "tick":self.clock.tick(),"playing":self.live()}),
-        ));
+        let tick = self.game.as_ref().map_or(0, |g| g.clock.tick());
+        let mut info = json!({"type":"room", "connected":&self.connected()[..self.count],
+            "ready":&self.ready()[..self.count], "tick":tick,"playing":self.live(), "locked":self.game.is_some()});
+        let guests = text(info.clone());
+        for i in 1..self.count {
+            self.send(i, guests.clone());
+        }
+        if self.game.is_none() {
+            if let Some(link) = self.lease.invite(self.count) {
+                info["invite"] = json!(link);
+            }
+        }
+        self.send(0, text(info));
     }
 
     fn attach(&mut self, entry: Entry, id: u64, out: Reply) {
         let i = match entry {
-            Entry::Create => 0,
-            Entry::Invite if !self.joined => 1,
-            Entry::Resume(i) if i == 0 || self.joined => i,
+            Entry::Create if self.count == 0 => 0,
+            Entry::Invite(i)
+                if self.game.is_none()
+                    && i == self.count
+                    && i < MAX_PLAYERS
+                    && Instant::now() < self.invitation_expires =>
+            {
+                i
+            }
+            Entry::Resume(i) if i < self.count => i,
             _ => {
                 let _ = out.try_send(refusal("unavailable"));
                 return;
@@ -113,9 +136,11 @@ impl Run {
             let _ = out.try_send(refusal("occupied"));
             return;
         }
-        if i == 1 && !self.joined {
-            self.lease.consume_invite();
-            self.joined = true;
+        if i == self.count {
+            if i > 0 {
+                self.lease.retire_invite(i, true);
+            }
+            self.count += 1;
         }
         self.players[i] = Some(Peer {
             id,
@@ -124,14 +149,20 @@ impl Run {
             last_input: Instant::now(),
         });
         let mut reply = json!({"type":"seat","slot":i,"ticket":self.lease.tickets[i]});
-        if !self.joined {
-            reply["invite"] = json!(self.lease.invite);
+        if i == 0 && self.game.is_none() {
+            if let Some(invite) = self.lease.invite(self.count) {
+                reply["invite"] = json!(invite);
+            }
         }
-        if !self.joined {
-            // A host who reopens an unused invitation retains its original expiry.
+        if self.count == 1 {
             self.deadline = Some(self.invitation_expires);
-        } else if self.connected() == [true; 2] {
-            self.deadline = Some(Instant::now() + PAUSED);
+        } else if self.connected()[..self.count].iter().all(|v| *v) {
+            let until = Instant::now() + PAUSED;
+            self.deadline = Some(if self.game.is_some() {
+                until
+            } else {
+                until.min(self.invitation_expires)
+            });
         }
         self.send(i, text(reply));
         self.status();
@@ -148,16 +179,28 @@ impl Run {
         let Some(epoch) = self.epoch.checked_add(1) else {
             return false;
         };
+        let Ok(seats) = Seats::new(self.count) else {
+            return false;
+        };
+        if let Some(game) = &mut self.game {
+            game.clock = Room::new(seats, game.clock.tick(), ACTIONS);
+        } else {
+            self.lease.retire_invite(self.count, false);
+            self.game = Some(Box::new(Game {
+                state: Squad::new(self.seed as u32, (self.seed >> 32) as u32, seats),
+                clock: Room::new(seats, 0, ACTIONS),
+            }));
+        }
         self.epoch = epoch;
-        self.clock = Room::new(self.clock.tick(), ACTIONS);
         self.deadline = None;
         self.sync_pending = false;
         for peer in self.players.iter_mut().flatten() {
             peer.last_input = Instant::now();
         }
         self.status();
-        for i in 0..2 {
-            let bytes = online::snapshot(self.epoch, i as u8, self.clock.tick(), &self.state);
+        for i in 0..self.count {
+            let game = self.game.as_ref().expect("the roster is locked");
+            let bytes = online::snapshot(self.epoch, i as u8, game.clock.tick(), &game.state);
             self.send(i, Message::Binary(bytes.into()));
         }
         true
@@ -171,11 +214,11 @@ impl Run {
             Message::Text(msg) => match serde_json::from_str::<Control>(msg.as_str()) {
                 Ok(Control::Ready) => {
                     let p = self.players[i].as_mut().unwrap();
-                    if p.ready {
+                    if p.ready || self.count < 2 {
                         return true;
                     }
                     p.ready = true;
-                    if self.ready() == [true; 2] {
+                    if self.ready()[..self.count].iter().all(|v| *v) {
                         return self.checkpoint();
                     }
                     self.status();
@@ -204,7 +247,8 @@ impl Run {
                 }
                 match bytes[0] {
                     online::INPUT if epoch == self.epoch && payload.len() == 18 => {
-                        if self.clock.receive(Player(i as u8), payload).is_err() {
+                        let game = self.game.as_mut().expect("a live match");
+                        if game.clock.receive(Player(i as u8), payload).is_err() {
                             self.detach(id);
                         } else if let Some(p) = &mut self.players[i] {
                             p.last_input = Instant::now();
@@ -213,7 +257,7 @@ impl Run {
                     online::SYNC if epoch == self.epoch && payload.is_empty() => {
                         // The initial checkpoint is free. Multiple recovery requests
                         // in one interval share the next checkpoint, without dropping
-                        // either peer or losing the only request from a stalled client.
+                        // a peer or losing the only request from a stalled client.
                         self.sync_pending = true;
                         return self.recover();
                     }
@@ -256,13 +300,13 @@ impl Run {
         if !self.live() {
             return true;
         }
-        let Ok(frame) = self.clock.step() else {
+        let game = self.game.as_mut().expect("a live match");
+        let Ok(frame) = game.clock.step() else {
             return false;
         };
-        self.state.step(frame.players.map(|p| p.controls));
-        self.broadcast(Message::Binary(
-            online::frame(self.epoch, &frame, &self.state).into(),
-        ));
+        game.state.step(frame.controls());
+        let packet = online::frame(self.epoch, &frame, &game.state);
+        self.broadcast(Message::Binary(packet.into()));
         true
     }
 }
@@ -272,16 +316,16 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
     let invitation_expires = Instant::now() + INVITE;
     let mut room = Run {
         lease,
-        players: [None, None],
-        joined: false,
+        players: Default::default(),
+        count: 0,
         deadline: Some(invitation_expires),
         invitation_expires,
         sync_pending: false,
         dropped: false,
-        clock: Room::new(0, ACTIONS),
+        seed,
+        game: None,
         epoch: 0,
         last_sync: None,
-        state: Duo::new(seed as u32, (seed >> 32) as u32),
     };
     let mut clock = interval(TICK);
     clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -317,8 +361,8 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
             }
         }
         // A full writer can also fail while sending a ping or a checkpoint.
-        // Immediately freeze the survivor in all of those cases.
-        if std::mem::take(&mut room.dropped) {
+        // Immediately freeze the remaining players in all of those cases.
+        while std::mem::take(&mut room.dropped) {
             room.status();
         }
         if !live && room.live() {

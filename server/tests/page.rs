@@ -94,7 +94,7 @@ fn a_stale_page_cannot_advertise_incompatible_rooms() {
     let config = Config::new("https://play.example.org".into(), 1).unwrap();
     fs::write(
         page.0.join("index.html"),
-        "<script>'overslop-v1.stale'</script>",
+        "<script>'overslop-v2.stale'</script>",
     )
     .unwrap();
     assert!(app(config, Some(page.0.clone())).is_err_and(|e| e.contains("fix:")));

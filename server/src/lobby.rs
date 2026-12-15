@@ -3,6 +3,7 @@
 use crate::{room, Config};
 use axum::extract::ws::Message;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use exact_game_net::MAX_PLAYERS;
 use serde::Deserialize;
 use std::{
     collections::HashMap,
@@ -30,7 +31,7 @@ type Sender = mpsc::Sender<Event>;
 #[derive(Copy, Clone, PartialEq)]
 pub(crate) enum Entry {
     Create,
-    Invite,
+    Invite(usize),
     Resume(usize),
 }
 
@@ -52,21 +53,34 @@ pub(crate) struct Hub {
 pub(crate) struct Lease {
     hub: Arc<Hub>,
     _permit: OwnedSemaphorePermit,
-    pub invite: String,
-    pub tickets: [String; 2],
+    invites: [String; MAX_PLAYERS - 1],
+    pub tickets: [String; MAX_PLAYERS],
 }
 
 impl Lease {
-    pub fn consume_invite(&self) {
-        self.hub.directory.lock().unwrap().remove(&self.invite);
+    pub fn invite(&self, slot: usize) -> Option<&str> {
+        self.invites.get(slot.checked_sub(1)?).map(String::as_str)
+    }
+
+    // Only one invitation is routable. An already queued attachment still
+    // has to match its original slot when the room receives it.
+    pub fn retire_invite(&self, slot: usize, advance: bool) {
+        let Some(invite) = self.invite(slot) else {
+            return;
+        };
+        let mut index = self.hub.directory.lock().unwrap();
+        if let Some((tx, _)) = index.remove(invite) {
+            if let Some(next) = self.invite(slot + 1).filter(|_| advance) {
+                index.insert(next.to_owned(), (tx, Entry::Invite(slot + 1)));
+            }
+        }
     }
 }
 
 impl Drop for Lease {
     fn drop(&mut self) {
         let mut index = self.hub.directory.lock().unwrap();
-        index.remove(&self.invite);
-        for key in &self.tickets {
+        for key in self.invites.iter().chain(&self.tickets) {
             index.remove(key);
         }
     }
@@ -83,7 +97,7 @@ impl Hub {
         Arc::new(Self {
             origin: config.origin,
             slots: Arc::new(Semaphore::new(config.rooms)),
-            connections: Arc::new(Semaphore::new(3 * config.rooms + 32)),
+            connections: Arc::new(Semaphore::new((MAX_PLAYERS + 1) * config.rooms + 32)),
             directory: Mutex::new(HashMap::new()),
             attempts: Mutex::new(HashMap::new()),
             sequence: AtomicU64::new(1),
@@ -117,7 +131,7 @@ impl Hub {
         let index = self.directory.lock().unwrap();
         index
             .get(token)
-            .filter(|(_, e)| (*e == Entry::Invite) == invite)
+            .filter(|(_, e)| matches!(e, Entry::Invite(_)) == invite)
             .cloned()
             .ok_or("unavailable")
     }
@@ -130,12 +144,12 @@ impl Hub {
         let lease = Lease {
             hub: self.clone(),
             _permit: permit,
-            invite: token()?,
-            tickets: [token()?, token()?],
+            invites: [token()?, token()?, token()?],
+            tickets: [token()?, token()?, token()?, token()?],
         };
         {
             let mut index = self.directory.lock().unwrap();
-            index.insert(lease.invite.clone(), (tx.clone(), Entry::Invite));
+            index.insert(lease.invites[0].clone(), (tx.clone(), Entry::Invite(1)));
             for (i, key) in lease.tickets.iter().enumerate() {
                 index.insert(key.clone(), (tx.clone(), Entry::Resume(i)));
             }
