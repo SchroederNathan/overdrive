@@ -11,9 +11,10 @@ import { delayedLink, facing, gameSound, record, sampleFrames, sleep, turn } fro
 const output = resolve(process.env.CAPTURE ?? 'target/duo');
 const film = process.env.OVERSLOP_RECORD === '1';
 const touch = process.env.OVERSLOP_TOUCH === '1';
+const drop = process.env.OVERSLOP_DROP === '1';
 const delay = Number(process.env.OVERSLOP_DELAY ?? 0);
 const sample = Number(process.env.OVERSLOP_SAMPLE ?? 0);
-assert.ok(!film || (!touch && !delay && !sample), 'fix: record a separate direct run');
+assert.ok(!film || (!touch && !delay && !sample && !drop), 'fix: record a separate direct run');
 assert.ok(delay >= 0 && delay <= 200 && sample >= 0 && sample <= 60000);
 mkdirSync(output, {recursive:true});
 const { executable, unavailable } = chromium({needs:['gpu']});
@@ -43,6 +44,14 @@ async function player(slot) {
     hasTouch:phone, isMobile:phone, reducedMotion:'reduce'});
   if (delay) await context.addInitScript(delayedLink,{delay,slot});
   if (film && !slot) await context.addInitScript(gameSound);
+  if (drop && slot === 1) await context.addInitScript(() => {
+    window.WebSocket = class extends WebSocket {
+      constructor(...args) {
+        super(...args);
+        window.dropDuo = () => this.close();
+      }
+    };
+  });
   const p=await context.newPage();
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));
@@ -190,6 +199,16 @@ try {
   await start(a);
   await Promise.all([inGame(a),inGame(b)]);
   await sleep(film?1450:700);
+  if (drop) {
+    const checkpoint = sb.snapshots;
+    const waiting = a.locator('#standby').waitFor({state:'visible'});
+    await b.evaluate(() => window.dropDuo());
+    await waiting;
+    await Promise.all([inGame(a),inGame(b)]);
+    assert.equal(sb.snapshots, checkpoint + 1, 'guest should reconnect without reloading');
+    assert.deepEqual(sa.checkpoints, sb.checkpoints);
+    await capture(b, 'auto-return');
+  }
   if(film) mark('TIDE RELOADS   /   SOL WAITS');
   await b.reload();
   await b.waitForFunction(()=>!document.querySelector('#play').disabled);
@@ -212,7 +231,7 @@ try {
   assert.equal(sa.recovered,0,'the host stayed connected through the page reload');
   for(const r of report) {
     assert.ok(r.frames>120 && r.commands>80 && r.acks>80,'no steady exchange. fix: inspect command delivery');
-    assert.equal(r.snapshots,3,'expected the initial checkpoint, a resume and a reconnect');
+    assert.equal(r.snapshots,drop ? 4 : 3,'expected one checkpoint per start, resume or reconnect');
     assert.equal(r.gaps,0,'host ticks must stay contiguous');
   }
   assert.deepEqual(errors,[]);
