@@ -5,6 +5,7 @@ pub mod arsenal;
 pub mod audio;
 pub mod build;
 mod controls;
+pub mod coop;
 mod court;
 pub mod drive;
 pub mod enemies;

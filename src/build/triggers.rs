@@ -193,13 +193,14 @@ mod tests {
     }
 }
 
-impl State {
-    fn credit(&mut self, amount: u32) {
+impl crate::Runner {
+    pub(crate) fn credit(&mut self, amount: u32) {
         self.earned = self.earned.saturating_add(amount);
         self.credits = self.credits.saturating_add(amount);
         self.round_pay = self.round_pay.saturating_add(amount);
     }
-
+}
+impl State {
     pub(crate) fn payout(&mut self) {
         let flawless = if self.wounded {
             0
@@ -224,58 +225,63 @@ impl State {
                 break;
             };
             paid |= 1 << i;
-            let b = self.horde.bots[i];
-            let value = match b.kind {
-                12 => 50,
-                13 => 85,
-                14 => 125,
-                _ => 4,
-            };
-            let close =
-                self.has(12) && self.distance([b.x, b.y]) < 6. && (self.body.z - b.z).abs() < 6.;
-            self.credit(value + 5 * u32::from(close));
-            self.kills = self.kills.saturating_add(1);
-            self.events |= 256;
-            let burst = self.effect(b.center(), 2, b.max_hp);
-            if b.burn > 0 {
-                burst.element = 2;
-                // Spread heat, never instant kills. The next generation can
-                // only jump when another foe dies while still burning.
-                let origin = b.center();
-                for target in &mut self.horde.bots {
-                    if target.hp == 0 || target.burn >= 60 {
-                        continue;
-                    }
-                    let to = target.center();
-                    let dist2 = (to[0] - origin[0]) * (to[0] - origin[0])
-                        + (to[1] - origin[1]) * (to[1] - origin[1])
-                        + (to[2] - origin[2]) * (to[2] - origin[2]);
-                    if dist2 <= 16. && world::clear(origin, to) {
-                        target.burn = 60;
-                    }
-                }
-            } else if b.freeze > 0 {
-                burst.element = 3;
-            }
-            // Lock before applying damage. Secondary KOs still pay and trigger
-            // purchased mods, but cannot start another blast on this tick.
-            if self.drive.active > 0 && self.drive.pulse == 0 {
-                self.drive.pulse = crate::drive::PULSE;
-                self.discharge(b.center(), 6., 26, 1);
-            }
-            if self.has(13) && b.freeze > 0 {
-                self.discharge(b.center(), 6., 32, 3);
-            }
-            if self.has(11) {
-                self.deploy = self.deploy.saturating_sub(30);
-            }
-            if self.has(1) && self.body.speed() > 8. && self.health > 0 {
-                self.heal(2);
-            }
-            self.siphon();
+            self.settle_one(i);
         }
     }
 
+    /// Return only the common bounty. Personal modifiers stay on the owner.
+    pub(crate) fn settle_one(&mut self, i: usize) -> u32 {
+        let b = self.horde.bots[i];
+        let value = match b.kind {
+            12 => 50,
+            13 => 85,
+            14 => 125,
+            _ => 4,
+        };
+        let close =
+            self.has(12) && self.distance([b.x, b.y]) < 6. && (self.body.z - b.z).abs() < 6.;
+        self.credit(value + 5 * u32::from(close));
+        self.kills = self.kills.saturating_add(1);
+        self.events |= 256;
+        let burst = self.effect(b.center(), 2, b.max_hp);
+        if b.burn > 0 {
+            burst.element = 2;
+            // Spread heat, never instant kills. The next generation can
+            // only jump when another foe dies while still burning.
+            let origin = b.center();
+            for target in &mut self.horde.bots {
+                if target.hp == 0 || target.burn >= 60 {
+                    continue;
+                }
+                let to = target.center();
+                let dist2 = (to[0] - origin[0]) * (to[0] - origin[0])
+                    + (to[1] - origin[1]) * (to[1] - origin[1])
+                    + (to[2] - origin[2]) * (to[2] - origin[2]);
+                if dist2 <= 16. && world::clear(origin, to) {
+                    target.burn = 60;
+                }
+            }
+        } else if b.freeze > 0 {
+            burst.element = 3;
+        }
+        // Lock before applying damage. Secondary KOs still pay and trigger
+        // purchased mods, but cannot start another blast on this tick.
+        if self.drive.active > 0 && self.drive.pulse == 0 {
+            self.drive.pulse = crate::drive::PULSE;
+            self.discharge(b.center(), 6., 26, 1);
+        }
+        if self.has(13) && b.freeze > 0 {
+            self.discharge(b.center(), 6., 32, 3);
+        }
+        if self.has(11) {
+            self.deploy = self.deploy.saturating_sub(30);
+        }
+        if self.has(1) && self.body.speed() > 8. && self.health > 0 {
+            self.heal(2);
+        }
+        self.siphon();
+        value
+    }
     pub(crate) fn take_damage(&mut self, damage: u32) {
         if damage == 0 || self.body.dodging() || self.hurt < 12 {
             return;

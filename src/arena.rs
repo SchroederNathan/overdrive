@@ -70,6 +70,10 @@ impl State {
     // Rail the eye through the opening. No enemy thinks, attacks or takes
     // damage during the reveal. All timing, including the exit, is saved.
     pub(crate) fn cross_gate(&mut self) {
+        self.gate_pose(0.);
+        self.advance_gate(false);
+    }
+    pub(crate) fn gate_pose(&mut self, side: f32) {
         let t = self.gate as f32;
         if self.gate == 1 {
             self.return_at = [self.body.x, self.body.y, self.body.z, self.yaw, self.pitch];
@@ -87,7 +91,7 @@ impl State {
             self.events |= 1 << 18;
         }
         if self.gate == 22 {
-            self.place_at(0., 654., 18.);
+            self.place_at(side, 654., 18.);
         }
         if self.gate >= 22 {
             let push = ease(t, 143., 297.);
@@ -99,21 +103,27 @@ impl State {
             self.pitch = 0.23 + 0.125 * ease(t, 22., 97.) - 0.19 * ease(t, 110., 246.)
                 + 0.032 * ease(t, 265., 349.);
         }
-        if self.gate == REVEAL {
-            self.horde.spawn(
-                self.wave,
-                [0., 699., 18.],
-                self.seed.wrapping_add(self.wave),
-            );
-        }
         if self.gate == HANDOFF {
-            self.gate = 0;
             self.body.roll = 0.;
             self.body.z = 18.;
             self.events |= 1024;
-        } else {
-            self.gate += 1;
         }
+    }
+    pub(crate) fn advance_gate(&mut self, duo: bool) {
+        if self.gate == REVEAL {
+            self.horde.spawn_team(
+                self.wave,
+                [if duo { -1.25 } else { 0. }, 699., 18.],
+                self.seed.wrapping_add(self.wave),
+                0.,
+                duo.then_some([1.25, 699., 18.]),
+            );
+        }
+        self.gate = if self.gate == HANDOFF {
+            0
+        } else {
+            self.gate + 1
+        };
     }
     pub(crate) fn leave_court(&mut self) {
         let [x, y, z, yaw, pitch] = self.return_at;

@@ -215,7 +215,7 @@ impl Default for Runner {
     }
 }
 
-impl State {
+impl Runner {
     pub fn eye(&self) -> [f32; 3] {
         [self.body.x, self.body.y, self.body.eye()]
     }
@@ -224,6 +224,8 @@ impl State {
         let (z, h) = sin_cos(self.pitch);
         [x * h, y * h, z]
     }
+}
+impl State {
     pub fn distance(&self, [x, y]: [f32; 2]) -> f32 {
         let dx = x - self.body.x;
         let dy = y - self.body.y;
@@ -268,7 +270,7 @@ impl State {
     pub fn grapple(&self) -> bool {
         self.body.tether.is_some() || self.grip().is_some()
     }
-    pub(crate) fn activate(&mut self) {
+    pub(crate) fn activate(&mut self, friend: Option<[f32; 3]>) {
         self.wave = self.wave.saturating_add(1);
         self.round_age = 0;
         self.round_pay = 0;
@@ -279,16 +281,20 @@ impl State {
             return;
         }
         let p = self.body;
-        self.horde.spawn_facing(
+        self.horde.spawn_team(
             self.wave,
             [p.x, p.y, p.z],
             self.seed.wrapping_add(self.wave),
             self.yaw,
+            friend,
         );
         self.events |= 1024;
     }
     pub(crate) fn clear_round(&mut self) {
         self.wait = if arena::royal(self.wave) { 210 } else { 160 };
+        self.reward();
+    }
+    pub(crate) fn reward(&mut self) {
         self.events |= if arena::royal(self.wave) { 4096 } else { 128 };
         self.payout();
         self.restock();
@@ -483,7 +489,7 @@ impl State {
                 self.leave_court();
             }
             if self.wait == 0 {
-                self.activate();
+                self.activate(None);
                 if self.gate != 0 {
                     self.cross_gate();
                     return (false, false);
