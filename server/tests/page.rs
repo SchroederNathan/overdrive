@@ -19,6 +19,8 @@ impl Page {
             "worker.mjs",
             "fixture.wasm",
             "web/party.mjs",
+            "names.json",
+            "refusals.json",
             "ledger.json",
             "notes.txt",
             "web/unpublished.mjs",
@@ -74,6 +76,8 @@ async fn publish_the_game_with_its_policy_and_keep_build_reports_private() {
         "/web/party.mjs",
         "/worker.mjs",
         "/fixture.wasm",
+        "/names.json",
+        "/refusals.json",
         "/healthz",
     ] {
         assert!(get(addr, path).await.starts_with("HTTP/1.1 200 "), "{path}");
