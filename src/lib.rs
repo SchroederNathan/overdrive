@@ -122,8 +122,11 @@ impl Game for TheGame {
             let s = w.resource::<State>();
             (s.time, s.reload)
         };
-        let (shot, hit) =
-            online::play(w, input).unwrap_or_else(|| w.resource_mut::<State>().step(input));
+        let (shot, hit) = match online::play(w, input) {
+            Some(online::Update::Waiting) => return,
+            Some(online::Update::Played { shot, hit }) => (shot, hit),
+            None => w.resource_mut::<State>().step(input),
+        };
         mix(w, time, reload, shot, hit);
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {

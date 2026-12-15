@@ -92,13 +92,19 @@ impl Client {
     }
 
     fn advance(&mut self, batch: &[Frame], expected: Option<u64>) -> Result<(), ()> {
+        let check = expected.map(|hash| (hash, self.live));
         self.prediction
             .reconcile(&mut self.confirmed, &mut self.live, batch, Duo::step, |d| {
                 *d
             })
             .map_err(|_| ())?;
-        if expected.is_some_and(|hash| digest(&self.confirmed) != hash) {
-            return Err(());
+        if let Some((hash, previous)) = check {
+            if digest(&self.confirmed) != hash {
+                // Keep the two cameras on the last known presentation until
+                // the host replaces this stream with a verified checkpoint.
+                self.live = previous;
+                return Err(());
+            }
         }
         Ok(())
     }
@@ -126,13 +132,19 @@ pub struct Online {
 
 impl Online {
     pub fn confirmed(&self) -> Option<&Duo> {
-        self.client.as_ref().map(|c| &c.confirmed)
+        self.client
+            .as_ref()
+            .filter(|c| !c.stalled)
+            .map(|c| &c.confirmed)
     }
     pub fn live(&self) -> Option<(&Duo, usize)> {
         self.client.as_ref().map(|c| (&c.live, c.slot as usize))
     }
     pub fn tick(&self) -> Option<u32> {
-        self.client.as_ref().map(|c| c.prediction.tick())
+        self.client
+            .as_ref()
+            .filter(|c| !c.stalled)
+            .map(|c| c.prediction.tick())
     }
 
     // One rewind per batch, including when several WebSocket frames arrive
@@ -182,13 +194,19 @@ impl Online {
     }
 }
 
-pub(crate) fn play(w: &World, input: &Input) -> Option<(bool, bool)> {
+pub(crate) enum Update {
+    Waiting,
+    Played { shot: bool, hit: bool },
+}
+
+pub(crate) fn play(w: &World, input: &Input) -> Option<Update> {
     if w.try_resource::<Online>()?.client.is_none()
         && !input.messages().iter().any(|m| m.topic == "duo")
     {
         return None;
     }
     let mut session = w.resource_mut::<Online>();
+    let prior = session.tick();
     let invalid = session.receive(input).is_err();
     let client = session.client.as_mut()?;
     let mut view = w.resource_mut::<State>();
@@ -200,16 +218,24 @@ pub(crate) fn play(w: &World, input: &Input) -> Option<(bool, bool)> {
     }
     if client.stalled {
         view.events = 0;
-        return Some((false, false));
+        return Some(Update::Waiting);
     }
     let slot = client.slot as usize;
     let c = Duo::capture(input, &view);
     if let Some(bytes) = client.predict(c) {
         w.emit("command", bytes);
+    } else if prior == Some(client.prediction.tick()) {
+        // No local prediction and no authoritative progress. Keep the last
+        // pose while the queue drains, without replaying one-shot cues.
+        view.events = 0;
+        return Some(Update::Waiting);
     }
     let prior_shots = view.shots;
     *view = client.live.view(slot);
     view.prefs = prefs;
     let shot = view.shots > prior_shots && view.flash == 0;
-    Some((shot && view.weapon == 0, shot && view.hit_age == 0))
+    Some(Update::Played {
+        shot: shot && view.weapon == 0,
+        hit: shot && view.hit_age == 0,
+    })
 }

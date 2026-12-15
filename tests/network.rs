@@ -124,3 +124,104 @@ fn a_gap_requests_only_one_fresh_checkpoint_and_an_old_epoch_is_inert() {
     assert_eq!(sent(&mut sim, &mut delivery)[0][0], online::INPUT);
     assert_eq!(sim.world().resource::<Online>().confirmed(), Some(&d));
 }
+
+fn tap(sim: &mut Sim, name: &str) {
+    for kind in [
+        InputKind::Pressed(name.into()),
+        InputKind::Released(name.into()),
+    ] {
+        sim.input(InputEvent {
+            at: sim.tick(),
+            player: Player(0),
+            kind,
+        })
+        .unwrap();
+    }
+}
+
+#[test]
+fn a_full_prediction_window_holds_the_view_without_repeating_sound_and_retains_a_tap() {
+    use exact_game_net::WINDOW;
+    use rogue_shooter_exact::coop::button;
+    let (mut sim, mut delivery) = game();
+    let mut run = Duo::new(7, 0);
+    let mut room = Room::new(0);
+    sim.send("duo", online::snapshot(1, 0, 0, &run)).unwrap();
+    let mut frames = Vec::new();
+    for step in 1..=WINDOW {
+        if step == WINDOW {
+            tap(&mut sim, "jump");
+        }
+        sim.step(1);
+        let packet = sent(&mut sim, &mut delivery);
+        let (_, raw) = online::unpack(&packet[0]).unwrap();
+        room.receive(Player(0), raw, ACTIONS).unwrap();
+        let f = room.step().unwrap();
+        run.step(f.players.map(|s| s.controls));
+        frames.push(online::frame(1, &f, &run));
+    }
+    let shown = *sim.world().resource::<State>();
+    assert_ne!(
+        shown.events, 0,
+        "seed a jump on the very last predicted tick"
+    );
+    tap(&mut sim, "build");
+    for _ in 0..14 {
+        sim.step(1);
+        assert!(sent(&mut sim, &mut delivery).is_empty());
+        let next = sim.world().resource::<State>();
+        assert_eq!(next.time, shown.time);
+        assert_eq!(
+            next.events, 0,
+            "the same jump cannot play again while waiting"
+        );
+    }
+    for frame in frames {
+        sim.send("duo", frame).unwrap();
+    }
+    for step in [1, 2] {
+        sim.step(1);
+        let packets = sent(&mut sim, &mut delivery);
+        let input: Sample = data::decode(&packets[0][5..]).unwrap();
+        assert_eq!(input.sequence, WINDOW as u32 + step);
+        assert_eq!(input.controls.pressed & button("build") != 0, step == 1);
+        assert!(sim.world().resource::<State>().choosing);
+        assert_eq!(sim.world().resource::<Online>().confirmed(), Some(&run));
+    }
+}
+
+#[test]
+fn a_bad_digest_hides_unverified_state_until_the_next_checkpoint() {
+    let (mut sim, mut delivery) = game();
+    let mut duo = Duo::new(234, 3);
+    let tick = online::DIGEST_PERIOD - 1;
+    sim.send("duo", online::snapshot(9, 1, tick, &duo)).unwrap();
+    sim.step(1);
+    sent(&mut sim, &mut delivery);
+    let before = *sim.world().resource::<Online>().live().unwrap().0;
+    let f = Room::new(tick).step().unwrap();
+    duo.step(f.players.map(|p| p.controls));
+    let mut bad = online::frame(9, &f, &duo);
+    *bad.last_mut().unwrap() ^= 1;
+    sim.send("duo", bad).unwrap();
+    sim.step(1);
+    assert_eq!(
+        sent(&mut sim, &mut delivery),
+        vec![vec![online::SYNC, 9, 0, 0, 0]]
+    );
+    assert!(sim.world().resource::<Online>().confirmed().is_none());
+    assert_eq!(
+        sim.world()
+            .resource::<Online>()
+            .live()
+            .unwrap()
+            .0
+            .world
+            .time,
+        before.world.time
+    );
+    sim.send("duo", online::snapshot(10, 1, f.tick, &duo))
+        .unwrap();
+    sim.step(1);
+    assert_eq!(sim.world().resource::<Online>().confirmed(), Some(&duo));
+}
