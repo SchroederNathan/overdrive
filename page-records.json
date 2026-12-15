@@ -41,11 +41,15 @@
       {
         "bytes": 81952,
         "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
+      },
+      {
+        "bytes": 35662,
+        "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
       }
     ],
     "tierAllowance": {
-      "bytes": 5534720,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two-player co-op."
+      "bytes": 5569536,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two- to four-player co-op."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -110,11 +114,15 @@
       {
         "bytes": 83917,
         "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
+      },
+      {
+        "bytes": 36487,
+        "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
       }
     ],
     "tierAllowance": {
-      "bytes": 5487616,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two-player co-op."
+      "bytes": 5524480,
+      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two- to four-player co-op."
     }
   }
 }
