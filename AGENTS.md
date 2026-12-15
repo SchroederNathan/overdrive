@@ -27,6 +27,21 @@ The desktop and web entry points are `src/main.rs` and `web/index.html`. The 60 
   F and G buy supplies in Mods, R rerolls cards 1, 5 and 9, and B resumes. The captured mouse uses the drawing and hit rectangles
   in `src/hud/market.rs`. The touch handler `shopKey` in `web/index.html` maps both wide and
   stacked layouts to the same actions using the panel and tab publications in `src/lib.rs`.
+
+## Online co-op
+
+The WebGPU page connects to the Rust host in `server/`. The host assigns Sol, Tide, Gale and
+Ember in join order. A run starts with two to four players and keeps that roster across
+reconnects. `web/party.mjs` handles the lobby and socket. Exact owns ordered inputs and
+prediction. `src/online.rs` applies checkpoints and confirmed frames, and `src/coop.rs`
+steps the shared world once for all players. Build and Map are personal in co-op. Only
+an explicit pause or a lost connection stops the room clock.
+
+See `server/README.md` for the HTTPS, lobby, load and recovery checks. Run
+`cargo test --locked --test duo --test squad --test network` for shared game changes and
+`cargo test --locked --manifest-path server/Cargo.toml` for the host. The pilots in
+`tests/pilot/clients.rs` and `web/check-court.mjs` compare all nine client histories
+across the three roster sizes. `video/duo/README.md` covers recording and replay.
 - The web page opts into Exact's frame reports in `page.mjs`. During adaptive play,
   `web/quality.mjs` uses the worker's submitted frames to size the 3D scene independently
   of the HUD. Pause, Build, the map and the results screen stop the listener.

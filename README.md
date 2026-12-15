@@ -12,17 +12,21 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 In [Aftershock](https://overslop.nathanschroeder.dev/trailer/), the same jump carries you from desktop to touch. [See how Blender puts the game on four screens](video/aftershock/README.md). Earlier films include the [basin flyover](video/OVERSLOP-Basin.mp4) and [Slipstream](video/OVERSLOP-Slipstream.mp4), with [replayable movement chains](video/slipstream/README.md).
 
-## Play with a friend
+## Play with up to three friends
 
-[![Sol and Tide in the basin and the Hollow Court, from both players’ cameras](docs/duo.jpg)](server/README.md)
+[![Sol, Tide, Gale and Ember in a private co-op game](docs/duo.jpg)](server/README.md)
 
-Open the same co-op server in two WebGPU browsers. Select **Co-op → Copy invite**. Your friend opens the one-use link and chooses **Join friend**. Both players select **Ready up**. You can play on keyboard and mouse or touch. The installed desktop and mobile apps support solo play.
+1. Open a co-op server in a WebGPU browser. Select **Co-op → Copy invite** and send the link to one friend.
+2. They select **Join squad**. Each link works once. Copy a fresh invite for each additional friend.
+3. Guests select **Ready up**. The host selects **Start with 2**, **Start with 3** or **Start with 4**. The roster locks when the run starts.
 
-Sol and Tide both earn the bounty for each defeat. You each spend your credits independently. **Build and Map keep the fight running in co-op.** Press **P** or tap Pause to stop the room for both players. Stay in sight within 3 m of a fallen friend for 1.5 seconds to revive them. Clear the wave and they return even if you could not reach them. After a team wipe, both players vote to retry.
+**Couriers are assigned automatically.** The host plays Sol. In join order, friends play Tide, Gale and Ember. Each player sees **YOU** on their portrait. A reconnect in the same tab restores the same courier.
 
-After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host the room over HTTPS](server/README.md#host-over-https) for a friend on another network. The static site alone runs solo.
+Every player earns the bounty for each defeat and spends their own credits. **Build and Map keep the fight running.** Press **P** or tap Pause to stop the whole squad. Stand within 3 m of a fallen friend with a clear line of sight for 1.5 seconds to revive them. Clear the wave and fallen teammates return even if you could not reach them. When everyone falls, the squad votes to retry.
 
-[Record both browsers or replay the Hollow Court](video/duo/README.md) from both players’ cameras. [See the co-op benchmarks](docs/coop-benchmarks.md) for host load, browser frame rates, input delay and replay checks.
+After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host over HTTPS](server/README.md#host-over-https) for friends on other devices. Co-op supports keyboard, mouse and touch in WebGPU browsers. The static site and installed desktop and mobile apps support solo play.
+
+[Record a live session or replay the Hollow Court](video/duo/README.md) from any courier’s camera. [See the co-op benchmarks](docs/coop-benchmarks.md) for host load, browser frame rates, input delay and replay checks.
 
 ## Your first run
 
@@ -59,7 +63,7 @@ Slides, running jumps at 7 m/s or faster, wall runs or climbs, mantles, grapples
 
 ## Build your run
 
-Open **Build** during a fight or between rounds. In solo play, the action and the next wave's countdown stop until you resume. In co-op, your partner and enemies keep moving while you shop. Regular enemies pay **4 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
+Open **Build** during a fight or between rounds. In solo play, the action and the next wave's countdown stop until you resume. In co-op, your teammates and enemies keep moving while you shop. Regular enemies pay **4 CR** each. Clearing a round pays **20 CR** plus **15 CR** if you lost no health, even if your shield took a hit. A clear also restores up to 6 HP, or 20 HP on a boss round.
 
 ![Round 16 in the Powers tab with Gravity Bomb, four mods, both defense slots filled and 67 credits](docs/build.jpg)
 
@@ -326,14 +330,14 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 
 ## Art and sound
 
-[Couriers.blend](assets/Couriers.blend) has two original, editable 20-joint rigs. Sol wears amber and Tide wears teal. Antigravity CLI generated the [design sheet](art/couriers/concept.jpg) from [this prompt](art/couriers/prompt.txt) with Nano Banana. The tool did not report an exact image model version. Blender MCP ran [the bake](art/couriers/bake.py) in a separate Blender scene. The game reads the packed geometry and joint data. Run these commands from the game root with Blender and Pillow installed.
+[Couriers.blend](assets/Couriers.blend) holds four original, editable 20-joint rigs. Sol wears amber, Tide wears teal, Gale wears violet and Ember wears coral. Antigravity CLI generated the [Sol and Tide concept](art/couriers/concept.jpg) and the [Gale and Ember concept](art/couriers/gale-ember.jpg) from [the first prompt](art/couriers/prompt.txt) and [the follow-up](art/couriers/gale-ember.txt). The tool did not report an exact image model version. Blender MCP ran [the bake](art/couriers/bake.py) in a separate scene. The game reads the packed geometry and joint data. Run these commands from the game root with Blender and Pillow installed.
 
 ```sh
 blender --background --factory-startup --python art/couriers/bake.py
 python3 art/couriers/portraits.py
 ```
 
-For a portable preview, [export the rigs](art/couriers/export.py) from the saved scene. The exporter writes `Sol.glb` and `Tide.glb` to `target/duo/results`. Each includes a one-second in-place sprint loop with two ground contacts. In the game, [the pose solver](src/render/courier.rs) responds to the actual terrain and the player's movement.
+For a portable preview, [export the rigs](art/couriers/export.py) from the saved scene. The exporter writes `Sol.glb`, `Tide.glb`, `Gale.glb` and `Ember.glb` to `target/squad/results`. Each includes a one-second in-place sprint loop with two ground contacts. In the game, [the pose solver](src/render/courier.rs) responds to the actual terrain and the player's movement.
 
 ```sh
 blender --background --factory-startup assets/Couriers.blend --python-exit-code 1 --python art/couriers/export.py
