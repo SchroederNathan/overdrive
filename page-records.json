@@ -39,12 +39,12 @@
         "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
       },
       {
-        "bytes": 86062,
+        "bytes": 81952,
         "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
       }
     ],
     "tierAllowance": {
-      "bytes": 5538816,
+      "bytes": 5534720,
       "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two-player co-op."
     }
   },
@@ -108,12 +108,12 @@
         "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
       },
       {
-        "bytes": 81796,
+        "bytes": 83917,
         "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
       }
     ],
     "tierAllowance": {
-      "bytes": 5485568,
+      "bytes": 5487616,
       "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two-player co-op."
     }
   }
