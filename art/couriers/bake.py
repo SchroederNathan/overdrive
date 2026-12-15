@@ -1,0 +1,192 @@
+"""Bake both couriers in an empty Blender process.
+
+    blender --background --factory-startup --python art/couriers/bake.py
+
+The same script runs in the Blender MCP background session via runpy.run_path.
+The asset uses rigid joint weights, identical in Blender and in the GPU palette.
+"""
+from pathlib import Path
+import math
+import struct
+import sys
+import bpy
+from mathutils import Matrix, Vector
+
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parents[1]
+ASSETS=ROOT/'assets'
+STUDIES=ROOT/'target'/'couriers'
+sys.path.insert(0,str(HERE))
+import design
+
+def make(name,data,collection=None):
+    obj=bpy.data.objects.new(name,data)
+    (collection or bpy.context.scene.collection).objects.link(obj)
+    return obj
+
+def material(name,color,emission=0):
+    mat=bpy.data.materials.new(name)
+    def linear(x):
+        x=x/255.
+        return x/12.92 if x<=.04045 else ((x+.055)/1.055)**2.4
+    rgba=(*map(linear,bytes.fromhex(color)),1.)
+    mat.diffuse_color=rgba
+    if not mat.use_nodes:
+        mat.use_nodes=True
+    bsdf=mat.node_tree.nodes.get('Principled BSDF')
+    bsdf.inputs['Base Color'].default_value=rgba
+    bsdf.inputs['Roughness'].default_value=.48
+    if emission:
+        bsdf.inputs['Emission Color'].default_value=rgba
+        bsdf.inputs['Emission Strength'].default_value=emission
+    return mat
+
+def rig(name,surface,x):
+    group=bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(group)
+    mesh=bpy.data.meshes.new(name+' | Flight suit')
+    mesh.from_pydata(surface.points,[],surface.faces)
+    mesh.update()
+    assert not mesh.validate(verbose=True), 'invalid geometry; fix: inspect Blender mesh validation'
+    for paint,color in surface.palette.items():
+        mesh.materials.append(material(name+' | '+paint,color,{'gleam':.8,'light':2.}.get(paint,0)))
+    mesh.polygons.foreach_set("material_index",surface.pigments)
+    # Save a mostly smooth body with faceted trim.
+    for p in mesh.polygons:
+        p.use_smooth=len(p.vertices)==4
+    model=make(name+' | Mesh',mesh,group)
+    bones=bpy.data.armatures.new(name+' | Joints')
+    arm=make(name+' | Runner',bones,group)
+    arm.location=(x,0,0)
+    bones.display_type='STICK'
+    bpy.context.view_layer.objects.active=arm
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT')
+    joints=[]
+    for label,parent,base,end in design.skeleton():
+        bone=bones.edit_bones.new(label)
+        bone.head, bone.tail=base,end
+        if parent>=0:
+            bone.parent=joints[parent]
+        joints.append(bone)
+    bpy.ops.object.mode_set(mode='OBJECT')
+    for j,(label,*_) in enumerate(design.skeleton()):
+        ids=[i for i,b in enumerate(surface.groups) if j==b]
+        assert ids, 'empty joint; fix: attach the corresponding suit part'
+        model.vertex_groups.new(name=label).add(ids,1.,'REPLACE')
+    model.parent=arm
+    deform=model.modifiers.new('Exact | Joint palette','ARMATURE')
+    deform.object=arm
+    arm.select_set(False)
+    return arm,surface.bake(mesh)
+
+def run_loop(arm):
+    """In-place preview at 24 fps. In play the IK solver uses actual ground contacts."""
+    for frame in range(1,26,3):
+        phase=(frame-1)/24*2*math.pi
+        swing=math.sin(phase)
+        def rotate(label,axis,angle):
+            bone=arm.pose.bones[label]
+            rest=bone.bone.matrix_local.to_3x3()
+            rotation=Matrix.Rotation(angle,3,axis)
+            bone.rotation_quaternion=(rest.inverted() @ rotation @ rest).to_quaternion()
+            bone.keyframe_insert(data_path='rotation_quaternion',frame=frame,group=label)
+        rotate('Harness','X',-.14)
+        rotate('Helmet','X',.12)
+        root=arm.pose.bones['Pelvis']
+        root.location.y=-.057+.026*math.cos(2*phase)
+        root.keyframe_insert(data_path='location',frame=frame,group='Pelvis')
+        for s,label in [(-1,'L'),(1,'R')]:
+            t=swing*s
+            curl=.6+.58*math.cos(phase)*s
+            rotate('Thigh.'+label,'X',.24+.57*t)
+            rotate('Shin.'+label,'X',-curl)
+            rotate('Boot.'+label,'X',.55*curl-.39*t)
+            rotate('Upper arm.'+label,'X',-.41-.49*t)
+            rotate('Forearm.'+label,'X',1.04-.33*t)
+            rotate('Scarf.'+label,'X',-.37+.18*math.cos(phase)*s)
+            rotate('Tail.'+label,'X',-.21+.27*t)
+    arm.animation_data.action.name=arm.name.split(' |')[0]+' | Sprint'
+    arm.animation_data.action.use_fake_user=True
+    arm.animation_data.action=None
+    for bone in arm.pose.bones:
+        bone.matrix_basis=Matrix.Identity(4)
+
+def studio(scene):
+    scene.render.engine='CYCLES'
+    scene.cycles.samples=12
+    scene.cycles.use_denoising=True
+    scene.render.resolution_x,scene.render.resolution_y=1200,1080
+    scene.render.resolution_percentage=100
+    scene.render.image_settings.file_format='PNG'
+    scene.render.film_transparent=False
+    scene.view_settings.view_transform='AgX'
+    scene.view_settings.look='AgX - Medium High Contrast'
+    scene.world=bpy.data.worlds.new('Pearl')
+    scene.world.color=(.62,.7,.79)
+    scene.render.fps=24
+    scene.frame_start,scene.frame_end=1,24
+    cam=make('Lookbook',bpy.data.cameras.new('Orthographic'))
+    scene.camera=cam
+    cam.data.type='ORTHO'
+    cam.data.ortho_scale=2.39
+    cam.location=(0,6,1.65)
+    cam.rotation_euler=(Vector((0,0,.92))-cam.location).to_track_quat('-Z','Y').to_euler()
+    for name,where,power,size,color in [
+            ('Sun',(-3.,3.,4.5),320,3.,(1.,.85,.68)),
+            ('Sea',(2.,1.2,2.),85,2.,(.67,.85,1.)),
+            ('Sky',(1.,-2.4,3.2),480,2.,(.74,.9,1.))]:
+        light=bpy.data.lights.new(name,'AREA')
+        lamp=make(name,light)
+        lamp.location=where
+        light.shape='DISK'
+        light.size=size
+        light.energy=power
+        light.color=color
+        lamp.rotation_euler=(Vector((0,0,1))-Vector(where)).to_track_quat('-Z','Y').to_euler()
+    bpy.ops.mesh.primitive_plane_add(size=200,location=(0,0,0))
+    plane=bpy.context.object
+    plane.name='Limestone'
+    floor=material('Limestone','E5DBCD',.38)
+    plane.data.materials.append(floor)
+
+def bake():
+    scene=bpy.context.scene
+    if bpy.context.mode!='OBJECT':
+        bpy.ops.object.mode_set(mode='OBJECT')
+    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.delete()
+    for group in list(bpy.data.collections):
+        bpy.data.collections.remove(group)
+    for action in list(bpy.data.actions):
+        bpy.data.actions.remove(action)
+    bpy.data.orphans_purge(do_recursive=True)
+    out=bytearray()
+    stats={}
+    arms=[]
+    for i,name in enumerate(['Sol','Tide']):
+        arm,data=rig(name,design.model(i==1),.54-i*1.08)
+        run_loop(arm)
+        arms.append(arm)
+        out.extend(data)
+        n,t=struct.unpack_from('<II',data)
+        stats[name]=dict(vertices=n,triangles=t,joints=len(arm.data.bones))
+    pivots=b''.join(struct.pack('<3f',*a) for _,_,a,_ in design.skeleton())
+    (ASSETS/'courier-rig.bin').write_bytes(pivots)
+    (ASSETS/'couriers.bin').write_bytes(out)
+    studio(scene)
+    STUDIES.mkdir(parents=True,exist_ok=True)
+    for side,angle in [('back',math.pi),('front',0.)]:
+        for i,arm in enumerate(arms):
+            arm.rotation_euler.z=angle+(.37 if i==0 else -.37)
+        scene.render.filepath=str(STUDIES/(side+'.png'))
+        bpy.ops.render.render(write_still=True)
+    scene.render.filepath='//../target/couriers/'
+    bpy.ops.object.select_all(action='DESELECT')
+    bpy.context.view_layer.objects.active=arms[0]
+    bpy.ops.wm.save_as_mainfile(filepath=str(ASSETS/'Couriers.blend'),compress=True)
+    return stats
+
+if __name__=='__main__':
+    report=bake()
+    print(report)
