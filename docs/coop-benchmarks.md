@@ -94,6 +94,21 @@ The [HTTPS check](../server/check-https.mjs) used nginx and a temporary local ce
 
 Two- and three-player sessions and another four-player touch session also completed the same recovery sequence on the stable compiler build. Each player kept the same courier. The game assigns couriers in join order and offers no character picker.
 
+### Simultaneous disconnects
+
+A separate test closed every browser’s game socket during play. It required a measured interval between the last close and the first new connection. Each player returned automatically to the same courier. The test also paused the room and reloaded one tab independently. Four checkpoints matched for each group. The observer compared all bytes of each checkpoint except the assigned seat and compared every frame received by all players within each epoch.
+
+| Browsers | Connection | All sockets closed, ms | Shared frames checked |
+| ---: | --- | ---: | ---: |
+| 2 | HTTP | 301.5 | 328 |
+| 3 | HTTP | 357.0 | 343 |
+| 4 | HTTP | 302.7 | 334 |
+| 4 | HTTPS through nginx | 313.0 | 931 |
+| 4 | HTTP with touch guest | 301.7 | 318 |
+| 4 | HTTP with 80–110 ms added each way | 396.3 | 360 |
+
+These are brief local interruptions. The tests measure how long every socket was closed. They do not include the time to render the first frame after reconnecting.
+
 ## Replay agreement
 
 The [pilots](../tests/pilot/clients.rs) played through the Hollow Court. Each client received six host frames together. The [Wasm check](../web/check-court.mjs) compared every predicted state with native Rust, including the last confirmation. Across all nine seats it verified **97,137 state hashes per build** on development, stable release and nightly release pages. Omitting the initial checkpoint caused all nine negative controls to diverge.
@@ -133,6 +148,7 @@ python3 server/benchmark.py 128 --players 4 --ticks 18000
 python3 server/benchmark.py 512 --players 4 --ticks 3600
 OVERSLOP_LOAD=128 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/busy128 node web/check-duo.mjs
 OVERSLOP_DELAY=180 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/delay180 node web/check-duo.mjs
+OVERSLOP_DROP=all CAPTURE=target/squad/full-drop node web/check-duo.mjs
 OVERSLOP_DROP=1 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/tls node server/check-https.mjs --browsers
 bun web/bench-wire.mjs
 ```
