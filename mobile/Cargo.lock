@@ -608,6 +608,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "exact-game-net"
+version = "0.1.0"
+dependencies = [
+ "exact-game-core",
+]
+
+[[package]]
 name = "exact-game-post"
 version = "0.1.0"
 dependencies = [
@@ -1855,6 +1862,7 @@ dependencies = [
  "exact-game-input",
  "exact-game-native",
  "exact-game-native-sound",
+ "exact-game-net",
  "exact-game-post",
  "exact-game-render-core",
  "exact-game-web",
