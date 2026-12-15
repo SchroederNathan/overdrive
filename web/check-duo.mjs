@@ -3,10 +3,10 @@ import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { spawn } from 'node:child_process';
-import { resolve } from 'node:path';
+import { execFile, spawn } from 'node:child_process';
+import { dirname, resolve } from 'node:path';
 import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
-import { delayedLink, facing, gameSound, record, sampleFrames, sleep, turn } from './duo-lab.mjs';
+import { delayedLink, facing, gameSound, record, sampleFrames, sleep, turn, verifyLoad } from './duo-lab.mjs';
 
 const output = resolve(process.env.CAPTURE ?? 'target/duo');
 const film = process.env.OVERSLOP_RECORD === '1';
@@ -14,18 +14,23 @@ const touch = process.env.OVERSLOP_TOUCH === '1';
 const drop = process.env.OVERSLOP_DROP === '1';
 const delay = Number(process.env.OVERSLOP_DELAY ?? 0);
 const sample = Number(process.env.OVERSLOP_SAMPLE ?? 0);
+const rooms = Number(process.env.OVERSLOP_LOAD ?? 1);
+assert.ok(Number.isInteger(rooms) && rooms >= 1 && rooms <= 512 && (rooms === 1 || sample >= 1000),
+  'fix: choose 1–512 total rooms and sample for at least one second under load');
 assert.ok(!film || (!touch && !delay && !sample && !drop), 'fix: record a separate direct run');
 assert.ok(delay >= 0 && delay <= 200 && sample >= 0 && sample <= 60000);
 mkdirSync(output, {recursive:true});
 const { executable, unavailable } = chromium({needs:['gpu']});
 assert(!unavailable, String(unavailable) + '. fix: set CHROME to a current Chromium binary');
 const playwright = createRequire(new URL('../engine/package.json', import.meta.url))('playwright-core');
-const server = spawn(process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server', [], {
-  env:{ ...process.env, OVERSLOP_ADDR:'127.0.0.1:0', OVERSLOP_DIST:resolve(process.argv[2] ?? 'web/dist') },
+const binary = process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server';
+const server = spawn(binary, [], {
+  env:{ ...process.env, OVERSLOP_ADDR:'127.0.0.1:0', OVERSLOP_DIST:resolve(process.argv[2] ?? 'web/dist'),
+    ...(rooms > 1 ? { OVERSLOP_ROOMS: String(rooms) } : {}) },
   stdio:['ignore','pipe','inherit'],
 });
 const errors=[], players=[], browsers=[];
-let url;
+let url, pilots, loadResult, interval;
 const angles = [];
 const marks = [];
 const mark = label => marks.push([Date.now()/1000, label]);
@@ -119,6 +124,14 @@ try {
   const [line]=await once(server.stdout,'data');
   url=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
   assert(url,'no listener address. fix: unset OVERSLOP_ORIGIN for the local test');
+  if (rooms > 1) {
+    const ticks = 60 * (Math.ceil(sample / 1000) + 18);
+    const args = [new URL(url).port, String(rooms - 1), '120', String(ticks)];
+    loadResult = new Promise(done => {
+      pilots = execFile(resolve(dirname(binary),'examples/load'), args, {timeout:sample + 60000},
+        (error, stdout) => done({error, stdout}));
+    });
+  }
   const [{p:a,stats:sa},{p:b,stats:sb}]=await Promise.all([player(0),player(1)]);
   await load(a,url);
   await capture(a,'title');
@@ -161,11 +174,15 @@ try {
   }
   await Promise.all([capture(a,'sol'),capture(b,'tide')]);
   if (sample) {
+    const began = Date.now();
+    const offsets = [sa.acks.length,sb.acks.length];
     const end = await Promise.all([sampleFrames(a),sampleFrames(b)]);
     await Promise.all([a.keyboard.down('j'),b.keyboard.down('j')]);
     await sleep(sample);
     await Promise.all([a.keyboard.up('j'),b.keyboard.up('j')]);
     [sa.renderer,sb.renderer] = await Promise.all(end.map(done => done()));
+    interval = [began, Date.now()];
+    for (const s of [sa,sb]) s.sampleAck = quantiles(s.acks.slice(offsets[s.slot]));
   }
   if (film) {
     await b.keyboard.press('Space');
@@ -241,6 +258,13 @@ try {
   await a.locator('#leave').click();
   await b.locator('#lobby').waitFor({state:'visible'});
   console.log('Two WebGPU clients shared one room through Build, pause and a page reload.');
+  if (loadResult) {
+    const {error, stdout} = await loadResult;
+    if (error) throw error;
+    const row = verifyLoad(JSON.parse(stdout), rooms, interval, sample);
+    writeFileSync(resolve(output,'background.json'),JSON.stringify(row,null,2)+'\n');
+    console.log(rooms,'simultaneous rooms for the full browser sample.');
+  }
 } catch(error) {
   console.error(errors.slice(0,12));
   for(const {p,stats:s} of players.filter(Boolean)){
@@ -249,6 +273,7 @@ try {
   }
   throw error;
 } finally {
+  if (pilots?.exitCode === null && !pilots.signalCode) pilots.kill();
   await Promise.all(browsers.map(b=>b.close()));
   server.kill('SIGINT');
 }

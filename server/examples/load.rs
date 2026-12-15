@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::{
     collections::VecDeque,
     sync::Arc,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 use tokio::{
     net::TcpStream,
@@ -87,6 +87,8 @@ async fn binary(socket: &mut Socket, kind: u8) -> Result<(Vec<u8>, Instant)> {
 
 #[derive(Default)]
 struct Results {
+    ready_ms: u128,
+    finished_ms: u128,
     ack: Vec<f64>,
     gaps: Vec<f64>,
     hz: Vec<f64>,
@@ -97,6 +99,14 @@ struct Results {
     checkpoint: usize,
     wiped_ticks: u64,
     max_lead: usize,
+}
+// Compare a browser sample with the intersection of all room intervals on
+// this machine. Use monotonic time for every latency and rate measurement.
+fn wall_ms() -> u128 {
+    SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis()
 }
 fn ms(t: Duration) -> f64 {
     t.as_secs_f64() * 1000.
@@ -173,6 +183,7 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
         }
         if tick == config.warmup {
             started = at.max(bt);
+            result.ready_ms = wall_ms();
         }
         for (slot, now) in [at, bt].into_iter().enumerate() {
             let ack = frame.players[slot].sequence;
@@ -202,6 +213,7 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
             result.wiped_ticks += u64::from(duo.wiped());
         }
     }
+    result.finished_ms = wall_ms();
     result
         .hz
         .push(f64::from(config.ticks) / (previous[0].max(previous[1]) - started).as_secs_f64());
@@ -239,9 +251,14 @@ async fn main() -> Result<()> {
     for i in 0..rooms {
         tasks.spawn(play(cfg.clone(), i));
     }
-    let mut total = Results::default();
+    let mut total = Results {
+        finished_ms: u128::MAX,
+        ..Results::default()
+    };
     while let Some(result) = tasks.join_next().await {
         let row = result.map_err(|_| "pilot failed; fix: check the room and retry")??;
+        total.ready_ms = total.ready_ms.max(row.ready_ms);
+        total.finished_ms = total.finished_ms.min(row.finished_ms);
         total.hz.extend(row.hz);
         total.ack.extend(row.ack);
         total.gaps.extend(row.gaps);
@@ -259,6 +276,7 @@ async fn main() -> Result<()> {
     println!(
         "{}",
         json!({"pilot_setup_ms":pilot_setup_ms,"rooms":rooms,"players":2*rooms,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
+        "all_rooms_active_ms":[total.ready_ms,total.finished_ms],
         "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":2*ticks,
         "checkpoint_bytes":total.checkpoint,"downlink_bytes_per_player_s":per_player(total.payload),
         "uplink_bytes_per_player_s":per_player(total.commands),"peak_pending":total.max_lead,

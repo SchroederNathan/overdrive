@@ -5,6 +5,18 @@ import { resolve } from 'node:path';
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+// Every measured browser frame must fall after the last pilot's warmup
+// and before the first pilot's departure on the same loopback host.
+export function verifyLoad(result, rooms, [start, end], duration) {
+  const [ready, finished] = result.all_rooms_active_ms;
+  assert.equal(result.rooms, rooms - 1);
+  assert.equal(result.frames_verified, result.rooms * 2 * result.measured_ticks_per_room);
+  assert.ok(result.digests_verified > 0);
+  assert.ok(ready <= start && end <= finished && end - start >= duration * 0.99,
+    'partial load during the render sample. fix: rerun without competing workloads');
+  return {...result, browser_ms:[start,end], sharedMS:end - start};
+}
+
 // Capture only the host game's stereo worklet. Keeping the tap on the host
 // keeps it alive across the guest's page reload. No microphone is involved.
 export function gameSound() {
