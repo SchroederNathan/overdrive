@@ -305,3 +305,76 @@ fn a_wave_return_does_not_copy_the_survivors_momentum_or_line() {
         assert!((1.0..3.).contains(&back.distance([other.body.x, other.body.y])));
     }
 }
+
+#[path = "pilot/party.rs"]
+mod party;
+
+#[test]
+fn a_complete_pair_run_pays_every_kill_once_and_returns_from_the_hollow_court() {
+    use exact_game_core::Player;
+    use exact_game_net::{Room, Sample};
+    use rogue_shooter_exact::{coop::ACTIONS, online};
+    let mut d = Duo::new(47, 0);
+    let mut pilots = [party::Pilot::default(), party::Pilot::default()];
+    let mut room = Room::new(0);
+    let mut seen = 0;
+    let mut active = 0;
+    let mut entered = false;
+    let mut attacks = [0; 2];
+    let record = std::env::var_os("OVERSLOP_RECORD").is_some();
+    let mut script = Vec::new();
+    for tick in 1..=60 * 1200 {
+        if d.wiped() {
+            break;
+        }
+        for (i, p) in pilots.iter_mut().enumerate() {
+            let sample = Sample {
+                sequence: tick,
+                controls: p.input(&d, i),
+            };
+            room.receive(Player(i as u8), &data::encode(&sample), ACTIONS)
+                .unwrap();
+        }
+        let frame = room.step().unwrap();
+        d.step(frame.players.map(|p| p.controls));
+        if record {
+            script.extend(data::encode(&frame));
+        }
+        if tick % 120 == 0 {
+            let replay: Duo = data::decode(&data::encode(&d)).unwrap();
+            assert_eq!(online::digest(&d), online::digest(&replay));
+        }
+        for (i, n) in attacks.iter_mut().enumerate() {
+            *n += u32::from(d.teammate(1 - i).cast.age == 1);
+        }
+        let s = &d.world;
+        if s.wave > active && s.gate == 0 {
+            eprintln!(
+                "tick {tick} round {} HP {}/{} kills {}/{} levels {}/{}",
+                s.wave,
+                s.health,
+                d.partner.health,
+                s.kills,
+                d.partner.kills,
+                s.level(),
+                d.view(1).level()
+            );
+            if s.wave == 31 {
+                break;
+            }
+            assert_eq!(s.wave, active + 1);
+            active += 1;
+            entered |= s.in_court();
+            seen += s.horde.remaining();
+        }
+    }
+    assert_eq!(d.world.wave, 31, "team did not survive 30 rounds");
+    assert!(entered && !d.world.in_court());
+    assert_eq!(d.world.kills + d.partner.kills, seen);
+    assert!(d.world.kills > 0 && d.partner.kills > 0 && attacks.into_iter().all(|a| a > 0));
+    assert_eq!((d.world.weapon, d.partner.weapon), (1, 2));
+    if !script.is_empty() {
+        std::fs::create_dir_all("target/duo").unwrap();
+        std::fs::write("target/duo/court.frames", script).unwrap();
+    }
+}
