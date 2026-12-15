@@ -25,6 +25,50 @@ export function arrival(location, history, ticket) {
   return valid(ticket) ? { type: 'resume', ticket } : null;
 }
 
+const names = ['Sol', 'Tide', 'Gale', 'Ember'];
+const notes = {
+  expired: 'This room timed out. Start a new squad.',
+  left: 'A player left and the run ended.',
+  busy: 'All rooms are busy. Try again shortly.',
+  unavailable: 'This invite was used or has expired. Ask for a new link.',
+  occupied: 'This spot is already in use.',
+  offline: 'Can’t reach the co-op server. Check your connection or play solo.',
+};
+
+// A card describes a reservation from the server. Even an invite with one
+// space left makes no claim on a character until the server admits it.
+export function lobbyView(state, armed) {
+  const { status, connected, ready, slot, locked } = state;
+  const joining = status === 'invite', room = status === 'room';
+  const count = connected.length, host = slot === 0;
+  const missing = connected.findIndex(v => !v);
+  const waiting = ready.filter((v,i) => i !== slot && !v).length;
+  const invite = room && host && !locked && count < 4 && !armed ? state.invite : undefined;
+  const cards = names.map((name, i) => ({
+    name, you:i === slot, present:!!connected[i],
+    status:!room && status !== 'reconnecting' ? '—'
+      : i >= count ? (locked ? 'CLOSED' : 'OPEN')
+      : !connected[i] ? 'AWAY' : ready[i] ? 'READY' : i === 0 ? 'HOST' : 'IN LOBBY',
+  }));
+  const canStart = joining || (room && !armed && count >= 2 && missing < 0 && (!host || locked || !waiting));
+  const action = joining ? 'Join squad' : locked ? 'Resume'
+    : host && count >= 2 ? 'Start with ' + count : 'Ready up';
+  const message = status === 'ended' ? notes[state.reason] || 'The room closed. Start a new squad.'
+    : status === 'connecting' ? 'Connecting…'
+    : status === 'reconnecting' ? 'Connection lost. Rejoining…'
+    : joining ? 'A friend invited you to the basin. Your courier is assigned when you join.'
+    : missing >= 0 ? 'Waiting for ' + names[missing] + ' to reconnect…'
+    : state.playing ? 'Entering the basin…'
+    : armed ? (locked ? 'Waiting for the squad to resume…' : 'Waiting for the host to start…')
+    : locked ? 'Run paused for the whole squad.'
+    : !host ? 'You’re ' + names[slot] + '. Ready up when you’re set.'
+    : count === 1 ? 'Send one link per friend. You’ll get a fresh link after each join.'
+    : waiting ? 'Waiting for ' + waiting + (waiting === 1 ? ' player' : ' players') + ' to ready up.'
+    : invite ? 'Start with ' + count + ' or invite another friend with this new link.'
+    : 'Squad ready. Start the run!';
+  return { action, cards, canStart, invite, message };
+}
+
 export class Party {
   constructor(io) {
     this.io = io;

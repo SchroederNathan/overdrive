@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { arrival, Party } from './party.mjs';
+import { arrival, Party, lobbyView } from './party.mjs';
 
 const key = 'f'.repeat(32);
 test('a direct invite is removed from the address bar and outranks an old ticket', () => {
@@ -189,5 +189,51 @@ test('unassigned, disconnected and invalid rosters never start a clock', () => {
     roster(s,n,fields);
     assert.equal(party.admitted,false);
     assert.equal(party.live,false);
+  }
+});
+
+
+test('the host can invite up to three friends or launch with the current ready group', () => {
+  const state = {status:'room', slot:0, connected:[true], ready:[false], invite:key, locked:false};
+  const solo = lobbyView(state,false);
+  assert.equal(solo.canStart,false);
+  assert.equal(solo.invite,key);
+  assert.deepEqual(solo.cards.map(c=>c.status), ['HOST','OPEN','OPEN','OPEN']);
+  for (let n=2;n<=4;n++) {
+    state.connected.push(true);
+    state.ready.push(false);
+    state.invite = n===4 ? undefined : String(n).repeat(32);
+    assert.equal(lobbyView(state,false).canStart,false);
+    state.ready[n-1] = true;
+    const view = lobbyView(state,false);
+    assert.equal(view.canStart,true);
+    assert.equal(view.action,'Start with '+n);
+    assert.equal(view.invite,state.invite);
+    assert.equal(lobbyView(state,true).invite,undefined);
+    assert.equal(lobbyView(state,true).canStart,false);
+  }
+});
+
+test('a pending invitation never claims a courier and only the admitted slot shows YOU', () => {
+  const join = lobbyView({status:'invite',connected:[],ready:[]},false);
+  assert.ok(join.cards.every(c=>!c.you));
+  assert.equal(join.action,'Join squad');
+  assert.equal(join.canStart,true);
+  for (let i=1;i<=3;i++) {
+    const state = {status:'room',slot:i,connected:Array(i+1).fill(true),ready:Array(i+1).fill(false)};
+    const guest = lobbyView(state,false);
+    assert.deepEqual(guest.cards.filter(c=>c.you).map(c=>c.name),[['Sol','Tide','Gale','Ember'][i]]);
+    assert.equal(guest.invite,undefined);
+    assert.equal(guest.action,'Ready up');
+    assert.equal(guest.canStart,true);
+    state.locked=true;
+    state.connected[0]=false;
+    const paused = lobbyView(state,false);
+    assert.equal(paused.cards[0].status,'AWAY');
+    assert.ok(paused.cards.slice(i+1).every(c=>c.status==='CLOSED'));
+    assert.equal(paused.canStart,false);
+    state.connected[0]=true;
+    assert.equal(lobbyView(state,false).action,'Resume');
+    assert.equal(lobbyView(state,false).canStart,true);
   }
 });

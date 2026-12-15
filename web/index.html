@@ -303,33 +303,38 @@
   #lobby {
     --sea:#72eeec;
     position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:min(92vw,610px); max-height:93%; overflow:auto; padding:clamp(16px,3.6vh,34px);
+    width:min(92vw,834px); max-height:93%; overflow:auto; padding:clamp(16px,3.6vh,34px);
     background:linear-gradient(135deg,#20334c,#101a2b 38%,#0c1421);
     border:4px solid #080f19; box-shadow:6px 6px var(--gold),0 24px 64px #03091099;
     text-align:left; cursor:default; touch-action:pan-y;
   }
-  #lobby header,#lobby footer,#inviteRow,#duoCards { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+  #lobby header,#lobby footer,#inviteRow { display:flex;align-items:center;justify-content:space-between;gap:12px; }
   #lobby h2 { font:italic 900 clamp(25px,4.4vh,42px)/1 var(--face);margin:0;text-transform:uppercase; }
   #private { padding:4px 9px; border:1px solid #8fa6ba80; letter-spacing:.1em; font:800 11px system-ui; color:#b6c6dc; }
-  #duoCards { margin:clamp(13px,2.5vh,24px) 0 0;align-items:stretch; }
+  #duoCards { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:clamp(13px,2.5vh,24px) 0 0;align-items:stretch; }
   .courier {
     --team:var(--gold);
-    position:relative; width:50%; height:clamp(106px,21vh,175px);overflow:hidden;
+    position:relative; height:clamp(130px,23vh,194px);overflow:hidden;
     background:radial-gradient(#07182740 1.4px,transparent 1.6px) 0 0/6px 6px,
       linear-gradient(-18deg,#10182200 54%,#ffffff46 54%),var(--team);
     border:2px solid #070f1a; border-bottom:4px solid var(--team);
   }
   #tide { --team:var(--sea); }
+  #gale { --team:#d5acff; }
+  #ember { --team:#ff826c; }
   .courier::before {
     content:''; position:absolute; bottom:0; left:50%; transform:translateX(-50%); aspect-ratio:240/216;
-    height:106%; background:url('/web/couriers.webp') left bottom / 200% 100% no-repeat;
+    height:105%; background:url('/web/couriers.webp') left bottom / 400% 100% no-repeat;
   }
-  #tide::before { background-position:right bottom; }
-  .courier[data-waiting=true] { filter:saturate(.4); }
+  #tide::before { background-position:33.3333% bottom; }
+  #gale::before { background-position:66.6667% bottom; }
+  #ember::before { background-position:right bottom; }
+  .courier[data-waiting=true] { filter:saturate(.42); }
+  .courier[data-you=true] { border-color:#fffbe9; }
   .courier[data-waiting=true]::before { opacity:.56; }
   .courier strong {
     position:absolute; bottom:0; left:0; right:0; padding:.32em .5em;
-    background:linear-gradient(165deg,transparent 14%,#101822ec 15%);
+    background:linear-gradient(165deg,transparent 10%,#101822ef 11%);
     font:italic 900 clamp(16px,3vh,24px)/1.12 var(--face); text-transform:uppercase;
     text-shadow:1px 2px #08101b;
   }
@@ -364,21 +369,38 @@
     display:block; margin:12px auto 0; padding:12px 20px; pointer-events:auto;
     background:var(--gold); color:var(--ink); font:850 14px system-ui;
   }
+  @media(max-width:840px) {
+    #duoCards { gap:7px; }
+    .courier strong { font-size:19px; }
+    .courier em { font-size:10px; }
+  }
+  @media(max-width:680px) {
+    #duoCards { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .courier { height:clamp(92px,16vh,143px); }
+    #lobby { width:min(93vw,510px); }
+    #lobby h2 {font-size:clamp(22px,6.7vw,32px);}
+    #private {font-size:10px;}
+  }
   @media(max-width:490px) {
     #lobby {padding:18px;}
-    #lobby h2 {font-size:clamp(21px,7vw,30px);white-space:nowrap;}
+    #lobby h2 {font-size:clamp(20px,6vw,28px);white-space:nowrap;}
     #private {white-space:nowrap;}
     #modes .primary {min-width:7.4em;padding:.73em .8em;}
-    #duoCards {gap:6px;} .courier strong {font-size:17px;} .courier em {display:block;float:none;}
+    #duoCards {gap:6px;} .courier strong {font-size:16px;} .courier em {font-size:9px;}
+    #lobby footer .primary { font-size:16px; padding:.7em 1em; }
+    #duoTips {margin:.7em 0 1em; font-size:13px;}
+    #matchText {margin:.8em 0 .5em;font-size:15px;}
     #lobby footer {gap:6px;} #lobby footer button {font-size:13px;} #private {font-size:9px;}
   }
-  @media(max-width:360px) { #private span {display:none;} }
-  @media(max-height:530px) {
-    #lobby {width:min(94vw,770px);padding:12px 18px;display:grid;grid-template-columns:40% auto;gap:8px 20px;align-items:center;}
+  @media(max-width:389px) { #private span {display:none;} #lobby {padding:12px;} .courier em {display:block;float:none;} }
+  @media(max-height:530px) and (min-width:561px) {
+    #lobby {width:min(94vw,865px);padding:12px 18px;display:grid;grid-template-columns:42% minmax(0,1fr);gap:8px 18px;align-items:center;}
     #lobby header,#lobby footer {grid-column:span 2;}
     #lobby footer {padding-top:6px;}
-    #duoCards {margin:0;grid-row:2 / span 3;}
-    .courier {height:128px;} .courier em {display:block;float:none;}
+    #duoCards {grid-template-columns:repeat(2,minmax(0,1fr));margin:0;grid-row:2 / span 3;gap:5px;}
+    .courier {height:clamp(79px,25vh,126px);} .courier strong {font-size:15px;}
+    .courier em {font-size:9px;} .courier small {font-size:9px;left:4px;top:4px;}
+    #lobby h2 {font-size:24px;} #duoTips {line-height:1.32;}
     #matchText,#duoTips {margin:0;} #duoKeys {position:absolute;right:170px;bottom:12px;}
   }
 </style>
@@ -463,17 +485,19 @@
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
   <section id="lobby" role="dialog" aria-modal="true" aria-labelledby="duoTitle" hidden>
-    <header><h2 id="duoTitle">Basin duo</h2><span id="private">PRIVATE<span> &nbsp; / &nbsp; 2 PLAYERS</span></span></header>
+    <header><h2 id="duoTitle">Basin squad</h2><span id="private">PRIVATE<span> &nbsp; / &nbsp; 2–4 PLAYERS</span></span></header>
     <div id="duoCards">
-      <div class="courier" id="sol"><strong>Sol <em id="state0">HOST</em></strong><small id="you0" hidden>YOU</small></div>
-      <div class="courier" id="tide"><strong>Tide <em id="state1">FRIEND</em></strong><small id="you1" hidden>YOU</small></div>
+      <div class="courier" id="sol"><strong>Sol <em id="state0">—</em></strong><small id="you0" hidden>YOU</small></div>
+      <div class="courier" id="tide"><strong>Tide <em id="state1">—</em></strong><small id="you1" hidden>YOU</small></div>
+      <div class="courier" id="gale"><strong>Gale <em id="state2">—</em></strong><small id="you2" hidden>YOU</small></div>
+      <div class="courier" id="ember"><strong>Ember <em id="state3">—</em></strong><small id="you3" hidden>YOU</small></div>
     </div>
     <p id="matchText" role="status">Connecting…</p>
     <div id="inviteRow" hidden>
       <input id="inviteLink" type="text" aria-label="Private invitation link" readonly spellcheck="false" autocomplete="off">
       <button id="copyLink">Copy invite</button>
     </div>
-    <p id="duoTips">Share rewards and choose your own upgrades. Stay within 3 m of a fallen friend for 1.5 s to revive them. Build and Map keep the fight running.</p>
+    <p id="duoTips">Couriers are assigned in join order. Share rewards and pick your own upgrades. Stay within 3 m for 1.5 s to revive a teammate. Leaving ends the run for everyone.</p>
     <footer>
       <button id="leave">Back</button>
       <button id="duoSettings">Settings</button>
@@ -515,7 +539,7 @@
   <section id="guide" tabindex="-1" role="dialog" aria-labelledby="guideTitle" hidden>
     <h2 id="guideTitle">Controls</h2>
     <p>Spend credits from kills and round clears in Build. A boss arrives every five rounds.</p>
-    <p>Build and Map pause solo play. In co-op the fight continues. Pause stops both players. Stay within 3 m of a downed friend for 1.5 seconds to revive them. If you both fall, both choose Retry.</p>
+    <p>Build and Map pause solo play. In co-op the fight continues. Pause stops the whole squad. Stay within 3 m of a downed friend for 1.5 seconds to revive them. If everyone falls, all players must vote to retry.</p>
     <p>Choose up to two healing or shield modules alongside regular Mods. Pit Stop repairs up to 25 HP. Reserve fills your shield to 30. Each restocks after a clear.</p>
     <p>Chain three different moves to trigger OVERSLOP. Try a slide, a running jump and an air dodge. For four seconds, knockouts send out electric shockwaves.</p>
     <p>Grapple from the first jump. Aim within 88 m and hold to swing. A cyan diamond marks a nearby edge the hook can catch. A miss reels back in.</p>
@@ -565,7 +589,7 @@
   </section>
 </div>
 <script type="module">
-import { Party, arrival } from './web/party.mjs';
+import { Party, arrival, lobbyView } from './web/party.mjs';
 import { open } from './host.mjs';
 import { SceneBudget } from './web/quality.mjs';
 const $ = selector => document.querySelector(selector);
@@ -875,18 +899,10 @@ function guide(visible) {
 }
 
 const lobby = $('#lobby'), standby = $('#standby'), ready = $('#ready');
-const ticketKey = 'overslop.room.v1';
-let pendingInvite, fromLobby = false, inRun = false, gotTicket;
+const ticketKey = 'overslop.room.v2';
+let pendingInvite, fromLobby = false, gotTicket;
 try { gotTicket = window.sessionStorage?.getItem(ticketKey); } catch {}
 const arriving = arrival(location, window.history, gotTicket);
-const notes = {
-  expired: 'This room timed out. Start a new duo.',
-  left: 'Your friend left the run.',
-  busy: 'All rooms are busy. Try again shortly.',
-  unavailable: 'This invite was used or has expired. Ask for a new link.',
-  occupied: 'This seat is already in use.',
-  offline: 'Can’t reach the co-op server. Check your connection or play solo.',
-};
 function showLobby(visible) {
   lobby.hidden = !visible;
   $('#start').hidden = $('#masthead').hidden = visible;
@@ -894,30 +910,27 @@ function showLobby(visible) {
 }
 function partyScreen(state) {
   if (!party.active && !pendingInvite) return;
-  const {slot, connected, status, invite, reason} = state;
-  const present = connected.every(Boolean), joining = status === 'invite';
-  for (let i = 0; i < 2; i++) {
-    $('#you' + i).hidden = i !== slot;
-    $(i ? '#tide' : '#sol').dataset.waiting = String(!connected[i]);
-    $('#state' + i).textContent = !connected[i] ? 'WAITING' : state.ready[i] ? 'READY' : i ? 'FRIEND' : 'HOST';
+  const {status} = state;
+  const {cards, message, invite, canStart, action} = lobbyView(state, party.armed);
+  for (const [i, card] of cards.entries()) {
+    const el = $('#' + card.name.toLowerCase());
+    $('#you' + i).hidden = !card.you;
+    el.dataset.waiting = String(!card.present);
+    el.dataset.you = String(card.you);
+    $('#state' + i).textContent = card.status;
   }
-  const other = slot === 1 ? 'Sol' : 'Tide';
-  const message = status === 'ended' ? notes[reason] || 'The room closed. Start a new duo.'
-    : status === 'connecting' ? 'Connecting…'
-    : status === 'reconnecting' ? 'Connection lost. Rejoining…'
-    : joining ? 'A friend invited you to the basin.'
-    : invite ? 'Send this one-use invite to a friend.'
-    : !present ? 'Waiting for ' + other + ' to reconnect…'
-    : party.armed ? (state.playing ? 'Entering the basin…' : 'Waiting for ' + other + '…')
-    : state.ready[1-slot] ? other + ' is ready. Join the fight!'
-    : inRun ? 'Run paused for both players.' : 'Both players are here. Ready up!';
   $('#matchText').textContent = message;
   $('#inviteRow').hidden = !invite;
-  $('#inviteLink').value = invite ? location.origin + location.pathname + '#join=' + invite : '';
-  ready.hidden = status === 'ended' || !!invite;
-  ready.disabled = !game || !(joining || (status === 'room' && present && !party.armed));
-  ready.textContent = joining ? 'Join friend' : inRun ? 'Resume' : 'Ready up';
-  $('#leave').textContent = inRun || status === 'room' ? 'Leave room' : 'Back';
+  const link = $('#inviteLink');
+  const url = invite ? location.origin + location.pathname + '#join=' + invite : '';
+  if (url !== link.value) {
+    link.value = url;
+    $('#copyLink').textContent = 'Copy invite';
+  }
+  ready.hidden = status === 'ended' || (status === 'room' && state.connected.length === 1);
+  ready.disabled = !game || !canStart;
+  ready.textContent = action;
+  $('#leave').textContent = status === 'room' || status === 'reconnecting' ? 'End run' : 'Back';
   if (status === 'ended' && (playing || requesting)) pause();
   standby.hidden = !playing || party.live;
   $('#waitingFor').textContent = message;
@@ -927,7 +940,6 @@ const party = new Party({
   open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v2.d7d1011ead050029'),
   deliver: bytes => game.send('duo', bytes),
   clock(live) {
-    if (live) inRun = true;
     standby.hidden = live || !playing;
     game.clock(live ? 'live' : 'held').catch(error);
   },
@@ -943,7 +955,7 @@ const party = new Party({
 });
 function inviteScreen() {
   pendingInvite = arriving;
-  partyScreen({status:'invite', connected:[true,false], ready:[false,false], slot:1});
+  partyScreen({status:'invite', connected:[], ready:[]});
   ready.focus({preventScroll:true});
 }
 $('#duo').onclick = () => {
@@ -954,11 +966,15 @@ $('#duo').onclick = () => {
 };
 $('#copyLink').onclick = async () => {
   const link = $('#inviteLink');
+  const value = link.value;
+  if (!value) return;
   try {
-    await navigator.clipboard.writeText(link.value);
+    await navigator.clipboard.writeText(value);
+    if (value !== link.value) return;
     $('#copyLink').textContent = 'Copied!';
-    setTimeout(() => { $('#copyLink').textContent = 'Copy invite'; },2000);
+    setTimeout(() => { if (value === link.value) $('#copyLink').textContent = 'Copy invite'; },2000);
   } catch {
+    if (value !== link.value) return;
     link.focus();
     link.select();
     $('#matchText').textContent = 'Copy the selected link to invite your friend.';
@@ -971,7 +987,7 @@ $('#leave').onclick = async () => {
   $('#inviteLink').value = '';
   if (party.active) await party.leave();
   $('#leave').disabled = false;
-  // Ready can enter pointer capture before the other player is ready.
+  // Guests can enter pointer capture before the host starts the run.
   // Discard that pending run too, restoring both play buttons on the title.
   if (started) return location.reload();
   showLobby(false);
