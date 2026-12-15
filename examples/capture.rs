@@ -5,6 +5,7 @@
 //! pass the third field of the .hash file as --seed N. With --at T1,T2,...
 //! draw only the listed completed ticks, in order, and log their simulation
 //! hashes on stderr. Input and optional sound still run for the whole range.
+//! With a .duo recording, pass --seat 0 or --seat 1 for Sol or Tide.
 #![forbid(unsafe_code)]
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -44,10 +45,14 @@ fn selection_names_complete_frames_in_stream_order() {
 fn main() -> Result<(), String> {
     use exact_game_native::{held, Event, Gpu, Shown, Start, VIEW};
     use exact_game_web::WebGame;
-    use rogue_shooter_exact::{bindings, Args, TheGame, IDENTITY, SEED};
+    use rogue_shooter_exact::{
+        bindings,
+        online::replay::{Playback, Tape},
+        Args, TheGame, IDENTITY, SEED,
+    };
 
     const USAGE: &str =
-        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...]";
+        "fix: cargo run --example capture -- WIDTH HEIGHT FRAMES INPUT.script [OUTPUT.wav] [--entry N] [--seed N] [--at T1,T2,...] [--seat 0|1]";
     let args: Vec<_> = std::env::args().skip(1).collect();
     let [width, height, count, path, rest @ ..] = args.as_slice() else {
         return Err(USAGE.into());
@@ -63,9 +68,15 @@ fn main() -> Result<(), String> {
         [out, flags @ ..] if !out.starts_with("--") => (Some(out), flags),
         _ => (None, rest),
     };
+    let mut seat = None;
     let (mut entry, mut seed, mut ticks) = (None, None, None);
     for pair in flags.chunks(2) {
         match pair {
+            [key, value]
+                if key == "--seat" && seat.is_none() && matches!(value.as_str(), "0" | "1") =>
+            {
+                seat = Some(u8::from(value == "1"))
+            }
             [key, value] if key == "--entry" && entry.is_none() => {
                 entry = Some(value.parse::<u32>().map_err(|_| USAGE)?)
             }
@@ -78,9 +89,30 @@ fn main() -> Result<(), String> {
             _ => return Err(USAGE.into()),
         }
     }
-    let script = std::fs::read_to_string(path)
-        .map_err(|e| format!("{path}: {e}. fix: supply a readable held input file"))?;
-    let lines = held::script(&script)?;
+    let tape = if let Some(slot) = seat {
+        if entry.is_some() || seed.is_some() {
+            return Err(format!("Recording supplies its seed and entry. {USAGE}"));
+        }
+        let bytes = std::fs::read(path)
+            .map_err(|e| format!("{path}: {e}. fix: supply a readable .duo recording"))?;
+        let tape = Tape::read(bytes)?;
+        if count > tape.len() as u64 {
+            return Err(format!(
+                "Recording has {} frames. fix: reduce FRAMES",
+                tape.len()
+            ));
+        }
+        Some((tape, slot))
+    } else {
+        None
+    };
+    let lines = if tape.is_some() {
+        Vec::new()
+    } else {
+        let script = std::fs::read_to_string(path)
+            .map_err(|e| format!("{path}: {e}. fix: supply a readable held input file"))?;
+        held::script(&script)?
+    };
     for (tick, line) in &lines {
         if *tick >= count {
             return Err(format!(
@@ -97,16 +129,29 @@ fn main() -> Result<(), String> {
         }
     }
 
-    let start = Start::<TheGame>::new(
-        IDENTITY,
-        Args {
-            entry: entry.unwrap_or(0),
-            paused: false,
-        },
-    )
-    .seed(seed.unwrap_or(SEED))
-    .producers(<TheGame as WebGame>::producers);
-    let mut session = start.session(None)?;
+    let mut session = if let Some((tape, _)) = &tape {
+        Start::<Playback>::new(
+            IDENTITY,
+            Args {
+                entry: tape.entry,
+                paused: false,
+            },
+        )
+        .seed(SEED)
+        .producers(<TheGame as WebGame>::producers)
+        .session(None)?
+    } else {
+        Start::<TheGame>::new(
+            IDENTITY,
+            Args {
+                entry: entry.unwrap_or(0),
+                paused: false,
+            },
+        )
+        .seed(seed.unwrap_or(SEED))
+        .producers(<TheGame as WebGame>::producers)
+        .session(None)?
+    };
     let pixels = session.attach(VIEW, size.map(|n| n as f32), 1.0)?;
     let mut world = World::new(session, Some(bindings()), Box::new(Gpu::offscreen(pixels)?))?;
     world.arrive()?;
@@ -121,6 +166,9 @@ fn main() -> Result<(), String> {
     for frame in 0..count {
         while let Some((_, held::Line::Event(event))) = events.next_if(|(at, _)| *at == frame) {
             world.apply(event)?;
+        }
+        if let Some((tape, slot)) = &tape {
+            world.session.input(tape.event(frame as usize, *slot)?)?;
         }
         world.session.advance(1)?;
         if let Some(record) = &mut record {

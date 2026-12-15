@@ -322,7 +322,7 @@ fn a_complete_pair_run_pays_every_kill_once_and_returns_from_the_hollow_court() 
     let mut entered = false;
     let mut attacks = [0; 2];
     let record = std::env::var_os("OVERSLOP_RECORD").is_some();
-    let mut script = Vec::new();
+    let mut script = online::replay::Tape::new(d.world.seed, d.world.entry);
     for tick in 1..=60 * 1200 {
         if d.wiped() {
             break;
@@ -338,7 +338,7 @@ fn a_complete_pair_run_pays_every_kill_once_and_returns_from_the_hollow_court() 
         let frame = room.step().unwrap();
         d.step(frame.players.map(|p| p.controls));
         if record {
-            script.extend(data::encode(&frame));
+            script.push(&frame);
         }
         if tick % 120 == 0 {
             let replay: Duo = data::decode(&data::encode(&d)).unwrap();
@@ -375,6 +375,6 @@ fn a_complete_pair_run_pays_every_kill_once_and_returns_from_the_hollow_court() 
     assert_eq!((d.world.weapon, d.partner.weapon), (1, 2));
     if !script.is_empty() {
         std::fs::create_dir_all("target/duo").unwrap();
-        std::fs::write("target/duo/court.frames", script).unwrap();
+        std::fs::write("target/duo/court.duo", script.finish(&d)).unwrap();
     }
 }

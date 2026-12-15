@@ -124,16 +124,7 @@ impl Game for TheGame {
         };
         let (shot, hit) =
             online::play(w, input).unwrap_or_else(|| w.resource_mut::<State>().step(input));
-        let s = *w.resource::<State>();
-        let mix = audio::Mix::new(w);
-        if s.health == 0 {
-            mix.fall(s.hurt);
-            return;
-        }
-        if time != s.time {
-            mix.tick(shot, hit, reload, &s);
-        }
-        mix.events(audio::cues(&s, time != s.time), s.body.mode());
+        mix(w, time, reload, shot, hit);
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {
         audio::present(p, &w.resource::<State>());
@@ -167,6 +158,19 @@ impl Game for TheGame {
             scale,
         });
     }
+}
+
+fn mix(w: &World, time: u32, reload: u32, shot: bool, hit: bool) {
+    let s = *w.resource::<State>();
+    let mix = audio::Mix::new(w);
+    if s.health == 0 {
+        mix.fall(s.hurt);
+        return;
+    }
+    if time != s.time {
+        mix.tick(shot, hit, reload, &s);
+    }
+    mix.events(audio::cues(&s, time != s.time), s.body.mode());
 }
 
 impl WebGame for TheGame {

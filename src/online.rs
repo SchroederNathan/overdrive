@@ -1,5 +1,7 @@
 //! The client and dedicated server speak the same binary protocol. A checkpoint
 //! travels only on join or recovery. All ordinary updates contain inputs.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod replay;
 use crate::{coop::Duo, State};
 use exact_game_core::{
     data::{self, Seq},
