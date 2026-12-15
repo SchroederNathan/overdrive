@@ -71,13 +71,20 @@ impl Run {
             .position(|p| p.as_ref().is_some_and(|p| p.id == id))
     }
 
+    fn disconnect(&mut self, i: usize) {
+        self.players[i] = None;
+        // Disconnects may shorten a waiting period, never extend the room's
+        // existing invitation, pause or reconnect deadline.
+        let until = Instant::now() + GRACE;
+        self.deadline = Some(self.deadline.unwrap_or(until).min(until));
+    }
+
     fn send(&mut self, i: usize, msg: Message) {
         if self.players[i]
             .as_ref()
             .is_some_and(|p| p.out.try_send(msg).is_err())
         {
-            self.players[i] = None;
-            self.deadline = Some(Instant::now() + GRACE);
+            self.disconnect(i);
             self.dropped = true;
         }
     }
@@ -120,20 +127,19 @@ impl Run {
         if !self.joined {
             reply["invite"] = json!(self.lease.invite);
         }
-        self.send(i, text(reply));
         if !self.joined {
             // A host who reopens an unused invitation retains its original expiry.
             self.deadline = Some(self.invitation_expires);
         } else if self.connected() == [true; 2] {
             self.deadline = Some(Instant::now() + PAUSED);
         }
+        self.send(i, text(reply));
         self.status();
     }
 
     fn detach(&mut self, id: u64) {
         if let Some(i) = self.slot(id) {
-            self.players[i] = None;
-            self.deadline = Some(Instant::now() + GRACE);
+            self.disconnect(i);
             self.status();
         }
     }
@@ -297,7 +303,14 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
                 }
             }
             event=events.recv()=>match event {
-                Some(Event::Attach{id,entry,out})=>room.attach(entry,id,out),
+                Some(Event::Attach{id,entry,out})=>{
+                    // A connection and its timeout can wake the room together.
+                    if !live && Instant::now() >= expires {
+                        let _ = out.try_send(refusal("unavailable"));
+                        break "expired";
+                    }
+                    room.attach(entry,id,out);
+                },
                 Some(Event::Gone{id})=>room.detach(id),
                 Some(Event::Packet{id,packet})=>if !room.packet(id,packet){break "left";},
                 None=>break "closed",

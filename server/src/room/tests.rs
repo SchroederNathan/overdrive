@@ -167,3 +167,30 @@ async fn a_silent_game_cannot_keep_the_other_seat_playing_with_only_ping_replies
     assert_eq!(state["playing"], false);
     assert_eq!(state["connected"], json!([false, true]));
 }
+
+#[tokio::test(start_paused = true)]
+async fn losing_the_host_in_the_last_second_does_not_extend_an_unused_invitation() {
+    let hub = hub();
+    let mut a = Device::enter(&hub, Hello::Create, 32).await;
+    a.event("room").await;
+    advance(INVITE - Duration::from_secs(1)).await;
+    a.room.send(Event::Gone { id: a.id }).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), a.room.closed())
+        .await
+        .expect("the five-minute invitation still occupies the only room");
+    Device::enter(&hub, Hello::Create, 8).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_second_disconnect_does_not_restart_the_first_players_grace_period() {
+    let hub = hub();
+    let a = Device::enter(&hub, Hello::Create, 32).await;
+    let b = a.join(&hub, 32).await;
+    b.room.send(Event::Gone { id: b.id }).await.unwrap();
+    tokio::task::yield_now().await;
+    advance(GRACE - Duration::from_secs(1)).await;
+    a.room.send(Event::Gone { id: a.id }).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), a.room.closed())
+        .await
+        .expect("the room waited more than one reconnect window");
+}
