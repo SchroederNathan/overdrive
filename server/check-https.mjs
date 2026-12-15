@@ -2,6 +2,7 @@
 // nginx with http_ssl, OpenSSL 3+ and an existing delivery page are required.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash, X509Certificate } from 'node:crypto';
 import { on, once } from 'node:events';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -118,6 +119,14 @@ try {
   a.send({ type: 'leave' });
   assert.equal((await b.next('ended')).reason, 'left');
   console.log('HTTPS page, WSS invitation, shared checkpoint, 60 identical frames and room closure passed.');
+  if (process.argv.includes('--browsers')) {
+    // Trust just this test's ephemeral public key in the two temporary profiles.
+    const cert = new X509Certificate(readFileSync(file('cert.pem')));
+    const spki = cert.publicKey.export({ format: 'der', type: 'spki' });
+    const pin = createHash('sha256').update(spki).digest('base64');
+    execFileSync(process.execPath, ['web/check-duo.mjs', '--loopback-tls', String(port), pin],
+      { cwd, stdio: 'inherit', timeout: 150000 });
+  }
 } finally {
   if (listen.listening) listen.close();
   for (const ws of sockets) ws.close();

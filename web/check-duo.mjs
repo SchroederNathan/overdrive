@@ -15,6 +15,11 @@ const drop = process.env.OVERSLOP_DROP === '1';
 const delay = Number(process.env.OVERSLOP_DELAY ?? 0);
 const sample = Number(process.env.OVERSLOP_SAMPLE ?? 0);
 const rooms = Number(process.env.OVERSLOP_LOAD ?? 1);
+const tls = process.argv[2] === '--loopback-tls';
+if (tls) {
+  assert.ok(rooms === 1 && /^\d{1,5}$/.test(process.argv[3]) && /^[A-Za-z0-9+/]{43}=$/.test(process.argv[4]),
+    'fix: run node server/check-https.mjs --browsers without OVERSLOP_LOAD');
+}
 assert.ok(Number.isInteger(rooms) && rooms >= 1 && rooms <= 512 && (rooms === 1 || sample >= 1000),
   'fix: choose 1–512 total rooms and sample for at least one second under load');
 assert.ok(!film || (!touch && !delay && !sample && !drop), 'fix: record a separate direct run');
@@ -24,7 +29,7 @@ const { executable, unavailable } = chromium({needs:['gpu']});
 assert(!unavailable, String(unavailable) + '. fix: set CHROME to a current Chromium binary');
 const playwright = createRequire(new URL('../engine/package.json', import.meta.url))('playwright-core');
 const binary = process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server';
-const server = spawn(binary, [], {
+const server = tls ? null : spawn(binary, [], {
   env:{ ...process.env, OVERSLOP_ADDR:'127.0.0.1:0', OVERSLOP_DIST:resolve(process.argv[2] ?? 'web/dist'),
     ...(rooms > 1 ? { OVERSLOP_ROOMS: String(rooms) } : {}) },
   stdio:['ignore','pipe','inherit'],
@@ -42,7 +47,8 @@ function quantiles(values) {
 const capture = (page,name) => page.screenshot({path:resolve(output, name+'.png'), mask:[page.locator('#inviteLink:visible')],maskColor:'#0b1521'});
 async function player(slot) {
   const browser=await playwright.chromium.launch({executablePath:executable,chromiumSandbox:!chromiumSandboxArgs().length,
-    args:['--enable-unsafe-webgpu','--autoplay-policy=no-user-gesture-required','--disable-backgrounding-occluded-windows']});
+    args:['--enable-unsafe-webgpu','--autoplay-policy=no-user-gesture-required','--disable-backgrounding-occluded-windows',
+      ...(tls ? ['--ignore-certificate-errors-spki-list=' + process.argv[4]] : [])]});
   browsers.push(browser);
   const phone = touch && slot === 1;
   const context = await browser.newContext({viewport:phone ? {width:393,height:852} : {width:1280,height:720},
@@ -65,6 +71,7 @@ async function player(slot) {
     checkpoints:[],gaps:0,recovered:0,rx:0,tx:0};
   let tick=0;
   p.on('websocket',ws=>{
+    assert.equal(ws.url(), url.replace(/^http/, 'ws') + '/coop', 'fix: use the game page origin for co-op');
     let fresh=true;
     ws.on('framesent',({payload:b})=>{
       if(typeof b==='string') return;
@@ -121,8 +128,12 @@ async function start(p) {
   await p.waitForFunction(()=>document.pointerLockElement!==null);
 }
 try {
-  const [line]=await once(server.stdout,'data');
-  url=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  if (server) {
+    const [line]=await once(server.stdout,'data');
+    url=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  } else {
+    url='https://127.0.0.1:' + process.argv[3];
+  }
   assert(url,'no listener address. fix: unset OVERSLOP_ORIGIN for the local test');
   if (rooms > 1) {
     const ticks = 60 * (Math.ceil(sample / 1000) + 18);
@@ -275,5 +286,5 @@ try {
 } finally {
   if (pilots?.exitCode === null && !pilots.signalCode) pilots.kill();
   await Promise.all(browsers.map(b=>b.close()));
-  server.kill('SIGINT');
+  server?.kill('SIGINT');
 }

@@ -99,3 +99,9 @@ To exercise the example HTTPS proxy, install nginx with the HTTP SSL module and 
 ```sh
 node server/check-https.mjs
 ```
+
+Add `--browsers` to play through the same proxy with two isolated Chromium processes. The check trusts the temporary certificate’s public key for those processes only. It also checks that both sockets use the same secure origin as the page. For a touch guest, add `OVERSLOP_TOUCH=1`.
+
+```sh
+OVERSLOP_DROP=1 OVERSLOP_SAMPLE=10000 CAPTURE=target/duo/tls node server/check-https.mjs --browsers
+```
