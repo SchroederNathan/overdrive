@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
-import { delayedLink, facing, record, sampleFrames, sleep, turn } from './duo-lab.mjs';
+import { delayedLink, facing, gameSound, record, sampleFrames, sleep, turn } from './duo-lab.mjs';
 
 const output = resolve(process.env.CAPTURE ?? 'target/duo');
 const film = process.env.OVERSLOP_RECORD === '1';
@@ -42,6 +42,7 @@ async function player(slot) {
   const context = await browser.newContext({viewport:phone ? {width:393,height:852} : {width:1280,height:720},
     hasTouch:phone, isMobile:phone, reducedMotion:'reduce'});
   if (delay) await context.addInitScript(delayedLink,{delay,slot});
+  if (film && !slot) await context.addInitScript(gameSound);
   const p=await context.newPage();
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));

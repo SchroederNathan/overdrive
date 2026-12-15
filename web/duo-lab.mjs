@@ -5,6 +5,36 @@ import { resolve } from 'node:path';
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+// Capture only the host game's stereo worklet. Keeping the tap on the host
+// keeps it alive across the guest's page reload. No microphone is involved.
+export function gameSound() {
+  const connect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function(target, ...args) {
+    const result = connect.call(this,target,...args);
+    if (this instanceof AudioWorkletNode && target === this.context.destination) {
+      AudioNode.prototype.connect = connect;
+      const dest = this.context.createMediaStreamDestination();
+      connect.call(this, dest);
+      const recorder = new MediaRecorder(dest.stream, {mimeType:'audio/webm;codecs=opus',audioBitsPerSecond:192000});
+      const parts = [], changes = [];
+      const note = () => changes.push([Date.now()/1000,this.context.state,this.context.currentTime]);
+      recorder.ondataavailable = event => parts.push(event.data);
+      this.context.addEventListener('statechange',note);
+      note();
+      recorder.start();
+      window.finishSound = () => new Promise(done => {
+        recorder.onstop = () => {
+          const reader = new FileReader();
+          reader.onload = () => done({ changes, data:reader.result.split(',')[1] });
+          reader.readAsDataURL(new Blob(parts));
+        };
+        recorder.stop();
+      });
+    }
+    return result;
+  };
+}
+
 // Delay both directions of the application's own ordered connection.
 // Keep the actual browser, native WebSocket, game code and host clock running.
 export function delayedLink({ slot, delay }) {
@@ -73,6 +103,11 @@ export async function record(page, output, slot) {
     await client.send('Page.stopScreencast');
     await client.detach();
     writeFileSync(resolve(dir, 'times.json'), JSON.stringify(timestamps));
+    if (slot===0) {
+      const {changes, data} = await page.evaluate(()=>window.finishSound());
+      writeFileSync(resolve(dir,'audio.webm'), Buffer.from(data,'base64'));
+      writeFileSync(resolve(dir,'audio.json'), JSON.stringify(changes));
+    }
     assert.ok(timestamps.length > 60, 'capture stalled. fix: check Chromium and the GPU');
   };
 }
