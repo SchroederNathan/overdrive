@@ -1,0 +1,128 @@
+// Browser-only test helpers. Never bundled in the shipped game.
+import { strict as assert } from 'node:assert';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+// Delay both directions of the application's own ordered connection.
+// Keep the actual browser, native WebSocket, game code and host clock running.
+export function delayedLink({ slot, delay }) {
+  const pending = new Map();
+  const samples = window.duoLatency = [];
+  const stream = () => {
+    const queue = [];
+    let count = slot;
+    function pump() {
+      const now = performance.now();
+      while (queue[0]?.at <= now) queue.shift().run();
+      if (queue.length) setTimeout(pump, Math.max(1, queue[0].at - now));
+    }
+    return run => {
+      const jitter = (++count * 17) % 31;
+      queue.push({run, at: performance.now() + delay + jitter});
+      if (queue.length === 1) pump();
+    };
+  };
+  window.WebSocket = class extends WebSocket {
+    #down = stream();
+    #up = stream();
+    set onmessage(handler) {
+      super.onmessage = event => this.#down(() => {
+        if (event.data instanceof ArrayBuffer) {
+          const bytes = new DataView(event.data);
+          if (bytes.getUint8(0) === 1) pending.clear();
+          if (bytes.getUint8(0) === 2) {
+            const ack = bytes.getUint32(9 + slot * 18, true);
+            const now = performance.now();
+            for (const [seq, at] of pending) {
+              if (seq > ack) break;
+              pending.delete(seq);
+              samples.push(now - at);
+            }
+          }
+        }
+        handler(event);
+      });
+    }
+    set onclose(handler) {
+      super.onclose = event => this.#down(() => handler(event));
+    }
+    send(value) {
+      if (value[0] === 3) pending.set(new DataView(value.buffer, value.byteOffset).getUint32(5,true), performance.now());
+      this.#up(() => { if (this.readyState === 1) super.send(value); });
+    }
+  };
+}
+
+// Start only when both seats are occupied and the invite has been removed.
+// Capture the compositor's real timestamps for synchronizing both movies.
+export async function record(page, output, slot) {
+  assert.equal(await page.locator('#inviteLink').inputValue(), '');
+  const dir = resolve(output, 'film', String(slot));
+  mkdirSync(dir, {recursive:true});
+  const client = await page.context().newCDPSession(page);
+  const timestamps = [];
+  client.on('Page.screencastFrame', ({data, sessionId, metadata}) => {
+    client.send('Page.screencastFrameAck', {sessionId}).catch(() => {});
+    writeFileSync(resolve(dir, timestamps.length + '.jpg'), Buffer.from(data, 'base64'));
+    timestamps.push(metadata.timestamp);
+  });
+  await client.send('Page.startScreencast', {format:'jpeg', quality:90, everyNthFrame:1});
+  return async () => {
+    await client.send('Page.stopScreencast');
+    await client.detach();
+    writeFileSync(resolve(dir, 'times.json'), JSON.stringify(timestamps));
+    assert.ok(timestamps.length > 60, 'capture stalled. fix: check Chromium and the GPU');
+  };
+}
+
+// Only for filming. Resolve the two locations in a tick-zero checkpoint,
+// then turn with normal arrow keys at the default sensitivity.
+export function facing(snapshot, slot) {
+  assert.equal(snapshot.readUInt32LE(6), 0);
+  assert.equal(snapshot.length, 6089, 'checkpoint changed. fix: update the opening pose offsets');
+  const point = at => [0,4,8].map(delta => snapshot.readFloatLE(at + delta));
+  const positions = [point(3507),point(4784)];
+  const [x,y,z] = positions[1-slot].map((n,i) => n-positions[slot][i]);
+  assert.ok(Math.hypot(x,y) > 1 && Math.hypot(x,y) < 3);
+  return [Math.atan2(x,y), Math.atan2(z-.5,Math.hypot(x,y))];
+}
+
+export async function turn(p, [yaw,pitch]) {
+  async function axis(angle,positive,negative) {
+    const key = angle > 0 ? positive : negative;
+    await p.keyboard.down(key);
+    await sleep(Math.abs(angle) * 1000 / (60 * .0234375));
+    await p.keyboard.up(key);
+  }
+  await Promise.all([axis(yaw,'ArrowRight','ArrowLeft'),axis(pitch,'ArrowUp','ArrowDown')]);
+}
+
+// Count actual canvas texture acquisitions in the game worker. The interval
+// measures client frame production and excludes startup and the lobby.
+export async function sampleFrames(page) {
+  const worker = page.workers().find(w => w.url().includes('worker.mjs'));
+  assert.ok(worker, 'missing renderer. fix: check worker startup');
+  await worker.evaluate(() => {
+    const get = GPUCanvasContext.prototype.getCurrentTexture;
+    const times = [];
+    GPUCanvasContext.prototype.getCurrentTexture = function() {
+      const texture = get.call(this);
+      times.push(performance.now());
+      return texture;
+    };
+    self.endSample = () => {
+      GPUCanvasContext.prototype.getCurrentTexture = get;
+      return times;
+    };
+  });
+  return async () => {
+    const times = await worker.evaluate(() => self.endSample());
+    const gaps = times.slice(1).map((t,i) => t-times[i]).sort((a,b) => a-b);
+    assert.ok(gaps.length > 30, 'renderer stopped. fix: check the WebGPU log');
+    const duration = (times.at(-1)-times[0])/1000;
+    return { frames:times.length, seconds:+duration.toFixed(3), fps:+(gaps.length/duration).toFixed(2),
+      p95GapMS:+gaps[Math.floor(.95*(gaps.length-1))].toFixed(2) };
+  };
+}

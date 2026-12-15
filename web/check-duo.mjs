@@ -6,8 +6,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
+import { delayedLink, facing, record, sampleFrames, sleep, turn } from './duo-lab.mjs';
 
 const output = resolve(process.env.CAPTURE ?? 'target/duo');
+const film = process.env.OVERSLOP_RECORD === '1';
+const touch = process.env.OVERSLOP_TOUCH === '1';
+const delay = Number(process.env.OVERSLOP_DELAY ?? 0);
+const sample = Number(process.env.OVERSLOP_SAMPLE ?? 0);
+assert.ok(!film || (!touch && !delay && !sample), 'fix: record a separate direct run');
+assert.ok(delay >= 0 && delay <= 200 && sample >= 0 && sample <= 60000);
 mkdirSync(output, {recursive:true});
 const { executable, unavailable } = chromium({needs:['gpu']});
 assert(!unavailable, String(unavailable) + '. fix: set CHROME to a current Chromium binary');
@@ -18,19 +25,32 @@ const server = spawn(process.env.OVERSLOP_SERVER ?? 'server/target/release/overs
 });
 const errors=[], players=[], browsers=[];
 let url;
-const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
+const angles = [];
+const marks = [];
+const mark = label => marks.push([Date.now()/1000, label]);
+function quantiles(values) {
+  values.sort((a,b)=>a-b);
+  const q = p => Math.round(values[Math.floor(p*(values.length-1))]*100)/100;
+  return {acks:values.length,medianMS:q(.5),p95MS:q(.95)};
+}
 const capture = (page,name) => page.screenshot({path:resolve(output, name+'.png'), mask:[page.locator('#inviteLink:visible')],maskColor:'#0b1521'});
 async function player(slot) {
   const browser=await playwright.chromium.launch({executablePath:executable,chromiumSandbox:!chromiumSandboxArgs().length,
     args:['--enable-unsafe-webgpu','--autoplay-policy=no-user-gesture-required','--disable-backgrounding-occluded-windows']});
   browsers.push(browser);
-  const context = await browser.newContext({viewport:{width:1280,height:720},reducedMotion:'reduce'});
+  const phone = touch && slot === 1;
+  const context = await browser.newContext({viewport:phone ? {width:393,height:852} : {width:1280,height:720},
+    hasTouch:phone, isMobile:phone, reducedMotion:'reduce'});
+  if (delay) await context.addInitScript(delayedLink,{delay,slot});
   const p=await context.newPage();
   p.setDefaultTimeout(15000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
-  const stats={slot,snapshots:0,commands:0,frames:0,resyncs:0,acks:[],pending:new Map(),ticks:[],rx:0,tx:0};
+  const stats={slot,snapshots:0,commands:0,frames:0,resyncs:0,acks:[],pending:new Map(),
+    checkpoints:[],gaps:0,recovered:0,rx:0,tx:0};
+  let tick=0;
   p.on('websocket',ws=>{
+    let fresh=true;
     ws.on('framesent',({payload:b})=>{
       if(typeof b==='string') return;
       stats.tx+=b.length;
@@ -43,10 +63,22 @@ async function player(slot) {
     ws.on('framereceived',({payload:b})=>{
       if(typeof b==='string') return;
       stats.rx+=b.length;
-      if(b[0]===1){ stats.snapshots++; stats.pending.clear(); assert.equal(b[5],slot); }
+      if(b[0]===1){
+        if(film && !stats.snapshots) angles[slot]=facing(b,slot);
+        const checkpoint=b.readUInt32LE(6);
+        // A reload can close the old socket just before the host freezes.
+        // Record those ticks separately, and require identical checkpoints.
+        if(fresh && stats.snapshots && checkpoint>=tick) stats.recovered+=checkpoint-tick;
+        else if(checkpoint!==tick) stats.gaps++;
+        fresh=false;
+        tick=checkpoint;
+        stats.checkpoints.push([b.readUInt32LE(1),tick,b.subarray(10,18).toString('hex')]);
+        stats.snapshots++; stats.pending.clear(); assert.equal(b[5],slot);
+      }
       if(b[0]===2){
         stats.frames++;
-        stats.ticks.push(b.readUInt32LE(5));
+        if(b.readUInt32LE(5)!==tick+1) stats.gaps++;
+        tick=b.readUInt32LE(5);
         const ack=b.readUInt32LE(9+slot*18), now=performance.now();
         for (const [seq,at] of stats.pending) if(seq<=ack) {stats.acks.push(now-at);stats.pending.delete(seq);}
       }
@@ -63,6 +95,11 @@ async function load(p,link) {
 const lobbyReady = p=>p.waitForFunction(()=>document.querySelector('#ready:not(:disabled):not([hidden])') && document.querySelector('#inviteRow').hidden);
 const inGame = p=>p.waitForFunction(()=>document.querySelector('#menu').hidden && document.querySelector('#standby').hidden);
 async function start(p) {
+  if (touch && p===players[1].p) {
+    await p.locator('#ready').tap();
+    await p.locator('#touch').waitFor({state:'visible'});
+    return;
+  }
   await p.locator('#ready').click();
   await p.waitForFunction(()=>document.pointerLockElement!==null);
 }
@@ -80,43 +117,92 @@ try {
   await capture(a,'invite');
   await load(b,invite);
   assert.equal(new URL(b.url()).hash,'');
-  await b.locator('#ready').click();
+  if (touch) {
+    await capture(b,'portrait');
+    await b.locator('#ready').tap();
+  } else await b.locator('#ready').click();
   await Promise.all([lobbyReady(a),lobbyReady(b)]);
   await capture(a,'together');
+  if (touch) {
+    await b.setViewportSize({width:844,height:390});
+    await capture(b,'landscape');
+  }
+  const stop = film ? await Promise.all([record(a,output,0),record(b,output,1)]) : [];
+  if(film) { mark('PRIVATE LOBBY'); await sleep(1550); }
   await Promise.all([start(a),start(b)]);
   await Promise.all([inGame(a),inGame(b)]);
-  await Promise.all([a.keyboard.down('ArrowRight'),b.keyboard.down('ArrowLeft')]);
-  await sleep(1000);
-  await Promise.all([a.keyboard.up('ArrowRight'),b.keyboard.up('ArrowLeft')]);
+  if (film) {
+    mark('MEET IN THE BASIN');
+    await Promise.all([turn(a,angles[0]),turn(b,angles[1])]);
+    await sleep(1000);
+  } else if (touch) {
+    await b.locator('#survey').tap();
+    await b.waitForFunction(()=>document.querySelector('#survey').textContent==='Close');
+    await capture(b,'touch-map');
+    await b.locator('#survey').tap();
+    await b.locator('[data-key=Space]').tap();
+    await sleep(500);
+  } else {
+    await Promise.all([a.keyboard.down('ArrowRight'),b.keyboard.down('ArrowLeft')]);
+    await sleep(1000);
+    await Promise.all([a.keyboard.up('ArrowRight'),b.keyboard.up('ArrowLeft')]);
+  }
   await Promise.all([capture(a,'sol'),capture(b,'tide')]);
+  if (sample) {
+    const end = await Promise.all([sampleFrames(a),sampleFrames(b)]);
+    await Promise.all([a.keyboard.down('j'),b.keyboard.down('j')]);
+    await sleep(sample);
+    await Promise.all([a.keyboard.up('j'),b.keyboard.up('j')]);
+    [sa.renderer,sb.renderer] = await Promise.all(end.map(done => done()));
+  }
+  if (film) {
+    await b.keyboard.press('Space');
+    await sleep(950);
+    await a.keyboard.press('t');
+    await sleep(1000);
+    mark('SOL OPENS BUILD   /   TIDE KEEPS MOVING');
+  }
   await a.keyboard.press('b');
-  await b.keyboard.down('w');
+  const move = film ? 's' : 'w';
+  await b.keyboard.down(move);
   await sleep(800);
-  await b.keyboard.up('w');
+  await b.keyboard.up(move);
   await capture(a,'build');
+  if (film) { await a.keyboard.press('1'); await sleep(750); }
   await a.keyboard.press('b');
+  if (film) { await sleep(1000); mark('PAUSE   /   BOTH CLOCKS HELD'); }
   await a.keyboard.press('p');
   await a.locator('#lobby').waitFor({state:'visible'});
   await b.locator('#standby').waitFor({state:'visible'});
   console.log('Both pages paused after',sa.frames,sb.frames,'host frames.');
+  if (delay) for (const {p,stats} of players) {
+    stats.delayed = {oneWayMS:[delay,delay+30], ...quantiles(await p.evaluate(()=>window.duoLatency))};
+    assert.ok(stats.delayed.acks > 30 && stats.delayed.medianMS >= delay*2, 'delay was not applied');
+  }
+  if(film) { await sleep(1600); mark('RESUME TOGETHER'); }
   await start(a);
   await Promise.all([inGame(a),inGame(b)]);
-  await sleep(700);
+  await sleep(film?1450:700);
+  if(film) mark('TIDE RELOADS   /   SOL WAITS');
   await b.reload();
   await b.waitForFunction(()=>!document.querySelector('#play').disabled);
   await lobbyReady(b);
+  if(film) { await sleep(900); mark('TIDE REJOINS THE SAME RUN'); }
   await start(b);
   await Promise.all([inGame(a),inGame(b)]);
   await sleep(2300);
   await Promise.all([capture(a,'resumed-sol'),capture(b,'resumed-tide')]);
-  const report=[sa,sb].map(({pending,ticks,acks,...row})=>{
-    acks.sort((a,b)=>a-b);
-    const quantile=q=>Math.round(acks[Math.floor(q*(acks.length-1))]*100)/100;
-    return {...row,acks:acks.length,medianMS:quantile(.5),p95MS:quantile(.95),gaps:ticks.slice(1).filter((t,i)=>t!==ticks[i]+1).length};
-  });
+  if(film) {
+    await Promise.all(stop.map(f=>f()));
+    mark('END');
+    writeFileSync(resolve(output,'film','marks.json'),JSON.stringify(marks));
+  }
+  const report=[sa,sb].map(({pending,acks,...row})=>({...row, ...quantiles(acks)}));
   console.log(JSON.stringify(report));
   writeFileSync(resolve(output,'clients.json'),JSON.stringify(report,null,2)+'\n');
   assert.equal(sa.resyncs+sb.resyncs,0);
+  assert.deepEqual(sa.checkpoints,sb.checkpoints,'both seats must resume on the same tick and digest');
+  assert.equal(sa.recovered,0,'the host stayed connected through the page reload');
   for(const r of report) {
     assert.ok(r.frames>120 && r.commands>80 && r.acks>80,'no steady exchange. fix: inspect command delivery');
     assert.equal(r.snapshots,3,'expected the initial checkpoint, a resume and a reconnect');
