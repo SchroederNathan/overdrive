@@ -225,3 +225,112 @@ fn a_bad_digest_hides_unverified_state_until_the_next_checkpoint() {
     sim.step(1);
     assert_eq!(sim.world().resource::<Online>().confirmed(), Some(&duo));
 }
+
+// Simulate a reliable stream with different delays in each direction. An
+// earlier message blocked in transit also holds back everything behind it.
+#[derive(Default)]
+struct Link(std::collections::VecDeque<(u32, Vec<u8>)>);
+impl Link {
+    fn send(&mut self, at: u32, data: Vec<u8>) {
+        self.0.push_back((at, data));
+    }
+    fn take(&mut self, now: u32) -> Option<Vec<u8>> {
+        self.0
+            .pop_front_if(|(at, _)| *at <= now)
+            .map(|(_, data)| data)
+    }
+}
+
+#[test]
+fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
+    let mut peers = [game(), game()];
+    let mut up: [Link; 2] = Default::default();
+    let mut down: [Link; 2] = Default::default();
+    let mut room = Room::default();
+    let mut run = Duo::new(97, 2);
+    let mut digests = vec![online::digest(&run)];
+    let mut holds = [0; 2];
+    let mut max_gap = [0; 2];
+    let mut confirmed = [0; 2];
+    for (slot, (sim, _)) in peers.iter_mut().enumerate() {
+        sim.send("duo", online::snapshot(1, slot as u8, 0, &run))
+            .unwrap();
+    }
+    const END: u32 = 1800;
+    for now in 0..=END {
+        for (slot, (sim, delivery)) in peers.iter_mut().enumerate() {
+            while let Some(bytes) = down[slot].take(if now == END { u32::MAX } else { now }) {
+                sim.send("duo", bytes).unwrap();
+            }
+            if now % 111 == 0 {
+                tap(sim, "jump");
+            }
+            if now % 10 == 2 {
+                tap(sim, "fire");
+            }
+            if now % 180 == 4 || now % 180 == 15 {
+                tap(sim, if slot == 0 { "build" } else { "map" });
+            }
+            sim.input(InputEvent {
+                at: sim.tick(),
+                player: Player(0),
+                kind: InputKind::Axis(
+                    "move".into(),
+                    [
+                        if (now / 60 + slot as u32) % 2 == 0 {
+                            0.64
+                        } else {
+                            -0.64
+                        },
+                        0.23,
+                    ],
+                ),
+            })
+            .unwrap();
+            sim.step(1);
+            let packets = sent(sim, delivery);
+            if packets.is_empty() {
+                holds[slot] += 1;
+            }
+            for msg in packets {
+                assert_eq!(msg[0], online::INPUT, "unnecessary resync at {now}");
+                let delay = if slot == 0 {
+                    2 + (now * 7) % 3
+                } else {
+                    5 + (now * 3) % 4
+                };
+                up[slot].send(
+                    now + delay + if now == 300 && slot == 0 { 45 } else { 0 },
+                    msg,
+                );
+            }
+            let state = sim.world().resource::<Online>();
+            let tick = state.tick().unwrap();
+            assert!(tick >= confirmed[slot] && tick <= now);
+            assert_eq!(
+                online::digest(state.confirmed().unwrap()),
+                digests[tick as usize],
+                "client {slot} at {now}"
+            );
+            max_gap[slot] = max_gap[slot].max(now - tick);
+            confirmed[slot] = tick;
+        }
+        if now == END {
+            break;
+        }
+        for (i, link) in up.iter_mut().enumerate() {
+            while let Some(input) = link.take(now) {
+                room.receive(Player(i as u8), &input[5..], ACTIONS).unwrap();
+            }
+        }
+        let f = room.step().unwrap();
+        run.step(f.players.map(|s| s.controls));
+        digests.push(online::digest(&run));
+        let packet = online::frame(1, &f, &run);
+        down[0].send(now + 2 + now % 4, packet.clone());
+        down[1].send(now + 6 + now % 3 + if now == 905 { 51 } else { 0 }, packet);
+    }
+    assert_eq!(confirmed, [END; 2]);
+    assert!(holds.iter().all(|&n| n > 0) && max_gap[1] > 50);
+    eprintln!("confirmed={confirmed:?}, bounded holds={holds:?}, max confirmation delay in ticks={max_gap:?}");
+}
