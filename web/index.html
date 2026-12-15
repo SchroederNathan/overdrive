@@ -955,7 +955,9 @@ $('#leave').onclick = () => {
   pendingInvite = null;
   if (party.active) party.leave();
   $('#inviteLink').value = '';
-  if (inRun) return location.reload();
+  // Ready can enter pointer capture before the other player is ready.
+  // Discard that pending run too, restoring both play buttons on the title.
+  if (started) return location.reload();
   showLobby(false);
   play.focus({preventScroll:true});
 };

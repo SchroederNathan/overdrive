@@ -288,13 +288,21 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
     clock.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut ping = interval(Duration::from_secs(5));
     ping.set_missed_tick_behavior(MissedTickBehavior::Skip);
+    ping.reset();
     let reason = loop {
         let live = room.live();
         let expires = room.deadline.unwrap_or_else(Instant::now);
         tokio::select! {
             _=clock.tick(), if live=>if !room.step(){break "finished";},
             _=tokio::time::sleep_until(expires), if !live=>break "expired",
-            _=ping.tick()=>room.broadcast(Message::Ping(Default::default())),
+            _=ping.tick()=>{
+                room.broadcast(Message::Ping(Default::default()));
+                // JavaScript cannot see protocol pings. During play, frames
+                // already prove that the downstream connection is alive.
+                if !live {
+                    room.broadcast(text(json!({"type":"heartbeat"})));
+                }
+            }
             event=events.recv()=>match event {
                 Some(Event::Attach{id,entry,out})=>room.attach(entry,id,out),
                 Some(Event::Gone{id})=>room.detach(id),

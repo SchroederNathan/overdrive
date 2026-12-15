@@ -13,7 +13,7 @@ test('a direct invite is removed from the address bar and outranks an old ticket
 });
 
 function rig() {
-  const history = [], sockets = [];
+  const history = [], sockets = [], timers = [];
   const party = new Party({
     open: () => {
       const sent = [];
@@ -26,6 +26,7 @@ function rig() {
     save: key => history.push(['save',key]),
     update: state => history.push(['state',state.status]),
     later: fn => history.push(['retry',fn]),
+    timeout: fn => timers.push(fn),
   });
   party.connect({type:'create'});
   const seat = s => {
@@ -33,8 +34,13 @@ function rig() {
     s.onmessage({data:JSON.stringify({type:'seat',slot:0,ticket:key,invite:'i'.repeat(32)})});
   };
   seat(sockets[0]);
-  return {party,history,sockets,seat};
+  return {party,history,sockets,seat,timers};
 }
+const binary = (prefix, size=64) => {
+  const bytes = new Uint8Array(size);
+  bytes.set(prefix);
+  return bytes.buffer;
+};
 test('the simulation stays held until the first checkpoint and pauses when the friend leaves', () => {
   const { party, history, sockets:[s] } = rig();
   party.ready();
@@ -42,16 +48,59 @@ test('the simulation stays held until the first checkpoint and pauses when the f
   const room = playing => s.onmessage({data:JSON.stringify({type:'room',playing,ready:[true,playing],connected:[true,true]})});
   room(true);
   assert.ok(!history.some(([t,v])=>t==='clock' && v));
-  const packet = Uint8Array.from([1,2,0,0,0,0]);
-  s.onmessage({data:packet.buffer});
+  s.onmessage({data:binary([1,2])});
   assert.deepEqual(history.filter(([t])=>t==='clock'||t==='bytes').slice(-2),[['bytes',1],['clock',true]]);
   const before = s.sent.length;
-  party.command('command',[3,1,0,0,0]);
+  party.command('command',new Uint8Array(binary([3,1],23)));
   assert.equal(s.sent.length,before);
-  party.command('command',[3,2,0,0,0]);
+  party.command('command',new Uint8Array(binary([3,2],23)));
   assert.equal(s.sent.length,before+1);
   room(false);
   assert.equal(history.filter(([t])=>t==='clock').at(-1)[1],false);
+});
+
+test('a malformed room or checkpoint cannot start the playback clock', () => {
+  for (const data of ['null','{"type":"room"}',binary([1,1],6),binary([1,0]),
+    binary([1,1,0,0,0,1]),binary([1,1],32769)]) {
+    const {party,history,sockets:[s]}=rig();
+    party.ready();
+    s.onmessage({data});
+    assert.equal(party.live,false);
+    assert.ok(!history.some(([k])=>k==='bytes'));
+    assert.ok(!party.admitted);
+  }
+});
+
+test('a dead connection freezes both clocks even without a socket close event', () => {
+  const {party,sockets:[s],timers,history} = rig();
+  party.ready();
+  s.onmessage({data:binary([1,2])});
+  assert.ok(party.live);
+  for (let n=0;n<4 && timers.length;n++) timers.shift()();
+  assert.ok(!party.live);
+  assert.equal(history.filter(([k])=>k==='retry').length,1);
+  assert.equal(party.state.status,'reconnecting');
+});
+
+test('waiting heartbeats keep the lobby, and stale checkpoints cannot unpause it', () => {
+  const {party,sockets:[s],timers,history}=rig();
+  party.ready();
+  s.onmessage({data:binary([1,2])});
+  party.pause();
+  for (let i=0;i<8;i++) {
+    s.onmessage({data:'{"type":"heartbeat"}'});
+    timers.shift()?.();
+  }
+  assert.ok(party.admitted);
+  party.ready();
+  s.onmessage({data:binary([1,2])});
+  assert.ok(!party.live);
+  s.onmessage({data:binary([1,3])});
+  assert.ok(party.live);
+  s.onmessage({data:binary([2,3],45)});
+  s.onmessage({data:binary([2,3],44)});
+  assert.equal(history.filter(([k])=>k==='bytes').length,3);
+  assert.ok(!party.live);
 });
 test('reconnect uses the private ticket, stale socket events do nothing, and leaving cancels retries', () => {
   const {party,history,sockets,seat}=rig();

@@ -76,6 +76,18 @@ impl Device {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_waiting_browser_can_tell_a_quiet_lobby_from_a_dead_connection() {
+    let hub = hub();
+    let mut a = Device::enter(&hub, Hello::Create, 32).await;
+    a.event("room").await;
+    for _ in 0..2 {
+        tokio::time::timeout(Duration::from_secs(6), a.event("heartbeat"))
+            .await
+            .expect("a paused browser cannot see WebSocket pings");
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_unused_room_and_its_routes_expire_even_after_host_reconnect() {
     let hub = hub();
     let a = Device::enter(&hub, Hello::Create, 100).await;
