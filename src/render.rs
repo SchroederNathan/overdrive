@@ -23,7 +23,7 @@ pub(crate) const KIT_LAYOUT: [VertexFormat; 4] = [
 ];
 
 /// Paint is two-sided. The expanded outline only needs the original backs.
-/// Exact3 currently exposes back culling, so reverse the shared indices once
+/// The outline pass culls back faces, so reverse the shared indices once
 /// after computing normals. Preserve the first corner for flat attributes.
 pub(crate) fn ink_geometry(
     r: &mut Registrar<'_>,

@@ -1,4 +1,4 @@
-"""Bake local meshes and affine palettes for the custom Exact3 producer."""
+"""Bake local meshes and affine palettes for the custom Exact producer."""
 
 import struct
 import sys

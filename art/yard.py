@@ -1,4 +1,4 @@
-"""Range 07. A vertex-coloured, untextured environment for the Exact3 scene."""
+"""Range 07. A vertex-coloured, untextured environment for the Exact scene."""
 
 import math
 import random

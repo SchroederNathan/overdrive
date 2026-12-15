@@ -2,7 +2,7 @@
 
 **[Play OVERSLOP](https://overslop.nathanschroeder.dev)** · **[Watch Voltage](https://overslop.nathanschroeder.dev/voltage/)** · [Daybreak](https://overslop.nathanschroeder.dev/daybreak/) · [Aftershock](https://overslop.nathanschroeder.dev/trailer/) · [iOS and Android](mobile/README.md) · [Making of Voltage](video/voltage/README.md)
 
-The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact3](https://github.com/expo/exact3).
+The Hollow King has opened the floodgates. His machines follow you anywhere in the basin. Pick a route through the falls, fight across the quarry rooftops, and use the King's own machinery to swing past his guard. OVERSLOP is an open-world first-person roguelike built in Rust with [Expo Exact](https://github.com/expo/exact).
 
 [![OVERSLOP — Voltage, a 30-second fight through the basin and the Hollow Court](docs/voltage.jpg)](https://overslop.nathanschroeder.dev/voltage/)
 
@@ -165,7 +165,7 @@ On touchscreens, drag on the left to move and on the right to look. Push farther
 On the web, choose **Settings** on the title screen or press **Esc** or **P** during play. Select **Apply** and resume. The browser remembers the settings on this device when local storage is available.
 
 - Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance.
-- **Adaptive 60 FPS** adjusts the 3D resolution when fights slow down. The HUD and menus stay at full display density. The graphics readout shows the current 3D dimensions. During a run, the **Resolution limit** slider sets the highest quality the game can return to. Turn off adaptive mode to use a fixed **Resolution scale**. Existing custom scales stay fixed until you opt in.
+- **Adaptive 60 FPS** adjusts the 3D resolution based on the frames the browser worker submits during play. Pausing or opening Build or the map stops measurement. The HUD and menus stay at full display density. The graphics readout shows the current 3D dimensions. During a run, the **Resolution limit** slider sets the highest quality the game can return to. Turn off adaptive mode to use a fixed **Resolution scale**. Existing custom scales stay fixed until you opt in.
 - The web slider runs from 60% to 150%. At 100%, the display budget is 2560 × 1440 pixels on desktop or 1920 × 1080 on touch devices, following the canvas aspect ratio and screen density up to 3×. At 150%, a 16:9 desktop can render at up to 3840 × 2160. The world uses 4× MSAA before scaling. An automatic reduction keeps at least 45% of each dimension and aims to keep at least 960 × 540 pixels unless you choose a lower limit.
 - You can toggle contact shadows, reduce camera motion, adjust look sensitivity and invert vertical look. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
 - **Master volume** controls everything from wind and music to impacts and boss cues. **Mute all sound** keeps your chosen master and music levels for when you unmute. **Music volume** changes just the score.
@@ -173,23 +173,25 @@ On the web, choose **Settings** on the title screen or press **Esc** or **P** du
 
 ## Run locally
 
-Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`.
+Install [Git](https://git-scm.com/), [rustup](https://rustup.rs/) and [Bun](https://bun.com/) 1.4.5 or newer. Rustup reads [rust-toolchain.toml](rust-toolchain.toml) to install Rust 1.100.1 and the WebAssembly target. Linux builds also need the ALSA development headers and `pkg-config`. On macOS, install Xcode and run `xcodebuild -downloadComponent MetalToolchain` if `xcrun metal -v` cannot find the Metal compiler.
 
-Clone the game and fetch the pinned [Exact3 integration revision](https://github.com/SchroederNathan/exact3/commit/8decf75959134e2bd57e6c8626d5c07812b9c980) into a sibling directory. The public fork combines compact GPU frame storage, [independent world and HUD resolution](https://github.com/expo/exact3/pull/1320) and volume control for audio already in the queue. Use the full commit ID from [Cargo.toml](Cargo.toml).
+OVERSLOP uses the game engine from [expo/exact](https://github.com/expo/exact). Fetch the revision in [Cargo.toml](Cargo.toml) into a dedicated sibling directory. If you already have the game, start at `git init` from the game directory.
 
 ```sh
 git clone https://github.com/SchroederNathan/overslop.git
 cd overslop
-git init ../exact3
-git -C ../exact3 remote add origin https://github.com/SchroederNathan/exact3.git
+git init ../overslop-engine
+git -C ../overslop-engine remote add origin https://github.com/expo/exact.git
 pin=$(sed -n 's/^engine = "\([0-9a-f]*\)"$/\1/p' Cargo.toml)
-git -C ../exact3 fetch --depth=1 --no-tags origin "$pin"
-git -C ../exact3 checkout --detach "$pin"
-(cd ../exact3 && bun install --frozen-lockfile)
-./game engine --at ../exact3
+git -C ../overslop-engine fetch --depth=1 --no-tags origin "$pin"
+git -C ../overslop-engine checkout --detach "$pin"
+(cd ../overslop-engine && bun install --frozen-lockfile)
+./game engine --at ../overslop-engine
 ```
 
-The last command creates the local `engine` link. Keep that checkout clean. The repository includes the baked assets and audio.
+The last command points the local `engine` link at the checkout after checking the revision. Keep that checkout clean. The game repository includes the baked assets and audio.
+
+When a later pull changes the pin, repeat the commands from `pin=…` onward. Run `./game test` to verify the checkout. The game tools keep compiled files separate for each engine revision.
 
 ### iPhone, iPad and Android
 
@@ -198,7 +200,7 @@ See the [mobile build and control guide](mobile/README.md) for the Xcode project
 ### Desktop
 
 ```sh
-cargo run --release --locked
+cargo run --release --locked --target-dir "target/$(git -C engine rev-parse HEAD)"
 ```
 
 ### Web
@@ -210,7 +212,17 @@ project="$PWD"
 (cd engine && bun game/web/build.mjs --game "$project" --development --serve)
 ```
 
-Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context such as loopback or HTTPS. Omit `--serve` to build the unbundled development page. For deployment, use `./game ship`. It checks both Rust toolchains, the pinned optimizer and the [asset size records](page-records.json), then writes the optimized page to `web/dist`. [Check WebGPU startup](#check-the-webgpu-renderer) before publishing. Publish the files listed in the generated byte report plus `names.json` and `refusals.json` with `index.html` at the site root. Desktop and web both use 4× MSAA. The GPU startup check verifies that the release renderer allocates multisampled color and depth attachments.
+Open [127.0.0.1:8000](http://127.0.0.1:8000). WebGPU requires a secure context such as loopback or HTTPS. Omit `--serve` to build the unbundled development page. Web builds need at least 15 GiB free.
+
+For a release, install the pinned nightly compiler and optimizer once, then run the shipping checks.
+
+```sh
+rustup toolchain install nightly-2026-08-21 --profile minimal --component rust-src --component llvm-tools
+(cd engine && bun game/scripts/optimizer.mjs --install)
+./game ship
+```
+
+This tests the game and verifies replay hashes, checks both compiler builds against the [asset size records](page-records.json) and writes the optimized page to `web/dist`. With Chromium and a supported GPU, use `./game ship --webgpu hardware` to render both releases. [Check WebGPU startup](#check-the-webgpu-renderer) before publishing. Publish the files listed in the generated byte report plus `names.json` and `refusals.json` with `index.html` at the site root. Desktop and web both use 4× MSAA. The GPU startup check verifies that the release renderer allocates multisampled color and depth attachments.
 
 To keep Voltage at `/voltage/`, Daybreak at `/daybreak/` and Aftershock at `/trailer/`, include [all three players and their shared seek handler](video/voltage/README.md#publish-all-three-films) in the same deployment. The game page loads no video.
 
@@ -231,7 +243,7 @@ Separate scenarios cover the eight entries, traversal, shop pauses, rejected pur
 For the page lifecycle check, build the unbundled development page first. The input and replay checks also work with the optimized release. Generate fresh input recordings from the same checkout, then run the web checks.
 
 ```sh
-OVERSLOP_RECORD=1 cargo test --locked --test pilot -- --nocapture
+OVERSLOP_RECORD=1 ./game test
 bun web/check-inputs.mjs
 bun web/check-shell.mjs
 node --test web/quality.test.mjs

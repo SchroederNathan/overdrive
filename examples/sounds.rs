@@ -1,4 +1,4 @@
-//! Exact3's page builder uses these names to report audio errors.
+//! Exact's page builder uses these names to report audio errors.
 fn main() {
     let bank = rogue_shooter_exact::audio::sounds();
     let buses = bank.buses().map(|(id, name)| (id.0, name));
