@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+use axum::serve::ListenerExt;
 use overslop_server::{app, Config};
 use std::{env, net::SocketAddr, path::PathBuf};
 use tokio::net::TcpListener;
@@ -28,9 +29,16 @@ async fn main() -> Result<(), String> {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web/dist"));
     let routes = app(config, Some(dist))?;
+    // Build shared terrain and collision tables before the first room starts.
+    game::coop::Duo::new(1, 0).step(Default::default());
     println!("OVERSLOP at {origin} (listening on {bound}, up to {capacity} rooms)");
     axum::serve(
-        listener,
+        // Send each small update without waiting for a previous TCP acknowledgment.
+        listener.tap_io(|tcp| {
+            if let Err(e) = tcp.set_nodelay(true) {
+                eprintln!("cannot enable TCP_NODELAY ({e}); fix: check the host TCP configuration");
+            }
+        }),
         routes.into_make_service_with_connect_info::<SocketAddr>(),
     )
     .with_graceful_shutdown(async {

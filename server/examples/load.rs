@@ -230,6 +230,11 @@ async fn main() -> Result<()> {
     {
         return Err(FIX.into());
     }
+    // Real clients initialize the terrain before they ready up. Without this
+    // step the first client tick blocks every pilot on the shared world data.
+    let init = Instant::now();
+    Duo::new(1, 0).step(Default::default());
+    let pilot_setup_ms = (ms(init.elapsed()) * 1000.).round() / 1000.;
     let mut tasks = JoinSet::new();
     for i in 0..rooms {
         tasks.spawn(play(cfg.clone(), i));
@@ -253,7 +258,7 @@ async fn main() -> Result<()> {
     let per_player = |bytes: usize| (bytes as f64 / (2. * seconds)).round() as u64;
     println!(
         "{}",
-        json!({"rooms":rooms,"players":2*rooms,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
+        json!({"pilot_setup_ms":pilot_setup_ms,"rooms":rooms,"players":2*rooms,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
         "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":2*ticks,
         "checkpoint_bytes":total.checkpoint,"downlink_bytes_per_player_s":per_player(total.payload),
         "uplink_bytes_per_player_s":per_player(total.commands),"peak_pending":total.max_lead,
