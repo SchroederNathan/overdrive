@@ -209,16 +209,30 @@ impl Hud<'_> {
             }
         }
         let mut names = super::buddy::Labels::default();
-        for friend in self.team.into_iter().flat_map(crate::Team::others) {
+        let mut labels = [None; exact_game_net::MAX_PLAYERS - 1];
+        names.avoid([px, py - 12.]);
+        for (row, friend) in self
+            .team
+            .into_iter()
+            .flat_map(crate::Team::others)
+            .enumerate()
+        {
             let p = friend.runner.body;
             let [x, y] = c.pin([p.x, p.y]);
-            let label = friend.name();
-            let tx = crate::render::limit(x, c.left + 55., c.left + c.side - 55.);
-            let ty = names.place([tx, y - 46.], 98., [c.top + 9., c.top + c.side - 32.]);
-            self.line([x, y], [tx, ty + 11.], 3., INK);
-            self.friend_pin(friend, [x, y], 24.);
+            names.avoid([x, y - 12.]);
+            labels[row] = Some((friend, [x, y]));
+        }
+        for (friend, [x, y]) in labels.iter_mut().flatten() {
+            let tx = crate::render::limit(*x, c.left + 55., c.left + c.side - 55.);
+            let ty = names.place([tx, *y - 46.], 98., [c.top + 9., c.top + c.side - 32.]);
+            self.line([*x, *y], [tx, ty + 11.], 3., INK);
+            self.friend_pin(friend, [*x, *y], 24.);
+            [*x, *y] = [tx, ty];
+        }
+        // All leaders go under the names, including when the squad is stacked.
+        for (friend, [tx, ty]) in labels.into_iter().flatten() {
             self.slab(tx - 47., ty, 94., 24., INK);
-            self.centered(tx, ty + 4., 16., friend.tint(), label);
+            self.centered(tx, ty + 4., 16., friend.tint(), friend.name());
         }
         self.mark(px, py, 31., INK, 1);
         self.mark(px, py, 28., CYAN, 4);

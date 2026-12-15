@@ -7,14 +7,21 @@ pub(super) const NAMES: [&str; exact_game_net::MAX_PLAYERS] = ["SOL", "TIDE", "G
 // Prefer labels above the pin. Stagger only when two names would overlap.
 #[derive(Default)]
 pub(super) struct Labels {
-    taken: [Option<[f32; 2]>; exact_game_net::MAX_PLAYERS - 1],
+    taken: [Option<[f32; 2]>; 2 * exact_game_net::MAX_PLAYERS - 1],
 }
 
 impl Labels {
+    pub(super) fn avoid(&mut self, point: [f32; 2]) {
+        if let Some(space) = self.taken.iter_mut().find(|v| v.is_none()) {
+            *space = Some(point);
+        }
+    }
+
     pub(super) fn place(&mut self, [x, y]: [f32; 2], width: f32, bounds: [f32; 2]) -> f32 {
         let y = crate::render::limit(y, bounds[0], bounds[1]);
-        for dy in [0., -32., 32., -64., 64., -96., 96., -128., 128.] {
-            let u = y + dy;
+        for i in 0..=24 {
+            let offset = ((i + 1) / 2) as f32 * if i % 2 == 0 { 32. } else { -32. };
+            let u = y + offset;
             if u >= bounds[0]
                 && u <= bounds[1]
                 && self
@@ -23,9 +30,7 @@ impl Labels {
                     .flatten()
                     .all(|[px, py]| (px - x).abs() >= width || (py - u).abs() >= 30.)
             {
-                if let Some(space) = self.taken.iter_mut().find(|v| v.is_none()) {
-                    *space = Some([x, u]);
-                }
+                self.avoid([x, u]);
                 return u;
             }
         }
@@ -176,6 +181,23 @@ impl Hud<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stack_of_names_never_covers_the_local_map_marker() {
+        for y in [25., 170., 379.] {
+            let mut labels = Labels::default();
+            let center = y - 12.;
+            for x in [32., 33., 34., 35.] {
+                labels.avoid([x, center]);
+            }
+            let placed: [f32; 3] =
+                std::array::from_fn(|i| labels.place([32., y - 46. + i as f32], 98., [15., 382.]));
+            for (i, top) in placed.iter().enumerate() {
+                assert!((top - center).abs() >= 30.);
+                assert!(placed[..i].iter().all(|other| (other - top).abs() >= 30.));
+            }
+        }
+    }
 
     #[test]
     fn names_stay_separate_for_three_stacked_teammates_at_either_boundary() {
