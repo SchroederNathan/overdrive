@@ -333,6 +333,12 @@ blender --background --factory-startup --python art/couriers/bake.py
 python3 art/couriers/portraits.py
 ```
 
+For a portable preview, [export the rigs](art/couriers/export.py) from the saved scene. The exporter writes `Sol.glb` and `Tide.glb` to `target/duo/results`. Each includes a one-second in-place sprint loop with two ground contacts. In the game, [the pose solver](src/render/courier.rs) responds to the actual terrain and the player's movement.
+
+```sh
+blender --background --factory-startup assets/Couriers.blend --python-exit-code 1 --python art/couriers/export.py
+```
+
 The [ink shader](src/ink.wgsl) separates sunlit faces from cool shadows, then layers on painted cracks, mineral seams, enamel wear and hatching. Solid objects use expanded silhouettes. Leaves, flags and turbine blades use their exposed edges so the ink follows the animation. The [sky](src/effects.wgsl) carries four moving cloud layers and a ringed eclipse above Titan Gate.
 
 The renderer [projects the static scenery](src/landscape/light.rs) from the sun and from overhead into one texture at startup. [Direct light](src/light.wgsl) samples it at the height of each surface, including moving characters. [Reservoir reflections](src/water.wgsl) follow rays through the overhead height and color data, so a cliff behind you can appear in the water. Moving actors are absent from that projection. The shader adds rippling gravel, foam, lily shadows and the player's wake. This works without hardware ray tracing.
