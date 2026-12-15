@@ -45,7 +45,7 @@ test('the simulation stays held until the first checkpoint and pauses when the f
   const { party, history, sockets:[s] } = rig();
   party.ready();
   assert.equal(s.sent.at(-1),'{"type":"ready"}');
-  const room = playing => s.onmessage({data:JSON.stringify({type:'room',playing,ready:[true,playing],connected:[true,true]})});
+  const room = playing => s.onmessage({data:JSON.stringify({type:'room',playing,locked:true,ready:[true,playing],connected:[true,true]})});
   room(true);
   assert.ok(!history.some(([t,v])=>t==='clock' && v));
   s.onmessage({data:binary([1,2])});
@@ -74,6 +74,7 @@ test('a malformed room or checkpoint cannot start the playback clock', () => {
 test('a dead connection freezes both clocks even without a socket close event', () => {
   const {party,sockets:[s],timers,history} = rig();
   party.ready();
+  roster(s,2,{locked:true,playing:true,ready:[true,true]});
   s.onmessage({data:binary([1,2])});
   assert.ok(party.live);
   for (let n=0;n<4 && timers.length;n++) timers.shift()();
@@ -85,6 +86,7 @@ test('a dead connection freezes both clocks even without a socket close event', 
 test('waiting heartbeats keep the lobby, and stale checkpoints cannot unpause it', () => {
   const {party,sockets:[s],timers,history}=rig();
   party.ready();
+  roster(s,2,{locked:true,playing:true,ready:[true,true]});
   s.onmessage({data:binary([1,2])});
   party.pause();
   for (let i=0;i<8;i++) {
@@ -93,12 +95,13 @@ test('waiting heartbeats keep the lobby, and stale checkpoints cannot unpause it
   }
   assert.ok(party.admitted);
   party.ready();
+  roster(s,2,{locked:true,playing:true,ready:[true,true]});
   s.onmessage({data:binary([1,2])});
   assert.ok(!party.live);
   s.onmessage({data:binary([1,3])});
   assert.ok(party.live);
-  s.onmessage({data:binary([2,3],45)});
-  s.onmessage({data:binary([2,3],44)});
+  s.onmessage({data:binary([2,3,0,0,0,1,0,0,0,2],49)});
+  s.onmessage({data:binary([2,3,0,0,0,2,0,0,0,2],48)});
   assert.equal(history.filter(([k])=>k==='bytes').length,3);
   assert.ok(!party.live);
 });
@@ -130,4 +133,61 @@ test('leaving clears local credentials immediately and waits for the room to clo
   await returned;
   for(const fn of timers) fn();
   assert.equal(history.filter(([k])=>k==='retry').length,0);
+});
+
+function roster(socket, n, fields={}) {
+  socket.onmessage({ data: JSON.stringify({ type:'room', connected:Array(n).fill(true),
+    ready:Array(n).fill(false), playing:false, locked:false, ...fields }) });
+}
+
+test('only the host sees a fresh invite and the first run closes every unused slot', () => {
+  for (const count of [2,3,4]) {
+    const {party,sockets:[s]}=rig();
+    for (let n=1;n<=count;n++) {
+      const invite=n<4?String(n).repeat(32):undefined;
+      roster(s, n, {invite});
+      assert.equal(party.state.invite,invite);
+      assert.equal(party.state.connected.length,n);
+    }
+    party.ready();
+    roster(s,count,{ready:Array(count).fill(true),playing:true,locked:true});
+    assert.ok(!party.state.invite);
+    s.onmessage({data:binary([1,1])});
+    assert.equal(party.live,true);
+    const size=13+18*count;
+    s.onmessage({data:binary([2,1,0,0,0,1,0,0,0,count],size)});
+    assert.equal(party.live,true);
+    s.onmessage({data:binary([2,1,0,0,0,2,0,0,0,count-1],size)});
+    assert.equal(party.live,false);
+  }
+});
+
+test('a resume cannot swap the character or the roster of an existing run', () => {
+  for (const change of ['slot','count','unlock']) {
+    const {party,sockets,history}=rig();
+    party.ready();
+    roster(sockets[0],4,{ready:Array(4).fill(true),playing:true,locked:true});
+    sockets[0].onmessage({data:binary([1,1])});
+    assert.equal(party.live,true);
+    sockets[0].onclose();
+    history.find(([t])=>t==='retry')[1]();
+    const s=sockets[1];
+    s.onopen();
+    s.onmessage({data:JSON.stringify({type:'seat',slot:change==='slot'?2:0,ticket:key})});
+    roster(s,change==='count'?3:4,{locked:change!=='unlock'});
+    assert.equal(party.admitted,false);
+    assert.equal(party.live,false);
+  }
+});
+
+test('unassigned, disconnected and invalid rosters never start a clock', () => {
+  for (const [n,fields] of [[0,{}],[5,{}],[1,{locked:true}],[2,{ready:[true]}],[2,{playing:true}],
+      [3,{ready:[true,true,true],connected:[true,false,true],locked:true,playing:true}],
+      [4,{invite:key}]]) {
+    const {party,sockets:[s]}=rig();
+    party.ready();
+    roster(s,n,fields);
+    assert.equal(party.admitted,false);
+    assert.equal(party.live,false);
+  }
 });

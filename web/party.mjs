@@ -1,7 +1,20 @@
-// Private invitations travel in the fragment. Only the admission message
-// contains an invite or ticket. Neither appears in a WebSocket request URL.
+// Private invitations travel in the fragment. Only the host receives
+// invitations. Neither invites nor tickets appear in a WebSocket request URL.
 const valid = value => typeof value === 'string' && /^[\w-]{32}$/.test(value);
-const pair = xs => Array.isArray(xs) && xs.length === 2 && xs.every(x => typeof x === 'boolean');
+const flags = xs => Array.isArray(xs) && xs.length >= 1 && xs.length <= 4 && xs.every(x => typeof x === 'boolean');
+const seat = value => Number.isInteger(value) && value >= 0 && value < 4;
+
+function room(message, state) {
+  const { connected, ready, playing, locked, invite } = message;
+  if (message.type !== 'room' || !flags(connected) || !flags(ready) ||
+      connected.length !== ready.length || state.slot >= connected.length ||
+      connected.length < state.connected.length || !connected[state.slot] ||
+      typeof playing !== 'boolean' || typeof locked !== 'boolean') return false;
+  if (state.locked && (!locked || connected.length !== state.connected.length)) return false;
+  if (locked && connected.length < 2 || playing && (!locked || !ready.every(Boolean)) ||
+      ready.some((r,i) => r && !connected[i])) return false;
+  return invite === undefined || (state.slot === 0 && !locked && connected.length < 4 && valid(invite));
+}
 
 export function arrival(location, history, ticket) {
   const invite = new URLSearchParams(location.hash?.slice(1)).get('join');
@@ -25,7 +38,7 @@ export class Party {
     this.epoch = 0;
     this.ticket = hello.ticket;
     this.attempts = 0;
-    this.state = { status: 'connecting', connected: [false, false], ready: [false, false] };
+    this.state = { status: 'connecting', connected: [], ready: [] };
     this.io.update(this.state);
     this.dial(hello);
   }
@@ -60,8 +73,9 @@ export class Party {
       }
       if (message.type === 'error' || message.type === 'ended') return this.finish(message.reason);
       if (message.type === 'seat') {
-        if (this.admitted || !valid(message.ticket) || ![0,1].includes(message.slot) ||
-            (message.invite !== undefined && !valid(message.invite))) return this.finish('offline');
+        if (this.admitted || !valid(message.ticket) || !seat(message.slot) ||
+            (this.state.slot !== undefined && this.state.slot !== message.slot) ||
+            (message.invite !== undefined && (message.slot !== 0 || this.state.locked || !valid(message.invite)))) return this.finish('offline');
         this.ticket = message.ticket;
         this.admitted = true;
         this.io.save(this.ticket);
@@ -73,12 +87,10 @@ export class Party {
       }
       if (!this.admitted) return this.finish('offline');
       if (message.type === 'heartbeat') return;
-      const { connected, ready, playing } = message;
-      if (message.type !== 'room' || !pair(connected) || !pair(ready) ||
-          typeof playing !== 'boolean') return this.finish('offline');
+      if (!room(message, this.state)) return this.finish('offline');
+      const { connected, ready, playing, locked, invite } = message;
       if (!playing) this.hold();
-      if (connected.every(Boolean)) this.state.invite = null;
-      this.state = { ...this.state, connected, ready, playing, status: 'room' };
+      this.state = { ...this.state, connected, ready, playing, locked, invite, status: 'room' };
       this.io.update(this.state);
     };
     s.onclose = () => { if (current()) this.lost(); };
@@ -87,14 +99,19 @@ export class Party {
   packet(bytes) {
     if (!this.armed || !this.admitted) return;
     if (bytes.length < 5 || bytes.length > 32768) return this.lost();
-    const epoch = new DataView(bytes.buffer, bytes.byteOffset).getUint32(1, true);
+    const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const epoch = header.getUint32(1, true);
     if (bytes[0] === 1) {
       if (bytes.length <= 18 || bytes[5] !== this.state.slot || epoch === 0) return this.lost();
       if (epoch <= this.epoch) return;
+      if (!this.state.playing || !this.state.locked) return this.lost();
       this.epoch = epoch;
     } else {
-      if (bytes[0] !== 2 || (bytes.length !== 45 && bytes.length !== 53)) return this.lost();
+      if (bytes[0] !== 2 || bytes.length < 13) return this.lost();
       if (epoch !== this.epoch || !this.live) return;
+      const width = this.state.connected.length;
+      const digest = header.getUint32(5, true) % 120 === 0 ? 8 : 0;
+      if (header.getUint32(9, true) !== width || bytes.length !== 13 + 18 * width + digest) return this.lost();
     }
     const gen = this.generation;
     const failed = () => { if (gen === this.generation) this.lost(); };
@@ -139,7 +156,7 @@ export class Party {
     const generation = ++this.generation;
     this.socket?.close();
     if (!this.ticket || ++this.attempts > 14) return this.finish('offline');
-    this.state.status = 'reconnecting';
+    this.state = { ...this.state, status: 'reconnecting', invite: undefined, playing: false };
     this.io.update(this.state);
     this.io.later(() => {
       if (generation === this.generation) this.dial({ type: 'resume', ticket: this.ticket });
@@ -152,7 +169,7 @@ export class Party {
     this.admitted = this.armed = false;
     this.ticket = null;
     this.io.save(null);
-    this.state = { status: 'ended', reason, connected: [false, false], ready: [false, false] };
+    this.state = { status: 'ended', reason, connected: [], ready: [] };
     this.io.update(this.state);
   }
   leave() {
@@ -162,7 +179,7 @@ export class Party {
     if (open) this.socket = null;
     this.finish('left');
     if (!open) return;
-    // Let the host end both seats before the page navigates away. A broken
+    // Let the host end the room before the page navigates away. A broken
     // route must not keep the user in a lobby they have already left.
     return new Promise(done => {
       open.onclose = done;
