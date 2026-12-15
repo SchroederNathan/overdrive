@@ -31,7 +31,7 @@ pub use sim::{bindings, Runner, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0027,
+    logic: 0xd7d1_011e_ad05_0028,
     content: 0,
 };
 

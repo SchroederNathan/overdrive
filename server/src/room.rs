@@ -143,7 +143,7 @@ impl Run {
             return false;
         };
         self.epoch = epoch;
-        self.clock = Room::new(self.clock.tick());
+        self.clock = Room::new(self.clock.tick(), ACTIONS);
         self.deadline = None;
         self.sync_pending = false;
         for peer in self.players.iter_mut().flatten() {
@@ -198,11 +198,7 @@ impl Run {
                 }
                 match bytes[0] {
                     online::INPUT if epoch == self.epoch && payload.len() == 18 => {
-                        if self
-                            .clock
-                            .receive(Player(i as u8), payload, ACTIONS)
-                            .is_err()
-                        {
+                        if self.clock.receive(Player(i as u8), payload).is_err() {
                             self.detach(id);
                         } else if let Some(p) = &mut self.players[i] {
                             p.last_input = Instant::now();
@@ -276,7 +272,7 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, seed: [
         invitation_expires,
         sync_pending: false,
         dropped: false,
-        clock: Room::default(),
+        clock: Room::new(0, ACTIONS),
         epoch: 0,
         last_sync: None,
         state: Duo::new(seed as u32, (seed >> 32) as u32),

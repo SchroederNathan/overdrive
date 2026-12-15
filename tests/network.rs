@@ -30,13 +30,13 @@ fn sent(sim: &mut Sim, delivery: &mut Delivery) -> Vec<Vec<u8>> {
 fn two_real_games_predict_immediately_and_agree_after_batched_delivery_and_resume() {
     let mut clients = [game(), game()];
     let mut duo = Duo::new(7, 0);
-    let mut room = Room::new(0);
+    let mut room = Room::new(0, ACTIONS);
     let mut frames: Vec<Vec<u8>> = Vec::new();
     let mut epoch = 1;
     for step in 0..480u32 {
         let reset = step == 0 || step == 227;
         if reset {
-            room = Room::new(step);
+            room = Room::new(step, ACTIONS);
             frames.clear();
             epoch += 1;
         }
@@ -81,7 +81,7 @@ fn two_real_games_predict_immediately_and_agree_after_batched_delivery_and_resum
             if reset {
                 assert_eq!(sample.sequence, 1);
             }
-            room.receive(Player(i as u8), raw, ACTIONS).unwrap();
+            room.receive(Player(i as u8), raw).unwrap();
             let s = sim.world().resource::<Online>();
             if deliver || reset {
                 assert_eq!(s.confirmed(), Some(&duo));
@@ -107,7 +107,7 @@ fn a_gap_requests_only_one_fresh_checkpoint_and_an_old_epoch_is_inert() {
     sim.send("duo", online::snapshot(1, 0, 0, &d)).unwrap();
     sim.step(1);
     sent(&mut sim, &mut delivery);
-    let gap = Room::new(5).step().unwrap();
+    let gap = Room::new(5, ACTIONS).step().unwrap();
     for i in 0..3 {
         sim.send("duo", online::frame(1, &gap, &d)).unwrap();
         sim.step(1);
@@ -145,7 +145,7 @@ fn a_full_prediction_window_holds_the_view_without_repeating_sound_and_retains_a
     use rogue_shooter_exact::coop::button;
     let (mut sim, mut delivery) = game();
     let mut run = Duo::new(7, 0);
-    let mut room = Room::new(0);
+    let mut room = Room::new(0, ACTIONS);
     sim.send("duo", online::snapshot(1, 0, 0, &run)).unwrap();
     let mut frames = Vec::new();
     for step in 1..=WINDOW {
@@ -155,7 +155,7 @@ fn a_full_prediction_window_holds_the_view_without_repeating_sound_and_retains_a
         sim.step(1);
         let packet = sent(&mut sim, &mut delivery);
         let (_, raw) = online::unpack(&packet[0]).unwrap();
-        room.receive(Player(0), raw, ACTIONS).unwrap();
+        room.receive(Player(0), raw).unwrap();
         let f = room.step().unwrap();
         run.step(f.players.map(|s| s.controls));
         frames.push(online::frame(1, &f, &run));
@@ -199,7 +199,7 @@ fn a_bad_digest_hides_unverified_state_until_the_next_checkpoint() {
     sim.step(1);
     sent(&mut sim, &mut delivery);
     let before = *sim.world().resource::<Online>().live().unwrap().0;
-    let f = Room::new(tick).step().unwrap();
+    let f = Room::new(tick, ACTIONS).step().unwrap();
     duo.step(f.players.map(|p| p.controls));
     let mut bad = online::frame(9, &f, &duo);
     *bad.last_mut().unwrap() ^= 1;
@@ -246,7 +246,7 @@ fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
     let mut peers = [game(), game()];
     let mut up: [Link; 2] = Default::default();
     let mut down: [Link; 2] = Default::default();
-    let mut room = Room::default();
+    let mut room = Room::new(0, ACTIONS);
     let mut run = Duo::new(97, 2);
     let mut digests = vec![online::digest(&run)];
     let mut holds = [0; 2];
@@ -320,7 +320,7 @@ fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
         }
         for (i, link) in up.iter_mut().enumerate() {
             while let Some(input) = link.take(now) {
-                room.receive(Player(i as u8), &input[5..], ACTIONS).unwrap();
+                room.receive(Player(i as u8), &input[5..]).unwrap();
             }
         }
         let f = room.step().unwrap();

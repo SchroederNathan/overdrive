@@ -316,7 +316,7 @@ fn a_complete_pair_run_pays_every_kill_once_and_returns_from_the_hollow_court() 
     use rogue_shooter_exact::{coop::ACTIONS, online};
     let mut d = Duo::new(47, 0);
     let mut pilots = [party::Pilot::default(), party::Pilot::default()];
-    let mut room = Room::new(0);
+    let mut room = Room::new(0, ACTIONS);
     let mut seen = 0;
     let mut active = 0;
     let mut entered = false;
@@ -332,7 +332,7 @@ fn a_complete_pair_run_pays_every_kill_once_and_returns_from_the_hollow_court() 
                 sequence: tick,
                 controls: p.input(&d, i),
             };
-            room.receive(Player(i as u8), &data::encode(&sample), ACTIONS)
+            room.receive(Player(i as u8), &data::encode(&sample))
                 .unwrap();
         }
         let frame = room.step().unwrap();
