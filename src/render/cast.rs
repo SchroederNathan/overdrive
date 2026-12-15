@@ -574,7 +574,7 @@ mod tests {
         b.hp = 100;
         b.y = -16.;
         b.z = crate::world::floor(0., b.y);
-        b.aim = [0., 2., s.body.z + 1.];
+        b.aim = [0., 2., s.runner.body.z + 1.];
         b.charge = 4;
         let mut cast = Frame::default();
         let mut buckets = vec![vec![]; 61];

@@ -213,6 +213,7 @@ pub(crate) fn camera(s: &mut State) {
     // Dip toward the summoning circle before the first prongs emerge.
     let dip = ease(t, 207., 254.) * (1. - ease(t, 271., 299.));
     let aim_z = 33.2 - 6. * through - 5.6 * dip + 9.1 * rise + 18.5 * court;
+    let s = &mut s.runner;
     let p = &mut s.body;
     let distance = x.hypot(aim_y - y);
     s.yaw = blend((-x).atan2(aim_y - y), s.yaw);

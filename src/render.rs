@@ -565,14 +565,15 @@ impl Producer for Ink {
                     // Keep clear sky under the masthead. Leave the two
                     // couriers apart in landscape and centre the nearer
                     // one between the logo and Play on narrow screens.
-                    let body = &mut self.state.body;
+                    let body = &mut self.state.runner.body;
                     body.x = -85.;
                     body.y = 213.;
                     body.z = 98. - (body.eye() - body.z);
                     body.roll = -0.024;
                     let [width, height] = scene.pixels;
                     let wide = ((width as f32 / height.max(1) as f32 - 0.85) / 0.85).clamp(0., 1.);
-                    body.fov = 1.21 - 0.158 * wide - f32::from(self.state.prefs.fov).to_radians();
+                    body.fov =
+                        1.21 - 0.158 * wide - f32::from(self.state.runner.prefs.fov).to_radians();
                     self.state.yaw = -1.238 + 0.543 * wide;
                     self.state.pitch = -0.079;
                 }
@@ -592,7 +593,7 @@ impl Producer for Ink {
                         * (1. - crate::arena::ease(self.state.gate as f32, 303., 345.));
                     // Keep the gate framing independent of the chosen play lens.
                     self.state.body.fov = self.state.body.fov * (motion + cinema * (1. - motion))
-                        + (1.166 - f32::from(self.state.prefs.fov).to_radians()) * cinema;
+                        + (1.166 - f32::from(self.state.runner.prefs.fov).to_radians()) * cinema;
                 }
                 if self.state.health == 0 {
                     fall::apply(&mut self.state);

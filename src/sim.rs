@@ -1,6 +1,7 @@
 //! The endless arena. The director, player, build and transient effects all survive a save.
 use crate::{
     arena,
+    controls::Pad,
     enemies::Horde,
     motion::{Control, Motion},
     world,
@@ -42,6 +43,18 @@ impl Default for Effect {
 pub struct State {
     pub time: u32,
     pub seed: u32,
+    pub wave: u32,
+    pub round_age: u32,
+    pub horde: Horde,
+    pub gate: u32,
+    pub entry: u32,
+    pub wait: u32,
+    pub runner: Runner,
+}
+
+/// The body, build and transient effects that belong to one player.
+#[derive(Clone, Copy, Debug, PartialEq, Data)]
+pub struct Runner {
     pub body: Motion,
     pub drive: crate::drive::Drive,
     pub yaw: f32,
@@ -66,9 +79,6 @@ pub struct State {
     pub health: u32,
     pub hurt: u32,
     pub kills: u32,
-    pub wave: u32,
-    pub round_age: u32,
-    pub horde: Horde,
     pub choosing: bool,
     pub shop: crate::build::Shop,
     pub credits: u32,
@@ -88,14 +98,11 @@ pub struct State {
     pub(crate) slam_lock: u32,
     pub(crate) trail_lock: u32,
     pub(crate) vault_lock: u32,
-    pub gate: u32,
     pub return_at: [f32; 5],
-    pub entry: u32,
     pub paused: bool,
     pub prefs: crate::preferences::Preferences,
     pub options: crate::preferences::OptionsMenu,
     pub map: bool,
-    pub wait: u32,
     pub perks: u32,
     pub weapon: u32,
     pub inventory: u32,
@@ -110,11 +117,39 @@ pub struct State {
     double_tap: u32,
     burst: bool,
 }
+
+impl std::ops::Deref for State {
+    type Target = Runner;
+    fn deref(&self) -> &Runner {
+        &self.runner
+    }
+}
+
+impl std::ops::DerefMut for State {
+    fn deref_mut(&mut self) -> &mut Runner {
+        &mut self.runner
+    }
+}
+
 impl Default for State {
     fn default() -> Self {
         Self {
             time: 0,
             seed: 1,
+            wave: 0,
+            round_age: 0,
+            horde: Horde::default(),
+            gate: 0,
+            entry: 0,
+            wait: 60,
+            runner: Runner::default(),
+        }
+    }
+}
+
+impl Default for Runner {
+    fn default() -> Self {
+        Self {
             body: Motion::default(),
             drive: Default::default(),
             yaw: 0.,
@@ -139,9 +174,6 @@ impl Default for State {
             health: 100,
             hurt: NEVER,
             kills: 0,
-            wave: 0,
-            round_age: 0,
-            horde: Horde::default(),
             choosing: false,
             shop: crate::build::Shop::default(),
             credits: 100,
@@ -161,14 +193,11 @@ impl Default for State {
             slam_lock: 0,
             trail_lock: 0,
             vault_lock: 0,
-            gate: 0,
             return_at: [0.; 5],
-            entry: 0,
             paused: false,
             prefs: Default::default(),
             options: Default::default(),
             map: false,
-            wait: 60,
             perks: 0,
             weapon: 0,
             inventory: 1,
@@ -239,7 +268,7 @@ impl State {
     pub fn grapple(&self) -> bool {
         self.body.tether.is_some() || self.grip().is_some()
     }
-    fn activate(&mut self) {
+    pub(crate) fn activate(&mut self) {
         self.wave = self.wave.saturating_add(1);
         self.round_age = 0;
         self.round_pay = 0;
@@ -258,7 +287,7 @@ impl State {
         );
         self.events |= 1024;
     }
-    fn clear_round(&mut self) {
+    pub(crate) fn clear_round(&mut self) {
         self.wait = if arena::royal(self.wave) { 210 } else { 160 };
         self.events |= if arena::royal(self.wave) { 4096 } else { 128 };
         self.payout();
@@ -270,7 +299,7 @@ impl State {
             self.hot_swap = 120;
             self.swap_lock = 240;
         }
-        self.stock[self.weapon as usize] = self.ammo;
+        self.runner.stock[self.runner.weapon as usize] = self.ammo;
         self.weapon = id as u32;
         self.reload_ticks = 0;
         self.reload = 0;
@@ -296,25 +325,9 @@ impl State {
         };
         old
     }
-    fn update_motion(&mut self, input: &Input) {
-        let c = input.player(Player(0));
-        let [mut dx, mut dy] = c.axis("look");
-        if c.held("touch_look") || c.pressed("touch_look") {
-            for p in c.pointers() {
-                if p.phase == exact_game_core::PointerPhase::Move {
-                    dx += (p.position[0] as f32 - p.view_size[0] as f32 * 0.5) * (0.006 / 64.);
-                    dy -= (p.position[1] as f32 - p.view_size[1] as f32 * 0.5) * (0.006 / 64.);
-                }
-            }
-        }
-        let sensitivity = f32::from(self.prefs.sensitivity) / 100.;
-        dx *= sensitivity;
-        dy *= if self.prefs.invert != 0 {
-            -sensitivity
-        } else {
-            sensitivity
-        };
-        let [side, forward] = c.axis("move");
+    pub(crate) fn update_motion(&mut self, c: Pad) {
+        let [dx, dy] = c.look;
+        let [side, forward] = c.movement;
         let mut yaw = (self.yaw + dx) % TAU;
         if yaw >= PI {
             yaw -= TAU
@@ -336,8 +349,7 @@ impl State {
             self.burst = false;
         }
         let prev = self.body;
-        let hook = ["next", "hook_z", "hook_h"][self.prefs.hook as usize];
-        self.body.step(Control {
+        let control = Control {
             tick: self.time,
             yaw,
             pitch,
@@ -352,12 +364,11 @@ impl State {
             jump_held: c.held("jump"),
             // E browses Build while the sheet is open. Start a cast only on
             // a new press in play, never on a key held through the menu.
-            grapple: c.pressed(hook)
-                || c.pressed("grapple")
-                || prev.tether.is_some() && (c.held(hook) || c.held("grapple")),
+            grapple: c.pressed("grapple") || prev.tether.is_some() && c.held("grapple"),
             air_jump: self.has(0),
             haste: self.has(2),
-        });
+        };
+        self.body.step(control);
         let court = self.in_court();
         arena::confine(&mut self.body, court);
         let p = self.body;
@@ -403,8 +414,7 @@ impl State {
             self.effect([p.x, p.y, world::water(p.x, p.y).unwrap_or(p.z)], 3, 0);
         }
     }
-    fn inventory(&mut self, input: &Input) {
-        let c = input.player(Player(0));
+    pub(crate) fn inventory(&mut self, c: Pad) {
         if c.pressed("cycle") && self.reload == 0 {
             let id = (1..=STOCK.len())
                 .map(|n| (self.weapon as usize + n) % STOCK.len())
@@ -414,6 +424,16 @@ impl State {
                 self.equip(id);
             }
         }
+    }
+    pub(crate) fn age(&mut self) {
+        for e in &mut self.effects {
+            e.age = (e.age + 1).min(NEVER);
+        }
+        self.hurt = (self.hurt + 1).min(NEVER);
+        self.hit_age = (self.hit_age + 1).min(NEVER);
+        self.flash = (self.flash + 1).min(NEVER);
+        self.cooldown = self.cooldown.saturating_sub(1);
+        self.notice = self.notice.saturating_sub(1);
     }
     pub fn step(&mut self, input: &Input) -> (bool, bool) {
         let c = input.player(Player(0));
@@ -443,18 +463,12 @@ impl State {
             return (false, false);
         }
         self.events = 0;
-        if self.shop_input(input) {
+        let c = Pad::read(c, self.prefs, self.choosing);
+        if self.shop_input(c) {
             return (false, false);
         }
         self.time = self.time.wrapping_add(1);
-        for e in &mut self.effects {
-            e.age = (e.age + 1).min(NEVER);
-        }
-        self.hurt = (self.hurt + 1).min(NEVER);
-        self.hit_age = (self.hit_age + 1).min(NEVER);
-        self.flash = (self.flash + 1).min(NEVER);
-        self.cooldown = self.cooldown.saturating_sub(1);
-        self.notice = self.notice.saturating_sub(1);
+        self.age();
         if self.gate != 0 {
             self.cross_gate();
             return (false, false);
@@ -462,7 +476,7 @@ impl State {
         self.round_age = self.round_age.saturating_add(1);
         let previous = [self.body.x, self.body.y];
         let was_running = self.body.mode() == "WALL RUN";
-        self.update_motion(input);
+        self.update_motion(c);
         if self.wait > 0 {
             self.wait -= 1;
             if self.wait == 65 && arena::royal(self.wave) {
@@ -476,7 +490,7 @@ impl State {
                 }
             }
         }
-        self.inventory(input);
+        self.inventory(c);
         let before = self.horde;
         crate::powers::tick(self, c.pressed("deploy"));
         self.advance_defense(previous);
@@ -498,9 +512,9 @@ impl State {
             self.events |= 8192;
         }
         self.take_damage(damage);
-        let fire = self.health > 0 && self.animate(input);
+        let fire = self.health > 0 && self.animate(c);
         let hit = fire && self.attack();
-        if self.health > 0 && self.horde.alert(&self.body) {
+        if self.health > 0 && self.horde.alert(&self.runner.body) {
             self.events |= 1 << 31;
         }
         if self.horde.remaining() < before.remaining() {
@@ -511,8 +525,7 @@ impl State {
         }
         (fire && self.weapon == 0, hit)
     }
-    fn animate(&mut self, input: &Input) -> bool {
-        let controls = input.player(Player(0));
+    pub(crate) fn animate(&mut self, controls: Pad) -> bool {
         // Keep a reload exactly where the glove left it, on either side
         // of the refill. A reload tap during a punch is owed on return.
         if self.punch_tick(controls.pressed("punch")) {

@@ -4,6 +4,7 @@ pub mod arena;
 pub mod arsenal;
 pub mod audio;
 pub mod build;
+mod controls;
 mod court;
 pub mod drive;
 pub mod enemies;
@@ -23,11 +24,11 @@ pub mod world;
 use exact_game_core::{math::Pose, *};
 use exact_game_web::{Renderer, WebGame};
 use preferences::Picture;
-pub use sim::{bindings, State};
+pub use sim::{bindings, Runner, State};
 
 pub const SEED: u64 = 1;
 pub const IDENTITY: Identity = Identity {
-    logic: 0xd7d1_011e_ad05_0025,
+    logic: 0xd7d1_011e_ad05_0026,
     content: 0,
 };
 

@@ -11,6 +11,7 @@ crate-type = ["rlib", "cdylib"]
 handheld = []
 
 [dependencies]
+exact-game-net = { path = "engine/game/net" }
 exact-game-audio = { path = "engine/game/audio" }
 exact-game-input = { path = "engine/game/input" }
 exact-game-post = { path = "engine/game/post" }

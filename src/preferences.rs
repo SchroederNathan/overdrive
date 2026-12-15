@@ -145,9 +145,9 @@ impl State {
         } else {
             self.options.repeat = 8;
         }
-        let row = &mut self.options.selected;
-        *row = (i16::from(*row) - dy).rem_euclid(self.prefs.rows().len() as i16) as u8;
+        let row = &mut self.runner.options.selected;
+        *row = (i16::from(*row) - dy).rem_euclid(self.runner.prefs.rows().len() as i16) as u8;
         let delta = dx + i16::from(c.pressed("more")) - i16::from(c.pressed("less"));
-        self.prefs.adjust(*row as usize, delta.signum());
+        self.runner.prefs.adjust(*row as usize, delta.signum());
     }
 }

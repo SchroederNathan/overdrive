@@ -22,6 +22,7 @@ pub(super) fn apply(s: &mut State) {
 
     // Keep XY fixed, so a fall at a railing never drifts through the wall.
     // Check the deck before the terrain and keep the lens above the water.
+    let s = &mut s.runner;
     let p = &mut s.body;
     let mut support = world::floor(p.x, p.y);
     for z in [

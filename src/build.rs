@@ -3,7 +3,7 @@ use crate::{
     arsenal::{CARDS, KEYS, NAMES, PRICES, TRAITS},
     State,
 };
-use exact_game_core::{Data, Input, Player};
+use exact_game_core::Data;
 
 pub const POWERS: [&str; 4] = ["NONE", "GRAVITY BOMB", "FIRE BOMB", "STORM GRENADE"];
 pub const PERKS: [(&str, &str); 18] = [
@@ -345,8 +345,7 @@ impl State {
     }
     // A captured mouse steers a virtual cursor on the same reference sheet
     // used by the HUD. Opening, browsing and closing never advance combat.
-    pub(crate) fn shop_input(&mut self, input: &Input) -> bool {
-        let c = input.player(Player(0));
+    pub(crate) fn shop_input(&mut self, c: crate::controls::Pad) -> bool {
         // A click that belongs to the sheet stays there until button-up.
         if self.choosing {
             self.shop.block_fire = c.held("fire");
@@ -366,7 +365,7 @@ impl State {
         }
         self.shop.age = self.shop.age.saturating_add(1);
         self.shop.timer = self.shop.timer.saturating_sub(1);
-        let [dx, dy] = c.axis("look");
+        let [dx, dy] = c.look;
         if dx != 0. || dy != 0. {
             self.shop.pointer = true;
             self.shop.cursor[0] = (self.shop.cursor[0] + dx * 440.).clamp(0., 1280.);

@@ -330,12 +330,12 @@ impl State {
 
     pub(crate) fn apply_mods(&mut self, was_running: bool) {
         for clock in [
-            &mut self.arc_lock,
-            &mut self.slam_lock,
-            &mut self.trail_lock,
-            &mut self.vault_lock,
-            &mut self.swap_lock,
-            &mut self.hot_swap,
+            &mut self.runner.arc_lock,
+            &mut self.runner.slam_lock,
+            &mut self.runner.trail_lock,
+            &mut self.runner.vault_lock,
+            &mut self.runner.swap_lock,
+            &mut self.runner.hot_swap,
         ] {
             *clock = clock.saturating_sub(1);
         }
