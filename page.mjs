@@ -10,9 +10,11 @@ export default {
   seed: 1,
   shaders: 'Ink contours, cel-shaded terrain, animated combatants and first-person effects',
   // Exact checks the precise list of sidecar names still held by each compiler.
+  // Sample occurs in WGSL textureSampleLevel. The stable compiler also
+  // retains the Online resource name alongside Picture and State.
   namesHeld: {
-    nightly: ['Args', 'Down', 'Entity', 'Motion', 'Move', 'Pointer', 'Pose', 'Quat', 'Vec2', 'Vec3'],
-    stable: ['Args', 'Axis', 'Down', 'Entity', 'Motion', 'Move', 'Picture', 'Pointer', 'Pose', 'Quat', 'State', 'Vec2', 'Vec3', 'WorldPose'],
+    nightly: ['Args', 'Down', 'Entity', 'Motion', 'Move', 'Pointer', 'Pose', 'Quat', 'Sample', 'Vec2', 'Vec3'],
+    stable: ['Args', 'Axis', 'Down', 'Entity', 'Motion', 'Move', 'Online', 'Picture', 'Pointer', 'Pose', 'Quat', 'Sample', 'State', 'Vec2', 'Vec3', 'WorldPose'],
   },
   start: options => ({ paused: !!options.paused, entry: options.entry ?? 0 }),
 };

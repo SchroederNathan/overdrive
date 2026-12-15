@@ -216,7 +216,7 @@ impl Hud<'_> {
             } else {
                 friend.name()
             };
-            let tx = x.clamp(c.left + 55., c.left + c.side - 55.);
+            let tx = crate::render::limit(x, c.left + 55., c.left + c.side - 55.);
             let ty = (y - 40.).max(c.top + 9.);
             self.line([x, y], [tx, ty + 11.], 3., INK);
             self.friend_pin(friend, [x, y], 24.);

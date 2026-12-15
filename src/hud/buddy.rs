@@ -67,8 +67,8 @@ impl Hud<'_> {
         }
         let head = project(s, aspect, [p.x, p.y, p.z + if down { 1.2 } else { 2.06 }]);
         if let Some([u, v]) = head {
-            let x = (u / self.scale).clamp(71., self.w - 71.);
-            let y = (v / self.scale - 34.).clamp(45., self.h - 184.);
+            let x = crate::render::limit(u / self.scale, 71., self.w - 71.);
+            let y = crate::render::limit(v / self.scale - 34., 45., self.h - 184.);
             let label = format!("{}   {}", b.name(), meters);
             // The reticle and bottom-of-screen controls always take precedence.
             if distance > 0.7 && (y - self.h * 0.5).abs() < self.h * 0.36 {

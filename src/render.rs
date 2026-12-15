@@ -15,6 +15,18 @@ use crate::{Scene, State};
 use exact_game_render_core::*;
 use exact_gpu_device::{Stages, VertexFormat};
 
+// Runtime clamp bounds would link Rust's float printer into the web game.
+pub(crate) fn limit(x: f32, min: f32, max: f32) -> f32 {
+    assert!(min <= max, "invalid bounds");
+    if x < min {
+        min
+    } else if x > max {
+        max
+    } else {
+        x
+    }
+}
+
 pub(crate) const LAYOUT: [VertexFormat; 3] = [VertexFormat::Float32x4; 3];
 pub(crate) const KIT_LAYOUT: [VertexFormat; 4] = [
     VertexFormat::Float32x3,

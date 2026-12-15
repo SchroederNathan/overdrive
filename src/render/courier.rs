@@ -26,7 +26,7 @@ fn limb(rows: &mut [Pose; JOINTS], j: usize, parent: usize, target: Vec3, pole: 
     } else {
         delta.normalize_or_zero()
     };
-    let distance = delta.length().clamp((u - v).abs() + 0.001, u + v - 0.0001);
+    let distance = super::limit(delta.length(), (u - v).abs() + 0.001, u + v - 0.0001);
     let along = (u * u - v * v + distance * distance) / (2. * distance);
     let mut bend = pole - dir * dir.dot(pole);
     if bend.length() < 0.001 {
