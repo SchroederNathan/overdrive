@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { dirname, resolve } from 'node:path';
 import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
-import { delayedLink, facing, gameSound, record, sampleFrames, sleep, turn, verifyLoad } from './duo-lab.mjs';
+import { compareBroadcasts, delayedLink, facing, gameSound, offlineOverlap, record, sampleFrames, sleep, turn, verifyLoad } from './duo-lab.mjs';
 
 const output = resolve(process.env.CAPTURE ?? 'target/squad');
 const count = Number(process.env.OVERSLOP_PLAYERS ?? 4);
@@ -14,7 +14,8 @@ assert.ok([2,3,4].includes(count),'fix: set OVERSLOP_PLAYERS to 2, 3 or 4');
 const couriers = ['sol','tide','gale','ember'].slice(0,count);
 const film = process.env.OVERSLOP_RECORD === '1';
 const touch = process.env.OVERSLOP_TOUCH === '1';
-const drop = process.env.OVERSLOP_DROP === '1';
+const dropAll = process.env.OVERSLOP_DROP === 'all';
+const drop = dropAll || process.env.OVERSLOP_DROP === '1';
 const delay = Number(process.env.OVERSLOP_DELAY ?? 0);
 const sample = Number(process.env.OVERSLOP_SAMPLE ?? 0);
 const rooms = Number(process.env.OVERSLOP_LOAD ?? 1);
@@ -59,7 +60,7 @@ async function player(slot) {
     hasTouch:phone, isMobile:phone, reducedMotion:'reduce'});
   if (delay) await context.addInitScript(delayedLink,{delay,slot});
   if (film && !slot) await context.addInitScript(gameSound);
-  if (drop && slot === count-1) await context.addInitScript(() => {
+  if (dropAll || (drop && slot === count-1)) await context.addInitScript(() => {
     window.WebSocket = class extends WebSocket {
       constructor(...args) {
         super(...args);
@@ -74,8 +75,12 @@ async function player(slot) {
   const stats={slot,snapshots:0,commands:0,frames:0,resyncs:0,acks:[],pending:new Map(),
     checkpoints:[],gaps:0,recovered:0,rx:0,tx:0};
   let tick=0;
+  const track=[], sockets=[];
   p.on('websocket',ws=>{
     assert.equal(ws.url(), url.replace(/^http/, 'ws') + '/coop', 'fix: use the game page origin for co-op');
+    const interval={opened:performance.now()};
+    sockets.push(interval);
+    ws.on('close',()=>{interval.closed=performance.now();});
     let fresh=true;
     ws.on('framesent',({payload:b})=>{
       if(typeof b==='string') return;
@@ -88,6 +93,7 @@ async function player(slot) {
     });
     ws.on('framereceived',({payload:b})=>{
       if(typeof b==='string') return;
+      track.push(b);
       stats.rx+=b.length;
       if(b[0]===1){
         if(film && !stats.snapshots) angles[slot]=facing(b,slot,count);
@@ -112,7 +118,7 @@ async function player(slot) {
       }
     });
   });
-  const client={p,stats};
+  const client={p,stats,track,sockets};
   // Process launch order is independent of room admission order.
   players[slot] = client;
   return client;
@@ -267,15 +273,17 @@ try {
   await all(inGame);
   await sleep(film?1450:700);
   if (drop) {
-    const {p:dropped,stats:sd}=players.at(-1);
-    const checkpoint = sd.snapshots;
+    const dropped = dropAll ? players : players.slice(-1);
+    const checkpoint = sa.snapshots;
     const waiting = a.locator('#standby').waitFor({state:'visible'});
-    await dropped.evaluate(() => window.dropDuo());
+    await Promise.all(dropped.map(({p})=>p.evaluate(() => window.dropDuo())));
     await waiting;
     await all(inGame);
-    assert.equal(sd.snapshots, checkpoint + 1, 'guest should reconnect without reloading');
-    for(const {stats} of players) assert.deepEqual(sa.checkpoints, stats.checkpoints);
-    await capture(dropped, 'auto-return');
+    for(const {stats} of players) {
+      assert.equal(stats.snapshots, checkpoint + 1, 'squad should reconnect without reloading');
+      assert.deepEqual(sa.checkpoints, stats.checkpoints);
+    }
+    await capture(dropped.at(-1).p, 'auto-return');
   }
   if(film) mark('TIDE RELOADS   /   SQUAD WAITS');
   await b.reload();
@@ -301,7 +309,11 @@ try {
     assert.equal(s.resyncs,0);
     assert.deepEqual(sa.checkpoints,s.checkpoints,'each player must resume on the same tick and digest');
   }
-  assert.equal(sa.recovered,0,'the host stayed connected through the page reload');
+  if (!dropAll) assert.equal(sa.recovered,0,'the host stayed connected through the page reload');
+  const proof=compareBroadcasts(players.map(({track}) => track));
+  if(dropAll) proof.allOfflineMS=offlineOverlap(players.map(({sockets}) => sockets));
+  assert.ok(proof.sharedFrames > 120, 'too few shared frames. fix: check browser connectivity');
+  writeFileSync(resolve(output,'broadcasts.json'), JSON.stringify(proof,null,2)+'\n');
   for(const r of report) {
     assert.ok(r.frames>120 && r.commands>80 && r.acks>80,'no steady exchange. fix: inspect command delivery');
     assert.equal(r.snapshots,drop ? 4 : 3,'expected one checkpoint per start, resume or reconnect');

@@ -99,6 +99,7 @@ OVERSLOP_PLAYERS=3 CAPTURE=target/squad/trio-check node web/check-duo.mjs
 OVERSLOP_PLAYERS=4 CAPTURE=target/squad/four node web/check-duo.mjs
 OVERSLOP_TOUCH=1 CAPTURE=target/squad/touch node web/check-duo.mjs
 OVERSLOP_DROP=1 CAPTURE=target/squad/rejoin node web/check-duo.mjs
+OVERSLOP_DROP=all CAPTURE=target/squad/full-drop node web/check-duo.mjs
 OVERSLOP_DELAY=80 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/delay node web/check-duo.mjs
 OVERSLOP_LOAD=128 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/busy128 node web/check-duo.mjs
 ```
@@ -107,7 +108,9 @@ OVERSLOP_LOAD=128 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/busy128 node web/ch
 
 The browser check starts its own loopback host on a free port and closes it on exit. Leave `OVERSLOP_ORIGIN` unset. If Cargo uses a custom target directory, set `OVERSLOP_SERVER` to its absolute `release/overslop-server` path. Each run saves screenshots and `clients.json` in `CAPTURE`. The default is `target/squad`. The check defaults to four players and accepts `OVERSLOP_PLAYERS=2`, `3` or `4`.
 
-The touch run uses a Chromium mobile viewport with touch input. The drop run closes the last guest’s socket before the normal page reload. The delay run queues both directions for 80–110 ms each, preserving order. The sample interval is in milliseconds. The browser test checks matching epochs, ticks and digests at each checkpoint, continuous frames on every connection and no unexpected resync requests.
+The touch run uses a Chromium mobile viewport with touch input. Set `OVERSLOP_DROP=1` to close the last guest’s socket before the normal page reload. Set it to `all` to disconnect the entire squad. This requires the last socket to close before any browser opens a new one. The delay run queues both directions for 80–110 ms each, preserving order. The sample interval is in milliseconds.
+
+The check compares every shared frame byte for byte and requires identical checkpoints except for the assigned seat. It checks for frame gaps on each connection and unexpected resync requests. `broadcasts.json` reports the number of frames shared by all players across all checkpoints and the measured gap during a full disconnect.
 
 To exercise the example HTTPS proxy, install nginx with the HTTP SSL module and OpenSSL 3. Use `OVERSLOP_NGINX` and `OVERSLOP_OPENSSL` to select custom executables. The check creates a temporary certificate and uses only loopback addresses.
 

@@ -5,6 +5,52 @@ import { resolve } from 'node:path';
 
 export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
+// All timestamps use the observer's one monotonic clock.
+export function offlineOverlap(sockets) {
+  const end = Math.min(...sockets.map(s => s[1]?.opened));
+  const start = Math.max(...sockets.map(s => s[0]?.closed));
+  assert.ok(Number.isFinite(end - start) && end > start,
+    'no full disconnect overlap. fix: repeat the simultaneous drop without other load');
+  return end - start;
+}
+
+// Keep the binary game traffic in memory only. A closing socket may miss
+// the tail of an epoch, so compare every observed prefix with the longest.
+export function compareBroadcasts(tracks) {
+  const sessions = tracks.map((packets, slot) => {
+    const epochs = [];
+    for (const data of packets) {
+      if (data[0] === 1) {
+        assert.equal(data[5], slot, 'wrong checkpoint seat');
+        epochs.push({checkpoint:data, frames:[]});
+      } else {
+        const epoch = epochs.at(-1);
+        assert.ok(epoch && data[0] === 2, 'expected a checkpoint before host frames');
+        assert.equal(data.readUInt32LE(1), epoch.checkpoint.readUInt32LE(1), 'wrong frame epoch');
+        epoch.frames.push(data);
+      }
+    }
+    return epochs;
+  });
+  const epochs = sessions[0].length;
+  assert.ok(epochs && sessions.every(s => s.length === epochs), 'missing checkpoint');
+  let sharedFrames = 0;
+  for (let i=0; i<epochs; i++) {
+    const group = sessions.map(s => s[i]);
+    const {checkpoint, frames} = group.reduce((a,b) => a.frames.length >= b.frames.length ? a : b);
+    for (const row of group) {
+      // The assigned seat at offset five is the sole private field.
+      assert.ok(row.checkpoint.subarray(0,5).equals(checkpoint.subarray(0,5)) &&
+        row.checkpoint.subarray(6).equals(checkpoint.subarray(6)), 'checkpoint bytes disagree');
+      for (const [j, frame] of row.frames.entries()) {
+        assert.ok(frame.equals(frames[j]), 'host frames disagree at tick ' + frame.readUInt32LE(5));
+      }
+    }
+    sharedFrames += Math.min(...group.map(r => r.frames.length));
+  }
+  return {players:tracks.length, epochs, sharedFrames};
+}
+
 // Every measured browser frame must fall after the last pilot's warmup
 // and before the first pilot's departure on the same loopback host.
 export function verifyLoad(result, rooms, count, [start, end], duration) {

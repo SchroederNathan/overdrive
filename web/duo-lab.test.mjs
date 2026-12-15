@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { verifyLoad, facing } from './duo-lab.mjs';
+import { verifyLoad, facing, compareBroadcasts, offlineOverlap } from './duo-lab.mjs';
 
 test('every browser must render inside the measured interval of all the other rooms', () => {
   for (const count of [2,3,4]) {
@@ -31,4 +31,33 @@ test('the film camera turns each guest toward the host from the tick-zero positi
   assert.throws(() => facing(snapshot,0,3));
   snapshot.writeUInt32LE(1,6);
   assert.throws(() => facing(snapshot,0,4));
+});
+
+test('all couriers receive identical checkpoints and shared frames through a simultaneous reconnect', () => {
+  const checkpoint = (epoch, slot, tick) => Buffer.from([1,epoch,0,0,0,slot,tick,0,0,0,11,12,13]);
+  const frame = (epoch, tick) => Buffer.from([2,epoch,0,0,0,tick,0,0,0,14,15,16]);
+  for (const n of [2,3,4]) {
+    // A dropped client can miss the last old frame. Its checkpoint still
+    // has to restore the same tick as every other client.
+    const tracks = Array.from({length:n}, (_,i)=>[checkpoint(1,i,0),frame(1,1),
+      ...(i ? [frame(1,2)] : []),checkpoint(2,i,2),frame(2,3)]);
+    assert.deepEqual(compareBroadcasts(tracks), {players:n,epochs:2,sharedFrames:2});
+    for (const index of [0,1,3,4]) {
+      const packet = tracks.at(-1)[index];
+      packet[packet.length-1] ^= 1;
+      assert.throws(()=>compareBroadcasts(tracks), /disagree/);
+      packet[packet.length-1] ^= 1;
+    }
+    tracks.at(-1).pop();
+    tracks.at(-1).pop();
+    assert.throws(()=>compareBroadcasts(tracks), /checkpoint/);
+  }
+});
+
+test('a full outage needs a gap shared by all browsers before anyone reconnects', () => {
+  const first = [{opened:1,closed:200}, {opened:460}];
+  const last = [{opened:30,closed:240}, {opened:490}];
+  assert.equal(offlineOverlap([first, last]), 220);
+  assert.throws(()=>offlineOverlap([first, [{opened:30,closed:470}, {opened:800}]]), /overlap/);
+  assert.throws(()=>offlineOverlap([first, [{opened:30}]]), /overlap/);
 });
