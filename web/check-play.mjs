@@ -14,7 +14,12 @@ const mime = { '.html': 'text/html', '.mjs': 'text/javascript', '.wasm': 'applic
 // Runs inside the real game worker. Limit the animation callbacks, not
 // the 60 Hz simulation. Watch the actual render passes across resizes.
 function watchFrames() {
-  const q = self.probe = { limit: false, scenes: [], hud: [] };
+  const q = self.probe = { limit: false, scenes: [], hud: [], rates: [] };
+  const post = self.postMessage.bind(self);
+  self.postMessage = (data, ...args) => {
+    if (data.type === 'frameStats') q.rates.push(data.value.fps);
+    return post(data, ...args);
+  };
   const raf = self.requestAnimationFrame.bind(self);
   let previous = -Infinity;
   self.requestAnimationFrame = callback => raf(function step(t) {
@@ -127,13 +132,14 @@ try {
     const start = performance.now();
     function check() {
       if (self.probe.scenes.some(([scene]) => scene[0] <= 2048)) return done();
-      if (performance.now() - start > 5000) return fail(Error('3D size unchanged. fix: check frame publications'));
+      if (performance.now() - start > 5000) return fail(Error('3D size unchanged. fix: check the frame listener'));
       setTimeout(check, 50);
     }
     check();
   }));
   await pause();
-  const { scenes, hud } = await worker.evaluate(() => self.probe);
+  const { scenes, hud, rates } = await worker.evaluate(() => self.probe);
+  assert(rates.length >= 2 && rates.some(fps => fps > 0 && fps < 46), 'expected slow worker frames');
   for (const [color, depth] of scenes) {
     assert.equal(color[2], 4);
     assert.deepEqual(color, depth);
@@ -154,6 +160,7 @@ try {
   await pause();
   const fixed = await worker.evaluate(() => self.probe.scenes.at(-1));
   assert.deepEqual(fixed, [[1920, 1080, 4], [1920, 1080, 4]]);
+  assert.equal(await worker.evaluate(() => self.probe.rates.length), rates.length, 'fixed mode stops sampling');
 
   await worker.evaluate(() => { self.probe.limit = false; });
   for (const volume of [35, 0, 100]) {

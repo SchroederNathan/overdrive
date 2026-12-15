@@ -517,15 +517,10 @@ function releaseFinger(id) {
 }
 
 function screenChanged(name, panel) {
-  if (name === 'pulse') {
-    if (panel != null && playing && config.adaptive && currentPanel === 0 &&
-        budget.sample(performance.now()) !== undefined) sendPicture();
-    return;
-  }
   if (name === 'tab') shopTab = panel;
   if (name !== 'panel' || panel === currentPanel) return;
   currentPanel = panel;
-  budget.reset();
+  monitorFrames();
   for (const id of fingers.keys()) releaseFinger(id);
   $('#actions').hidden = stick.hidden = panel !== 0;
   $('#runKeys').hidden = panel === 2;
@@ -673,7 +668,17 @@ function sceneBudget(box = canvas.getBoundingClientRect()) {
   const [w, h] = displaySize(config.resolution, box);
   return new SceneBudget(Math.min(100, config.resolution), w * h);
 }
-let budget = sceneBudget();
+let budget = sceneBudget(), monitoring = false;
+function monitorFrames() {
+  const enabled = playing && currentPanel === 0 && !!config.adaptive;
+  if (enabled === monitoring) return;
+  monitoring = enabled;
+  budget.reset();
+  game.onFrame(enabled ? adjustQuality : null).catch(error);
+}
+function adjustQuality(stats) {
+  if (budget.sample(stats) !== undefined) sendPicture();
+}
 function sendPicture() {
   const scale = budget.percent, adaptive = config.adaptive;
   if (picture?.scale === scale && picture.adaptive === adaptive) return;
@@ -749,7 +754,7 @@ function pause(reason) {
   clearTouch();
   const wasPlaying = playing;
   playing = requesting = false;
-  budget.reset();
+  monitorFrames();
   if (wasPlaying) game.clock('held').catch(error);
   game.suspend(true).catch(error);
   canvas.blur();
@@ -770,6 +775,7 @@ function run() {
   canvas.focus({ preventScroll: true });
   // Send once on resume. Dragging a range control cannot queue simulation ticks.
   sendPicture();
+  monitorFrames();
   if (applied !== config) {
     const { resolution, adaptive, ...preferences } = config;
     game.send('preferences', preferences).catch(error);

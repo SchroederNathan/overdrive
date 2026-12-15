@@ -34,8 +34,10 @@ for (const path of ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', '
 }
 const { encode, decode, encodedSize } = await import('./dist/wire.mjs');
 const { actions, publications, messagesIn } = await import('./dist/schema.mjs');
+assert.equal(page.frameRate, true, 'include the frame listener in delivery builds');
+assert.equal(publications.panel, 'U8');
 assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab');
-assert.equal(publications.pulse, 'U8');
+assert(!Object.hasOwn(publications, 'pulse'), 'a picture no longer needs a game publication');
 assert.deepEqual(read('dist/web/quality.mjs'), read('quality.mjs'));
 const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
 const sent = [];
@@ -43,7 +45,7 @@ let worker;
 class Worker {
   constructor() {
     worker = gameWorker(read('dist/worker.mjs'), {
-      env: { messagesIn, decode },
+      env: { messagesIn, decode, frameMeter: compile(read('dist/frames.mjs'), env, 'frameMeter') },
       refusalSource: read('dist/refusal.mjs'),
       modules: { './sound-worker.mjs': read('dist/sound-worker.mjs') },
       wasm: () => ({ devices_wants: () => 1 }),
@@ -155,10 +157,19 @@ const key = code => window.dispatchEvent(new PageEvent('keydown', { code }));
 const devices = () => sent.filter(m => m.type === 'device').map(m => m.event);
 const clocks = () => sent.filter(m => m.type === 'clock').map(m => m.value);
 const pictures = () => sent.filter(m => m.kind?.[0]?.topic === 'picture').map(m => m.kind[0].payload);
-function slowFrames(n) {
+const watches = () => sent.filter(m => m.type === 'watchFrames').map(m => m.value);
+const reports = () => worker.messages.filter(m => m.type === 'frameStats');
+const batch = [];
+let submission = 0n;
+worker.device.pending = () => batch.length > 0;
+worker.device.poll = () => batch.splice(0);
+async function slowFrames(n) {
+  await turns();
   for (let i = 0; i < n; i++) {
     now += 1000 / 30;
-    screenChanged('pulse', i);
+    batch.push({ submission: ++submission, body: { name: 'Presentation' } });
+    worker.frame();
+    await turns();
   }
 }
 
@@ -173,6 +184,8 @@ for (const query of ['', '?entry=', '?entry=-1', '?entry=1.5', '?entry=0x10', '?
 assert.equal(sent[0].facts.ratio, 2, 'use native 2560 × 1440 on a double-density 720p canvas');
 assert.equal(worker.submits(), 1, 'show the world before play');
 assert.equal(worker.frames.size, 0, 'wait for capture before advancing');
+screenChanged('panel', 0);
+assert.deepEqual(watches(), []);
 assert.equal($('#play span').textContent, 'Play');
 $('#help').onclick();
 assert.equal($('#guide').hidden, false);
@@ -194,11 +207,17 @@ assert.deepEqual(output, [1000, 'live']);
 await game.barrier();
 assert.equal(worker.frames.size, 1, 'the live clock schedules the next frame');
 assert.deepEqual(pictures(), [[100, 1]]);
+assert.deepEqual(watches(), [true]);
+await slowFrames(18);
+assert.equal(reports().length, 1);
 screenChanged('panel', 2);
-slowFrames(70);
+await slowFrames(70);
+assert.equal(reports().length, 1, 'the shop stops measuring');
 screenChanged('panel', 0);
-assert.equal(pictures().length, 1, 'shopping cannot lower scene quality');
-slowFrames(34);
+await slowFrames(18);
+assert.deepEqual(watches(), [true, false, true]);
+assert.equal(pictures().length, 1, 'a new sample starts after shopping');
+await slowFrames(16);
 assert.deepEqual(pictures(), [[100, 1], [80, 1]]);
 canvas.dispatchEvent(new PageEvent('keydown', { code: 'KeyW' }));
 key('KeyP');
@@ -212,7 +231,8 @@ assert.equal($('#preferences').hidden, false);
 assert.equal($('#renderSize').textContent, '2048 × 1152', 'show the active scene dimensions');
 assert.equal($('#adaptive').checked, true);
 assert.equal(+$('#resolution').value, 100, 'automatic changes preserve the selected limit');
-slowFrames(70);
+assert.deepEqual(watches(), [true, false, true, false]);
+for (let i = 0; i < 2; i++) worker.env.postMessage({ type: 'frameStats', value: { frames: 15, fps: 30 } });
 assert.equal(pictures().length, 2, 'paused frames cannot lower quality');
 assert.equal($('#start').hidden, true);
 assert.equal(+$('#fov').value, 82, 'restore preferences saved before the rename');
@@ -264,8 +284,9 @@ await game.barrier();
 const config = sent.filter(m => m.kind?.name === 'Message').at(-1);
 assert.equal(config.kind[0].topic, 'preferences');
 assert.deepEqual(config.kind[0].payload, [86, 2, 1, 100, 145, 1, 35, 2, 55, 1]);
-slowFrames(75);
-assert.deepEqual(pictures(), [[100, 1], [80, 1], [80, 0]], 'manual scaling ignores late pulses');
+await slowFrames(75);
+assert.deepEqual(watches(), [true, false, true, false], 'manual scaling leaves the listener off');
+assert.deepEqual(pictures(), [[100, 1], [80, 1], [80, 0]]);
 document.exitPointerLock();
 assert.deepEqual(clocks(), ['live', 'held', 'live', 'held']);
 $('#settings').onclick();

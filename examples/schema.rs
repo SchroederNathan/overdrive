@@ -21,16 +21,12 @@ fn main() {
             _ => panic!("unexpected host record field {s:?}. fix: extend the web schema"),
         }
     }
-    let fields = [
-        rogue_shooter_exact::PANEL,
-        rogue_shooter_exact::TAB,
-        rogue_shooter_exact::PULSE,
-    ]
-    .map(|publication| {
-        let (name, shape) = publication.shape();
-        format!("{name:?}:{}", wire(&shape))
-    })
-    .join(",");
+    let fields = [rogue_shooter_exact::PANEL, rogue_shooter_exact::TAB]
+        .map(|publication| {
+            let (name, shape) = publication.shape();
+            format!("{name:?}:{}", wire(&shape))
+        })
+        .join(",");
     println!("export const publications = {{{fields}}};");
     use rogue_shooter_exact::preferences::{OPTIONS, PICTURE};
     let messages = [OPTIONS.shape(), PICTURE.shape()]

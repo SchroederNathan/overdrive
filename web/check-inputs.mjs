@@ -42,7 +42,8 @@ for (const [width, height, ratio] of sizes) {
   const screen = () => {
     request('bridge_take', bridge);
     const bytes = output();
-    for (const name of ['panel', 'tab', 'pulse']) {
+    assert(!bytes.includes('pulse'), 'frame timing must stay out of the game bridge');
+    for (const name of ['panel', 'tab']) {
       const offset = bytes.indexOf(name);
       if (offset < 0) continue;
       if (bytes[offset - 5] === 3) {
@@ -167,14 +168,12 @@ for (const [width, height, ratio] of sizes) {
       kind: { name: 'Message', 0: { topic, payload } } }, input));
     request('input');
   };
-  assert.equal(published.pulse, undefined);
   send('picture', [75, 1]);
   send('preferences', [96, 2, 1, 0, 200, 1, 0, 2, 0, 1]);
   request('devices_lock', 1);
   request('devices_motion', 80, -80);
   const wide = advance(1, 999, 1, 16);
   screen();
-  assert.equal(published.pulse, tick % 256);
   assert(Math.abs(wide.focal - 1 / Math.tan(48 * Math.PI / 180)) < 1e-5);
   assert(Math.abs(wide.yaw - shot.yaw - .4) < 1e-5);
   assert(Math.abs(wide.pitch - spun.pitch + .4) < 1e-5);
@@ -182,7 +181,6 @@ for (const [width, height, ratio] of sizes) {
   request('devices_motion', -80, 1200);
   const narrow = advance(1, 999, 1, 16);
   screen();
-  assert.equal(published.pulse, tick % 256);
   assert(Math.abs(narrow.focal - Math.sqrt(3)) < 1e-5);
   assert(Math.abs(narrow.yaw - wide.yaw + .1) < 1e-5);
   assert(Math.abs(narrow.pitch - wide.pitch + 1.5) < 1e-5);
@@ -195,7 +193,6 @@ for (const [width, height, ratio] of sizes) {
     assert.equal(advance(1, 999, 1, 16).attached, 0);
   }
   screen();
-  assert.equal(published.pulse, undefined, 'fixed resolution releases the frame publication');
   wasm.session_free(session);
   console.log(`Passed touch, mouse and settings at ${width}×${height}, pixel ratio ${ratio}`);
 }

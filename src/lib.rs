@@ -51,8 +51,6 @@ pub struct TheGame;
 /// keyboard, focus change or encounter switches screens during a gesture.
 pub const PANEL: Publication<u8> = Publication::named("panel");
 pub const TAB: Publication<u8> = Publication::named("tab");
-/// One changed value per live worker frame, only when automatic scaling is on.
-pub const PULSE: Publication<u8> = Publication::named("pulse");
 
 fn panel(s: &State) -> u8 {
     if s.map {
@@ -115,10 +113,6 @@ impl Game for TheGame {
             let s = *w.resource::<State>();
             out.look(Publish::new(PANEL, &panel(&s)));
             out.look(Publish::new(TAB, &s.shop.tab));
-            #[cfg(target_arch = "wasm32")]
-            if w.resource::<Picture>().adaptive != 0 {
-                out.look(Publish::new(PULSE, &(s.time as u8)));
-            }
         });
     }
     fn view(w: &Read, v: &mut ViewTick) {

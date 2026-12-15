@@ -4,6 +4,7 @@ export default {
   title: 'OVERSLOP — Endless Arena',
   tier: 'whole',
   devices: true,
+  frameRate: true,
   html: 'web/index.html',
   files: ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/overslop.jpg', 'web/quality.mjs'],
   seed: 1,
