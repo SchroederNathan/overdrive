@@ -277,7 +277,7 @@ fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
                 kind: InputKind::Axis(
                     "move".into(),
                     [
-                        if (now / 60 + slot as u32) % 2 == 0 {
+                        if (now / 60 + slot as u32).is_multiple_of(2) {
                             0.64
                         } else {
                             -0.64
@@ -334,3 +334,6 @@ fn both_confirm_the_same_run_through_asymmetric_jitter_and_two_long_stalls() {
     assert!(holds.iter().all(|&n| n > 0) && max_gap[1] > 50);
     eprintln!("confirmed={confirmed:?}, bounded holds={holds:?}, max confirmation delay in ticks={max_gap:?}");
 }
+
+#[path = "pilot/clients.rs"]
+mod clients;

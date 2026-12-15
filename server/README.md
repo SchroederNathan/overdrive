@@ -80,11 +80,15 @@ cargo test --locked --test duo --test network
 cargo test --locked --manifest-path server/Cargo.toml
 cargo build --locked --release --manifest-path server/Cargo.toml --bin overslop-server --example load
 node --test web/*.test.mjs
+OVERSLOP_RECORD=1 cargo test --locked --test network confirm_the_court
+node web/check-court.mjs
 node web/check-duo.mjs
 OVERSLOP_TOUCH=1 CAPTURE=target/duo/touch node web/check-duo.mjs
 OVERSLOP_DROP=1 CAPTURE=target/duo/rejoin node web/check-duo.mjs
 OVERSLOP_DELAY=80 OVERSLOP_SAMPLE=10000 CAPTURE=target/duo/delay node web/check-duo.mjs
 ```
+
+[The Court check](../web/check-court.mjs) compares both client simulations on every tick with native Rust. The [pilots](../tests/pilot/clients.rs) play 30 rounds and receive six host frames together. A final client step confirms entry to round 31. The check also requires each recording to diverge if its initial checkpoint is omitted. Pass a built page directory as the first argument to check another compiler.
 
 The browser check starts its own loopback host on a free port and closes it on exit. Leave `OVERSLOP_ORIGIN` unset. If Cargo uses a custom target directory, set `OVERSLOP_SERVER` to its absolute `release/overslop-server` path. Each run saves screenshots and `clients.json` in `CAPTURE`. The default is `target/duo`.
 
