@@ -1,4 +1,4 @@
-// Exercise two isolated copies of the generated page on a real authority.
+// Exercise two to four isolated copies of the generated page on a real authority.
 import { strict as assert } from 'node:assert';
 import { createRequire } from 'node:module';
 import { once } from 'node:events';
@@ -8,7 +8,10 @@ import { dirname, resolve } from 'node:path';
 import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
 import { delayedLink, facing, gameSound, record, sampleFrames, sleep, turn, verifyLoad } from './duo-lab.mjs';
 
-const output = resolve(process.env.CAPTURE ?? 'target/duo');
+const output = resolve(process.env.CAPTURE ?? 'target/squad');
+const count = Number(process.env.OVERSLOP_PLAYERS ?? 4);
+assert.ok([2,3,4].includes(count),'fix: set OVERSLOP_PLAYERS to 2, 3 or 4');
+const couriers = ['sol','tide','gale','ember'].slice(0,count);
 const film = process.env.OVERSLOP_RECORD === '1';
 const touch = process.env.OVERSLOP_TOUCH === '1';
 const drop = process.env.OVERSLOP_DROP === '1';
@@ -42,7 +45,8 @@ const mark = label => marks.push([Date.now()/1000, label]);
 function quantiles(values) {
   values.sort((a,b)=>a-b);
   const q = p => Math.round(values[Math.floor(p*(values.length-1))]*100)/100;
-  return {acks:values.length,medianMS:q(.5),p95MS:q(.95)};
+  assert.ok(values.length, 'no acknowledgments. fix: check the connection and the roster');
+  return {acks:values.length,medianMS:q(.5),p95MS:q(.95),p99MS:q(.99)};
 }
 const capture = (page,name) => page.screenshot({path:resolve(output, name+'.png'), mask:[page.locator('#inviteLink:visible')],maskColor:'#0b1521'});
 async function player(slot) {
@@ -55,7 +59,7 @@ async function player(slot) {
     hasTouch:phone, isMobile:phone, reducedMotion:'reduce'});
   if (delay) await context.addInitScript(delayedLink,{delay,slot});
   if (film && !slot) await context.addInitScript(gameSound);
-  if (drop && slot === 1) await context.addInitScript(() => {
+  if (drop && slot === count-1) await context.addInitScript(() => {
     window.WebSocket = class extends WebSocket {
       constructor(...args) {
         super(...args);
@@ -86,7 +90,7 @@ async function player(slot) {
       if(typeof b==='string') return;
       stats.rx+=b.length;
       if(b[0]===1){
-        if(film && !stats.snapshots) angles[slot]=facing(b,slot);
+        if(film && !stats.snapshots) angles[slot]=facing(b,slot,count);
         const checkpoint=b.readUInt32LE(6);
         // A reload can close the old socket just before the host freezes.
         // Record those ticks separately, and require identical checkpoints.
@@ -101,14 +105,15 @@ async function player(slot) {
         stats.frames++;
         if(b.readUInt32LE(5)!==tick+1) stats.gaps++;
         tick=b.readUInt32LE(5);
-        const ack=b.readUInt32LE(9+slot*18), now=performance.now();
+        assert.equal(b.readUInt32LE(9),count);
+        assert.equal(b.length,13+18*count+(tick%120===0?8:0));
+        const ack=b.readUInt32LE(13+slot*18), now=performance.now();
         for (const [seq,at] of stats.pending) if(seq<=ack) {stats.acks.push(now-at);stats.pending.delete(seq);}
       }
     });
   });
   const client={p,stats};
-  // The guest browser can finish launching first. Its touch context must
-  // still belong to the second seat when starting and resuming play.
+  // Process launch order is independent of room admission order.
   players[slot] = client;
   return client;
 }
@@ -116,7 +121,14 @@ async function load(p,link) {
   await p.goto(link);
   await p.waitForFunction(()=>!document.querySelector('#play').disabled);
 }
-const lobbyReady = p=>p.waitForFunction(()=>document.querySelector('#ready:not(:disabled):not([hidden])') && document.querySelector('#inviteRow').hidden);
+const lobbyReady = p=>p.waitForFunction(()=>!!document.querySelector('#ready:not(:disabled):not([hidden])'));
+async function assigned(p, slot) {
+  await p.locator('#you'+slot).waitFor({state:'visible'});
+  assert.deepEqual(await p.locator('.courier[data-you=true]').evaluateAll(cards=>cards.map(c=>c.id)),[couriers[slot]]);
+  assert.equal(await p.locator('.courier button,.courier input,.courier select,.courier[tabindex]').count(),0);
+  if(slot) assert.equal(await p.locator('#inviteLink').inputValue(),'');
+}
+const all = fn => Promise.all(players.map(({p,stats},i)=>fn(p,i,stats)));
 const inGame = p=>p.waitForFunction(()=>document.querySelector('#menu').hidden && document.querySelector('#standby').hidden);
 async function start(p) {
   if (touch && p===players[1].p) {
@@ -136,40 +148,62 @@ try {
   }
   assert(url,'no listener address. fix: unset OVERSLOP_ORIGIN for the local test');
   if (rooms > 1) {
-    const ticks = 60 * (Math.ceil(sample / 1000) + 18);
-    const args = [new URL(url).port, String(rooms - 1), '120', String(ticks)];
+    const ticks = 60 * (Math.ceil(sample / 1000) + 24);
+    const args = [new URL(url).port, String(rooms - 1), '120', String(ticks), String(count)];
     loadResult = new Promise(done => {
       pilots = execFile(resolve(dirname(binary),'examples/load'), args, {timeout:sample + 60000},
         (error, stdout) => done({error, stdout}));
     });
   }
-  const [{p:a,stats:sa},{p:b,stats:sb}]=await Promise.all([player(0),player(1)]);
+  await Promise.all(couriers.map((_,i) => player(i)));
+  const [{p:a,stats:sa},{p:b}] = players;
   await load(a,url);
   await capture(a,'title');
   await a.locator('#duo').click();
   await a.locator('#inviteLink').waitFor({state:'visible'});
-  const invite=await a.locator('#inviteLink').inputValue();
-  assert.ok(invite.startsWith(url+'/#join='));
+  await assigned(a,0);
   await capture(a,'invite');
-  await load(b,invite);
-  assert.equal(new URL(b.url()).hash,'');
-  if (touch) {
-    await capture(b,'portrait');
-    await b.locator('#ready').tap();
-  } else await b.locator('#ready').click();
-  await Promise.all([lobbyReady(a),lobbyReady(b)]);
-  await capture(a,'together');
-  if (touch) {
-    await b.setViewportSize({width:844,height:390});
-    await capture(b,'landscape');
+  const spent = new Set();
+  for (let i=1;i<count;i++) {
+    const guest = players[i].p;
+    const invite = await a.locator('#inviteLink').inputValue();
+    assert.ok(invite.startsWith(url+'/#join=') && !spent.has(invite),'expected a new host-only invitation');
+    spent.add(invite);
+    await load(guest,invite);
+    assert.equal(new URL(guest.url()).hash,'');
+    assert.equal(await guest.locator('.courier[data-you=true]').count(),0);
+    assert.equal(await guest.locator('#ready').textContent(),'Join squad');
+    if (touch && i===1) {
+      await capture(guest,'portrait');
+      await guest.locator('#ready').tap();
+    } else await guest.locator('#ready').click();
+    await assigned(guest,i);
+    await lobbyReady(guest);
+    await a.waitForFunction(n=>document.querySelectorAll('.courier[data-waiting=false]').length===n,i+1);
+    assert.equal(await a.locator('#ready').textContent(),'Start with '+(i+1));
+    assert.equal(await a.locator('#ready').isDisabled(),true);
+    const next = await a.locator('#inviteLink').inputValue();
+    assert.ok(i===3 ? !next : next && !spent.has(next));
+    if (touch && i===1) {
+      await capture(guest,'assigned-portrait');
+      await guest.setViewportSize({width:844,height:390});
+    }
   }
-  const stop = film ? await Promise.all([record(a,output,0),record(b,output,1)]) : [];
-  if(film) { mark('PRIVATE LOBBY'); await sleep(1550); }
-  await Promise.all([start(a),start(b)]);
-  await Promise.all([inGame(a),inGame(b)]);
+  await all(p=>p.waitForFunction(n=>document.querySelectorAll('.courier[data-waiting=false]').length===n,count));
+  await capture(a,'together');
+  if (touch) await capture(b,'landscape');
+  const stop = film && count===4 ? await all((p,i)=>record(p,output,i)) : [];
+  if(stop.length) { mark('PRIVATE LOBBY'); await sleep(1550); }
+  await Promise.all(players.slice(1).map(({p})=>start(p)));
+  await lobbyReady(a);
+  await capture(a,'ready');
+  await start(a);
+  await all(inGame);
+  await all(async p=>assert.equal(await p.locator('#inviteLink').inputValue(),''));
   if (film) {
+    if (!stop.length) stop.push(...await all((p,i)=>record(p,output,i)));
     mark('MEET IN THE BASIN');
-    await Promise.all([turn(a,angles[0]),turn(b,angles[1])]);
+    await all((p,i)=>turn(p,angles[i]));
     await sleep(1000);
   } else if (touch) {
     await b.locator('#survey').tap();
@@ -179,21 +213,21 @@ try {
     await b.locator('[data-key=Space]').tap();
     await sleep(500);
   } else {
-    await Promise.all([a.keyboard.down('ArrowRight'),b.keyboard.down('ArrowLeft')]);
+    await all((p,i)=>p.keyboard.down(i%2?'ArrowLeft':'ArrowRight'));
     await sleep(1000);
-    await Promise.all([a.keyboard.up('ArrowRight'),b.keyboard.up('ArrowLeft')]);
+    await all((p,i)=>p.keyboard.up(i%2?'ArrowLeft':'ArrowRight'));
   }
-  await Promise.all([capture(a,'sol'),capture(b,'tide')]);
+  await all((p,i)=>capture(p,couriers[i]));
   if (sample) {
     const began = Date.now();
-    const offsets = [sa.acks.length,sb.acks.length];
-    const end = await Promise.all([sampleFrames(a),sampleFrames(b)]);
-    await Promise.all([a.keyboard.down('j'),b.keyboard.down('j')]);
+    const offsets = players.map(({stats})=>stats.acks.length);
+    const end = await all(sampleFrames);
+    await all(p=>p.keyboard.down('j'));
     await sleep(sample);
-    await Promise.all([a.keyboard.up('j'),b.keyboard.up('j')]);
-    [sa.renderer,sb.renderer] = await Promise.all(end.map(done => done()));
+    await all(p=>p.keyboard.up('j'));
+    await all(async (_,i,s)=>{s.renderer = await end[i]();});
     interval = [began, Date.now()];
-    for (const s of [sa,sb]) s.sampleAck = quantiles(s.acks.slice(offsets[s.slot]));
+    for (const {stats:s} of players) s.sampleAck = quantiles(s.acks.slice(offsets[s.slot]));
   }
   if (film) {
     await b.keyboard.press('Space');
@@ -210,54 +244,63 @@ try {
   await capture(a,'build');
   if (film) { await a.keyboard.press('1'); await sleep(750); }
   await a.keyboard.press('b');
-  if (film) { await sleep(1000); mark('PAUSE   /   BOTH CLOCKS HELD'); }
+  if (film) { await sleep(1000); mark('PAUSE   /   SQUAD ON HOLD'); }
   await a.keyboard.press('p');
   await a.locator('#lobby').waitFor({state:'visible'});
-  await b.locator('#standby').waitFor({state:'visible'});
+  await Promise.all(players.slice(1).map(({p})=>p.locator('#standby').waitFor({state:'visible'})));
+  await a.waitForFunction(()=>document.querySelector('#ready').textContent==='Resume');
+  await assigned(a,0);
+  await capture(a,'paused');
   if(touch) {
     await b.locator('#waitPause').tap();
     await lobbyReady(b);
     await b.locator('#lobby').waitFor({state:'visible'});
     await start(b);
   }
-  console.log('Both pages paused after',sa.frames,sb.frames,'host frames.');
+  console.log('Squad paused after',players.map(({stats:s})=>s.frames),'host frames.');
   if (delay) for (const {p,stats} of players) {
     stats.delayed = {oneWayMS:[delay,delay+30], ...quantiles(await p.evaluate(()=>window.duoLatency))};
     assert.ok(stats.delayed.acks > 30 && stats.delayed.medianMS >= delay*2, 'delay was not applied');
   }
   if(film) { await sleep(1600); mark('RESUME TOGETHER'); }
   await start(a);
-  await Promise.all([inGame(a),inGame(b)]);
+  await all(inGame);
   await sleep(film?1450:700);
   if (drop) {
-    const checkpoint = sb.snapshots;
+    const {p:dropped,stats:sd}=players.at(-1);
+    const checkpoint = sd.snapshots;
     const waiting = a.locator('#standby').waitFor({state:'visible'});
-    await b.evaluate(() => window.dropDuo());
+    await dropped.evaluate(() => window.dropDuo());
     await waiting;
-    await Promise.all([inGame(a),inGame(b)]);
-    assert.equal(sb.snapshots, checkpoint + 1, 'guest should reconnect without reloading');
-    assert.deepEqual(sa.checkpoints, sb.checkpoints);
-    await capture(b, 'auto-return');
+    await all(inGame);
+    assert.equal(sd.snapshots, checkpoint + 1, 'guest should reconnect without reloading');
+    for(const {stats} of players) assert.deepEqual(sa.checkpoints, stats.checkpoints);
+    await capture(dropped, 'auto-return');
   }
-  if(film) mark('TIDE RELOADS   /   SOL WAITS');
+  if(film) mark('TIDE RELOADS   /   SQUAD WAITS');
   await b.reload();
   await b.waitForFunction(()=>!document.querySelector('#play').disabled);
   await lobbyReady(b);
+  await assigned(b,1);
+  assert.equal(await b.locator('#ready').textContent(), 'Resume');
+  await capture(b,'rejoin');
   if(film) { await sleep(900); mark('TIDE REJOINS THE SAME RUN'); }
   await start(b);
-  await Promise.all([inGame(a),inGame(b)]);
+  await all(inGame);
   await sleep(2300);
-  await Promise.all([capture(a,'resumed-sol'),capture(b,'resumed-tide')]);
+  await all((p,i)=>capture(p,'resumed-'+couriers[i]));
   if(film) {
     await Promise.all(stop.map(f=>f()));
     mark('END');
     writeFileSync(resolve(output,'film','marks.json'),JSON.stringify(marks));
   }
-  const report=[sa,sb].map(({pending,acks,...row})=>({...row, ...quantiles(acks)}));
+  const report=players.map(({stats:{pending,acks,...row}},i)=>({...row,courier:couriers[i],...quantiles(acks)}));
   console.log(JSON.stringify(report));
   writeFileSync(resolve(output,'clients.json'),JSON.stringify(report,null,2)+'\n');
-  assert.equal(sa.resyncs+sb.resyncs,0);
-  assert.deepEqual(sa.checkpoints,sb.checkpoints,'both seats must resume on the same tick and digest');
+  for (const {stats:s} of players) {
+    assert.equal(s.resyncs,0);
+    assert.deepEqual(sa.checkpoints,s.checkpoints,'each player must resume on the same tick and digest');
+  }
   assert.equal(sa.recovered,0,'the host stayed connected through the page reload');
   for(const r of report) {
     assert.ok(r.frames>120 && r.commands>80 && r.acks>80,'no steady exchange. fix: inspect command delivery');
@@ -267,12 +310,15 @@ try {
   assert.deepEqual(errors,[]);
   await a.keyboard.press('p');
   await a.locator('#leave').click();
-  await b.locator('#lobby').waitFor({state:'visible'});
-  console.log('Two WebGPU clients shared one room through Build, pause and a page reload.');
+  for(const {p} of players.slice(1)) {
+    await p.locator('#lobby').waitFor({state:'visible'});
+    await p.waitForFunction(()=>document.querySelector('#matchText').textContent.includes('run ended'));
+  }
+  console.log(count,'WebGPU clients shared one room through Build, pause and a page reload.');
   if (loadResult) {
     const {error, stdout} = await loadResult;
     if (error) throw error;
-    const row = verifyLoad(JSON.parse(stdout), rooms, interval, sample);
+    const row = verifyLoad(JSON.parse(stdout), rooms, count, interval, sample);
     writeFileSync(resolve(output,'background.json'),JSON.stringify(row,null,2)+'\n');
     console.log(rooms,'simultaneous rooms for the full browser sample.');
   }

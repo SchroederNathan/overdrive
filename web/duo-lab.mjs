@@ -7,10 +7,12 @@ export const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 // Every measured browser frame must fall after the last pilot's warmup
 // and before the first pilot's departure on the same loopback host.
-export function verifyLoad(result, rooms, [start, end], duration) {
+export function verifyLoad(result, rooms, count, [start, end], duration) {
   const [ready, finished] = result.all_rooms_active_ms;
   assert.equal(result.rooms, rooms - 1);
-  assert.equal(result.frames_verified, result.rooms * 2 * result.measured_ticks_per_room);
+  assert.equal(result.players_per_room, count);
+  assert.equal(result.players, result.rooms * count);
+  assert.equal(result.frames_verified, result.players * result.measured_ticks_per_room);
   assert.ok(result.digests_verified > 0);
   assert.ok(ready <= start && end <= finished && end - start >= duration * 0.99,
     'partial load during the render sample. fix: rerun without competing workloads');
@@ -75,7 +77,7 @@ export function delayedLink({ slot, delay }) {
           const bytes = new DataView(event.data);
           if (bytes.getUint8(0) === 1) pending.clear();
           if (bytes.getUint8(0) === 2) {
-            const ack = bytes.getUint32(9 + slot * 18, true);
+            const ack = bytes.getUint32(13 + slot * 18, true);
             const now = performance.now();
             for (const [seq, at] of pending) {
               if (seq > ack) break;
@@ -97,8 +99,8 @@ export function delayedLink({ slot, delay }) {
   };
 }
 
-// Start only when both seats are occupied and the invite has been removed.
-// Capture the compositor's real timestamps for synchronizing both movies.
+// Start only after the invite has been removed.
+// Capture the compositor's real timestamps for synchronizing the movies.
 export async function record(page, output, slot) {
   assert.equal(await page.locator('#inviteLink').inputValue(), '');
   const dir = resolve(output, 'film', String(slot));
@@ -124,14 +126,18 @@ export async function record(page, output, slot) {
   };
 }
 
-// Only for filming. Resolve the two locations in a tick-zero checkpoint,
+// Only for filming. Resolve the courier locations in a tick-zero checkpoint,
 // then turn with normal arrow keys at the default sensitivity.
-export function facing(snapshot, slot) {
+export function facing(snapshot, slot, count) {
   assert.equal(snapshot.readUInt32LE(6), 0);
-  assert.equal(snapshot.length, 6089, 'checkpoint changed. fix: update the opening pose offsets');
-  const point = at => [0,4,8].map(delta => snapshot.readFloatLE(at + delta));
-  const positions = [point(3507),point(4784)];
-  const [x,y,z] = positions[1-slot].map((n,i) => n-positions[slot][i]);
+  // At tick zero the optional movement and effect fields are all empty.
+  // A four-byte Guests tag separates the host from the other runners.
+  const runner = 1277, first = 3509, tag = first + runner;
+  assert.equal(snapshot.length, 6103 + runner * (count - 2), 'checkpoint changed. fix: update the opening pose offsets');
+  assert.equal(snapshot.readUInt32LE(tag), count - 2, 'guest roster changed. fix: check the recording format');
+  const point = i => [0,4,8].map(delta => snapshot.readFloatLE(first + i*runner + (i ? 4 : 0) + delta));
+  const origin = point(slot);
+  const [x,y,z] = point(slot ? 0 : 1).map((n,i) => n-origin[i]);
   assert.ok(Math.hypot(x,y) > 1 && Math.hypot(x,y) < 3);
   return [Math.atan2(x,y), Math.atan2(z-.5,Math.hypot(x,y))];
 }
