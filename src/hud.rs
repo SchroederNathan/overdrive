@@ -789,6 +789,8 @@ impl Hud<'_> {
             self.tag(x, y, CYAN, "TAP SPACE TO KICK OFF");
         } else if p.mode() == "WALL RUN" {
             self.tag(x, y, CYAN, "SPACE   KICK OFF");
+        } else if self.buddy.is_some() && s.wave == 0 && s.time > 0 {
+            self.tag(x, y, CYAN, "STAY WITHIN 3 M TO REVIVE");
         } else if s.wave == 0 && s.time > 0 && self.w > 1170. {
             self.tag(
                 x,

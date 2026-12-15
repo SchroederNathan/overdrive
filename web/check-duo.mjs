@@ -174,6 +174,12 @@ try {
   await a.keyboard.press('p');
   await a.locator('#lobby').waitFor({state:'visible'});
   await b.locator('#standby').waitFor({state:'visible'});
+  if(touch) {
+    await b.locator('#waitPause').tap();
+    await lobbyReady(b);
+    await b.locator('#lobby').waitFor({state:'visible'});
+    await start(b);
+  }
   console.log('Both pages paused after',sa.frames,sb.frames,'host frames.');
   if (delay) for (const {p,stats} of players) {
     stats.delayed = {oneWayMS:[delay,delay+30], ...quantiles(await p.evaluate(()=>window.duoLatency))};

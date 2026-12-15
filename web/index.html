@@ -358,11 +358,21 @@
     font-size:clamp(17px,3vw,28px); padding:18px 36px; width:max-content;max-width:90%;text-align:center;pointer-events:none;
   }
   #standby small {display:block;font:650 14px system-ui;color:#8fede8;margin-top:.35em;}
+  #waitPause {display:none;}
+  #touch:not([hidden]) + #standby small {display:none;}
+  #touch:not([hidden]) + #standby #waitPause {
+    display:block; margin:12px auto 0; padding:12px 20px; pointer-events:auto;
+    background:var(--gold); color:var(--ink); font:850 14px system-ui;
+  }
   @media(max-width:490px) {
+    #lobby {padding:18px;}
+    #lobby h2 {font-size:clamp(21px,7vw,30px);white-space:nowrap;}
+    #private {white-space:nowrap;}
     #modes .primary {min-width:7.4em;padding:.73em .8em;}
     #duoCards {gap:6px;} .courier strong {font-size:17px;} .courier em {display:block;float:none;}
     #lobby footer {gap:6px;} #lobby footer button {font-size:13px;} #private {font-size:9px;}
   }
+  @media(max-width:360px) { #private span {display:none;} }
   @media(max-height:530px) {
     #lobby {width:min(94vw,770px);padding:12px 18px;display:grid;grid-template-columns:40% auto;gap:8px 20px;align-items:center;}
     #lobby header,#lobby footer {grid-column:span 2;}
@@ -397,7 +407,10 @@
     <button id="retry" data-key="Enter" hidden>Retry</button>
   </div>
 </div>
-<div id="standby" role="status" hidden><span id="waitingFor"></span><small>Esc or P to pause</small></div>
+<div id="standby" role="status" hidden>
+  <span id="waitingFor"></span><small>Esc or P to pause</small>
+  <button id="waitPause">Back to lobby</button>
+</div>
 <div id="menu">
   <header id="masthead">
     <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
@@ -450,7 +463,7 @@
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
   <section id="lobby" role="dialog" aria-modal="true" aria-labelledby="duoTitle" hidden>
-    <header><h2 id="duoTitle">Basin duo</h2><span id="private">PRIVATE &nbsp; / &nbsp; 2 PLAYERS</span></header>
+    <header><h2 id="duoTitle">Basin duo</h2><span id="private">PRIVATE<span> &nbsp; / &nbsp; 2 PLAYERS</span></span></header>
     <div id="duoCards">
       <div class="courier" id="sol"><strong>Sol <em id="state0">HOST</em></strong><small id="you0" hidden>YOU</small></div>
       <div class="courier" id="tide"><strong>Tide <em id="state1">FRIEND</em></strong><small id="you1" hidden>YOU</small></div>
@@ -972,6 +985,7 @@ ready.onclick = event => {
   } else if (!ready.disabled) begin(event);
 };
 $('#duoKeys').onclick = event => { if (!ready.disabled) begin(event); };
+$('#waitPause').onclick = () => pause();
 
 function pause(reason) {
   if (!game || failed || (!playing && !requesting)) return;
