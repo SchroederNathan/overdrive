@@ -193,6 +193,17 @@ The last command points the local `engine` link at the checkout after checking t
 
 When a later pull changes the pin, repeat the commands from `pin=…` onward. Run `./game test` to verify the checkout. The game tools keep compiled files separate for each engine revision.
 
+If Exact reports **Cargo build settings conflict with the game** because of global compiler wrappers or an Apple silicon runner, use a clean Cargo directory for this shell. With a standard rustup install, run these commands from the game root.
+
+```sh
+unset RUSTC_WRAPPER CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER
+export PATH="$HOME/.cargo/bin:$PATH"
+export CARGO_HOME="$PWD/target/exact-cargo"
+./game test
+```
+
+This leaves your global Cargo configuration in place. Keep using the same shell for subsequent builds.
+
 ### iPhone, iPad and Android
 
 See the [mobile build and control guide](mobile/README.md) for the Xcode project, Android Gradle wrapper, signing and touch tests. The native apps work offline. Tap the radar for the map, the ammo counter to reload, or the pause button for settings. Drag the Fire, Punch or Grapple button to keep aiming while holding it.
