@@ -101,7 +101,13 @@ impl Hud<'_> {
             },
         );
         if !stacked {
-            self.label(left + 288., top - 45., 17., COOL, "RUN PAUSED");
+            if self.buddy.is_some() {
+                self.label(left + 288., top - 45., 17., GOLD, "RUN LIVE");
+            } else {
+                self.label(left + 288., top - 45., 17., COOL, "RUN PAUSED");
+            }
+        } else if self.buddy.is_some() {
+            self.label(left, top - 27., 16., GOLD, "RUN LIVE");
         }
         // North and the scale belong to the frame. No point in the playable
         // area can draw over them, even on the narrow layout.
@@ -201,6 +207,21 @@ impl Hud<'_> {
                 self.mark(x, y, 14., INK, 1);
                 self.mark(x, y, 10., RED, 1);
             }
+        }
+        if let Some(friend) = self.buddy {
+            let p = friend.runner.body;
+            let [x, y] = c.pin([p.x, p.y]);
+            let label = if friend.runner.health == 0 {
+                "REVIVE"
+            } else {
+                friend.name()
+            };
+            let tx = x.clamp(c.left + 55., c.left + c.side - 55.);
+            let ty = (y - 40.).max(c.top + 9.);
+            self.line([x, y], [tx, ty + 11.], 3., INK);
+            self.friend_pin(friend, [x, y], 24.);
+            self.slab(tx - 47., ty, 94., 24., INK);
+            self.centered(tx, ty + 4., 16., friend.tint(), label);
         }
         self.mark(px, py, 31., INK, 1);
         self.mark(px, py, 28., CYAN, 4);
@@ -468,6 +489,7 @@ fn the_map_tracks_a_live_titan_before_the_last_ten() {
     let count = |s: &State| {
         let mut items = Vec::new();
         Hud {
+            buddy: None,
             items: &mut items,
             w: 1600.,
             h: 900.,
@@ -510,6 +532,7 @@ fn every_walkable_span_marks_both_landings_on_the_printed_chart() {
         side: 555.,
     };
     Hud {
+        buddy: None,
         items: &mut items,
         scale: 1.,
         origin: [0.; 2],
@@ -538,6 +561,7 @@ fn a_lift_pin_marks_the_dry_pressure_plate_at_each_working_spillway() {
         side: 555.,
     };
     Hud {
+        buddy: None,
         items: &mut items,
         scale: 1.,
         origin: [0.; 2],

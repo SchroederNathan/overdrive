@@ -228,7 +228,15 @@ impl Hud<'_> {
                 55.,
                 19.,
                 GOLD,
-                &format!("ROUND {:02}    /    RUN PAUSED", s.wave.max(1)),
+                &format!(
+                    "ROUND {:02}    /    {}",
+                    s.wave.max(1),
+                    if self.buddy.is_some() {
+                        "RUN LIVE"
+                    } else {
+                        "RUN PAUSED"
+                    }
+                ),
             );
             self.label(
                 317.,
@@ -246,10 +254,19 @@ impl Hud<'_> {
                 ),
             );
         }
+        if self.buddy.is_some() && narrow {
+            self.label(121., 111., 18., GOLD, "RUN LIVE");
+        }
         let [bx, by, bw, bh] = close(narrow);
         self.action(
             [bx, by, bw, bh],
-            if TOUCH { "RESUME" } else { "B    RESUME" },
+            if self.buddy.is_some() {
+                "B    CLOSE"
+            } else if TOUCH {
+                "RESUME"
+            } else {
+                "B    RESUME"
+            },
             hover == Some(Close),
             COOL,
         );
@@ -438,6 +455,8 @@ impl Hud<'_> {
                 COOL,
                 if TOUCH {
                     "TAP A CARD TO BUY, EQUIP OR UPGRADE"
+                } else if self.buddy.is_some() {
+                    "Q / E   BROWSE       B   CLOSE       P   PAUSE FOR BOTH"
                 } else if mods {
                     "Q / E   BROWSE       1 - 9   INSTALL OR UPGRADE       B   RESUME"
                 } else if index == 1 {

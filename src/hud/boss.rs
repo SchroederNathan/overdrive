@@ -82,6 +82,7 @@ mod tests {
             let count = |s: &State, radar: bool| {
                 let mut items = Vec::new();
                 let mut hud = Hud {
+                    buddy: None,
                     items: &mut items,
                     w,
                     h: 900.,

@@ -76,9 +76,11 @@ pub struct TheGame;
 pub const PANEL: Publication<u8> = Publication::named("panel");
 pub const TAB: Publication<u8> = Publication::named("tab");
 
-fn panel(s: &State) -> u8 {
+fn screen_panel(s: &State, can_revive: bool) -> u8 {
     if s.map {
         1
+    } else if s.health == 0 && can_revive {
+        4
     } else if s.health == 0 {
         3
     } else if s.choosing {
@@ -137,7 +139,11 @@ impl Game for TheGame {
         audio::present(p, &w.resource::<State>());
         p.global(|out| {
             let s = *w.resource::<State>();
-            out.look(Publish::new(PANEL, &panel(&s)));
+            let can_revive = w
+                .resource::<Online>()
+                .live()
+                .is_some_and(|(d, slot)| d.teammate(slot).health > 0);
+            out.look(Publish::new(PANEL, &screen_panel(&s, can_revive)));
             out.look(Publish::new(TAB, &s.shop.tab));
         });
     }
@@ -195,14 +201,15 @@ mod touch_tests {
     #[test]
     fn only_offer_touch_actions_for_the_current_screen() {
         let mut s = State::default();
-        assert_eq!(panel(&s), 0);
+        assert_eq!(screen_panel(&s, false), 0);
         s.map = true;
-        assert_eq!(panel(&s), 1);
+        assert_eq!(screen_panel(&s, false), 1);
         s.map = false;
         s.choosing = true;
-        assert_eq!(panel(&s), 2);
+        assert_eq!(screen_panel(&s, false), 2);
         s.choosing = false;
         s.health = 0;
-        assert_eq!(panel(&s), 3);
+        assert_eq!(screen_panel(&s, false), 3);
+        assert_eq!(screen_panel(&s, true), 4, "a friend can still revive us");
     }
 }

@@ -784,7 +784,10 @@ fn waterAndMarks(o:Painted)->vec3f{
 
 fn rigColor(o:Painted,b:Brush)->vec4f{
     let n=b.n;let l=b.l;let band=b.band;
-    let c=o.color;let id=o.info.x;
+    var c=o.color;let id=o.info.x;
+    if game.condition.w==2. && id>=4. && id<38. && c.r>.77 && c.g>.39 && c.b<.40 {
+        c=vec3f(.192,.805,.802)*c.r;
+    }
     let pos=o.world;let tm=game.clock.x;
     var rgb=c;
     let grain=hash(o.clip.xy)-.5;

@@ -599,7 +599,11 @@ impl Producer for Ink {
                         + (1.166 - f32::from(self.state.runner.prefs.fov).to_radians()) * cinema;
                 }
                 if self.state.health == 0 {
-                    fall::apply(&mut self.state);
+                    if let Some(buddy) = self.buddy.as_ref().filter(|b| b.runner.health > 0) {
+                        fall::watch(&mut self.state, &buddy.runner);
+                    } else {
+                        fall::apply(&mut self.state);
+                    }
                 }
                 self.plan(scene.pixels, scene.scale);
                 if !self.slots {
@@ -655,8 +659,13 @@ impl Producer for Ink {
             [
                 s.hurt as f32,
                 p.speed(),
-                s.health as f32,
-                world::sector(p.x, p.y) as f32,
+                // Zero triggers the solo blackout. Keep the arena visible during rescue.
+                if s.health == 0 && self.buddy.as_ref().is_some_and(|b| b.runner.health > 0) {
+                    -1.
+                } else {
+                    s.health as f32
+                },
+                self.buddy.as_ref().map_or(0., |b| (2 - b.slot) as f32),
             ],
             [
                 (s.paused || s.map || s.gate != 0 || s.choosing || s.health == 0) as u8 as f32,
@@ -712,7 +721,7 @@ impl Producer for Ink {
             crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, items);
         }
         if !phone && !self.opening {
-            crate::hud::compose(&s, aspect, reachable, items);
+            crate::hud::with_buddy(&s, aspect, reachable, self.buddy.as_ref(), items);
         }
         assert!(items.len() - start <= hud_slots(&s));
         items.resize(start + hud_slots(&s), Item::default());

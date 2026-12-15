@@ -10,6 +10,7 @@ use exact_game_core::math::{atan2, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
 mod boss;
+mod buddy;
 mod defense;
 mod illustration;
 #[path = "map.rs"]
@@ -115,9 +116,21 @@ pub(crate) fn assist(s: &State, aspect: f32, hit: [f32; 3], items: &mut Vec<Item
     }
 }
 
-pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<Item>) {
+#[cfg(test)]
+fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<Item>) {
+    with_buddy(s, aspect, reachable, None, items);
+}
+
+pub(crate) fn with_buddy(
+    s: &State,
+    aspect: f32,
+    reachable: bool,
+    buddy: Option<&crate::Buddy>,
+    items: &mut Vec<Item>,
+) {
     let scale = (900. * aspect / 760.).min(1.);
     let mut hud = Hud {
+        buddy,
         items,
         scale,
         origin: [0.; 2],
@@ -129,7 +142,11 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
         return;
     }
     if s.health == 0 {
-        hud.ending(s);
+        if let Some(friend) = buddy.filter(|f| f.runner.health > 0) {
+            hud.teammate(s, aspect, friend);
+        } else {
+            hud.ending(s);
+        }
         return;
     }
     if s.paused || s.choosing {
@@ -156,6 +173,9 @@ pub(crate) fn compose(s: &State, aspect: f32, reachable: bool, items: &mut Vec<I
     hud.loadout(s, reachable);
     hud.prompts(s);
     hud.threat(s);
+    if let Some(friend) = buddy {
+        hud.teammate(s, aspect, friend);
+    }
     if crate::arena::royal(s.wave) && s.wait > 0 {
         let fade = 1. - crate::arena::ease((s.wait as f32 - 65.).abs(), 2., 24.);
         if fade > 0. {
@@ -204,6 +224,7 @@ impl Slab {
 }
 
 struct Hud<'a> {
+    buddy: Option<&'a crate::Buddy>,
     items: &'a mut Vec<Item>,
     scale: f32,
     origin: [f32; 2],
@@ -443,6 +464,13 @@ impl Hud<'_> {
                 self.mark(u, v, 13., INK, 1);
                 self.mark(u, v, 10., if b.charge > 0 { WHITE } else { RED }, 1);
             }
+        }
+        if let Some(friend) = self.buddy {
+            let p = friend.runner.body;
+            let [u, v] = map(p.x, p.y);
+            let r = ((u - x) * (u - x) + (v - y) * (v - y)).sqrt();
+            let scale = (14. / r.max(0.001)).max(1.);
+            self.friend_pin(friend, [x + (u - x) * scale, y + (v - y) * scale], 15.);
         }
         let boss = &s.horde.bots[0];
         let active = boss.kind >= 12 && boss.hp > 0;
@@ -846,11 +874,36 @@ impl Hud<'_> {
         let reveal = RETRY_DELAY as f32;
         if t >= reveal {
             let top = y + 166. + (1. - ease(t, reveal, reveal + 14.)) * 18. * motion;
-            let prompt = if TOUCH {
+            let prompt = if let Some(friend) = self.buddy {
+                if friend.votes[1 - friend.slot] {
+                    if friend.slot == 1 {
+                        "WAITING FOR TIDE"
+                    } else {
+                        "WAITING FOR SOL"
+                    }
+                } else if friend.votes[friend.slot] {
+                    "ENTER   /   REJOIN FRIEND"
+                } else {
+                    "ENTER   /   VOTE TO RETRY"
+                }
+            } else if TOUCH {
                 "TAP   /   NEW RUN"
             } else {
                 "ENTER   /   NEW RUN"
             };
+            if let Some(friend) = self.buddy {
+                for (i, name) in ["SOL", "TIDE"].into_iter().enumerate() {
+                    let value = if friend.votes[i] { "READY" } else { "VOTING" };
+                    let tint = if friend.votes[i] { GREEN } else { COOL };
+                    self.centered(
+                        x + (i as f32 - 0.5) * 248.,
+                        top - 42.,
+                        18.,
+                        tint,
+                        &format!("{name}   /   {value}"),
+                    );
+                }
+            }
             let width = width(26., prompt) + 84.;
             let rect = Slab::within([x - width * 0.5, top, width, 62.]);
             self.paint(rect.part(-4., 7., rect.w, rect.h), 0xA62630, 1.);
@@ -1142,10 +1195,48 @@ mod tests {
     }
 
     #[test]
+    fn the_team_panel_shows_a_rescue_and_records_each_retry_vote() {
+        let mut duo = crate::coop::Duo::new(315, 2);
+        let render = |d: &crate::coop::Duo| {
+            let mut items = Vec::new();
+            with_buddy(
+                &d.world,
+                16. / 9.,
+                false,
+                Some(&crate::Buddy::from_duo(d, 0)),
+                &mut items,
+            );
+            assert!(items.len() < crate::render::hud_slots(&d.world));
+            items
+        };
+        let play = render(&duo);
+        duo.partner.health = 0;
+        assert!(render(&duo) != play);
+        let rescue = render(&duo);
+        duo.rescue = 39;
+        assert!(render(&duo) != rescue);
+        duo.world.health = 0;
+        duo.world.hurt = 156;
+        let votes = render(&duo);
+        duo.votes[0] = true;
+        assert!(render(&duo) != votes);
+        duo.votes[1] = true;
+        assert!(render(&duo) != votes);
+    }
+
+    #[test]
     fn every_encounter_and_run_screen_fits_the_overlay_budget() {
         let mut items = Vec::new();
         for aspect in [16. / 9., 4. / 3., 760. / 900., 9. / 16.] {
             let mut check = |s: &State| {
+                items.clear();
+                let buddy = crate::Buddy::from_duo(&crate::coop::Duo::new(4, 0), 0);
+                with_buddy(s, aspect, s.grapple(), Some(&buddy), &mut items);
+                assert!(
+                    items.len() < crate::render::hud_slots(s),
+                    "party needs {} quads",
+                    items.len()
+                );
                 items.clear();
                 compose(s, aspect, s.grapple(), &mut items);
                 assert!(

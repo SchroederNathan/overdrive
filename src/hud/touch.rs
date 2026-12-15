@@ -13,6 +13,7 @@ pub(crate) fn compose(
 ) {
     let layout = pad.layout;
     let mut h = Hud {
+        buddy: None,
         items,
         scale: 1.,
         origin: [0.; 2],

@@ -11,6 +11,23 @@ pub(super) fn elapsed(s: &State) -> f32 {
     t * (0.25 - t / 960.)
 }
 
+// The other runner is still playing. Follow from knee height without
+// extrapolating enemy motion or fading the whole scene to black.
+pub(super) fn watch(s: &mut State, friend: &crate::Runner) {
+    let p = friend.body;
+    let dx = p.x - s.body.x;
+    let dy = p.y - s.body.y;
+    let dist = (dx * dx + dy * dy).sqrt();
+    let turn = dx.atan2(dy) - s.yaw;
+    let t = ease(s.hurt as f32, 3., 34.) * f32::from(s.prefs.motion) / 100.;
+    s.body.z -= t * 0.92;
+    if dist > 0.3 {
+        s.yaw += turn.sin().atan2(turn.cos()) * t;
+        let pitch = (p.z + 1.12 - s.body.eye()).atan2(dist);
+        s.pitch += (pitch - s.pitch) * t;
+    }
+}
+
 pub(super) fn apply(s: &mut State) {
     let age = s.hurt as f32;
     let ticks = elapsed(s) as u32;
