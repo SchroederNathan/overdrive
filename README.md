@@ -22,6 +22,8 @@ Sol and Tide both earn the bounty for each defeat. You each spend your credits i
 
 After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host the room over HTTPS](server/README.md#host-over-https) for a friend on another network. The static site alone runs solo.
 
+[Record both browsers or replay the Hollow Court](video/duo/README.md) from both players’ cameras.
+
 ## Your first run
 
 For solo play, select **Play** in a WebGPU browser with hardware acceleration enabled. You start at one of eight crossroads with the Yellowjacket and **100 credits (CR)**. Press **B** to pause the run and open Build. On Mods, press **3** for Dynamo. Dynamo costs 100 CR and gives you 18 shield points that recharge between hits. If you'd prefer a power first, press **X** from Mods and **1** to buy Gravity Bomb. Press **B** to resume, then **T** to cast an equipped power.
