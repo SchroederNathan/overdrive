@@ -1,6 +1,10 @@
 //! Lookup happens only on admission. After that, each connection holds a
 //! bounded sender to its own room and the registry stays off the tick path.
-use crate::{arena, room, Config};
+use crate::{
+    arena,
+    browser::{Browser, Label},
+    room, Config,
+};
 use axum::extract::ws::Message;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use exact_game_net::{MAX_PLAYERS, WINDOW};
@@ -25,6 +29,8 @@ pub(crate) enum Hello {
     Create,
     Teams,
     Free,
+    Host { mode: String, name: String },
+    Enter { id: String },
     Join { invite: String },
     Resume { ticket: String },
 }
@@ -34,6 +40,7 @@ type Sender = mpsc::Sender<Event>;
 #[derive(Copy, Clone, PartialEq)]
 pub(crate) enum Entry {
     Create,
+    Public,
     Invite(usize),
     Resume(usize),
 }
@@ -50,6 +57,7 @@ pub(crate) struct Hub {
     connections: Arc<Semaphore>,
     sequence: AtomicU64,
     directory: Mutex<HashMap<String, (Sender, Entry)>>,
+    pub browser: Mutex<Browser>,
     attempts: Mutex<HashMap<IpAddr, (Instant, u32)>>,
 }
 
@@ -58,9 +66,21 @@ pub(crate) struct Lease {
     _permit: OwnedSemaphorePermit,
     invites: Vec<String>,
     pub tickets: Vec<String>,
+    pub listing: Option<Label>,
+    sender: Sender,
 }
 
 impl Lease {
+    pub fn publish(&self, mode: &'static str, players: usize, open: usize) {
+        if let Some(label) = &self.listing {
+            self.hub
+                .browser
+                .lock()
+                .unwrap()
+                .publish(label, &self.sender, mode, players, open);
+        }
+    }
+
     pub fn invite(&self, slot: usize) -> Option<&str> {
         self.invites.get(slot.checked_sub(1)?).map(String::as_str)
     }
@@ -82,6 +102,9 @@ impl Lease {
 
 impl Drop for Lease {
     fn drop(&mut self) {
+        if let Some(label) = &self.listing {
+            self.hub.browser.lock().unwrap().remove(label);
+        }
         let mut index = self.hub.directory.lock().unwrap();
         for key in self.invites.iter().chain(&self.tickets) {
             index.remove(key);
@@ -102,6 +125,7 @@ impl Hub {
             slots: Arc::new(Semaphore::new(config.rooms)),
             connections: Arc::new(Semaphore::new((MAX + 1) * config.rooms + 32)),
             directory: Mutex::new(HashMap::new()),
+            browser: Mutex::default(),
             attempts: Mutex::new(HashMap::new()),
             sequence: AtomicU64::new(1),
         })
@@ -139,7 +163,11 @@ impl Hub {
             .ok_or("unavailable")
     }
 
-    fn create(self: &Arc<Self>, mode: Option<Mode>) -> Result<(Sender, Entry), &'static str> {
+    fn create(
+        self: &Arc<Self>,
+        mode: Option<Mode>,
+        listing: Option<Label>,
+    ) -> Result<(Sender, Entry), &'static str> {
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| "busy")?;
         let capacity = if mode.is_some() { MAX } else { MAX_PLAYERS };
         // While the room is between polls, each player can submit a full
@@ -151,12 +179,20 @@ impl Hub {
         let lease = Lease {
             hub: self.clone(),
             _permit: permit,
-            invites: (1..capacity).map(|_| token()).collect::<Result<_, _>>()?,
+            invites: if listing.is_some() {
+                Vec::new()
+            } else {
+                (1..capacity).map(|_| token()).collect::<Result<_, _>>()?
+            },
             tickets: (0..capacity).map(|_| token()).collect::<Result<_, _>>()?,
+            listing,
+            sender: tx.clone(),
         };
         {
             let mut index = self.directory.lock().unwrap();
-            index.insert(lease.invites[0].clone(), (tx.clone(), Entry::Invite(1)));
+            if let Some(invite) = lease.invites.first() {
+                index.insert(invite.clone(), (tx.clone(), Entry::Invite(1)));
+            }
             for (i, key) in lease.tickets.iter().enumerate() {
                 index.insert(key.clone(), (tx.clone(), Entry::Resume(i)));
             }
@@ -175,9 +211,25 @@ impl Hub {
         out: Reply,
     ) -> Result<(Sender, u64), &'static str> {
         let (tx, entry) = match hello {
-            Hello::Create => self.create(None)?,
-            Hello::Teams => self.create(Some(Mode::Teams))?,
-            Hello::Free => self.create(Some(Mode::FreeForAll))?,
+            Hello::Create => self.create(None, None)?,
+            Hello::Teams => self.create(Some(Mode::Teams), None)?,
+            Hello::Free => self.create(Some(Mode::FreeForAll), None)?,
+            Hello::Host { mode, name } => {
+                let mode = match mode.as_str() {
+                    "teams" => Mode::Teams,
+                    "free" => Mode::FreeForAll,
+                    _ => return Err("unavailable"),
+                };
+                self.create(Some(mode), Some(Label::new(name)?))?
+            }
+            Hello::Enter { id } => (
+                self.browser
+                    .lock()
+                    .unwrap()
+                    .find(&id)
+                    .ok_or("unavailable")?,
+                Entry::Public,
+            ),
             Hello::Join { invite } => self.lookup(&invite, true)?,
             Hello::Resume { ticket } => self.lookup(&ticket, false)?,
         };
@@ -200,7 +252,7 @@ mod tests {
             (None, MAX_PLAYERS),
         ] {
             let hub = Hub::new(Config::new("http://localhost:8787".into(), 1).unwrap());
-            let (room, _) = hub.create(mode).unwrap();
+            let (room, _) = hub.create(mode, None).unwrap();
             // A single-thread runtime cannot drain the actor until this test yields.
             for id in 0..seats as u64 {
                 for _ in 0..WINDOW {

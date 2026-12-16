@@ -1,4 +1,4 @@
-//! Private competitive rooms. Only the host starts a lobby. Once the
+//! Competitive rooms. Only the host starts a lobby. Once the
 //! countdown starts, every connection has identical rights and its own
 //! input stream. Replacing a stream never resets another player's clock.
 mod history;
@@ -119,6 +119,19 @@ impl Contest {
         let mut state = json!({"type":"room","mode":self.name(),"connected":&connected[..self.count],
           "ready":&ready[..self.count],"playing":self.playing(),"locked":self.game.is_some(),
           "complete":self.game.is_some_and(|m|m.winner.is_some()),"tick":self.game.as_ref().map_or(0,|m|m.tick)});
+        if let Some(label) = &self.lease.listing {
+            state["listing"] = json!(label);
+            let open = if self.game.is_none() && connected[0] {
+                MAX - self.count
+            } else {
+                0
+            };
+            self.lease.publish(
+                self.name(),
+                connected.iter().filter(|&&on| on).count(),
+                open,
+            );
+        }
         for i in (0..self.count).rev() {
             state["slot"] = json!(i);
             if i == 0 && self.game.is_none() {
@@ -138,7 +151,22 @@ impl Contest {
     fn attach(&mut self, entry: Entry, id: u64, out: Reply) {
         let seat = match entry {
             Entry::Create if self.count == 0 => Some(0),
-            Entry::Invite(i) if self.game.is_none() && i == self.count && i < MAX => Some(i),
+            Entry::Public
+                if self.lease.listing.is_some()
+                    && self.game.is_none()
+                    && self.peers[0].is_some()
+                    && self.count < MAX =>
+            {
+                Some(self.count)
+            }
+            Entry::Invite(i)
+                if self.lease.listing.is_none()
+                    && self.game.is_none()
+                    && i == self.count
+                    && i < MAX =>
+            {
+                Some(i)
+            }
             Entry::Resume(key) => self.ticket[..self.count].iter().position(|&j| j == key),
             _ => None,
         };

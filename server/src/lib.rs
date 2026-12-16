@@ -2,6 +2,7 @@
 //! No client can choose a seat, seed, position, reward, clock or checkpoint.
 #![forbid(unsafe_code)]
 mod arena;
+mod browser;
 mod lobby;
 mod room;
 
@@ -125,6 +126,7 @@ const PUBLIC_FILES: &[&str] = &[
 pub fn app(config: Config, dist: Option<PathBuf>) -> Result<Router, String> {
     let mut routes = Router::new()
         .route("/coop", get(upgrade))
+        .route("/lobbies", get(browser::list))
         .route("/healthz", get(|| async { "ok\n" }));
     if let Some(root) = dist {
         let rules = policy(&root, &config.origin)?;
@@ -149,7 +151,7 @@ pub fn app(config: Config, dist: Option<PathBuf>) -> Result<Router, String> {
             header::X_CONTENT_TYPE_OPTIONS,
             HeaderValue::from_static("nosniff"),
         ))
-        .layer(SetResponseHeaderLayer::overriding(
+        .layer(SetResponseHeaderLayer::if_not_present(
             header::CACHE_CONTROL,
             HeaderValue::from_static("no-cache"),
         ))
