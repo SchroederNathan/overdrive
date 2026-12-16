@@ -33,13 +33,13 @@ cuts = [
     ("glasshouse", 208, 381, "01   GLASSHOUSE", "LAUNCH PAD   /   CABLE SWING"),
     ("bridge", 190, 352, "02   SUN BRIDGE", "SPEED STRIP   /   CLOCK SWING"),
     ("market", 286, 406, "03   MARKET", "UPDRAFT   /   AWNINGS"),
-    ("teams", 2987, 3092, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
-    ("teams", 3150, 3350, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
-    ("teams", 4497, 4750, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
-    ("free", 910, 1167, "FREE FOR ALL", "8 PLAYERS   /   FIRST TO 20"),
-    ("free", 1708, 1854, "FREE FOR ALL", "8 PLAYERS   /   FIRST TO 20"),
-    ("teams", 3893, 4098, "TEAM DEATHMATCH", "4 v 4   /   GLASSHOUSE"),
-    ("teams", 8088, 8257, "TEAM DEATHMATCH", "4 v 4   /   FINAL SCORE"),
+    ("teams", 2109, 2214, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
+    ("teams", 3767, 3967, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
+    ("teams", 8560, 8813, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
+    ("free", 2266, 2523, "FREE FOR ALL", "8 PLAYERS   /   FIRST TO 20"),
+    ("free", 2610, 2756, "FREE FOR ALL", "8 PLAYERS   /   FIRST TO 20"),
+    ("teams", 9979, 10184, "TEAM DEATHMATCH", "4 v 4   /   GLASSHOUSE"),
+    ("teams", 15764, 15933, "TEAM DEATHMATCH", "4 v 4   /   FINAL SCORE"),
 ]
 bt709 = (
     "scale=out_color_matrix=bt709:out_range=limited,format=yuv420p,"

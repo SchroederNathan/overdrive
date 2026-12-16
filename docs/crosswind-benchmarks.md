@@ -6,25 +6,25 @@
 
 The [Crosswind scenarios](../tests/crosswind.rs) measure a single opponent against a full 100 HP in team deathmatch and free-for-all. Each interval starts on the first hit. There are no misses, pickups, shields or other sources of damage in these runs. The clock runs at 60 Hz.
 
-| Gear | Earlier hits | Tuned hits | Earlier elapsed | Tuned elapsed |
+| Gear | Previous hits | Current hits | Previous elapsed | Current elapsed |
 | --- | ---: | ---: | ---: | ---: |
-| Yellowjacket | 5 | 7 | 28 ticks (467 ms) | 42 ticks (700 ms) |
-| Arc Comet | 3 | 4 | 38 ticks (633 ms) | 57 ticks (950 ms) |
+| Yellowjacket | 7 | 12 | 42 ticks (700 ms) | 77 ticks (1,283 ms) |
+| Arc Comet | 4 | 6 | 57 ticks (950 ms) | 95 ticks (1,583 ms) |
 
-The practice pilot begins tracking immediately. It must keep the same rival in sight for nine ticks (150 ms) before it can fire. Breaking sight, switching targets or respawning resets that timer. The online host sends the same match fields to human players as before.
+Practice bots need uninterrupted sight of the same rival for 30 ticks on Relaxed, 21 ticks on Standard and nine ticks on Veteran. Cover, switching targets and respawning reset this timer. On Standard and Relaxed, the bot takes a few ticks to follow a sudden change in direction. Difficulty stays local to Practice. Every mode uses the same damage rules.
 
 ### Controlled practice encounters
 
-Each column uses the same 360 starts per movement pattern. These local trials cover the 120 starting phases of the bot's burst cycle at three distances. They measure opening pressure. They do not estimate a human win rate.
+Each column uses 360 starts per movement pattern. These local trials cover the 120 starting phases of the bot's burst cycle at three distances. A single bot attacks a player who never fires back. A higher number of opponents, different positioning and movement will change these results.
 
-| Player movement | Metric | Earlier rules | Longer duels only | Both changes |
+| Player movement | Metric | Previous release | Longer duels only | Standard bots and longer duels |
 | --- | --- | ---: | ---: | ---: |
-| Stationary | Mean HP lost in one second | 81.7 | 70.7 | 61.9 |
-| Stationary | Tagged within two seconds | 291/360 | 205/360 | 179/360 |
-| Strafing | Mean HP lost in one second | 75.1 | 64.6 | 53.0 |
-| Strafing | Tagged within two seconds | 274/360 | 189/360 | 140/360 |
+| Stationary | Mean HP lost in one second | 61.9 | 38.7 | 22.2 |
+| Stationary | Tagged within two seconds | 179/360 | 21/360 | 0/360 |
+| Strafing | Mean HP lost in one second | 53.0 | 32.2 | 14.6 |
+| Strafing | Tagged within two seconds | 140/360 | 4/360 | 0/360 |
 
-To reproduce, use a two-seat team match with slot zero at (0, −12) facing north. Put slot one 6, 10 or 14 m north on the same center line. Start at each tick from 240 through 359 with both players grounded, full health and no shield. Sample the slot-zero pilot once per tick for 120 ticks. Give slot one either neutral controls or full lateral input alternating right and left every 30 ticks. Measure lost health after 60 ticks and count tags after 120. The revisions are `5d65fe0`, `767b8cc` and `ee94310`, respectively.
+To reproduce, use a two-seat team match with slot zero at (0, −12) facing north. Put slot one 6, 10 or 14 m north on the same center line. Start at each tick from 240 through 359 with both players grounded, full health and no shield. Sample the slot-zero pilot once per tick for 120 ticks. Give slot one either neutral controls or full lateral input alternating right and left every 30 ticks. Measure lost health after 60 ticks and count tags after 120. The previous release used `303ed40`. The middle column uses the new damage values with the original pilot. Veteran retains those pilot settings.
 
 Run `cargo test --locked --test crosswind -- --nocapture` for duel timing, the pilot's first shot, reacquisition after cover, save recovery and full practice matches. Run `cargo test --locked --lib hud::arena_tests` for team markers, cover and crowded labels.
 

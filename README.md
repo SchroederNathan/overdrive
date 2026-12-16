@@ -31,7 +31,7 @@ If the browser blocks mouse capture, aim with the arrow keys and press **J** to 
 
 **Cyan diamonds and names** identify teammates on either side. **Red outlines and downward triangles** mark rivals. A wall hides the rival marker. In free-for-all, everyone else is a rival.
 
-A full-health duel takes at least 0.70 seconds with Yellowjacket or 0.95 seconds with Arc Comet, measured from the first hit by one opponent. Multiple opponents can tag you faster. Practice bots track each new rival for 150 ms before they can fire.
+A full-health duel takes at least 1.28 seconds with Yellowjacket or 1.58 seconds with Arc Comet, measured from the first hit by one opponent. Multiple opponents can tag you faster. On Standard, practice bots need 350 ms of continuous sight before firing and take time to follow sudden changes of direction. Relaxed gives you 500 ms and Veteran gives you 150 ms.
 
 After a three-second countdown you have six minutes. A tie at time goes to sudden death for up to two minutes. Respawn takes 2.5 seconds. The brief shield ends early if you attack. Hold **M** or **Tab** for standings. **P** opens your menu while the live match keeps running.
 

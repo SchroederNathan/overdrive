@@ -161,7 +161,7 @@ fn duel(mode: Mode) -> Match {
 #[test]
 fn full_health_duels_leave_time_to_react_in_both_modes() {
     for mode in [Mode::Teams, Mode::FreeForAll] {
-        for (alt, hits, ticks, left) in [(false, 7, 42, 10), (true, 4, 57, 4)] {
+        for (alt, hits, ticks, left) in [(false, 12, 77, 1), (true, 6, 95, 10)] {
             let mut m = duel(mode);
             m.players[0].alt = alt;
             m.players[1].pawn = advance_at(0., -8.);
@@ -219,7 +219,7 @@ fn same_lane_target_is_a_rival_only_in_free_for_all() {
         let mut m = duel(mode);
         let mut inputs = [Controls::default(); MAX];
         inputs[0] = firing();
-        for _ in 0..43 {
+        for _ in 0..78 {
             m.step(inputs);
         }
         if mode == Mode::Teams {
@@ -310,7 +310,9 @@ fn pilots_need_continuous_sight_before_firing() {
             c.held & button("fire") != 0
         };
         let reacquire = |pilot: &mut Pilot, m: &mut Match, reason: &str| {
-            for t in 0..9 {
+            // Test reaction time independently of the optional rest between bursts.
+            m.tick = m.tick.next_multiple_of(120);
+            for t in 0..21 {
                 if t == 5 {
                     *pilot = data::decode(&data::encode(pilot)).unwrap();
                 }
@@ -335,6 +337,40 @@ fn pilots_need_continuous_sight_before_firing() {
         assert!(!sample(&mut pilot, &mut m));
         m.players[0].hp = 100;
         reacquire(&mut pilot, &mut m, "after respawn");
+    }
+}
+
+#[test]
+fn bot_pressure_across_distances_and_burst_phases() {
+    for strafe in [false, true] {
+        let mut lost = 0;
+        let mut tagged = 0;
+        for phase in 0..120 {
+            for distance in [6., 10., 14.] {
+                let mut m = Match::new(Mode::Teams, 2).unwrap();
+                m.tick = COUNTDOWN + 60 + phase;
+                m.players[0].pawn = advance_at(0., -12.);
+                m.players[1].pawn = advance_at(0., -12. + distance);
+                let mut bot = Pilot::default();
+                for t in 0..120 {
+                    let mut controls = [Controls::default(); MAX];
+                    controls[0] = bot.input(&m, 0);
+                    if strafe {
+                        controls[1].movement[0] = if t % 60 < 30 { 127 } else { -127 };
+                    }
+                    m.step(controls);
+                    if t == 59 {
+                        lost += 100 - u32::from(m.players[1].hp);
+                    }
+                }
+                tagged += u32::from(!m.players[1].active());
+            }
+        }
+        let mean = lost as f32 / 360.;
+        println!("strafe {strafe}, mean one-second damage {mean:.2}, two-second tags {tagged}/360");
+        // Challenge remains, with time to break line of sight. The previous
+        // pilots took 61.9 HP standing or 53 HP strafing in one second.
+        assert!((8.0..35.).contains(&mean) && tagged < 45);
     }
 }
 
@@ -412,6 +448,64 @@ use rogue_shooter_exact::{
     crosswind::session::{self, Session},
     Args, State, TheGame, IDENTITY, SEED,
 };
+
+#[test]
+fn practice_difficulty_is_local_and_survives_settings_save_and_rematch() {
+    use rogue_shooter_exact::crosswind::Difficulty;
+    for (level, skill, ticks) in [
+        (0, Difficulty::Relaxed, 30),
+        (1, Difficulty::Standard, 21),
+        (2, Difficulty::Veteran, 9),
+    ] {
+        let mut m = duel(Mode::Teams);
+        m.tick = 240;
+        m.players[1].pawn = advance_at(0., -7.);
+        let mut pilot = Pilot::default();
+        for t in 0..=ticks {
+            let trigger = pilot.input_at(&m, 0, skill).held & button("fire") != 0;
+            assert_eq!(trigger, t == ticks, "{skill:?} on tick {t}");
+            m.tick += 1;
+        }
+        let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+        sim.send("arena", vec![1u8, level]).unwrap();
+        sim.step(1);
+        let peek = |sim: &Sim| *sim.world().query::<&Session>().iter().next().unwrap().1;
+        assert_eq!(peek(&sim).difficulty, skill);
+        let mut restored = Sim::load::<TheGame>(&sim.save()).unwrap();
+        for packet in [vec![0u8, 2], vec![1, 3], vec![1, 0, 2]] {
+            restored.send("arena", packet).unwrap();
+            restored.step(1);
+            assert_eq!(peek(&restored).difficulty, skill);
+        }
+        restored.send("arena", vec![1u8, 0]).unwrap();
+        restored.step(1);
+        assert_eq!(peek(&restored).difficulty, Difficulty::Relaxed);
+        assert_eq!(peek(&restored).live.tick, 5);
+        restored.edit(|w| {
+            let id = w.query::<&Session>().iter().next().unwrap().0;
+            w.require_mut::<Session>(id).live.winner = Some(0);
+        });
+        restored
+            .input(InputEvent {
+                at: restored.tick(),
+                player: Player(0),
+                kind: InputKind::Pressed("retry".into()),
+            })
+            .unwrap();
+        restored.step(1);
+        assert_eq!(peek(&restored).live.tick, 1);
+        assert_eq!(peek(&restored).difficulty, Difficulty::Relaxed);
+        // A real host join keeps every practice option out of the human match.
+        let mut net = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+        net.send("arena", session::join(1, 0, &m)).unwrap();
+        net.step(1);
+        net.send("arena", vec![0u8, level]).unwrap();
+        net.step(1);
+        let current = peek(&net);
+        assert!(!current.local());
+        assert_eq!(current.difficulty, Difficulty::Standard);
+    }
+}
 
 #[test]
 fn practice_runs_in_exact_and_preserves_its_camera_across_a_save() {
@@ -567,7 +661,7 @@ fn the_seen_position_can_be_hit_but_never_replaces_the_living_target() {
     assert_eq!(current.players[1].hp, 100, "the target has already crossed");
     let mut delayed = m;
     delayed.step_seen(shot, view);
-    assert_eq!(delayed.players[1].hp, 85);
+    assert_eq!(delayed.players[1].hp, 91);
     assert_eq!(delayed.players[1].pawn, current.players[1].pawn);
     assert_eq!(delayed.players[0].ammo, current.players[0].ammo);
 

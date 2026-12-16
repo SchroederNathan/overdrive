@@ -18,18 +18,74 @@ fn wrap(a: f32) -> f32 {
     }
 }
 
+/// A local practice option. All levels use the same health, movement
+/// and scoring rules as a match between human players.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Data)]
+pub enum Difficulty {
+    Relaxed,
+    #[default]
+    Standard,
+    Veteran,
+}
+
+struct Attention {
+    delay: u8,
+    tracking: f32,
+    sideways: f32,
+    vertical: f32,
+    burst: u32,
+    turn: f32,
+}
+
+impl Difficulty {
+    fn attention(self) -> Attention {
+        match self {
+            Self::Relaxed => Attention {
+                delay: 30,
+                tracking: 0.30,
+                sideways: 0.055,
+                vertical: 0.52,
+                burst: 68,
+                turn: 0.072,
+            },
+            Self::Standard => Attention {
+                delay: 21,
+                tracking: 0.48,
+                sideways: 0.047,
+                vertical: 0.45,
+                burst: 78,
+                turn: 0.085,
+            },
+            Self::Veteran => Attention {
+                delay: 9,
+                tracking: 1.,
+                sideways: 0.042,
+                vertical: 0.42,
+                burst: 87,
+                turn: 0.105,
+            },
+        }
+    }
+}
+
 /// One practice player's attention. This belongs in the local save, outside
 /// the match that a host sends to human players.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Data)]
 pub struct Pilot {
     target: Option<u8>,
     wait: u8,
+    tracked: Vec3,
 }
 
 impl Pilot {
     /// Sample once per tick. Begin tracking immediately, then allow fire
-    /// after 150 ms of uninterrupted sight of the same rival.
+    /// after 350 ms of uninterrupted sight of the same rival.
     pub fn input(&mut self, m: &Match, i: usize) -> Controls {
+        self.input_at(m, i, Difficulty::Standard)
+    }
+
+    pub fn input_at(&mut self, m: &Match, i: usize, difficulty: Difficulty) -> Controls {
+        let attention = difficulty.attention();
         let me = m.players[i];
         if !me.active() || !m.present(i) || m.winner.is_some() {
             *self = Self::default();
@@ -57,9 +113,15 @@ impl Pilot {
         if let Some((j, enemy)) = enemy {
             if self.target != Some(j) {
                 self.target = Some(j);
-                self.wait = 9;
+                self.wait = attention.delay;
+                self.tracked = enemy;
             } else {
                 self.wait = self.wait.saturating_sub(1);
+                if difficulty == Difficulty::Veteran {
+                    self.tracked = enemy;
+                } else {
+                    self.tracked += (enemy - self.tracked) * attention.tracking;
+                }
             }
             aim = enemy - eye;
             let side = Vec3::new(aim.y, -aim.x, 0.).normalize_or_zero();
@@ -72,8 +134,15 @@ impl Pilot {
                 0.
             };
             go = side * sin(t * 0.051) + aim.normalize_or_zero() * towards;
-            aim += side * (range * 0.042 * sin(t * 0.082)) + Vec3::Z * (0.42 * sin(t * 0.117));
-            if self.wait == 0 && time % 120 < 87 && aim.normalize_or_zero().dot(p.aim()) > 0.982 {
+            // Keep moving toward the rival, but let a quick change of
+            // direction break the pilot's tracking for a few ticks.
+            aim = self.tracked - eye
+                + side * (range * attention.sideways * sin(t * 0.082))
+                + Vec3::Z * (attention.vertical * sin(t * 0.117));
+            if self.wait == 0
+                && time % 120 < attention.burst
+                && aim.normalize_or_zero().dot(p.aim()) > 0.982
+            {
                 input.held |= button("fire");
             }
             if time % 157 == 0 {
@@ -148,7 +217,7 @@ impl Pilot {
         }
         let yaw = atan2(aim.x, aim.y);
         let pitch = atan2(aim.z, Vec3::new(aim.x, aim.y, 0.).length());
-        let dx = wrap(yaw - p.yaw).clamp(-0.105, 0.105);
+        let dx = wrap(yaw - p.yaw).clamp(-attention.turn, attention.turn);
         input.look = [dx, (pitch - p.pitch).clamp(-0.064, 0.064)].map(|v| round(v * 8192.) as i16);
         let (s, c) = sin_cos(p.yaw + dx);
         let go = go.normalize_or_zero();

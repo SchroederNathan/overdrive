@@ -1,6 +1,6 @@
 //! State updates every other tick. Only the unacknowledged local inputs run
 //! again on receipt. A remote player never predicts the result of a hit.
-use super::{Fighter, Match, Mode, Pilot, COUNTDOWN, DRAW, LIMIT, MAX};
+use super::{Difficulty, Fighter, Match, Mode, Pilot, COUNTDOWN, DRAW, LIMIT, MAX};
 use crate::{controls::button, coop::Squad, online, Runner, State};
 use exact_game_core::{
     data::{self, Seq},
@@ -105,6 +105,7 @@ pub struct Session {
     deferred: Controls,
     pilots: [Pilot; MAX],
     pub board: bool,
+    pub difficulty: Difficulty,
 }
 
 impl Session {
@@ -128,12 +129,35 @@ impl Session {
             deferred: Default::default(),
             pilots: Default::default(),
             board: false,
+            difficulty: Difficulty::default(),
         }
     }
+    // The optional second byte is meaningful only on a local practice page.
+    fn practice_options(bytes: &[u8]) -> Option<(Mode, Difficulty)> {
+        let (game, level) = bytes.split_first()?;
+        let mode = match game {
+            0 => Mode::Teams,
+            1 => Mode::FreeForAll,
+            _ => return None,
+        };
+        let difficulty = match level {
+            [0] => Difficulty::Relaxed,
+            [] | [1] => Difficulty::Standard,
+            [2] => Difficulty::Veteran,
+            _ => return None,
+        };
+        Some((mode, difficulty))
+    }
+
     fn start(bytes: &[u8]) -> Option<Self> {
         match bytes {
-            [0] => Some(Self::practice(Mode::Teams)),
-            [1] => Some(Self::practice(Mode::FreeForAll)),
+            [0 | 1, ..] => {
+                let (mode, difficulty) = Self::practice_options(bytes)?;
+                Some(Self {
+                    difficulty,
+                    ..Self::practice(mode)
+                })
+            }
             [JOIN, ..] => {
                 let (epoch, raw) = online::unpack(bytes)?;
                 let Seat { slot, m } = data::decode::<Seat>(raw).ok()?;
@@ -145,6 +169,12 @@ impl Session {
     }
     fn receive(&mut self, bytes: &[u8]) {
         if self.local() {
+            if let Some((mode, difficulty)) = Self::practice_options(bytes) {
+                if mode == self.live.mode && self.difficulty != difficulty {
+                    self.difficulty = difficulty;
+                    self.pilots = Default::default();
+                }
+            }
             return;
         }
         if let Some(next) = Self::start(bytes) {
@@ -300,15 +330,23 @@ pub(crate) fn play(w: &mut World, input: &Input) -> Option<online::Update> {
     let i = session.slot as usize;
     if session.local() {
         if session.live.winner.is_some() && player.pressed("retry") {
-            *session = Session::practice(session.live.mode);
+            *session = Session {
+                difficulty: session.difficulty,
+                ..Session::practice(session.live.mode)
+            };
         }
-        let Session { live, pilots, .. } = &mut *session;
+        let Session {
+            live,
+            pilots,
+            difficulty,
+            ..
+        } = &mut *session;
         let controls = std::array::from_fn(|j| {
             if j == i && !player.held("demo") {
                 pilots[j] = Pilot::default();
                 c
             } else {
-                pilots[j].input(live, j)
+                pilots[j].input_at(live, j, *difficulty)
             }
         });
         session.live.step(controls);
