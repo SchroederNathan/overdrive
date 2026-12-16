@@ -272,3 +272,55 @@ fn scores_belong_to_the_team_and_heals_use_one_clock() {
     assert_eq!(m.score(0), Mode::Teams.goal());
     assert_eq!(m.score(2), m.score(0));
 }
+
+#[test]
+fn practice_completes_real_matches_with_canonical_controls() {
+    use exact_game_core::data::{decode, encode};
+    for mode in [Mode::Teams, Mode::Free] {
+        let mut m = Match::new(mode, 8).unwrap();
+        let mut lanes = 0;
+        let mut hooks = 0;
+        while m.winner.is_none() && m.tick < LIMIT {
+            let c = std::array::from_fn(|i| m.pilot(i));
+            assert!(c.iter().all(|s| !s.movement.contains(&i8::MIN)));
+            if m.tick % 997 == 0 {
+                let mut fork: Match = decode(&encode(&m)).unwrap();
+                fork.step(c);
+                m.step(c);
+                assert_eq!(m, fork);
+            } else {
+                m.step(c);
+            }
+            for p in m.roster() {
+                let v = p.pawn.pos;
+                hooks += usize::from(p.pawn.hook.is_some());
+                if v.y.abs() < 5. {
+                    lanes |= if v.x < -11. {
+                        1
+                    } else if v.x > 11. {
+                        4
+                    } else {
+                        2
+                    };
+                }
+                assert!(v.x.abs() <= 26. && v.y.abs() <= 39. && v.z >= 0.);
+                for b in map::blocks() {
+                    if b.overlaps(v, map::RADIUS - 0.001) {
+                        assert!(
+                            v.z + map::HEIGHT <= b.lo.z + 0.001 || v.z + 0.001 >= b.top(v.y),
+                            "embedded at {v:?} {b:?}"
+                        );
+                    }
+                }
+            }
+        }
+        let kills = m.players.map(|p| p.kills);
+        println!(
+            "{mode:?} at tick {} {kills:?}, {hooks} tether ticks, lanes {lanes}",
+            m.tick
+        );
+        assert_eq!(lanes, 7);
+        assert!(hooks > 20);
+        assert!(m.winner.is_some() && kills.iter().sum::<u16>() >= mode.goal());
+    }
+}
