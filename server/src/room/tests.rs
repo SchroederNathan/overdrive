@@ -194,3 +194,94 @@ async fn a_second_disconnect_does_not_restart_the_first_players_grace_period() {
         .await
         .expect("the room waited more than one reconnect window");
 }
+
+impl Device {
+    async fn binary(&mut self) -> Vec<u8> {
+        while let Some(m) = self.messages.recv().await {
+            if let Message::Binary(bytes) = m {
+                return bytes.to_vec();
+            }
+        }
+        panic!("missing arena frame")
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
+    use exact_game_core::data;
+    use exact_game_net::Sample;
+    use game::crosswind::{session, Match, Mode, LIMIT, MAX};
+    for mode in [Mode::Teams, Mode::Free] {
+        let hub = hub();
+        let host = Device::enter(
+            &hub,
+            if mode == Mode::Teams {
+                Hello::Teams
+            } else {
+                Hello::Free
+            },
+            32,
+        )
+        .await;
+        let mut players = vec![host];
+        for _ in 1..MAX {
+            let status = players[0].event("room").await;
+            let invite = status["invite"].as_str().unwrap().to_owned();
+            players.push(Device::enter(&hub, Hello::Join { invite }, 32).await);
+        }
+        for p in players.iter().cycle().skip(1).take(MAX) {
+            p.ready().await;
+        }
+        let mut m = Match::new(mode, MAX).unwrap();
+        for (i, p) in players.iter_mut().enumerate() {
+            assert_eq!(p.binary().await, session::join(1, i, &m));
+        }
+        let mut bytes = 0;
+        while m.winner.is_none() {
+            assert!(m.tick < LIMIT);
+            for _ in 0..2 {
+                let controls = std::array::from_fn(|i| m.pilot(i));
+                for (p, c) in players.iter().zip(controls) {
+                    let mut b = vec![online::INPUT, 1, 0, 0, 0];
+                    b.extend(data::encode(&Sample {
+                        sequence: m.tick + 1,
+                        controls: c,
+                    }));
+                    p.send(Message::Binary(b.into())).await;
+                }
+                m.step(controls);
+                if m.winner.is_some() {
+                    break;
+                }
+            }
+            let expected = session::update(1, [m.tick; MAX], &m);
+            bytes += expected.len();
+            for (i, p) in players.iter_mut().enumerate() {
+                let frame = p.binary().await;
+                assert!(
+                    frame == expected,
+                    "{mode:?} slot {i} diverged at tick {}",
+                    m.tick
+                );
+            }
+        }
+        println!(
+            "{mode:?} finished at tick {}, {} bytes per client, scores {:?}",
+            m.tick,
+            bytes,
+            m.players.map(|p| p.kills)
+        );
+        for p in &mut players {
+            let state = p.event("room").await;
+            assert_eq!(state["complete"], true);
+            assert_eq!(state["playing"], false);
+            p.ready().await;
+        }
+        for (i, p) in players.iter_mut().enumerate() {
+            assert_eq!(
+                p.binary().await,
+                session::join(2, i, &Match::new(mode, MAX).unwrap())
+            );
+        }
+    }
+}
