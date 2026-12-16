@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { create, globals } from 'webgpu';
 
-export async function offscreen(worker, module, inspectPasses = false) {
+export async function offscreen(worker, module, inspectPasses = false, options = {}) {
   Object.assign(globalThis, globals);
   // Keep Dawn alive while its native callbacks are pending, even across a GC.
   const gpu = create([]);
@@ -14,7 +14,8 @@ export async function offscreen(worker, module, inspectPasses = false) {
     .filter(f => adapter.features.has(f));
   const raw = await adapter.requestDevice({ requiredFeatures });
   const errors = [];
-  const width = 1600, height = 900;
+  const { width = 1600, height = 900, measure } = options;
+  measure?.(raw);
   const passes = [];
   const inkPipelines = new Set();
   if (inspectPasses) {
@@ -123,7 +124,7 @@ export async function offscreen(worker, module, inspectPasses = false) {
     const last = await sample();
     assert(last.colors > 24 && last.fingerprint !== first.fingerprint, 'blank or frozen last frame. fix: check GPU submissions');
     times.sort((a, b) => a - b);
-    if (!inspectPasses && times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
+    if (!inspectPasses && !measure && times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
       width, height, frames: times.length,
       fps: (times.length * 1000 / times.reduce((a, b) => a + b, 0)).toFixed(1),
       p95ms: times[Math.floor(times.length * .95)].toFixed(2),
