@@ -31,6 +31,7 @@ struct Seat {
 pub struct Broadcast {
     pub acks: [u32; MAX],
     pub m: Match,
+    pub receipt: u64,
 }
 
 pub fn join(epoch: u32, slot: usize, m: &Match) -> Vec<u8> {
@@ -44,12 +45,24 @@ pub fn join(epoch: u32, slot: usize, m: &Match) -> Vec<u8> {
     )
 }
 
-pub fn update(epoch: u32, ack: [u32; MAX], m: &Match) -> Vec<u8> {
+pub fn update(epoch: u32, ack: [u32; MAX], m: &Match, receipt: u64) -> Vec<u8> {
     online::packet(
         UPDATE,
         epoch,
-        &data::encode(&Broadcast { acks: ack, m: *m }),
+        &data::encode(&Broadcast {
+            acks: ack,
+            m: *m,
+            receipt,
+        }),
     )
+}
+
+/// Echo only the last accepted host snapshot. No position or timestamp
+/// travels in the input direction. Zero means no snapshot is available yet.
+pub fn command(epoch: u32, sample: Sample, receipt: u64) -> Vec<u8> {
+    let mut bytes = online::packet(online::INPUT, epoch, &data::encode(&sample));
+    bytes.extend(receipt.to_le_bytes());
+    bytes
 }
 
 fn valid(m: &Match) -> bool {
@@ -87,6 +100,7 @@ pub struct Session {
     last: u32,
     sent: u32,
     received: u32,
+    receipt: u64,
     queue: [Controls; WINDOW],
     deferred: Controls,
     pub board: bool,
@@ -108,6 +122,7 @@ impl Session {
             last: live.tick,
             sent: 0,
             received: 0,
+            receipt: 0,
             queue: Default::default(),
             deferred: Default::default(),
             board: false,
@@ -146,7 +161,12 @@ impl Session {
         if self.live.winner.is_some() || epoch != self.epoch || bytes[0] != UPDATE {
             return;
         }
-        let Ok(Broadcast { acks, mut m }) = data::decode::<Broadcast>(raw) else {
+        let Ok(Broadcast {
+            acks,
+            mut m,
+            receipt,
+        }) = data::decode::<Broadcast>(raw)
+        else {
             return;
         };
         let i = self.slot as usize;
@@ -161,6 +181,7 @@ impl Session {
             return;
         }
         self.last = m.tick;
+        self.receipt = receipt;
         self.received = ack;
         for seq in ack..self.sent {
             predict(&mut m, i, self.queue[seq as usize % WINDOW]);
@@ -181,13 +202,13 @@ impl Session {
         self.queue[self.sent as usize % WINDOW] = c;
         self.sent = self.sent.checked_add(1)?;
         predict(&mut self.live, self.slot as usize, c);
-        Some(online::packet(
-            online::INPUT,
+        Some(command(
             self.epoch,
-            &data::encode(&Sample {
+            Sample {
                 sequence: self.sent,
                 controls: c,
-            }),
+            },
+            self.receipt,
         ))
     }
 }

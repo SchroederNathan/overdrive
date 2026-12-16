@@ -229,7 +229,9 @@ export class Party {
   command(name, bytes) {
     if (!this.live || name !== 'command' || !this.admitted || this.state.complete) return;
     const packet = Uint8Array.from(bytes);
-    if (!((packet[0] === 3 && packet.length === 23) || (packet[0] === 4 && packet.length === 5))) return;
+    const size = this.state.mode ? 31 : 23;
+    if (!((packet[0] === 3 && packet.length === size) ||
+          (!this.state.mode && packet[0] === 4 && packet.length === 5))) return;
     if (new DataView(packet.buffer).getUint32(1, true) !== this.epoch) return;
     if (this.socket.bufferedAmount > 32768) return this.lost();
     if (this.socket.readyState === 1) this.socket.send(packet);

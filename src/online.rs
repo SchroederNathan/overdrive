@@ -16,7 +16,7 @@ pub const SYNC: u8 = 4;
 pub const DIGEST_PERIOD: u32 = 120;
 pub const CHECKPOINT_LIMIT: usize = 32768;
 pub const RECEIVE: Publication<Seq<u8, CHECKPOINT_LIMIT>> = Publication::named("duo");
-pub const SEND: Publication<Seq<u8, 23>> = Publication::named("command");
+pub const SEND: Publication<Seq<u8, 31>> = Publication::named("command");
 
 /// Every connection starts in an epoch. The epoch changes for all peers on
 /// resume so a command in transit cannot be mistaken for a new one.

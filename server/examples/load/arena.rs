@@ -41,19 +41,24 @@ pub(super) async fn measure(
     let mut started = previous[0];
     let mut last = [0; MAX];
     let mut kills = 0;
+    let mut receipt = 0;
     for tick in (2..=config.ticks + config.warmup).step_by(2) {
         let next = tokio::time::Instant::now() + Duration::from_nanos(1_000_000_000 / 60);
+        let seen = (receipt != 0).then(|| game::crosswind::Sight::capture(&game));
         for seq in [tick - 1, tick] {
             if seq == tick {
                 tokio::time::sleep_until(next).await;
             }
             let controls = std::array::from_fn(|i| game.pilot(i));
             for (i, s) in sockets.iter_mut().enumerate() {
-                let mut packet = vec![online::INPUT, 1, 0, 0, 0];
-                packet.extend(data::encode(&Sample {
-                    sequence: seq,
-                    controls: controls[i],
-                }));
+                let packet = session::command(
+                    1,
+                    Sample {
+                        sequence: seq,
+                        controls: controls[i],
+                    },
+                    receipt,
+                );
                 if seq > config.warmup {
                     result.commands += packet.len();
                 }
@@ -61,7 +66,7 @@ pub(super) async fn measure(
                 result.max_lead = result.max_lead.max(pending[i].len());
                 send(s, Message::binary(packet)).await?;
             }
-            game.step(controls);
+            game.step_seen(controls, [seen.as_ref(); MAX]);
         }
         let frames = try_join_all(sockets.iter_mut().map(|s| binary(s, session::UPDATE))).await?;
         let b = &frames[0].0;
@@ -73,6 +78,7 @@ pub(super) async fn measure(
         }
         let frame: session::Broadcast =
             data::decode(&b[5..]).map_err(|_| format!("bad arena frame; {FIX}"))?;
+        receipt = frame.receipt;
         game = frame.m;
         if game.winner.is_some() {
             return Err("match finished; fix: shorten --ticks".into());

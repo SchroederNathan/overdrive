@@ -48,6 +48,7 @@ async fn input(s: &mut Socket, epoch: u32, seq: u32) {
             ..Controls::default()
         },
     }));
+    bytes.extend(0_u64.to_le_bytes());
     s.send(Message::binary(bytes)).await.unwrap();
 }
 fn read(bytes: &[u8]) -> Broadcast {
@@ -152,4 +153,23 @@ async fn arena_rejoin_refreshes_only_the_missing_seat_and_never_pauses_the_clock
     send(&mut back, json!({"type":"leave"})).await;
     input(&mut peers[0], 1, 4).await;
     assert!(update(&mut peers[0], 4, 0).await.m.tick > c.m.tick);
+}
+
+#[tokio::test]
+async fn wrong_arena_command_shape_only_disconnects_the_sender() {
+    let (_, mut peers, _) = lobby("free", 3).await;
+    send(&mut peers[0], json!({"type":"ready"})).await;
+    for peer in &mut peers {
+        binary_after_join(peer).await;
+    }
+    peers[2]
+        .send(Message::binary(vec![online::INPUT, 1, 0, 0, 0, 0]))
+        .await
+        .unwrap();
+    let info = event(&mut peers[0], "room").await;
+    assert_eq!(info["connected"], json!([true, true, false]));
+    for (i, peer) in peers.iter_mut().take(2).enumerate() {
+        input(peer, 1, 1).await;
+        assert!(!update(peer, 1, i).await.m.present(2));
+    }
 }

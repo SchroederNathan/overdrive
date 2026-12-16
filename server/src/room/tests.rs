@@ -210,7 +210,7 @@ impl Device {
 async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
     use exact_game_core::data;
     use exact_game_net::Sample;
-    use game::crosswind::{session, Match, Mode, LIMIT, MAX};
+    use game::crosswind::{session, Match, Mode, Sight, LIMIT, MAX};
     for mode in [Mode::Teams, Mode::FreeForAll] {
         let hub = hub();
         let host = Device::enter(
@@ -237,26 +237,39 @@ async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
             assert_eq!(p.binary().await, session::join(1, i, &m));
         }
         let mut bytes = 0;
+        let mut receipt = 0;
         while m.winner.is_none() {
+            let seen = (receipt != 0).then(|| Sight::capture(&m));
             assert!(m.tick < LIMIT);
             for _ in 0..2 {
                 let controls = std::array::from_fn(|i| m.pilot(i));
                 for (p, c) in players.iter().zip(controls) {
-                    let mut b = vec![online::INPUT, 1, 0, 0, 0];
-                    b.extend(data::encode(&Sample {
-                        sequence: m.tick + 1,
-                        controls: c,
-                    }));
+                    let b = session::command(
+                        1,
+                        Sample {
+                            sequence: m.tick + 1,
+                            controls: c,
+                        },
+                        receipt,
+                    );
                     p.send(Message::Binary(b.into())).await;
                 }
-                m.step(controls);
+                m.step_seen(controls, [seen.as_ref(); MAX]);
                 if m.winner.is_some() {
                     break;
                 }
             }
-            let expected = session::update(1, [m.tick; MAX], &m);
+            let frame = players[0].binary().await;
+            let next = data::decode::<session::Broadcast>(&frame[5..])
+                .unwrap()
+                .receipt;
+            assert_ne!(next, 0);
+            assert_ne!(next, receipt);
+            receipt = next;
+            let expected = session::update(1, [m.tick; MAX], &m, receipt);
+            assert!(frame == expected, "host diverged at tick {}", m.tick);
             bytes += expected.len();
-            for (i, p) in players.iter_mut().enumerate() {
+            for (i, p) in players.iter_mut().enumerate().skip(1) {
                 let frame = p.binary().await;
                 assert!(
                     frame == expected,

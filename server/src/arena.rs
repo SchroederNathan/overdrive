@@ -1,6 +1,7 @@
 //! Private competitive rooms. Only the host starts a lobby. Once the
 //! countdown starts, every connection has identical rights and its own
 //! input stream. Replacing a stream never resets another player's clock.
+mod history;
 use crate::{
     lobby::{Entry, Event, Lease, Reply},
     refusal,
@@ -13,6 +14,7 @@ use game::{
     crosswind::{session, Match, Mode, MAX},
     online,
 };
+use history::{History, Observer};
 use serde_json::json;
 use tokio::{
     sync::mpsc,
@@ -26,6 +28,7 @@ struct Peer {
     out: Reply,
     ready: bool,
     last_input: Instant,
+    observer: Observer,
 }
 
 struct Contest {
@@ -39,6 +42,7 @@ struct Contest {
     epochs: [u32; MAX],
     streams: [Commands; MAX],
     game: Option<Match>,
+    history: History,
     deadline: Option<Instant>,
     dirty: bool,
 }
@@ -54,6 +58,7 @@ impl Contest {
             epochs: [0; MAX],
             streams: Default::default(),
             game: None,
+            history: History::default(),
             deadline: Some(Instant::now() + INVITE),
             dirty: false,
         }
@@ -75,6 +80,7 @@ impl Contest {
     fn drop_peer(&mut self, i: usize) {
         self.peers[i] = None;
         self.streams[i] = Commands::default();
+        self.history.forget(i);
         if let Some(m) = &mut self.game {
             m.away |= 1 << i;
         }
@@ -150,6 +156,7 @@ impl Contest {
             out,
             ready: playing,
             last_input: Instant::now(),
+            observer: Observer::new(self.game.as_ref().map_or(0, |m| m.tick)),
         });
         if playing {
             self.deadline = None;
@@ -185,10 +192,12 @@ impl Contest {
         self.game = Some(game);
         self.deadline = None;
         self.streams = Default::default();
+        self.history = History::default();
         let fresh = 1 + self.epochs.iter().max().unwrap();
         self.epochs.fill(fresh);
         for p in self.peers.iter_mut().flatten() {
             p.last_input = Instant::now();
+            p.observer = Observer::new(0);
         }
         self.status();
         for j in 0..self.count {
@@ -248,12 +257,23 @@ impl Contest {
                 }
                 if bytes[0] != online::INPUT
                     || epoch != self.epochs[i]
-                    || raw.len() != 18
-                    || self.streams[i].receive(raw, session::actions()).is_err()
+                    || raw.len() != 26
+                    || self.streams[i]
+                        .receive(&raw[..18], session::actions())
+                        .is_err()
                 {
                     self.drop_peer(i);
                 } else {
-                    self.peers[i].as_mut().unwrap().last_input = Instant::now();
+                    let sequence = u32::from_le_bytes(raw[..4].try_into().unwrap());
+                    let receipt = u64::from_le_bytes(raw[18..].try_into().unwrap());
+                    let peer = self.peers[i].as_mut().unwrap();
+                    peer.last_input = Instant::now();
+                    peer.observer.receive(
+                        &self.history,
+                        self.game.as_ref().unwrap().tick,
+                        sequence,
+                        receipt,
+                    );
                 }
             }
             _ => {}
@@ -274,13 +294,19 @@ impl Contest {
         }
         let samples = self.streams.each_mut().map(Commands::step);
         let m = self.game.as_mut().expect("clock only runs during a match");
-        m.step(samples.map(|s| s.controls));
+        let views = std::array::from_fn(|i| {
+            self.peers[i]
+                .as_mut()
+                .and_then(|peer| peer.observer.take(&self.history, samples[i].sequence))
+        });
+        m.step_seen(samples.map(|s| s.controls), views);
         let complete = m.winner.is_some();
         if m.tick % 2 != 0 && !complete {
             return;
         }
         // Encode once. Only the four epoch bytes differ on a recovered link.
-        let bytes = session::update(self.epochs[0], samples.map(|s| s.sequence), m);
+        let receipt = self.history.record(m);
+        let bytes = session::update(self.epochs[0], samples.map(|s| s.sequence), m, receipt);
         let shared = Message::Binary(bytes.into());
         for i in 0..self.count {
             let mut msg = shared.clone();

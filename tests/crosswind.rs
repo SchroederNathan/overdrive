@@ -367,15 +367,19 @@ fn delayed_host_acknowledgments_correct_only_the_pending_suffix() {
         kind: InputKind::Axis("move".into(), [0., 1.]),
     })
     .unwrap();
+    let mut receipt = 0_u64;
     for step in 0..72 {
         if step == 16 {
             let mut bad = host;
             bad.count = 9;
-            sim.send("arena", session::update(2, ack, &bad)).unwrap();
+            sim.send("arena", session::update(2, ack, &bad, 999))
+                .unwrap();
         }
         if step > 0 && step % 5 == 0 {
-            sim.send("arena", session::update(2, ack, &host)).unwrap();
-            sim.send("arena", session::update(1, [u32::MAX; MAX], &host))
+            receipt += 170;
+            sim.send("arena", session::update(2, ack, &host, receipt))
+                .unwrap();
+            sim.send("arena", session::update(1, [u32::MAX; MAX], &host, 444))
                 .unwrap();
         }
         sim.step(1);
@@ -388,8 +392,9 @@ fn delayed_host_acknowledgments_correct_only_the_pending_suffix() {
                 _ => None,
             })
             .unwrap();
-        assert_eq!(msg.len(), 23);
-        let sample: Sample = data::decode(&msg[5..]).unwrap();
+        assert_eq!(msg.len(), 31);
+        assert_eq!(&msg[23..], &receipt.to_le_bytes());
+        let sample: Sample = data::decode(&msg[5..23]).unwrap();
         pending.push(sample.controls);
         let mut expected = host.players[slot];
         for &input in &pending {
@@ -444,19 +449,23 @@ fn results_stop_commands_even_with_a_full_queue_and_a_rematch_starts_fresh() {
     m.winner = Some(1);
     m.tick = 4600;
     m.players[1].kills = 20;
-    let (cmd, result) = frame(Some(session::update(41, [20; MAX], &m)));
+    let (cmd, result) = frame(Some(session::update(41, [20; MAX], &m, 210)));
     assert!(cmd.is_none(), "a finished client is still sending samples");
     assert_eq!(result, m);
     let mut stale = m;
     stale.winner = None;
     stale.tick += 2;
-    assert_eq!(frame(Some(session::update(41, [21; MAX], &stale))).1, m);
+    assert_eq!(
+        frame(Some(session::update(41, [21; MAX], &stale, 211))).1,
+        m
+    );
     let next = Match::new(Mode::FreeForAll, 5).unwrap();
     let (cmd, result) = frame(Some(session::join(42, 3, &next)));
     let msg = cmd.unwrap();
     assert_eq!(result.tick, 1);
     assert_eq!(u32::from_le_bytes(msg[1..5].try_into().unwrap()), 42);
-    assert_eq!(data::decode::<Sample>(&msg[5..]).unwrap().sequence, 1);
+    assert_eq!(data::decode::<Sample>(&msg[5..23]).unwrap().sequence, 1);
+    assert_eq!(&msg[23..], &[0; 8]);
 }
 
 #[test]

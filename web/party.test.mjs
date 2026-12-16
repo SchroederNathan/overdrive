@@ -325,3 +325,15 @@ test('hiding a live arena drops buffered frames and returns with a fresh seat ch
   assert.equal(party.live,true);
   assert.equal(events.filter(([id])=>id==='arena').length,2);
 });
+
+test('only arena inputs carry a host snapshot receipt',()=>{
+  const {party,sent,room,post}=arenaRig();
+  party.ready(); room();
+  post(binary([5,1,0,0,0,7],684));
+  const n=sent.length;
+  for(const length of [23,30,32,31]){
+    party.command('command',new Uint8Array(binary([3,1],length)));
+  }
+  assert.equal(sent.length,n+1);
+  assert.equal(sent.at(-1).length,31);
+});

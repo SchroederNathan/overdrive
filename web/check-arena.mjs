@@ -63,7 +63,7 @@ async function player(i) {
     assert.equal(ws.url(),origin.replace('http://','ws://')+'/coop');
     ws.on('framesent',({payload:b})=>{
       if (typeof b==='string') return;
-      assert.equal(b.length,23);
+      assert.equal(b.length,31);
       assert.equal(b[0],3);
       stats.inputs++;
       stats.tx+=b.length;

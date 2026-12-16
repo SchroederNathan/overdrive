@@ -1171,7 +1171,7 @@ function partyScreen(state) {
   if (!playing && !requesting && !fromLobby && results.hidden) showLobby(true);
 }
 const party = new Party({
-  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v2.d7d1011ead050029'),
+  open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v2.d7d1011ead05002a'),
   deliver: (bytes,topic) => game.send(topic, bytes),
   clock(live) {
     standby.hidden = live || !playing;
