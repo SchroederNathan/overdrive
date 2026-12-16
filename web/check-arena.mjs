@@ -13,6 +13,7 @@ const mode = process.argv[2] ?? 'teams';
 const n = Number(process.env.OVERSLOP_PLAYERS || 2);
 const output = resolve(process.env.CAPTURE ?? 'target/crosswind/' + mode + n);
 const film = process.env.OVERSLOP_RECORD === '1';
+const direct = process.env.OVERSLOP_DIRECT === '1';
 const touch = process.env.OVERSLOP_TOUCH === '1';
 const delay = Number(process.env.OVERSLOP_DELAY || 0);
 const practice = process.env.OVERSLOP_PRACTICE === '1';
@@ -115,7 +116,7 @@ async function playable(p) {
     document.querySelector('#touch').dataset.arena==='true');
 }
 async function pick(p) {
-  await p.locator('#arena').click();
+  if(!await p.locator('#arenaChoice').isVisible()) await p.locator('#arena').click();
   await p.locator('#'+mode).click();
   assert.equal(await p.locator('#'+mode).getAttribute('aria-pressed'),'true');
 }
@@ -152,6 +153,41 @@ async function routes(p,i) {
   await p.keyboard.up('KeyJ');
   await p.keyboard.up('KeyW');
   await p.keyboard.up('Shift');
+}
+// A second pass through the plaza for recorded sessions. Both players use
+// standard keyboard input. No in-game spectator or camera overrides.
+async function crossing(p,i) {
+  await routes(p,i);
+  if(!film || i>1 || touch) return;
+  const key=p.keyboard;
+  const hold=async(code,ms)=>{
+    await key.down(code);
+    await sleep(ms);
+    await key.up(code);
+  };
+  await key.down('Shift');
+  await key.press('Space');
+  await Promise.all([hold(i?'KeyA':'KeyD',780),hold('ArrowDown',140),hold('KeyJ',630)]);
+  await key.down('KeyW');
+  await key.press('KeyC');
+  await sleep(350);
+  await key.press('KeyQ');
+  await hold(i?'ArrowRight':'ArrowLeft',630);
+  await hold('ArrowUp',246);
+  await key.press('Space');
+  await hold('KeyE',674);
+  await hold('ArrowDown',304);
+  await Promise.all([hold('KeyJ',870),hold(i?'ArrowRight':'ArrowLeft',670)]);
+  await key.press('KeyX');
+  await sleep(340);
+  await key.press('KeyQ');
+  await hold('ArrowUp',380);
+  await hold('KeyE',550);
+  await hold('ArrowDown',280);
+  await Promise.all([hold('KeyJ',1900),hold(i?'ArrowRight':'ArrowLeft',1150)]);
+  await key.up('KeyW');
+  await key.up('Shift');
+  await hold('KeyM',1250);
 }
 function pilot(link,slot) {
   const proc=spawn(process.env.OVERSLOP_LOAD ?? 'server/target/release/examples/load',
@@ -217,7 +253,8 @@ try{
   assert(origin,'fix: unset OVERSLOP_ORIGIN for the local test');
   await Promise.all(Array.from({length:windows},(_,i)=>player(i)));
   const a=clients[0].p, b=clients[1].p;
-  await load(a,origin);
+  await load(a,direct?origin+'/?arena':origin);
+  if(direct) assert(await a.locator('#arenaChoice').isVisible());
   await capture(a,'title');
   await pick(a);
   await capture(a,'picker');
@@ -271,7 +308,7 @@ try{
   await wait(()=>clients.every(c=>c.stats.tick>180),'countdown stalled');
   const stop=film?await Promise.all(clients.slice(0,2).map(({p},i)=>record(p,output,i))):[];
   const end=await all(sampleFrames);
-  await Promise.all([sleep(sample),all(routes),sleep(1730).then(()=>capture(a,'flight'))]);
+  await Promise.all([sleep(sample),all(crossing),sleep(1730).then(()=>capture(a,'flight'))]);
   const frames=await Promise.all(end.map(f=>f()));
   if(film) await Promise.all(stop.map(f=>f()));
   await capture(b,'guest');
