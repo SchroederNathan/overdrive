@@ -414,3 +414,47 @@ fn delayed_host_acknowledgments_correct_only_the_pending_suffix() {
         }
     }
 }
+
+#[test]
+fn results_stop_commands_even_with_a_full_queue_and_a_rematch_starts_fresh() {
+    let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+    let mut delivery = Delivery::new(sim.lifetime());
+    let mut m = Match::new(Mode::Free, 5).unwrap();
+    let mut frame = |bytes: Option<Vec<u8>>| {
+        if let Some(packet) = bytes {
+            sim.send("arena", packet).unwrap();
+        }
+        sim.step(1);
+        let update = sim
+            .deliver(&mut delivery, Policy::Live)
+            .unwrap()
+            .into_iter()
+            .find_map(|o| match o {
+                Outbound::Message(m) if m.topic == "command" => Some(m.value::<Vec<u8>>().unwrap()),
+                _ => None,
+            });
+        let session = *sim.world().query::<&Session>().iter().next().unwrap().1;
+        (update, session.live)
+    };
+    assert!(frame(Some(session::join(41, 3, &m))).0.is_some());
+    for _ in 1..exact_game_net::WINDOW {
+        assert!(frame(None).0.is_some());
+    }
+    assert!(frame(None).0.is_none());
+    m.winner = Some(1);
+    m.tick = 4600;
+    m.players[1].kills = 20;
+    let (cmd, result) = frame(Some(session::update(41, [20; MAX], &m)));
+    assert!(cmd.is_none(), "a finished client is still sending samples");
+    assert_eq!(result, m);
+    let mut stale = m;
+    stale.winner = None;
+    stale.tick += 2;
+    assert_eq!(frame(Some(session::update(41, [21; MAX], &stale))).1, m);
+    let next = Match::new(Mode::Free, 5).unwrap();
+    let (cmd, result) = frame(Some(session::join(42, 3, &next)));
+    let msg = cmd.unwrap();
+    assert_eq!(result.tick, 1);
+    assert_eq!(u32::from_le_bytes(msg[1..5].try_into().unwrap()), 42);
+    assert_eq!(data::decode::<Sample>(&msg[5..]).unwrap().sequence, 1);
+}

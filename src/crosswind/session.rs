@@ -143,7 +143,7 @@ impl Session {
         let Some((epoch, raw)) = online::unpack(bytes) else {
             return;
         };
-        if epoch != self.epoch || bytes[0] != UPDATE {
+        if self.live.winner.is_some() || epoch != self.epoch || bytes[0] != UPDATE {
             return;
         }
         let Ok(Broadcast { acks, mut m }) = data::decode::<Broadcast>(raw) else {
@@ -287,11 +287,12 @@ pub(crate) fn play(w: &mut World, input: &Input) -> Option<online::Update> {
             }
         });
         session.live.step(controls);
-    } else if let Some(bytes) = session.submit(c) {
+    } else if session.live.winner.is_none() {
+        let Some(bytes) = session.submit(c) else {
+            s.events = 0;
+            return Some(online::Update::Waiting);
+        };
         w.emit("command", bytes);
-    } else {
-        s.events = 0;
-        return Some(online::Update::Waiting);
     }
     session.board = player.held("map") || player.held("standings");
     let m = &session.live;
