@@ -40,7 +40,9 @@ The browser and Rust server use the same origin and the same `/coop` socket for
 all three modes. In competitive matches `server/src/arena.rs` owns the clock and
 score. `src/crosswind/session.rs` replays only local controls above the latest
 acknowledgment. A reconnect replaces a single stream. Team sizes run from 1v1
-to 4v4. Free-for-all accepts two to eight. Practice fills all seven other seats.
+to 4v4. Free-for-all accepts two to eight. Practice fills all seven other seats. Its difficulty lives in the local arena
+session. `src/render/cadence.rs` interpolates Practice only. Keep the competitive
+and co-op prediction paths separate from Practice presentation.
 
 Only public Crosswind lobbies use the directory in `server/src/browser.rs`.
 `web/directory.mjs` refreshes `GET /lobbies` while the browser is visible and filters
@@ -53,6 +55,11 @@ compares both practice modes with native. See `server/README.md` for
 `web/check-arena.mjs` and the HTTPS, delay and rematch checks. On macOS
 `web/check-entry.mjs`, `web/check-list.mjs` and `web/check-browser.mjs` exercise
 startup, public search and the rendered match across WebKit and Chromium.
+Run `node web/check-settings.mjs chromium` and `node web/check-settings.mjs webkit`
+for the browser menu, saved settings and in-match changes. `web/check-cadence.mjs`
+drives a 120 Hz display clock through Practice and compares WebGPU readbacks.
+`web/benchmark.mjs` measures offscreen rendering and accepts `PRESET`, `BASELINE`
+and `TIMESTAMPS=1` for paired GPU measurements.
 
 ## Online co-op
 
@@ -71,6 +78,8 @@ across the three roster sizes. `video/duo/README.md` covers recording and replay
 - The web page opts into Exact's frame reports in `page.mjs`. During adaptive play,
   `web/quality.mjs` uses the worker's submitted frames to size the 3D scene independently
   of the HUD. Pause, Build, the map and the results screen stop the listener.
+  Graphics presets only touch graphics. `picture` carries local rendering options
+  and `preferences` carries the ten existing runner settings.
 
 ## Commands
 

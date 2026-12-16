@@ -213,12 +213,30 @@ On touchscreens, drag on the left to move and on the right to look. Push farther
 
 ### Settings
 
-On the web, choose **Settings** on the title screen or press **Esc** or **P** during play. Select **Apply** and resume. The browser remembers the settings on this device when local storage is available.
+Open **Settings** from the title screen, Crosswind lobby browser or pause menu. During a game, press **Esc** or **P** first. Select **Apply** and resume. The browser remembers your choices on this device when local storage is available. **Cancel** discards your edits. **Reset all** restores the defaults across all three tabs after you apply.
 
-- Vertical FOV starts at **78°** and adjusts from 60° to 96°. Choose **Near**, **Far** (default) or **Ultra** for view distance.
-- **Adaptive 60 FPS** adjusts the 3D resolution based on the frames the browser worker submits during play. Pausing or opening Build or the map stops measurement. The HUD and menus stay at full display density. The graphics readout shows the current 3D dimensions. During a run, the **Resolution limit** slider sets the highest quality the game can return to. Turn off adaptive mode to use a fixed **Resolution scale**. Existing custom scales stay fixed until you opt in.
-- The web slider runs from 60% to 150%. At 100%, the display budget is 2560 × 1440 pixels on desktop or 1920 × 1080 on touch devices, following the canvas aspect ratio and screen density up to 3×. At 150%, a 16:9 desktop can render at up to 3840 × 2160. The world uses 4× MSAA before scaling. An automatic reduction keeps at least 45% of each dimension and aims to keep at least 960 × 540 pixels unless you choose a lower limit.
-- You can toggle contact shadows, reduce camera motion, adjust look sensitivity and invert vertical look. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
+#### Graphics
+
+Start with **Balanced**. On a high refresh display, turn on **Show FPS** to see the browser worker’s submission rate and current 3D scale. Try **Performance** if busy fights still feel uneven. A preset keeps your controls, difficulty, motion settings, FPS readout and audio mix.
+
+| Preset | 3D scale | Adaptive target | Scenery and effects |
+| --- | --- | --- | --- |
+| Performance | 55–85% | Auto | Lightweight scenery, character outlines, no contact shadows |
+| Balanced | 65–100% | Auto | Medium detail, nearby ink, fine textures and shadows |
+| High | 80–100% | 60 FPS | Full scenery and ink, softer light and layered clouds |
+| Ultra | Fixed 125% | Off | Full detail with supersampling |
+
+**Adaptive resolution** adjusts only the 3D pass. Text, markers and menus stay sharp. **Auto** follows the frame rates the worker sustains, targeting 60, 90 or 120 FPS. Browser and display limits still apply. The target guides scaling and does not cap the frame rate. Opening Build, the map or the pause menu stops measurement.
+
+- **Resolution limit** sets the maximum scale. Turn off adaptive resolution to set a fixed **Resolution scale**. The slider runs from 60% to 150%. **Minimum scale** sets the lowest adaptive setting. The game tries to keep at least 960 × 540 pixels unless your limit is smaller.
+- At 100% the canvas follows the screen aspect ratio and pixel density up to 3×, within the pixel budget of 2560 × 1440 on desktop or 1920 × 1080 on touch devices. At 150%, a 16∶9 desktop can reach 3840 × 2160. The world uses 4× MSAA before scaling.
+- **Advanced graphics** lets you adjust scene detail, lighting, cloud detail, ink outlines, fine surface detail and contact shadows separately. The preset name changes to **Custom** when your combination differs from the four presets. Every setting keeps team colors and character outlines.
+
+#### Gameplay and Audio
+
+- Choose **Relaxed**, **Standard** or **Veteran** next to **Practice with bots** or in **Gameplay**. Changes take effect when you resume your practice match. Your score stays intact. Online rooms ignore bot difficulty.
+- **Motion smoothing** blends Practice camera and player movement between 60 Hz simulation steps on fast displays. Turn it off to display the most recent tick immediately.
+- Vertical FOV starts at **78°** and adjusts from 60° to 96°. Reduce camera motion, adjust look sensitivity or invert vertical look. Choose **E**, **Z** or **H** for the grapple. **K** remains an alternative, and **Q / E** always change tabs in Build.
 - **Master volume** controls everything from wind and music to impacts and boss cues. **Mute all sound** keeps your chosen master and music levels for when you unmute. **Music volume** changes just the score.
 - In the desktop app, press **P**, then **O**. Use **W / S** to select a row, **A / D** to adjust, **R** for defaults, **O** to go back and **P** to resume. Settings carry through retries until you quit.
 
@@ -309,6 +327,7 @@ OVERSLOP_RECORD=1 ./game test
 bun web/check-inputs.mjs
 bun web/check-shell.mjs
 node --test web/quality.test.mjs
+node web/check-cadence.mjs
 bun web/replay.mjs
 bun web/replay.mjs --movement
 bun web/replay.mjs --defense
