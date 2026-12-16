@@ -59,7 +59,7 @@
         "for": "Crosswind bot reaction time, team outlines, visibility checks and player markers."
       },
       {
-        "bytes": 2944,
+        "bytes": 2962,
         "for": "Inline loading scene, shared wordmark and recovery when game files or graphics fail to start."
       }
     ],
@@ -80,7 +80,7 @@
         "for": "Crosswind bot reaction time, team outlines, visibility checks and player markers."
       },
       {
-        "bytes": 2944,
+        "bytes": 2962,
         "for": "Inline loading scene, shared wordmark and recovery when game files or graphics fail to start."
       }
     ],

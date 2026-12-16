@@ -48,6 +48,19 @@ try {
         await page.waitForFunction(() => !!window.startRenderer);
         assert(await loading.isVisible());
         assert.equal(await page.locator('#menu').isVisible(),false);
+        // A hosting provider can add its own module. The page policy blocks
+        // cross-origin scripts, and that must not report a game failure.
+        await page.evaluate(() => new Promise((resolve,reject) => {
+          const extra = document.createElement('script');
+          extra.type = 'module';
+          extra.src = 'https://analytics.invalid/optional.mjs';
+          extra.onerror = () => resolve();
+          extra.onload = () => reject(Error('expected the extra module to be blocked'));
+          document.head.append(extra);
+        }));
+        assert.equal(await page.locator('#retryLoad').isVisible(),false,'unrelated module triggered game retry');
+        assert(await page.locator('#loadTrack').isVisible());
+        assert.equal(await page.locator('#loadMessage').textContent(),'Loading game');
         await capture('first');
         await page.locator('#retryLoad').waitFor({state:'visible'});
         await capture('slow');

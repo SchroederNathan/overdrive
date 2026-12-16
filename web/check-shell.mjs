@@ -60,7 +60,7 @@ for (const [i, name] of ['sol','tide','gale','ember'].entries()) {
   assert.ok(html.includes('id="state' + i + '"'));
 }
 assert.doesNotMatch(html.match(/<div id="duoCards">([\s\S]*?)<p id="matchText"/)[1], /<button|<input|<select|tabindex|onclick/);
-const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1];
+const script = html.match(/<script type="module" id="gameModule">([\s\S]*?)<\/script>/)[1];
 const sent = [];
 let worker;
 class Worker {

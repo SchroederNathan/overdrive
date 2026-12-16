@@ -1153,7 +1153,7 @@
   retry.onclick = () => location.reload();
   const message = document.querySelector('#loadMessage');
   window.addEventListener('error', e => {
-    if (loading.hidden || e.target?.type !== 'module') return;
+    if (loading.hidden || e.target !== document.getElementById('gameModule')) return;
     document.querySelector('#loadTrack').hidden = true;
     message.textContent = 'A game file failed to load. Check your connection and reload.';
     retry.hidden = false;
@@ -1165,7 +1165,7 @@
   }, 10000);
 }
 </script>
-<script type="module">
+<script type="module" id="gameModule">
 import { Party, arrival, lobbyView, lobbyName } from './web/party.mjs';
 import { open } from './host.mjs';
 import { SceneBudget } from './web/quality.mjs';
