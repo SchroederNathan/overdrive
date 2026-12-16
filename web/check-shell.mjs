@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { compile, gameWorker, turns } from '../engine/game/web/tests/lifecycle-cases.mjs';
 import page from '../page.mjs';
 import { Party, arrival, lobbyView, lobbyName } from './party.mjs';
-import { SceneBudget } from './quality.mjs';
+import * as quality from './quality.mjs';
 
 assert.deepEqual(page.start({}), { paused: false, entry: 0 });
 assert.deepEqual(page.start({ paused: true, entry: 0xffffffff }), { paused: true, entry: 0xffffffff });
@@ -140,7 +140,7 @@ document.exitPointerLock = () => lock(null);
 const store = new Map([['overdrive.preferences', JSON.stringify({ fov: 82 })]]);
 let now = 0;
 const env = {
-  Party, arrival, lobbyView, lobbyName, SceneBudget, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
+  Party, arrival, lobbyView, lobbyName, ...quality, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
   localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
   actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),
@@ -215,6 +215,27 @@ assert.deepEqual(watches(), []);
 assert.equal($('#play span').textContent, 'Play');
 $('#arena').onclick();
 assert.equal($('#arenaChoice').hidden,false);
+$('#arenaSettings').onclick();
+assert.equal($('#arenaChoice').hidden, true);
+assert.equal($('#preferences').hidden, false);
+assert.equal(document.activeElement, $('#graphicsTab'));
+assert.equal($('#Balanced')['aria-pressed'], 'true');
+$('#gameplayTab').onclick();
+assert.equal($('#gameplayPanel').hidden, false);
+$('#botSkill').value = '0';
+$('#graphicsTab').onclick();
+$('#Performance').onclick();
+assert.equal($('#Performance')['aria-pressed'], 'true');
+assert.equal($('#fov').value, '82');
+assert.equal($('#botSkill').value, '0');
+assert.equal($('#ink').value, '0');
+assert.equal($('#textures').checked, false);
+$('#lighting').value = '1';
+$('#lighting').onchange();
+assert.equal($('#presetStatus').textContent, 'Custom');
+key('Escape');
+assert.equal($('#arenaChoice').hidden, false);
+assert.equal(document.activeElement, $('#arenaSettings'));
 const routes = $('#routeGuide');
 routes.showModal = () => { routes.open = true; };
 routes.close = () => { routes.open = false; };
@@ -254,7 +275,8 @@ await turns();
 assert.deepEqual(output, [1000, 'live']);
 await game.barrier();
 assert.equal(worker.frames.size, 1, 'the live clock schedules the next frame');
-assert.deepEqual(pictures(), [[100, 1]]);
+const defaultPicture = [100,1,1,1,1,1,1];
+assert.deepEqual(pictures(), [defaultPicture]);
 assert.deepEqual(watches(), [true]);
 await slowFrames(18);
 assert.equal(reports().length, 1);
@@ -266,7 +288,7 @@ await slowFrames(18);
 assert.deepEqual(watches(), [true, false, true]);
 assert.equal(pictures().length, 1, 'a new sample starts after shopping');
 await slowFrames(16);
-assert.deepEqual(pictures(), [[100, 1], [80, 1]]);
+assert.deepEqual(pictures(), [defaultPicture, [80,1,1,1,1,1,1]]);
 canvas.dispatchEvent(new PageEvent('keydown', { code: 'KeyW' }));
 key('KeyP');
 assert.equal(document.pointerLockElement, null);
@@ -334,7 +356,7 @@ assert.equal(config.kind[0].topic, 'preferences');
 assert.deepEqual(config.kind[0].payload, [86, 2, 1, 100, 145, 1, 35, 2, 55, 1]);
 await slowFrames(75);
 assert.deepEqual(watches(), [true, false, true, false], 'manual scaling leaves the listener off');
-assert.deepEqual(pictures(), [[100, 1], [80, 1], [80, 0]]);
+assert.deepEqual(pictures(), [defaultPicture, [80,1,1,1,1,1,1], [80,0,1,1,1,1,1]]);
 document.exitPointerLock();
 assert.deepEqual(clocks(), ['live', 'held', 'live', 'held']);
 $('#settings').onclick();

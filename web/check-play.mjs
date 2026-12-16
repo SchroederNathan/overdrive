@@ -147,10 +147,13 @@ try {
   assert.deepEqual(hud, [[[2560, 1440, 1], undefined]]);
   assert.equal(await page.locator('#renderSize').textContent(), scenes.at(-1)[0].slice(0, 2).join(' × '));
 
+  await page.locator('#gameplayTab').click();
   assert.equal(await page.locator('#motion').inputValue(), '0', 'honor reduced motion on first play');
   await slider('#motion', 100);
+  await page.locator('#graphicsTab').click();
   await page.locator('#adaptive').uncheck();
   await slider('#resolution', 75);
+  await page.locator('#audioTab').click();
   await slider('#master', 35);
   await page.locator('#muted').check();
   await page.locator('#apply').click();
@@ -164,6 +167,7 @@ try {
 
   await worker.evaluate(() => { self.probe.limit = false; });
   for (const volume of [35, 0, 100]) {
+    await page.locator('#audioTab').click();
     await page.locator('#muted').uncheck();
     await slider('#master', volume);
     await page.locator('#apply').click();
@@ -171,6 +175,7 @@ try {
     await audible(volume !== 0);
     await pause();
   }
+  await page.locator('#audioTab').click();
   await slider('#master', 65);
   await page.locator('#muted').check();
   await page.locator('#apply').click();
@@ -187,11 +192,19 @@ try {
   await page.setViewportSize({ width: 568, height: 320 });
   await page.keyboard.press('Escape');
   await page.locator('#settings').click();
-  for (const field of await page.locator('#preferences input, #preferences select').all()) {
-    assert(await field.evaluate(el => el === document.activeElement &&
-      el.getBoundingClientRect().bottom <= document.querySelector('#preferences footer').getBoundingClientRect().top),
-      `Obscured ${await field.getAttribute('id')}. fix: keep focused settings above Apply`);
-    await page.keyboard.press('Tab');
+  for (const tab of ['graphics', 'gameplay', 'audio']) {
+    const choice = page.locator('#' + tab + 'Tab');
+    await choice.click();
+    await choice.focus();
+    const fields = page.locator('#' + tab + 'Panel :is(input, select, button):enabled');
+    for (const field of await fields.all()) {
+      await page.keyboard.press('Tab');
+      assert(await field.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const port = document.querySelector('#settingScroll').getBoundingClientRect();
+        return el === document.activeElement && r.top >= port.top && r.bottom <= port.bottom;
+      }), `Obscured ${await field.getAttribute('id')}. fix: keep focused settings above Apply`);
+    }
   }
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 480, height: 270 });

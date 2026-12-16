@@ -227,58 +227,131 @@
     #help span { display: none; }
     #keyboard { font-size: 12px; padding-inline: 6px; }
   }
+  #menu:has(#preferences:not([hidden])) {background:#030b17a1;cursor:default;}
   #preferences {
-    text-align: left;
-    width: min(720px, 94vw);
-    scroll-padding-bottom: 5.5rem;
-    padding: 0;
-    background: linear-gradient(116deg, #17283bfa, #08121ffb);
-    border-top: 5px solid var(--gold);
-    box-shadow: 5px 6px #060a14;
-    touch-action: pan-y;
+    --inset:clamp(14px,3.3vw,34px); --sea:#7bf3ea; --pale:#b6cbdf;
+    --top:max(3%,env(safe-area-inset-top),min(23%,50% - 320px)); top:var(--top); transform:translateX(-50%);
+    text-align:left; width:min(924px,95vw,100% - env(safe-area-inset-left) - env(safe-area-inset-right) - 12px);
+    max-height:calc(97% - var(--top) - env(safe-area-inset-bottom));
+    padding:0; display:grid; grid-template-rows:auto minmax(0,1fr) auto; overflow:visible;
+    background:linear-gradient(126deg,#1b3048,#101e30 56%,#101c2b);
+    border-top:4px solid var(--gold); box-shadow:5px 6px #050d18,0 12px 45px #040c1a80;
   }
-  #preferences header, #preferences footer {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 17px 5%;
+  #preferences header,#preferences footer,#settingTabs {
+    display:flex; align-items:center; justify-content:space-between;
   }
-  #preferences h2, #preferences h3 { margin: 0; text-transform: uppercase; }
-  #preferences h2 { font: italic 900 clamp(26px,5vmin,38px)/1 var(--face); letter-spacing: .02em; }
-  #preferences h3 { font-size: 12px; letter-spacing: .16em; color: var(--gold); }
-  #preferences #renderSize { float: right; letter-spacing: .06em; }
-  #preferences .block { padding: 4px 5% 14px; }
+  #preferences header {
+    background:linear-gradient(113deg,#253c56 0 28%,#1e334c 28% 29%,#112238 29% 30%,#0d1a2bf0 30%);
+    padding:0 var(--inset); gap:16px; border-bottom:1px solid #415269;
+  }
+  #preferences h2 {
+    font:italic 900 clamp(29px,4vw,40px)/1 var(--face); text-transform:uppercase;
+    letter-spacing:.025em; margin:0; text-shadow:3px 3px #061322;
+  }
+  #settingTabs {gap:6px;}
+  #settingTabs button {
+    position:relative; min-height:68px; padding:0 clamp(10px,2.4vw,26px);
+    font:italic 900 20px/1.2 var(--face); letter-spacing:.04em; text-transform:uppercase; color:var(--pale);
+  }
+  #settingTabs [aria-selected=true] {
+    color:var(--gold); box-shadow:inset 0 -4px var(--gold);
+    background:linear-gradient(transparent,#ffc52e14);
+  }
+  #settingScroll {padding:22px var(--inset) 18px; overflow:auto; overscroll-behavior:contain; touch-action:pan-y; scroll-padding:10px;}
+  #preferences h3 {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    margin:0; font:900 12px/1.4 system-ui; text-transform:uppercase; letter-spacing:.14em; color:var(--gold);
+  }
+  #preferences output {font-variant-numeric:tabular-nums; text-align:right; color:var(--sea); font-weight:800;}
+  #preferences h3 output {letter-spacing:.045em;}
+  #presets {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:10px 0;}
+  #presets button {
+    display:flex; align-items:center; justify-content:center; gap:9px;
+    background:#0b192b; color:var(--paper); padding:11px 6px; min-height:58px;
+    border:2px solid #40566c; font:italic 900 clamp(17px,2vw,21px)/1.14 var(--face);
+    letter-spacing:.025em; text-transform:uppercase;
+  }
+  #presets svg {width:25px; flex:none; stroke:var(--sea); fill:none; stroke-width:2.3; stroke-linejoin:round;}
+  #presets button[aria-pressed=true] {
+    color:var(--ink); background:linear-gradient(166deg,#ffdf56 35%,var(--gold) 35%);
+    border-color:var(--gold); box-shadow:0 3px 0 #b97021;
+  }
+  #presets [aria-pressed=true] svg {stroke:currentColor;}
+  #preferences p {margin:10px 0 0; color:var(--pale); font:550 14px/1.45 system-ui; text-wrap:pretty;}
+  #graphicsPanel .settingColumns {margin-top:22px;}
+  .settingColumns {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:calc(var(--inset) + 6px);}
+  .settingColumns h3,#audioPanel h3 {padding-bottom:8px; border-bottom:1px solid #ffffff38;}
+  #gameplayPanel p {margin-bottom:12px;}
   #preferences label {
-    display: grid; grid-template-columns: minmax(9em,1fr) minmax(90px,1fr) 4em;
-    align-items: center; gap: 10px; min-height: clamp(36px,5.25vh,50px);
-    border-bottom: 1px solid #ffffff23;
-    font-size: clamp(12px, 2.6vmin, 16px);
+    display:grid; grid-template-columns:minmax(0,1fr) minmax(0, .89fr) 3.4em;
+    gap:9px; align-items:center; min-height:46px; padding-block:4px;
+    border-bottom:1px solid #ffffff17; font-size:15px; font-weight:680;
   }
-  #preferences input, #preferences select {
-    accent-color: #55efff; cursor: pointer; min-width: 0; margin: 0;
+  #preferences label:has(input[type=checkbox]) {grid-template-columns:1fr auto;}
+  #preferences label:has(:disabled) {color:#9db2c7;}
+  #preferences label:has(:disabled) output {color:#9db2c7;}
+  #preferences input,#preferences select {
+    margin:0; min-width:0; color:var(--paper); accent-color:var(--sea); font:inherit; cursor:pointer;
   }
   #preferences select {
-    grid-column: 2 / 4; color: var(--paper); font: inherit; border: 1px solid #49617c;
-    background: var(--ink); padding: 4px 8px; height: 32px;
+    grid-column:2/-1; background:#091626; border:1px solid #52667c;
+    padding:5px 7px; width:100%; min-height:34px; border-radius:2px; font-weight:620;
   }
-  #preferences input[type=range] { width: 100%; touch-action: pan-y; }
-  #preferences input[type=checkbox] { justify-self: end; grid-column: 3; width: 22px; height: 22px; }
-  #preferences output { color: #74f4ff; font-variant-numeric: tabular-nums; text-align: right; }
-  #preferences footer { background: #040b14b3; position: sticky; bottom: 0; }
-  #preferences .primary { font-size: 17px; min-width: 6em; }
-  #preferences button:not(.primary) { padding: 8px; color: var(--paper); }
-  #preferences button:not(.primary):hover { color: var(--gold); }
-  #preferences :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
-  @media (max-height: 820px) {
-    #preferences header, #preferences footer { padding-block: 10px; }
-    #preferences .block { padding-block: 4px 8px; }
-    #preferences label { min-height: 36px; }
+  #preferences input[type=range] {width:100%; min-height:32px; touch-action:pan-y;}
+  #preferences input[type=checkbox] {width:22px; height:22px;}
+  #preferences :disabled {color:#9db2c7; cursor:default;}
+  #preferences button {touch-action:manipulation;}
+  #preferences :focus-visible {outline:3px solid var(--sea);outline-offset:2px;}
+  #settingTabs button:focus-visible {outline-offset:-5px;}
+  #preferences footer {
+    padding:12px var(--inset) 15px; background:#091423; gap:clamp(8px,2.6vw,25px);
+    border-top:1px solid #ffffff24;
   }
-  @media (max-width: 415px) {
-    #preferences label { grid-template-columns: 1.32fr 1fr 3.2em; gap: 6px; }
-    #preferences header, #preferences footer { padding: 12px 4%; }
+  #preferences footer button {min-height:44px;}
+  #defaults {color:var(--pale); margin-right:auto;}
+  #cancel,#defaults {padding:5px 0;}
+  #preferences .primary {font-size:20px; padding:8px 18px; min-width:6em;}
+  @media(hover:hover) {
+    #settingTabs button:hover,#preferences footer button:not(.primary):hover {color:var(--gold);}
+    #presets button:hover {border-color:var(--gold);}
+    #preferences select:enabled:hover {border-color:var(--sea);}
   }
+  @media(max-width:760px) {
+    #preferences {--top:max(3%,env(safe-area-inset-top));}
+    #preferences header {flex-wrap:wrap; gap:0; background:#0c1a2c;}
+    #preferences h2 {margin:13px 0 4px;}
+    #settingTabs {flex:auto; min-width:min(340px,100%); gap:0;}
+    #settingTabs button {padding:0 4px; flex:auto; min-height:46px; font-size:17px;}
+    #preferences select {font-size:16px;}
+    .settingColumns {grid-template-columns:1fr;gap:20px;}
+    #presets {grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px;}
+    #presets button {min-height:46px;gap:5px;padding:7px 3px;}
+    #presets svg {width:20px;}
+    #preferences .primary {min-width:4.6em; padding-inline:10px;}
+    #settingScroll {padding-block:15px;}
+    #preferences label {grid-template-columns:minmax(0,1fr) minmax(0,.95fr) 3.4em;gap:5px;}
+  }
+  @media(max-width:370px) {
+    #presets button {flex-direction:column; padding:7px 2px;}
+    #preferences label:has(input[type=range]) {grid-template-columns:1fr auto;row-gap:0;padding-top:10px;}
+    #preferences input[type=range] {grid-column:1/-1;grid-row:2;}
+    #preferences select {padding-inline:3px;}
+  }
+  @media(max-height:690px) {
+    #settingTabs button {min-height:48px;}
+    #preferences h2 {font-size:28px;margin-block:8px;}
+    #settingScroll {padding-block:12px;}
+    #preferences footer {padding-block:6px 8px;}
+    #presets button {min-height:44px;padding-block:6px;}
+    #graphicsPanel .settingColumns {margin-top:14px;}
+    #preferences label {min-height:42px;}
+  }
+  #rateMeter {
+    position:fixed;top:22%;left:max(12px,3.6vh,env(safe-area-inset-left));pointer-events:none;
+    padding:4px 9px;background:#081526ed;color:#94fff3;border-block-end:2px solid var(--gold);
+    font:800 12px/1.2 ui-monospace,monospace;font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  #rateMeter:has(+ #touch[data-arena]) {top:max(10%,env(safe-area-inset-top));}
   #touch {
     --size: clamp(41px, 11vmin, 61px);
     position: fixed; inset: 0;
@@ -507,11 +580,14 @@
     font:950 12px/1 system-ui; padding:6px 12px; letter-spacing:.14em; text-transform:uppercase;
   }
   #arenaChoice header span {font:750 clamp(12px,1.7vw,15px) system-ui; text-shadow:1px 1px 4px #041126;}
-  #arenaBack,#arenaMap {
-    position:absolute; top:15px; right:15px; background:#0c182bed; padding:10px 16px;
+  #arenaChoice nav {position:absolute; top:14px; right:14px; display:flex; gap:8px;}
+  #arenaChoice nav button {
+    background:#0c182bed; padding:10px clamp(6px,1.6vw,16px);
     font-size:14px; font-weight:850; border:1px solid #ffffff55;
   }
-  #arenaMap {right:110px;color:var(--gold);}
+  #arenaMap {color:var(--gold);}
+  #quickDifficulty {display:grid;gap:3px;color:#c4d9ed;font:850 11px system-ui;letter-spacing:.09em;text-transform:uppercase;}
+  #quickBots {padding:5px 8px;font:700 16px system-ui;min-width:0;max-width:100%;color:var(--sea);background:#091729;border:1px solid #69839a;}
   #lobbyMap {color:var(--sea);}
   #lobby:not([data-mode]) #lobbyMap, #mapStrip {display:none;}
   #routeGuide {
@@ -650,7 +726,7 @@
   #nameError {font-size:13px;color:#ffb495;margin:8px 0 0;}
   #arenaChoice button:hover {filter:brightness(1.14);}
   #matchOptions .hostActions button {font:italic 900 clamp(14px,1.5vw,17px)/1.1 var(--face);padding:11px 8px;min-width:0;transform:skew(-7deg);}
-  #matchOptions .hostActions #hostPublic {grid-column:1/-1;font-size:21px;padding:13px;}
+  #matchOptions .hostActions #practice {font-size:19px;}
   #createArena {background:#253b55;color:var(--paper);border-color:#617c97;}
   #practice {background:#88eeea;}
   #listedName {margin-top:9px;color:#80efe7;font:800 15px system-ui;overflow-wrap:anywhere;}
@@ -664,7 +740,7 @@
     #arenaChoice[data-pane=browse] #matchOptions,#arenaChoice[data-pane=host] #servers,.sectionTitle h3,#matchOptions .sectionTitle {display:none;}
     #servers {border:0;}
     #arenaChoice header {padding-top:62px;min-height:160px;}
-    #arenaMap {right:auto;left:15px;}
+    #arenaChoice nav {inset:12px 12px auto;justify-content:space-between;gap:4px;}
     #serverEmpty {min-height:230px;}
     #arenaChoice input,#serverMode {font-size:16px;}
     #serverMode {padding:0 5px;}
@@ -713,7 +789,7 @@
     #rules button::after {width:8px;height:8px;right:11px;}
     #rules b {font-size:clamp(17px,4.15vw,21px);}
     #rules span {font-size:12px;}
-    #matchOptions .hostActions button {font-size:15px;padding:9px 7px;min-height:50px;}
+    #matchOptions .hostActions button,#matchOptions .hostActions #practice {font-size:15px;padding:9px 7px;min-height:50px;}
     #arenaChoice #serverSearch {padding-left:10px;font-size:16px;}
     #serverControls svg {display:none;}
     .matchRow small {font-size:11px;}
@@ -728,7 +804,7 @@
     #arenaChoice header {min-height:0;padding:53px 14px 10px;}
     #arenaChoice header b,#arenaChoice header span {display:none;}
     #arenaChoice h2 {font-size:38px;margin:6px 0 0;}
-    #arenaBack,#arenaMap {top:9px;}
+    #arenaChoice nav {inset:7px 6px auto;}
     #arenaTabs button {padding:10px 4px;}
     .sectionTitle,#serverControls {margin-bottom:8px;}
     #rules button {padding-block:8px;}
@@ -740,13 +816,13 @@
     #lobby[data-mode] #duoTips {font-size:12px;line-height:1.3;margin:7px 0;}
     #lobby[data-mode] footer {padding-top:7px;}
   }
-  @media(max-height:540px) and (orientation:landscape) {
-    #arenaChoice {width:min(95vw,930px);display:grid;grid-template-columns:30% 70%; --pad:13px;}
+  @media(max-height:540px) and (min-width:470px) and (orientation:landscape) {
+    #arenaChoice {width:min(95vw,930px);display:grid;grid-template-columns:max(146px,30%) minmax(0,1fr); --pad:13px;}
     #arenaPanels {min-width:0;}
-    #arenaChoice header {border-bottom:0;border-right:3px solid var(--gold);background-position:center;}
+    #arenaChoice header {border-bottom:0;border-right:3px solid var(--gold);background-position:center;padding-top:12px;}
     #arenaChoice h2 {font-size:clamp(21px,3.4vw,34px);}
-    #arenaBack {right:auto;left:10px;top:10px;padding:5px 9px;}
-    #arenaMap {left:10px;top:48px;padding:5px 9px;}
+    #arenaChoice nav {position:static;display:grid;margin-bottom:auto;padding-bottom:14px;}
+    #arenaChoice nav button {padding:7px 6px;}
     #arenaTabs button {padding:9px 3px;font-size:16px;}
     .sectionTitle {margin-bottom:7px;}
     #serverControls {margin-bottom:7px;}
@@ -760,7 +836,7 @@
     #rules b {font-size:clamp(14px,2vw,20px);}
     #rules span {font-size:11px;}
     #publicName {margin:10px 0 4px;}
-    #matchOptions .hostActions button,#matchOptions .hostActions #hostPublic {font-size:16px;min-height:42px;padding:6px 8px;}
+    #matchOptions .hostActions button,#matchOptions .hostActions #practice {font-size:16px;min-height:42px;padding:6px 8px;}
     #lobby[data-mode] #listedName {margin:0;font-size:12px;}
     #lobby[data-mode]:has(#listedName:not([hidden])) #duoCards {grid-row:2 / span 5;margin:0;}
     #lobby[data-mode] .courier {height:clamp(48px,15.6vh,85px);}
@@ -771,6 +847,7 @@
 </head>
 <body>
 <canvas tabindex="-1" aria-label="OVERSLOP. Move with WASD and aim with the mouse. Escape pauses."></canvas>
+<div id="rateMeter" hidden aria-hidden="true"></div>
 <div id="touch" hidden>
   <div id="stick" aria-hidden="true"><i></i></div>
   <div id="actions">
@@ -963,8 +1040,11 @@
   </main>
   <section id="arenaChoice" data-pane="browse" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
     <header>
-      <button id="arenaBack">← Back</button>
-      <button id="arenaMap" aria-controls="routeGuide">Route map ↗</button>
+      <nav aria-label="Crosswind">
+        <button id="arenaMap" aria-controls="routeGuide">Route map ↗</button>
+        <button id="arenaSettings" aria-controls="preferences">Settings</button>
+        <button id="arenaBack">← Back</button>
+      </nav>
       <b>Competitive arena</b>
       <h2 id="arenaTitle">Crosswind</h2>
       <span>Glasshouse &nbsp; / &nbsp; Sun Bridge &nbsp; / &nbsp; Market</span>
@@ -1029,6 +1109,11 @@
       <div class="hostActions">
         <button id="hostPublic" class="primary">Host public lobby</button>
         <button id="createArena" class="primary">Host private match</button>
+        <label id="quickDifficulty">Bot difficulty
+          <select id="quickBots">
+            <option value="0">Relaxed</option><option value="1">Standard</option><option value="2">Veteran</option>
+          </select>
+        </label>
         <button id="practice" class="primary">Practice with bots</button>
       </div>
     </section>
@@ -1062,34 +1147,87 @@
     </footer>
     <button id="duoKeys" hidden>Use keyboard controls</button>
   </section>
-  <section id="preferences" role="dialog" aria-labelledby="settingsTitle" hidden>
+  <section id="preferences" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
     <header>
       <h2 id="settingsTitle">Settings</h2>
-      <button id="cancel">Cancel</button>
+      <div id="settingTabs" role="tablist" aria-label="Settings">
+        <button id="graphicsTab" role="tab" aria-controls="graphicsPanel" aria-selected="true">Graphics</button>
+        <button id="gameplayTab" role="tab" aria-controls="gameplayPanel" aria-selected="false" tabindex="-1">Gameplay</button>
+        <button id="audioTab" role="tab" aria-controls="audioPanel" aria-selected="false" tabindex="-1">Audio</button>
+      </div>
     </header>
-    <div class="block">
-      <h3>Graphics <output id="renderSize" for="resolution adaptive" aria-label="3D resolution"></output></h3>
-      <label>Vertical FOV<input id="fov" type="range" min="60" max="96" step="2"><output id="fovValue" for="fov"></output></label>
-      <label>View distance<select id="detail"><option value="0">Near</option><option value="1">Far</option><option value="2">Ultra</option></select></label>
-      <label title="Adjust 3D resolution during fights to aim for 60 frames per second. The HUD stays sharp.">Adaptive 60 FPS<input id="adaptive" type="checkbox"></label>
-      <label><span id="scaleLabel">Resolution limit</span><input id="resolution" type="range" min="60" max="150" step="5"><output id="resolutionValue" for="resolution"></output></label>
-      <label>Contact shadows<input id="shadows" type="checkbox"></label>
-      <label>Camera motion<input id="motion" type="range" min="0" max="100" step="10"><output id="motionValue" for="motion"></output></label>
-    </div>
-    <div class="block">
-      <h3>Controls</h3>
-      <label>Grapple<select id="hookKey"><option value="0">E</option><option value="1">Z</option><option value="2">H</option></select></label>
-      <label>Look sensitivity<input id="sensitivity" type="range" min="25" max="200" step="5"><output id="sensitivityValue" for="sensitivity"></output></label>
-      <label>Invert vertical look<input id="invert" type="checkbox"></label>
-    </div>
-    <div class="block">
-      <h3>Audio</h3>
-      <label>Mute all sound<input id="muted" type="checkbox"></label>
-      <label>Master volume<input id="master" type="range" min="0" max="100" step="5"><output id="masterValue" for="master"></output></label>
-      <label>Music volume<input id="music" type="range" min="0" max="100" step="5"><output id="musicValue" for="music"></output></label>
+    <div id="settingScroll">
+      <div id="graphicsPanel" role="tabpanel" aria-labelledby="graphicsTab">
+        <h3>Quality preset <output id="presetStatus"></output></h3>
+        <div id="presets" role="group" aria-label="Quality preset">
+          <button id="Performance" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 24a14 14 0 1 1 24 0M6 16h3m1-6 2 3m5-5v3m6-1-6 10"/><circle cx="16" cy="22" r="2"/></svg>
+            Performance
+          </button>
+          <button id="Balanced" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 11 16 4l13 7-13 7zM3 16l13 7 13-7M3 21l13 7 13-7"/></svg>
+            Balanced
+          </button>
+          <button id="High" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m3 26 12-20 12 20H3zm6-10 6 3 5-4m3-7h7m-3-4v8"/></svg>
+            High
+          </button>
+          <button id="Ultra" aria-pressed="false">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m3 13 6-7h14l6 7-13 15L3 13zm0 0h26M16 6l-6 7 6 15 6-15z"/></svg>
+            Ultra
+          </button>
+        </div>
+        <p id="presetHelp"></p>
+        <div class="settingColumns">
+          <section>
+            <h3>Display <output id="renderSize" for="resolution adaptive" aria-label="3D resolution"></output></h3>
+            <label><span id="scaleLabel">Resolution limit</span><input id="resolution" type="range" min="60" max="150" step="5"><output id="resolutionValue" for="resolution"></output></label>
+            <label>Adaptive resolution<input id="adaptive" type="checkbox"></label>
+            <label>Target FPS<select id="refresh"><option value="1">Auto · up to 120</option><option value="0">60 FPS</option></select></label>
+            <label>Minimum scale<input id="minimum" type="range" min="45" max="100" step="5"><output id="minimumValue" for="minimum"></output></label>
+            <label>Show FPS<input id="meter" type="checkbox"></label>
+            <p>Adaptive resolution adjusts the 3D view during play. The HUD stays sharp.</p>
+          </section>
+          <section>
+            <h3>Advanced graphics</h3>
+            <label>Scene detail<select id="detail"><option value="0">Low</option><option value="1">Medium</option><option value="2">Full</option></select></label>
+            <label>Lighting<select id="lighting"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
+            <label>Cloud detail<select id="sky"><option value="0">Low</option><option value="1">Medium</option><option value="2">High</option></select></label>
+            <label>Ink outlines<select id="ink"><option value="0">Characters</option><option value="1">Nearby</option><option value="2">Full</option></select></label>
+            <label>Fine surface detail<input id="textures" type="checkbox"></label>
+            <label>Contact shadows<input id="shadows" type="checkbox"></label>
+          </section>
+        </div>
+      </div>
+      <div id="gameplayPanel" role="tabpanel" aria-labelledby="gameplayTab" hidden>
+        <div class="settingColumns">
+          <section>
+            <h3>Crosswind practice</h3>
+            <label>Bot difficulty<select id="botSkill" aria-describedby="botHelp"><option value="0">Relaxed</option><option value="1">Standard</option><option value="2">Veteran</option></select></label>
+            <p id="botHelp"></p>
+            <label>Motion smoothing<input id="smoothing" type="checkbox"></label>
+            <p>Blend camera and player movement between ticks on fast displays. Applies to Practice only.</p>
+          </section>
+          <section>
+            <h3>Camera &amp; controls</h3>
+            <label>Vertical FOV<input id="fov" type="range" min="60" max="96" step="2"><output id="fovValue" for="fov"></output></label>
+            <label>Camera motion<input id="motion" type="range" min="0" max="100" step="10"><output id="motionValue" for="motion"></output></label>
+            <label>Look sensitivity<input id="sensitivity" type="range" min="25" max="200" step="5"><output id="sensitivityValue" for="sensitivity"></output></label>
+            <label>Invert vertical look<input id="invert" type="checkbox"></label>
+            <label>Grapple key<select id="hookKey"><option value="0">E</option><option value="1">Z</option><option value="2">H</option></select></label>
+          </section>
+        </div>
+      </div>
+      <div id="audioPanel" role="tabpanel" aria-labelledby="audioTab" hidden>
+        <h3>Sound mix</h3>
+        <label>Master volume<input id="master" type="range" min="0" max="100" step="5"><output id="masterValue" for="master"></output></label>
+        <label>Music volume<input id="music" type="range" min="0" max="100" step="5"><output id="musicValue" for="music"></output></label>
+        <label>Mute all sound<input id="muted" type="checkbox"></label>
+      </div>
     </div>
     <footer>
-      <button id="defaults">Restore defaults</button>
+      <button id="defaults">Reset all</button>
+      <button id="cancel">Cancel</button>
       <button id="apply" class="primary">Apply</button>
     </footer>
   </section>
@@ -1168,7 +1306,7 @@
 <script type="module" id="gameModule">
 import { Party, arrival, lobbyView, lobbyName } from './web/party.mjs';
 import { open } from './host.mjs';
-import { SceneBudget } from './web/quality.mjs';
+import { SceneBudget, presets, presetName, options, pictureSettings, runnerSettings } from './web/quality.mjs';
 const $ = selector => document.querySelector(selector);
 const canvas = $('canvas'), menu = $('#menu'), play = $('#play'), notice = $('#status');
 let game, playing = false, requesting = false, started = false, failed = false;
@@ -1386,24 +1524,25 @@ function error(reason) {
 }
 
 const prefKey = 'overslop.preferences';
-const motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 100;
-const defaults = { fov: 78, detail: 1, shadows: 1, motion, sensitivity: 100, invert: 0, music: 100, hook: 0, master: 100, muted: 0, resolution: 100, adaptive: 1 };
-const sliders = ['fov', 'resolution', 'motion', 'sensitivity', 'master', 'music'];
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const defaults = options(null, reducedMotion);
+const sliders = ['fov', 'resolution', 'minimum', 'motion', 'sensitivity', 'master', 'music'];
 const field = key => $(key === 'hook' ? '#hookKey' : '#' + key);
-const toggle = key => key === 'shadows' || key === 'invert' || key === 'muted' || key === 'adaptive';
+const toggle = key => ['shadows', 'invert', 'muted', 'adaptive', 'textures', 'meter', 'smoothing'].includes(key);
 function readOptions() {
-  const options = { ...defaults };
+  let data;
   try {
-    const data = JSON.parse(localStorage.getItem(prefKey) ?? localStorage.getItem('overdrive.preferences'));
-    for (const key of Object.keys(defaults)) {
-      const n = data?.[key], el = field(key);
-      const min = Number(el.min || 0), max = Number(el.max || (toggle(key) ? 1 : 2));
-      if (Number.isInteger(n) && n >= min && n <= max && (n - min) % Number(el.step || 1) === 0) options[key] = n;
-    }
-    // Respect manual scales saved before the adaptive option shipped.
-    if (data?.adaptive == null && options.resolution !== 100) options.adaptive = 0;
+    data = JSON.parse(localStorage.getItem(prefKey) ?? localStorage.getItem('overdrive.preferences'));
   } catch { /* Storage can be disabled. The current session still works. */ }
-  return options;
+  return options(data, reducedMotion);
+}
+function saveOptions() {
+  try { localStorage.setItem(prefKey, JSON.stringify(config)); } catch {}
+  $('#quickBots').value = String(config.botSkill);
+}
+function draft() {
+  return Object.fromEntries(Object.keys(defaults).map(key =>
+    [key, Number(toggle(key) ? field(key).checked : field(key).value)]));
 }
 let config = readOptions(), applied, picture;
 function displaySize(percent, box) {
@@ -1413,11 +1552,14 @@ function displaySize(percent, box) {
 }
 function sceneBudget(box = canvas.getBoundingClientRect()) {
   const [w, h] = displaySize(config.resolution, box);
-  return new SceneBudget(Math.min(100, config.resolution), w * h);
+  const minimum = Math.ceil(config.minimum * 100 / Math.max(100, config.resolution));
+  return new SceneBudget(Math.min(100, config.resolution), w * h, minimum, config.refresh);
 }
 let budget = sceneBudget(), monitoring = false, firstPicture = true, entryTimer;
 function monitorFrames() {
-  const enabled = playing && (firstPicture || !!entryTimer || ((currentPanel === 0 || currentPanel === 5) && !!config.adaptive));
+  const active = playing && (currentPanel === 0 || currentPanel === 5);
+  if (!active || !config.meter) $('#rateMeter').hidden = true;
+  const enabled = playing && (firstPicture || !!entryTimer || (active && !!(config.adaptive || config.meter)));
   if (enabled === monitoring) return;
   monitoring = enabled;
   budget.reset();
@@ -1442,6 +1584,13 @@ function adjustQuality(stats) {
     standby.hidden = true;
     monitorFrames();
   }
+  if (!playing || (currentPanel !== 0 && currentPanel !== 5)) return;
+  if (config.meter) {
+    const meter = $('#rateMeter');
+    const percent = Math.round(budget.percent * Math.max(1, config.resolution / 100));
+    meter.textContent = Math.round(stats.fps) + ' FPS · ' + percent + '%';
+    meter.hidden = false;
+  }
   if (config.adaptive && budget.sample(stats) !== undefined) sendPicture();
 }
 
@@ -1450,7 +1599,7 @@ function adjustQuality(stats) {
 function stopEntry() {
   clearTimeout(entryTimer);
   entryTimer = undefined;
-  $('#aimHelp').hidden = true;
+  $('#aimHelp').hidden = $('#rateMeter').hidden = true;
 }
 function inArena() { return !!(practiceMode || (party.active && party.state.mode)); }
 function watchEntry() {
@@ -1475,49 +1624,118 @@ function watchEntry() {
   monitorFrames();
 }
 function sendPicture() {
-  const scale = budget.percent, adaptive = config.adaptive;
-  if (picture?.scale === scale && picture.adaptive === adaptive) return;
-  picture = { scale, adaptive };
+  const next = pictureSettings(config, budget.percent);
+  if (picture && Object.keys(next).every(key => next[key] === picture[key])) return;
+  picture = next;
   game.send('picture', picture).catch(error);
 }
+const presetHelp = {
+  Performance:'Lighter scenery and effects for faster play. Character outlines stay on.',
+  Balanced:'Starts at 100% scale with medium detail and adjusts to your display.',
+  High:'Full scenery, soft lighting and layered clouds. Resolution adapts to aim for 60 FPS.',
+  Ultra:'Full detail at a fixed 125% scale. Best for sharp stills and powerful GPUs.',
+  Custom:'Using your own combination of display and graphics settings.',
+};
 function labels() {
-  for (const key of sliders) $('#' + key + 'Value').textContent = field(key).value + (key === 'fov' ? '°' : '%');
-  const percent = +$('#resolution').value, adaptive = $('#adaptive').checked;
-  const active = adaptive && config.adaptive && percent === config.resolution;
-  const scene = active ? budget.percent : Math.min(100, percent);
+  const values = draft(), preset = presetName(values);
+  for (const name of Object.keys(presets)) $('#' + name).setAttribute('aria-pressed', String(name === preset));
+  $('#presetStatus').textContent = preset;
+  $('#presetHelp').textContent = presetHelp[preset];
+  $('#botHelp').textContent = [
+    'Slower reactions and shorter bursts give you time to move and recover.',
+    'Bots track your movement with a short delay and pause between bursts.',
+    'The original fast reactions and longer bursts for a tougher match.',
+  ][values.botSkill];
+  for (const key of sliders) $('#' + key + 'Value').textContent = values[key] + (key === 'fov' ? '°' : '%');
+  const { resolution, adaptive } = values;
+  const active = adaptive && config.adaptive && resolution === config.resolution &&
+    values.minimum === config.minimum && values.refresh === config.refresh;
+  const scene = active ? budget.percent : Math.min(100, resolution);
+  $('#refresh').disabled = $('#minimum').disabled = !adaptive;
+  $('#minimum').max = String(Math.min(100, resolution));
+  $('#minimumValue').textContent = Math.min(resolution, values.minimum) + '%';
   $('#scaleLabel').textContent = adaptive ? 'Resolution limit' : 'Resolution scale';
-  $('#renderSize').textContent = displaySize(percent, canvas.getBoundingClientRect())
+  $('#renderSize').textContent = displaySize(resolution, canvas.getBoundingClientRect())
     .map(n => Math.max(1, Math.floor(n * scene / 100))).join(' × ');
 }
 function populate(values) {
+  // Widen the bounds before restoring a higher minimum from another preset.
+  $('#minimum').max = '100';
   for (const [key, value] of Object.entries(values)) {
     if (toggle(key)) field(key).checked = !!value;
     else field(key).value = String(value);
   }
   labels();
 }
+const tabs = ['graphics', 'gameplay', 'audio'];
+function selectTab(section) {
+  for (const name of tabs) {
+    const active = name === section, tab = $('#' + name + 'Tab');
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    $('#' + name + 'Panel').hidden = !active;
+  }
+  $('#settingScroll').scrollTop = 0;
+  $('#' + section + 'Tab').focus({preventScroll:true});
+}
+for (const [i, name] of tabs.entries()) {
+  const tab = $('#' + name + 'Tab');
+  tab.onclick = () => selectTab(name);
+  tab.onkeydown = event => {
+    const n = tabs.length;
+    const next = { ArrowLeft:(i+n-1)%n, ArrowRight:(i+1)%n, Home:0, End:n-1 }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    selectTab(tabs[next]);
+  };
+}
+$('#preferences').onkeydown = event => {
+  if (event.key !== 'Tab') return;
+  const first = $('#preferences [aria-selected=true]'), last = $('#apply');
+  if ((event.shiftKey && event.target === first) || (!event.shiftKey && event.target === last)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus({preventScroll:true});
+  }
+};
+for (const [name, values] of Object.entries(presets)) $('#' + name).onclick = () => populate(values);
+for (const key of Object.keys(defaults)) field(key).onchange = labels;
+for (const key of sliders) field(key).oninput = labels;
 function hookLabel() {
   $('#hookLabel').textContent = 'Hold ' + ['E','Z','H'][config.hook] + ' / K';
 }
 hookLabel();
-for (const key of sliders) field(key).oninput = labels;
-$('#adaptive').onchange = labels;
+$('#quickBots').value = String(config.botSkill);
+$('#quickBots').onchange = () => {
+  config = { ...config, botSkill:Number($('#quickBots').value) };
+  saveOptions();
+};
+let fromArena = false;
 function settings(visible) {
   $('#preferences').hidden = !visible;
-  $('#start').hidden = $('#masthead').hidden = visible;
   if (visible) {
+    $('#start').hidden = $('#masthead').hidden = true;
     populate(config);
-    $('#preferences').scrollTop = 0;
-  }
-  if (!visible && fromLobby) {
+    selectTab('graphics');
+  } else if (fromArena) {
+    fromArena = choice.hidden = false;
+    syncServers();
+    $('#arenaSettings').focus({preventScroll:true});
+  } else if (fromLobby) {
     fromLobby = false;
+    lobbyDetails(party.state?.mode ?? pendingInvite?.mode);
     showLobby(true);
     $('#duoSettings').focus();
-    return;
+  } else {
+    $('#start').hidden = $('#masthead').hidden = false;
+    $('#settings').focus();
   }
-  (visible ? $('#fov') : $('#settings')).focus();
 }
 $('#settings').onclick = () => settings(true);
+$('#arenaSettings').onclick = () => {
+  fromArena = choice.hidden = true;
+  syncServers();
+  settings(true);
+};
 $('#cancel').onclick = () => settings(false);
 $('#defaults').onclick = () => populate(defaults);
 function applyVolume() {
@@ -1532,16 +1750,13 @@ function applyVolume() {
 }
 $('#apply').onclick = () => {
   const prior = config;
-  config = Object.fromEntries(Object.keys(defaults).map(key =>
-    [key, Number(toggle(key) ? field(key).checked : field(key).value)]));
-  try { localStorage.setItem(prefKey, JSON.stringify(config)); } catch {}
+  config = options(draft(), reducedMotion);
+  saveOptions();
   if (prior.master !== config.master || prior.muted !== config.muted) applyVolume();
   hookLabel();
   settings(false);
-  if (prior.resolution !== config.resolution || prior.adaptive !== config.adaptive) {
-    if (game) resize();
-    else budget = sceneBudget();
-  }
+  if (game && prior.resolution !== config.resolution) resize();
+  else if (Object.keys(presets.Balanced).some(key => config[key] !== prior[key])) budget = sceneBudget();
 };
 function guide(visible) {
   $('#guide').hidden = !visible;
@@ -1662,6 +1877,7 @@ function showResults() {
   if (routeGuide.open) routeGuide.close();
   playing = requesting = false;
   stopEntry();
+  monitorFrames();
   clearTouch();
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -1853,7 +2069,9 @@ function pause(reason) {
 }
 
 function run() {
-  if (!started && practiceMode) game.send('arena', [practiceMode === 'teams' ? 0 : 1]).catch(error);
+  if (practiceMode && (!started || config.botSkill !== applied?.botSkill)) {
+    game.send('arena', [practiceMode === 'teams' ? 0 : 1, config.botSkill]).catch(error);
+  }
   results.hidden = true;
   started = playing = true;
   requesting = false;
@@ -1863,8 +2081,7 @@ function run() {
   sendPicture();
   monitorFrames();
   if (applied !== config) {
-    const { resolution, adaptive, ...preferences } = config;
-    game.send('preferences', preferences).catch(error);
+    game.send('preferences', runnerSettings(config)).catch(error);
     applied = config;
   }
   $('#duo').hidden = $('#arena').hidden = true;
@@ -1921,7 +2138,8 @@ menu.addEventListener('click', event => {
 });
 document.addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('keydown', event => {
-  if (event.target === publicName || event.target === $('#serverSearch') || event.target === $('#serverMode')) {
+  if (!$('#preferences').hidden && event.code !== 'Escape') return;
+  if (event.target === $('#quickBots') || event.target === publicName || event.target === $('#serverSearch') || event.target === $('#serverMode')) {
     if (event.code !== 'Escape' || (event.target === $('#serverSearch') && event.target.value)) return;
   }
   // Native inspection keys must never replace a solo browser run.
