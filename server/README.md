@@ -155,7 +155,7 @@ OVERSLOP_LOAD=128 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/busy128 node web/ch
 
 [The arena check](../web/check-arena.mjs) drives one Chromium process per seat by default. It exercises both lobby roles, the route map, movement, standings, reconnect and matching snapshots. `OVERSLOP_FULL=1` uses two browsers and six WebSocket pilots to play through the vote and the next countdown. `OVERSLOP_DIRECT=1` tests the `/?arena` shortcut. `OVERSLOP_PRACTICE=1` visits bot practice before hosting.
 
-On macOS with Playwright WebKit and Chromium installed, run the entry, directory and mixed-engine checks. They use default graphics settings. The entry and match tests sample the composited scene and compare pixels after a camera turn. The directory tests create temporary loopback lobbies, close one during a join and check recovery after an unavailable list.
+On macOS with Playwright WebKit and Chromium installed, run the entry, directory and mixed-engine checks. The entry and match tests sample the composited scene and compare pixels after a camera turn. Each mixed-engine match runs first with default settings, then with adaptive resolution off, sound loading delayed and mouse capture unavailable for both players. The directory tests create temporary loopback lobbies, close one during a join and check recovery after an unavailable list.
 
 ```sh
 node web/check-entry.mjs webkit

@@ -29,12 +29,39 @@ async function turn(page, before) {
   await page.keyboard.up('ArrowRight');
   return moved(before,await scene(page));
 }
-async function match(listed) {
+// Keep the mixer pending through the first camera turn. Neither the host
+// nor the guest should need a response from the browser to enter the map.
+async function blockDevices(page, engine, audio) {
+  let pending = false;
+  await page.route('**/sound.mjs', async route => {
+    pending = true;
+    await audio;
+    pending = false;
+    await route.continue();
+  });
+  await page.addInitScript(engine => {
+    window.mouseRequested = false;
+    HTMLCanvasElement.prototype.requestPointerLock = () => {
+      window.mouseRequested = true;
+      if (engine === 'webkit') return Promise.reject(Error('denied'));
+    };
+    localStorage.setItem('overslop.preferences', JSON.stringify({adaptive:0,resolution:85}));
+  }, engine);
+  return async () => {
+    assert(pending, 'sound request missing. fix: check the mixer import path');
+    assert(await page.evaluate(() => window.mouseRequested), 'fix: request capture on a desktop click');
+    assert(await page.locator('#aimHelp').isVisible(), 'fix: offer keyboard controls while capture is unavailable');
+  };
+}
+async function match(listed, fallback) {
   const host = listed ? 'webkit' : 'chromium', guest = listed ? 'chromium' : 'webkit';
   const a = await client(host), b = await client(guest);
-  const pair = [a,b], label = listed ? 'public' : 'private';
+  const pair = [a,b], label = (listed ? 'public' : 'private') + (fallback ? '-fallback' : '');
+  const audio = Promise.withResolvers();
+  const navigation = {waitUntil:'domcontentloaded'};
   try {
-    await a.goto(origin+'/?arena');
+    const checks = fallback ? await Promise.all(pair.map((p,i) => blockDevices(p,[host,guest][i],audio.promise))) : [];
+    await a.goto(origin+'/?arena',navigation);
     if (listed) {
       await a.locator('#lobbyName').fill('Wind & Water');
       await a.locator('#hostPublic').click();
@@ -42,7 +69,7 @@ async function match(listed) {
       await a.locator('#lobbyName').fill('Pier Club');
       await a.locator('#lobbyName').press('Enter');
       await a.locator('#listedName').waitFor({state:'visible'});
-      await b.goto(origin+'/?arena');
+      await b.goto(origin+'/?arena',navigation);
       const name = await a.locator('#listedName').textContent();
       const code = name.match(/#[A-F0-9]{6}$/)[0];
       await b.locator('#serverSearch').fill(code.toLowerCase());
@@ -51,7 +78,7 @@ async function match(listed) {
       await a.locator('#free').click();
       await a.locator('#createArena').click();
       await a.locator('#inviteLink').waitFor({state:'visible'});
-      await b.goto(await a.locator('#inviteLink').inputValue());
+      await b.goto(await a.locator('#inviteLink').inputValue(),navigation);
       await b.locator('#ready').click();
       assert.equal(new URL(b.url()).hash,'');
     }
@@ -66,9 +93,11 @@ async function match(listed) {
     const time = Math.round(performance.now()-start);
     assert.deepEqual(await (await fetch(origin+'/lobbies')).json(),[]);
     await sleep(700);
-    const initial = await Promise.all(pair.map(async(p,i)=>scene(p,await capture(p,label+'-'+[host,guest][i]))));
+    await Promise.all(pair.map(async(p,i)=>scene(p,await capture(p,label+'-'+[host,guest][i]))));
     await sleep(2600);
-    const changes = await Promise.all(pair.map((p,i)=>turn(p,initial[i])));
+    const changes = await Promise.all(pair.map(async p=>turn(p,await scene(p))));
+    await Promise.all(checks.map(check=>check()));
+    audio.resolve();
     await b.reload();
     await b.waitForFunction(()=>document.querySelector('#ready').textContent==='Return to match');
     await b.locator('#ready').click();
@@ -86,13 +115,16 @@ async function match(listed) {
     }
     throw e;
   } finally {
+    audio.resolve();
     await Promise.all(pair.map(p=>p.close()));
   }
 }
 try {
   for (const name of ['webkit','chromium']) browsers[name] = await launch(name);
-  await match(true);
-  await match(false);
+  for (const fallback of [false,true]) {
+    await match(true,fallback);
+    await match(false,fallback);
+  }
 } finally {
   await Promise.all(Object.values(browsers).map(b=>b.close()));
   stop();
