@@ -51,7 +51,7 @@
         "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
       },
       {
-        "bytes": 5434,
+        "bytes": 5441,
         "for": "Crosswind entry recovery, public lobby hosting, responsive server browser and local filtering."
       }
     ],
@@ -64,7 +64,7 @@
     "total": 6991773,
     "grow": [
       {
-        "bytes": 6354,
+        "bytes": 6361,
         "for": "Crosswind entry recovery, public lobby hosting, responsive server browser and local filtering."
       }
     ],
