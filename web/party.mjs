@@ -1,31 +1,42 @@
 // Private invitations travel in the fragment. Only the host receives
 // invitations. Neither invites nor tickets appear in a WebSocket request URL.
 const valid = value => typeof value === 'string' && /^[\w-]{32}$/.test(value);
-const flags = xs => Array.isArray(xs) && xs.length >= 1 && xs.length <= 4 && xs.every(x => typeof x === 'boolean');
-const seat = value => Number.isInteger(value) && value >= 0 && value < 4;
+const competitive = mode => mode === 'teams' || mode === 'free';
+const flags = (xs, limit) => Array.isArray(xs) && xs.length >= 1 && xs.length <= limit && xs.every(x => typeof x === 'boolean');
+const seat = (value, mode) => Number.isInteger(value) && value >= 0 && value < (mode ? 8 : 4);
 
 function room(message, state) {
-  const { connected, ready, playing, locked, invite } = message;
-  if (message.type !== 'room' || !flags(connected) || !flags(ready) ||
-      connected.length !== ready.length || state.slot >= connected.length ||
-      connected.length < state.connected.length || !connected[state.slot] ||
-      typeof playing !== 'boolean' || typeof locked !== 'boolean') return false;
-  if (state.locked && (!locked || connected.length !== state.connected.length)) return false;
-  if (locked && connected.length < 2 || playing && (!locked || !ready.every(Boolean)) ||
-      ready.some((r,i) => r && !connected[i])) return false;
-  return invite === undefined || (state.slot === 0 && !locked && connected.length < 4 && valid(invite));
+  const { connected, ready, playing, locked, invite, mode, complete } = message;
+  const cap = mode ? 8 : 4;
+  const slot = mode ? message.slot : state.slot;
+  const locking = mode && locked && !state.locked;
+  if (message.type !== 'room' || mode !== state.mode || !seat(slot, mode) ||
+      !flags(connected, cap) || !flags(ready, cap) || connected.length !== ready.length ||
+      !connected[slot] || typeof playing !== 'boolean' || typeof locked !== 'boolean') return false;
+  // The host can omit disconnected seats when locking an arena roster.
+  if ((!locking && (slot !== state.slot || connected.length < state.connected.length)) ||
+      (state.locked && (!locked || connected.length !== state.connected.length))) return false;
+  if (locked && connected.length < 2 || ready.some((r,i) => r && !connected[i])) return false;
+  if (mode) {
+    if (typeof complete !== 'boolean' || (playing && complete) || locked !== (playing || complete) ||
+        (locked && mode === 'teams' && connected.length % 2) ||
+        (playing && connected.some((on,i) => on && !ready[i]))) return false;
+  } else if (playing && (!locked || !ready.every(Boolean))) return false;
+  return invite === undefined || (slot === 0 && !locked && connected.length < cap && valid(invite));
 }
 
 export function arrival(location, history, ticket) {
-  const invite = new URLSearchParams(location.hash?.slice(1)).get('join');
-  if (valid(invite)) {
+  const params = new URLSearchParams(location.hash?.slice(1));
+  for (const key of ['teams','free','join']) {
+    const invite = params.get(key);
+    if (!valid(invite)) continue;
     history.replaceState(null, '', location.pathname + location.search);
-    return { type: 'join', invite };
+    return key === 'join' ? { type: 'join', invite } : { type: 'join', mode: key, invite };
   }
   return valid(ticket) ? { type: 'resume', ticket } : null;
 }
 
-const names = ['Sol', 'Tide', 'Gale', 'Ember'];
+const names = ['Sol', 'Tide', 'Gale', 'Ember', 'Mint', 'Dune', 'Iris', 'Rook'];
 const notes = {
   expired: 'This room timed out. Start a new squad.',
   left: 'A player left and the run ended.',
@@ -38,13 +49,14 @@ const notes = {
 // A card describes a reservation from the server. Even an invite with one
 // space left makes no claim on a character until the server admits it.
 export function lobbyView(state, armed) {
+  if (state.mode) return arenaView(state,armed);
   const { status, connected, ready, slot, locked } = state;
   const joining = status === 'invite', room = status === 'room';
   const count = connected.length, host = slot === 0;
   const missing = connected.findIndex(v => !v);
   const waiting = ready.filter((v,i) => i !== slot && !v).length;
   const invite = room && host && !locked && count < 4 && !armed ? state.invite : undefined;
-  const cards = names.map((name, i) => ({
+  const cards = names.slice(0,4).map((name, i) => ({
     name, you:i === slot, present:!!connected[i],
     status:!room && status !== 'reconnecting' ? '—'
       : i >= count ? (locked ? 'CLOSED' : 'OPEN')
@@ -69,6 +81,41 @@ export function lobbyView(state, armed) {
   return { action, cards, canStart, invite, message };
 }
 
+function arenaView(state, armed) {
+  const { status, connected, ready, slot, locked, complete, mode, playing } = state;
+  const teams = mode === 'teams', joining = status === 'invite', host = slot === 0;
+  const count = connected.filter(Boolean).length;
+  const even = !teams || count % 2 === 0;
+  const waiting = connected.filter((on,i) => on && i !== slot && !ready[i]).length;
+  const invite = host && status === 'room' && !locked && !armed && connected.length < 8 ? state.invite : undefined;
+  const cards = names.map((name,i) => ({
+    name, you:i === slot, present:!!connected[i],
+    status: i >= connected.length ? (locked ? 'CLOSED' : 'OPEN')
+      : !connected[i] ? 'AWAY' : playing ? 'LIVE' : ready[i] ? 'READY' : i ? 'IN LOBBY' : 'HOST',
+  }));
+  const canStart = joining || (status === 'room' && (playing ||
+    (complete ? !ready[slot] : !armed && (!host || (even && !waiting && count > 1)))));
+  const action = joining ? 'Join match' : complete ? (ready[slot] ? 'Voted' : 'Rematch') : playing ? 'Return to match'
+    : !host ? 'Ready up' : teams && even ? 'Start ' + count/2 + 'v' + count/2 : 'Start match';
+  const message = status === 'ended' ? ({
+      offline:'Can’t reach the match server. Try again or practice offline.',
+      expired:'This match expired. Create a new room to play again.',
+      left:'The host closed this lobby.',
+    }[state.reason] || notes[state.reason] || 'The match closed.')
+    : status === 'connecting' ? 'Connecting…'
+    : status === 'reconnecting' ? 'Connection lost. Rejoining…'
+    : joining ? 'You’re invited to Crosswind. Your seat is assigned when you join.'
+    : complete ? 'Rematch votes   ' + ready.filter(Boolean).length + ' / ' + connected.length
+    : playing ? 'The clock is running. Return to play or leave your seat.'
+    : armed ? 'Waiting for the host to start…'
+    : !host ? 'You’re ' + names[slot] + '. Ready up when you’re set.'
+    : count === 1 ? 'Copy a new invitation for each friend. A link works once.'
+    : !even ? 'Teams must be even. Invite one more player for ' + (count+1)/2 + 'v' + (count+1)/2 + '.'
+    : waiting ? 'Waiting for ' + waiting + (waiting === 1 ? ' player' : ' players') + ' to ready up.'
+    : invite ? 'Start now or send the next link to another friend.' : 'Everyone is ready.';
+  return { action, cards, canStart, invite, message };
+}
+
 export class Party {
   constructor(io) {
     this.io = io;
@@ -82,9 +129,10 @@ export class Party {
     this.epoch = 0;
     this.ticket = hello.ticket;
     this.attempts = 0;
-    this.state = { status: 'connecting', connected: [], ready: [] };
+    const mode = competitive(hello.type) ? hello.type : hello.mode;
+    this.state = { status: 'connecting', connected: [], ready: [], mode };
     this.io.update(this.state);
-    this.dial(hello);
+    this.dial(hello.type === 'join' ? {type:'join',invite:hello.invite} : hello);
   }
 
   dial(hello) {
@@ -101,7 +149,7 @@ export class Party {
       if (!current()) return;
       if (!this.admitted || !received) return this.lost();
       received = false;
-      this.io.timeout(check, this.live ? 2500 : 8000);
+      this.io.timeout(check, this.live && !this.state.complete ? 2500 : 8000);
     };
     this.io.timeout(check, 8000);
     s.onopen = () => { if (current()) s.send(JSON.stringify(hello)); };
@@ -117,13 +165,17 @@ export class Party {
       }
       if (message.type === 'error' || message.type === 'ended') return this.finish(message.reason);
       if (message.type === 'seat') {
-        if (this.admitted || !valid(message.ticket) || !seat(message.slot) ||
+        const mode = message.mode;
+        if (this.admitted || !valid(message.ticket) || !seat(message.slot, mode) ||
+            (mode !== undefined && !competitive(mode)) ||
+            (mode !== this.state.mode && !(hello.type === 'resume' && this.state.slot === undefined)) ||
             (this.state.slot !== undefined && this.state.slot !== message.slot) ||
             (message.invite !== undefined && (message.slot !== 0 || this.state.locked || !valid(message.invite)))) return this.finish('offline');
         this.ticket = message.ticket;
         this.admitted = true;
         this.io.save(this.ticket);
         this.attempts = 0;
+        this.state.mode = mode;
         this.state.slot = message.slot;
         this.state.invite = message.invite;
         if (this.armed) this.signal('ready');
@@ -132,24 +184,31 @@ export class Party {
       if (!this.admitted) return this.finish('offline');
       if (message.type === 'heartbeat') return;
       if (!room(message, this.state)) return this.finish('offline');
-      const { connected, ready, playing, locked, invite } = message;
-      if (!playing) this.hold();
-      this.state = { ...this.state, connected, ready, playing, locked, invite, status: 'room' };
+      const { connected, ready, playing, locked, invite, complete } = message;
+      const slot = message.mode ? message.slot : this.state.slot;
+      if (!playing && !complete) this.hold();
+      if (message.mode && !playing && !ready[slot]) this.armed = false;
+      this.state = { ...this.state, slot, connected, ready, playing, locked, complete, invite, status: 'room' };
       this.io.update(this.state);
     };
     s.onclose = () => { if (current()) this.lost(); };
   }
 
   packet(bytes) {
-    if (!this.armed || !this.admitted) return;
+    const arena = !!this.state.mode;
+    if (!this.admitted || (!this.armed && !arena)) return;
     if (bytes.length < 5 || bytes.length > 32768) return this.lost();
     const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const epoch = header.getUint32(1, true);
-    if (bytes[0] === 1) {
+    if (arena && (bytes.length < 600 || bytes.length > 4096)) return this.lost();
+    if (bytes[0] === (arena ? 5 : 1)) {
       if (bytes.length <= 18 || bytes[5] !== this.state.slot || epoch === 0) return this.lost();
       if (epoch <= this.epoch) return;
-      if (!this.state.playing || !this.state.locked) return this.lost();
+      if (!this.state.locked || (!this.state.playing && !this.state.complete)) return this.lost();
       this.epoch = epoch;
+    } else if (arena) {
+      if (bytes[0] !== 6) return this.lost();
+      if (epoch !== this.epoch || !this.live || this.state.complete) return;
     } else {
       if (bytes[0] !== 2 || bytes.length < 13) return this.lost();
       if (epoch !== this.epoch || !this.live) return;
@@ -159,7 +218,7 @@ export class Party {
     }
     const gen = this.generation;
     const failed = () => { if (gen === this.generation) this.lost(); };
-    try { this.io.deliver(Array.from(bytes))?.catch?.(failed); }
+    try { this.io.deliver(Array.from(bytes), arena ? 'arena' : 'duo')?.catch?.(failed); }
     catch { return failed(); }
     if (!this.live) {
       this.live = true;
@@ -168,7 +227,7 @@ export class Party {
   }
 
   command(name, bytes) {
-    if (!this.live || name !== 'command' || !this.admitted) return;
+    if (!this.live || name !== 'command' || !this.admitted || this.state.complete) return;
     const packet = Uint8Array.from(bytes);
     if (!((packet[0] === 3 && packet.length === 23) || (packet[0] === 4 && packet.length === 5))) return;
     if (new DataView(packet.buffer).getUint32(1, true) !== this.epoch) return;
@@ -181,7 +240,7 @@ export class Party {
   }
   ready() {
     this.armed = true;
-    this.signal('ready');
+    if (!this.state.mode || !this.state.playing) this.signal('ready');
     this.io.update(this.state);
   }
   hold() {
@@ -190,9 +249,30 @@ export class Party {
   }
   pause() {
     this.armed = false;
+    if (this.state.mode && this.state.locked) {
+      this.io.update(this.state);
+      return;
+    }
     this.hold();
     this.signal('pause');
     this.io.update(this.state);
+  }
+  visibility(hidden) {
+    if (!this.active || !this.state.mode || !this.state.locked || !this.ticket) return;
+    if (hidden && !this.away) {
+      // Exact stops its worker in a hidden document. Never buffer a stream
+      // of snapshots for a suspended game. Rejoin at the current match tick.
+      this.away = true;
+      this.generation++;
+      this.admitted = false;
+      this.hold();
+      this.socket?.close();
+      this.state = { ...this.state, status:'reconnecting', playing:false };
+      this.io.update(this.state);
+    } else if (!hidden && this.away) {
+      this.away = false;
+      this.dial({ type:'resume', ticket:this.ticket });
+    }
   }
   lost() {
     this.hold();
@@ -213,7 +293,8 @@ export class Party {
     this.admitted = this.armed = false;
     this.ticket = null;
     this.io.save(null);
-    this.state = { status: 'ended', reason, connected: [], ready: [] };
+    this.away = false;
+    this.state = { status: 'ended', reason, mode: this.state.mode, connected: [], ready: [] };
     this.io.update(this.state);
   }
   leave() {

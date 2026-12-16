@@ -237,3 +237,91 @@ test('a pending invitation never claims a courier and only the admitted slot sho
     assert.equal(lobbyView(state,false).canStart,true);
   }
 });
+
+function arenaRig(mode='teams',slot=7) {
+  const events=[], sent=[];
+  const socket={readyState:1,bufferedAmount:0,send:m=>sent.push(m),close:()=>{}};
+  const party=new Party({
+    open:()=>socket,timeout:()=>{},later:()=>{},save:()=>{},update:()=>{},
+    deliver:(bytes,topic)=>events.push([topic,bytes[0]]),clock:value=>events.push(['clock',value]),
+  });
+  party.connect({type:'join',mode,invite:key});
+  socket.onopen();
+  const post=data=>socket.onmessage({data: data instanceof ArrayBuffer?data:JSON.stringify(data)});
+  post({type:'seat',mode,slot,ticket:key});
+  const room=(props={})=>post({type:'room',mode,slot,connected:Array(8).fill(true),ready:Array(8).fill(true),
+    playing:true,locked:true,complete:false,...props});
+  return {party,events,sent,room,post};
+}
+
+test('an arena link identifies the mode before seating and only sends the invite to the host',()=>{
+  let cleared;
+  const invite=arrival(new URL('https://game.test/#free='+key), {replaceState:(_a,_b,path)=>{cleared=path;}}, 'old');
+  assert.deepEqual(invite,{type:'join',mode:'free',invite:key});
+  assert.equal(cleared,'/');
+  const {party,sent}=arenaRig('free');
+  assert.deepEqual(JSON.parse(sent[0]),{type:'join',invite:key});
+  assert.equal(party.state.mode,'free');
+  assert.equal(party.state.slot,7);
+});
+
+test('a competitive lobby can only start even teams and assigns the full roster',()=>{
+  const state={status:'room',slot:0,mode:'teams',connected:[true,true,true],ready:[false,true,true],invite:key};
+  const odd=lobbyView(state,false);
+  assert.equal(odd.canStart,false);
+  assert.equal(odd.cards.length,8);
+  assert.equal(odd.invite,key);
+  assert.equal(lobbyView({...state,mode:'free'},false).canStart,true);
+  state.connected.push(true);state.ready.push(true);
+  assert.equal(lobbyView(state,false).canStart,true);
+  assert.equal(lobbyView(state,false).action,'Start 2v2');
+  state.connected[1]=state.ready[1]=false;
+  assert.equal(lobbyView(state,false).canStart,false);
+  state.connected[2]=state.ready[2]=false;
+  assert.equal(lobbyView(state,false).action,'Start 1v1');
+});
+
+test('arena packets run on their own channel while a teammate leaves and through a rematch',()=>{
+  const {party,events,sent,room,post}=arenaRig();
+  party.ready();room();
+  post(binary([5,1,0,0,0,7],684));
+  post(binary([6,1],703));
+  const mask=Array(8).fill(true);mask[1]=false;
+  room({connected:mask,ready:mask});
+  assert.equal(party.live,true);
+  party.pause();
+  assert.equal(party.live,true,'opening the menu cannot stall other contestants');
+  post(binary([6,1],703));
+  room({playing:false,complete:true,ready:Array(8).fill(false)});
+  assert.equal(party.state.complete,true);
+  party.ready();
+  assert.deepEqual(JSON.parse(sent.at(-1)),{type:'ready'});
+  room();post(binary([5,2,0,0,0,7],684));post(binary([6,1],695));
+  assert.deepEqual(events,[['arena',5],['clock',true],['arena',6],['arena',6],['arena',5]]);
+});
+
+test('the arena refuses an odd team match, an extra seat, wrong mode, or a replacement roster after lock',()=>{
+  for(const change of [{connected:[true,true,true],ready:[true,true,true]}, {mode:'free'},
+    {connected:Array(9).fill(true),ready:Array(9).fill(true)}, {slot:1}]){
+    const {party,room}=arenaRig('teams',0);
+    room();room(change);
+    assert.equal(party.admitted,false);
+  }
+});
+
+test('hiding a live arena drops buffered frames and returns with a fresh seat checkpoint',()=>{
+  const {party,events,room,post,sent}=arenaRig();
+  party.ready();room();post(binary([5,1,0,0,0,7],690));
+  party.visibility(true);
+  post(binary([6,1],694));
+  assert.equal(party.live,false);
+  assert.equal(events.filter(([id])=>id==='arena').length,1);
+  party.visibility(false);
+  party.socket.onopen();
+  assert.deepEqual(JSON.parse(sent.at(-1)),{type:'resume',ticket:key});
+  post({type:'seat',slot:7,ticket:key,mode:'teams'});
+  room();
+  post(binary([5,2,0,0,0,7],690));
+  assert.equal(party.live,true);
+  assert.equal(events.filter(([id])=>id==='arena').length,2);
+});
