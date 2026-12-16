@@ -51,6 +51,12 @@ def save():
     tile = Image.open(Path(__file__).with_name("azulejo.jpg")).convert("RGBA")
     tile = tile.resize((128, 128), Image.Resampling.LANCZOS)
     (output / "crosswind.rgba").write_bytes(tile.tobytes())
+    prints = Image.open(Path(__file__).with_name("murals.jpg")).convert("RGB")
+    prints = prints.resize((512, 512), Image.Resampling.LANCZOS)
+    prints = prints.quantize(256, dither=Image.Dither.NONE)
+    palette = bytes(prints.getpalette("RGBA"))
+    assert len(palette) == 1024
+    (output / "crosswind-prints.idx").write_bytes(palette + prints.tobytes())
     with (output / "crosswind.bin").open("wb") as out:
         out.write(struct.pack("<4sI", b"XW01", len(meshes)))
         for part in meshes:

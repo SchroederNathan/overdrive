@@ -1,2 +1,3 @@
 # Preserve exact pixel values in uncompressed texture atlases.
 *.rgba binary
+assets/*.idx binary

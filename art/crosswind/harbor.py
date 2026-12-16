@@ -3,6 +3,7 @@
 from form import *
 from monument import arch, dome
 from garden import vine, planter, palm, crate, stall, umbrella
+from ornament import mural, pennant
 
 
 def window():
@@ -110,6 +111,8 @@ def city(plan, pins, lifts, strips):
     stands = [stall(c) for c in [red, yellow]]
     shadecloth = umbrella()
     greenhouse = dome()
+    murals = [mural(i) for i in range(4)]
+    banners = [pennant(False), pennant(True)]
     # General objects face south. On the north bank they rotate with their wall.
     for x, y, z in pins:
         lamp.at(x, y, z, pi / 2 if abs(x) > 10 and abs(y) < 5 else 0)
@@ -241,8 +244,27 @@ def city(plan, pins, lifts, strips):
             (1, 0, pi / 2, d),
         ]:
             px, py = x + sx * (w * 0.5 + 0.06), y + sy * (d * 0.5 + 0.06)
-            if kind in (1, 5, 10) and length > 2.91:
+            if kind == 10 and sy:
+                murals[int(y > 0)].at(px, py, (t - 0.1) / 2, angle, (t - 1.03) / 2.39)
+                if w > 6:
+                    for j in [-1, 1]:
+                        banners[int(y > 0)].at(
+                            px + j * 2.45, py + sy * 0.2, t - 0.66, angle, 1.21
+                        )
+            elif kind == 5 and sx and x * sx > 0 and abs(y) < 22:
+                murals[2 + int(x > 0)].at(px, py, 1.92, angle, 1.23)
+            elif kind == 5 and abs(x) > 20 and x * sx < 0:
+                murals[3].at(px, py, 1.96, angle, 1.21)
+            elif kind == 6 and x < -20 and sx > 0:
+                murals[2].at(px, py, 1.69, angle, 0.986)
+                continue
+            elif kind in (1, 5) and length > 2.91:
                 arches.at(px, py, 0.04, angle, min(1.0, (t - 0.5) / 3.5))
+            if kind == 5 and abs(y) > 26 and sy:
+                for j in [-1, 1]:
+                    banners[int(y > 0)].at(
+                        px + j * 1.93, py + sy * 0.2, 4.94, angle, 1.37
+                    )
             if t > 5.3:
                 for floor in range(int((t - 3) / 2.54)):
                     z = 3.51 + floor * 2.49

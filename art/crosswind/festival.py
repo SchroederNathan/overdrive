@@ -57,6 +57,8 @@ def town(dome):
             roads.beam((x + dx, -67, z), (x + dx, 67, z), 0.047, ink, 0, 5)
         gondola.at(x, 0, z - 4.92)
     # Some pins mount on stanchions. The others are carried by the main spans.
+    for x in [-17.5, 17.5]:
+        roads.beam((x * 0.903, 0, 8.7), (x * 0.58, 0, 10.6), 0.06, bronze, 0)
     for sign in [-1, 1]:
         for x in [-17.5, 17.5]:
             roads.beam((x, sign * 14.3, 10), (x, sign * 36.6, 9.0), 0.056, teal, 4)
@@ -65,9 +67,6 @@ def town(dome):
             )
             roads.beam((x, sign * 36.6, 9.0), (x * 1.6, sign * 39, 11.0), 0.07, teal, 4)
             roads.beam((x, sign * 14.3, 10.0), (x * 0.903, 0, 8.7), 0.045, bronze, 0)
-            roads.beam(
-                (x * 0.903, 0, 8.7), (sign * 0 + x * 0.58, 0, 10.6), 0.06, bronze, 0
-            )
         for y, z in [(11.4, 8.8), (25.1, 8.5), (36.9, 9.0)]:
             for x in [-1.0, 1.0]:
                 end = (

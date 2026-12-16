@@ -1,7 +1,9 @@
 """Structural and budget checks against the geometry actually shipped to WebGPU."""
 
 from pathlib import Path
+import json
 import struct
+import sys
 
 root = Path(__file__).resolve().parents[2]
 
@@ -26,7 +28,12 @@ def verify(buf):
             assert abs(x) <= 16128 and abs(y) <= 16128 and -10 * 128 <= z <= 72 * 128
             assert rgb < (1 << 24)
             found.add(style)
-        assert max(read(f"{ni}I")) < nv
+        indices = read(f"{ni}I")
+        assert max(indices) < nv
+        triangles_seen = {tuple(sorted(indices[i : i + 3])) for i in range(0, ni, 3)}
+        assert len(triangles_seen) * 3 == ni, (
+            "duplicate face; fix: remove the repeated mesh"
+        )
         for _ in range(copies):
             x, y, z, angle, scale = read("hhhhh")
             assert scale > 0
@@ -35,14 +42,61 @@ def verify(buf):
         triangles += ni * copies // 3
     assert at == len(buf)
     assert {3, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18} <= found
+    assert {22, 23, 24, 25} <= found, "missing mural; fix: mount all four harbor prints"
     assert items < 8000 and triangles < 900000
     assert (root / "assets/crosswind.rgba").stat().st_size == 128 * 128 * 4
+    atlas = (root / "assets/crosswind-prints.idx").read_bytes()
+    assert len(atlas) == 1024 + 512 * 512
+    assert atlas[3:1024:4] == bytes([255]) * 256
+    # Sun and Market are warm, Surf and Glasshouse have blue and green skies.
+    for x, y, channel in [(0, 0, 0), (256, 0, 2), (0, 256, 1), (256, 256, 0)]:
+        ids = [
+            atlas[1024 + (y + j) * 512 + x + i]
+            for i in range(8, 256, 8)
+            for j in range(8, 256, 8)
+        ]
+        assert len(set(ids)) > 20
+        rgb = [sum(atlas[i * 4 + k] for i in ids) for k in range(3)]
+        assert rgb.index(max(rgb)) == channel
     return n, vertices, triangles, items
+
+
+def check_export(counts):
+    """The editable export should contain the same placed geometry as the game."""
+    data = (root / "target/crosswind/Crosswind.glb").read_bytes()
+    magic, version, size, length, chunk = struct.unpack_from("<4sIII4s", data)
+    assert (magic, version, size, chunk) == (b"glTF", 2, len(data), b"JSON")
+    gltf = json.loads(data[20 : 20 + length])
+    assert len(gltf["meshes"]) == counts[0]
+    assert len(gltf["animations"]) >= 3
+    assert {image["name"] for image in gltf["images"] if "bufferView" in image} == {
+        "azulejo",
+        "murals",
+    }
+    faces = []
+    murals = 0
+    for mesh in gltf["meshes"]:
+        total = 0
+        for part in mesh["primitives"]:
+            total += gltf["accessors"][part["indices"]]["count"] // 3
+            assert "COLOR_0" in part["attributes"]
+            material = gltf["materials"][part["material"]]
+            if "baseColorTexture" in material.get("pbrMetallicRoughness", {}):
+                assert "TEXCOORD_0" in part["attributes"]
+                murals += material["name"] == "Festival prints"
+        faces.append(total)
+    assert murals == 4
+    placed = [faces[n["mesh"]] for n in gltf["nodes"] if "mesh" in n]
+    assert (sum(placed), len(placed)) == counts[2:]
+    print("GLB geometry, animation, pigments and packed texture sheets agree")
 
 
 if __name__ == "__main__":
     buf = (root / "assets/crosswind.bin").read_bytes()
-    print("meshes, vertices, placed triangles, instances", verify(buf))
+    counts = verify(buf)
+    print("meshes, vertices, placed triangles, instances", counts)
+    if "--glb" in sys.argv:
+        check_export(counts)
     try:
         verify(buf[:-1])
     except (AssertionError, struct.error):

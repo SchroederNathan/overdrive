@@ -19,6 +19,13 @@ pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
         materials::reduce(128, include_bytes!("../../assets/crosswind.rgba")),
     );
     r.texture(20, [1536, 1536], LIGHT.to_vec());
+    let (palette, indices) = include_bytes!("../../assets/crosswind-prints.idx").split_at(1024);
+    let mut rgba = Vec::with_capacity(512 * 512 * 4);
+    for &i in indices {
+        let start = usize::from(i) * 4;
+        rgba.extend_from_slice(&palette[start..start + 4]);
+    }
+    r.mip_texture(21, [512, 512], materials::reduce(512, &rgba));
     let layout = [VertexFormat::Uint32; 3];
     let pipeline =
         r.pipeline(Pipeline::new(Role::Color, "festival", &layout).fragment("porcelain"));

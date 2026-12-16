@@ -1,6 +1,7 @@
 // Quantized local metres, finish number and sRGB pigment from the arena mesh library.
 @group(1) @binding(19) var azulejo:texture_2d<f32>;
 @group(1) @binding(20) var harborHeight:texture_2d<f32>;
+@group(1) @binding(21) var harborPrints:texture_2d<f32>;
 struct QuayIn {
   @location(0) xy:u32, @location(1) zf:u32, @location(2) paint:u32,
   @builtin(instance_index) instance:u32,
@@ -126,6 +127,13 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
       case 17u: {
         paint*=.87+.14*sin(uv.x*26.)+.052*floor(fract(uv.y*2.5)*3.);
       }
+      case 22u,23u,24u,25u: {
+        let id=k-22u;
+        let center=vec2f(f32(id&1u),f32(id>>1u))*.5+.25;
+        let st=center+o.local.xz*vec2f(.242,-.242);
+        paint=textureSampleLevel(harborPrints,linear_sampler,st,clamp(log2(max(dist*.19,.5)),0.,3.)).rgb;
+        spec=.09;
+      }
       default: {}
     }
     let grainScale=.98+.075*grain.x-.052*grain.y;
@@ -134,6 +142,7 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
     var col=paint*grainScale*(ambient+vec3f(.52,.413,.277)*sun*lit*select(.06,1.,dif>0.));
     col+=spec*sun*pow(gleam,36.)*vec3f(1.,.83,.59);
     col+=spec*.115*pow(max(0.,1.-dot(n,v)),3.);
+    if k>=22u && k<=25u { col=mix(col,paint,.34); }
     if k==9u || k==18u || k==14u || k==15u {
         col=paint*1.12+vec3f(.095,.082,.047)*sin(tm*4.2+p.y*3.8);
     }

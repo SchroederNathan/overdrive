@@ -8,7 +8,7 @@ from mathutils import Vector
 
 folder = Path(__file__).resolve().parent
 sys.path.insert(0, str(folder))
-for module in ("form", "garden", "harbor", "festival", "monument", "bake"):
+for module in ("form", "garden", "ornament", "harbor", "festival", "monument", "bake"):
     sys.modules.pop(module, None)
 from bake import build, root
 
@@ -27,6 +27,60 @@ tree.links.new(
     color.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"]
 )
 surface.use_backface_culling = False
+
+
+def printed(name, path):
+    material = bpy.data.materials.new(name)
+    material.use_nodes = True
+    tree = material.node_tree
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.location = (-610, 250)
+    texture.image = bpy.data.images.load(str(folder / path))
+    texture.image.pack()
+    tree.links.new(
+        texture.outputs["Color"], tree.nodes.get("Principled BSDF").inputs["Base Color"]
+    )
+    return material
+
+
+tiles = printed("Cobalt azulejo", "azulejo.jpg")
+prints = printed("Festival prints", "murals.jpg")
+
+
+def map_prints(part, mesh):
+    def material(style):
+        if style == 3:
+            return tiles
+        if 22 <= style <= 25:
+            return prints
+
+    if not any(material(v[3]) for v in part.vertices):
+        return
+    uv = mesh.uv_layers.new(name="Paper")
+    for f in mesh.polygons:
+        style = part.vertices[f.vertices[0]][3]
+        paint = material(style)
+        if not paint:
+            continue
+        if mesh.materials.find(paint.name) < 0:
+            mesh.materials.append(paint)
+        f.material_index = mesh.materials.find(paint.name)
+        for index in f.loop_indices:
+            v = mesh.vertices[mesh.loops[index].vertex_index].co
+            if style == 3:
+                u, t = (v.y, v.z) if abs(f.normal.x) > abs(f.normal.y) else (v.x, v.z)
+                if abs(f.normal.z) > 0.75:
+                    u, t = v.x, v.y
+                st = (u * 1.75, -t * 1.75)
+            else:
+                q = style - 22
+                st = (
+                    q % 2 * 0.5 + 0.25 + v.x * 0.242,
+                    0.75 - q // 2 * 0.5 + v.z * 0.242,
+                )
+            uv.data[index].uv = st
+
+
 parts = build()
 groups = {}
 for part in parts:
@@ -36,8 +90,11 @@ for part in parts:
     mesh.from_pydata(pts, [], faces)
     mesh.update()
     mesh.materials.append(surface)
+    map_prints(part, mesh)
     paint = mesh.color_attributes.new(name="Pigment", type="BYTE_COLOR", domain="POINT")
-    for row, (_, _, _, _, c) in zip(paint.data, part.vertices):
+    for row, (_, _, _, k, c) in zip(paint.data, part.vertices):
+        if k == 3 or 22 <= k <= 25:
+            c = 0xFFFFFF
         row.color_srgb = [(c >> k & 255) / 255 for k in (16, 8, 0)] + [1.0]
     attr = mesh.attributes.new("Finish", "INT", "POINT")
     attr.data.foreach_set("value", [v[3] for v in part.vertices])
