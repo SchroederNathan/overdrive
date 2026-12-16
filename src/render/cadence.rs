@@ -52,7 +52,7 @@ pub(super) struct Motion {
     pub clock: Cadence,
     pub previous: Option<ArenaView>,
     tracks: [Track; MAX],
-    pub assist: Option<[f32; 3]>,
+    pub assist: Option<(usize, [f32; 3])>,
     pub hud: Option<usize>,
 }
 
@@ -153,10 +153,12 @@ impl Ink {
         // Player tags and the assisted contact must follow the camera at
         // exactly the same phase as the figures they point to.
         self.items.truncate(start);
-        if let Some(at) = self.motion.assist {
+        if let Some((index, at)) = self.motion.assist {
             crate::hud::assist(s, aspect, at, &mut self.items);
+            self.bytes[index] = self.items.get(start).map(Item::packed).unwrap_or_default();
+            self.items.truncate(start);
         }
-        crate::hud::arena(s, aspect, view, &mut self.items);
+        crate::hud::arena_pins(s, aspect, &view, &mut self.items);
         let end = self.bytes.len();
         assert!(
             self.items.len() <= end,
@@ -191,6 +193,65 @@ mod tests {
         assert!(!clock.fast);
         assert!((turn(6.28, 0.03) - 0.033185).abs() < 0.00001);
         assert!((turn(-6.28, -0.03) + 0.033185).abs() < 0.00001);
+    }
+
+    #[test]
+    fn fast_frames_change_only_projected_labels_after_the_scoreboard() {
+        use crate::crosswind::{Match, Mode, COUNTDOWN};
+        let mut view = ArenaView {
+            game: Match::new(Mode::Teams, 8).unwrap(),
+            board: false,
+            practice: true,
+            slot: 0,
+        };
+        view.game.tick = COUNTDOWN + 30;
+        view.game.players[0].pawn.pos = Vec3::new(0., -12., 0.);
+        view.game.players[0].pawn.yaw = 0.;
+        view.game.players[1].pawn.pos = Vec3::new(0., -7., 0.);
+        let mut old = view;
+        old.game.tick -= 1;
+        old.game.players[0].pawn.yaw = 0.18;
+        let s = State {
+            runner: view.game.players[0].runner(),
+            ..State::default()
+        };
+        let aspect = 16. / 9.;
+        let mut ink = Ink::default();
+        ink.motion.clock.fast = true;
+        ink.motion.sync(Some(old), Some(view));
+        ink.arena = Some(view);
+        let mut static_items = Vec::new();
+        crate::hud::arena_panels(aspect, &view, &mut static_items);
+        let start = static_items.len();
+        assert!(start > 40);
+        let target = [0., -7., s.body.eye()];
+        ink.motion.assist = Some((0, target));
+        ink.motion.hud = Some(start + 1);
+        ink.items.push(Item::default());
+        ink.items.extend_from_slice(&static_items);
+        ink.bytes.extend(ink.items.iter().map(Item::packed));
+        ink.bytes.resize(start + 26, [[0; 4]; 12]);
+        for phase in [1., 0.25, 1., 0., 0.5] {
+            let mut sample = s;
+            ink.sample_practice(&mut sample, aspect, phase);
+            let mut whole = Vec::new();
+            crate::hud::arena(&sample, aspect, view, &mut whole);
+            assert!(whole.len() > start && whole.len() <= start + 25);
+            assert!(ink.items[1..] == whole);
+            let mut hint = Vec::new();
+            crate::hud::assist(&sample, aspect, target, &mut hint);
+            assert_eq!(
+                ink.bytes[0],
+                hint.first().map(Item::packed).unwrap_or_default()
+            );
+            assert!(ink.bytes[1..=start]
+                .iter()
+                .copied()
+                .eq(static_items.iter().map(Item::packed)));
+            assert!(ink.bytes[1 + whole.len()..]
+                .iter()
+                .all(|a| *a == [[0; 4]; 12]));
+        }
     }
 
     #[test]

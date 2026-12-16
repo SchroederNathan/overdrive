@@ -841,33 +841,37 @@ impl Ink {
         }
         let items = &mut self.items;
         let start = items.len();
-        if let Some(hit) = grip.filter(|g| g.assisted) {
-            crate::hud::assist(&s, aspect, hit.point, items);
-        }
         #[cfg(feature = "handheld")]
         let phone = self.phone.is_some();
         #[cfg(not(feature = "handheld"))]
         let phone = false;
+        let moving = !phone && self.motion.previous.is_some();
+        if let Some(hit) = grip.filter(|g| g.assisted) {
+            if moving {
+                // Reserve the hint under the scoreboard even when its first
+                // position lands exactly at the crosshair.
+                self.motion.assist = Some((start, hit.point));
+                items.push(Item::default());
+            } else {
+                crate::hud::assist(&s, aspect, hit.point, items);
+            }
+        }
         let end = if phone {
             items.len() + hud_slots(&s)
         } else {
             if let Some(view) = self.arena {
-                crate::hud::arena(&s, aspect, view, items);
-                if self.motion.previous.is_some() {
-                    self.motion.hud = Some(start);
-                    self.motion.assist = grip.filter(|g| g.assisted).map(|g| g.point);
+                if moving {
+                    crate::hud::arena_panels(aspect, &view, items);
+                    self.motion.hud = Some(items.len());
+                } else {
+                    crate::hud::arena(&s, aspect, view, items);
                 }
             } else if !self.opening {
                 crate::hud::with_team(&s, aspect, reachable, self.team.as_ref(), items);
             }
-            // A turn between ticks can expose three allied names, four
-            // opponent markers and one grapple hint.
-            items.len()
-                + if self.motion.hud.is_some() {
-                    3 * (5 + 2) + 4 + 1
-                } else {
-                    0
-                }
+            // Three allies with five letters and two shapes each, plus
+            // four rivals. Free-for-all needs at most seven markers.
+            items.len() + if moving { 3 * (5 + 2) + 4 } else { 0 }
         };
         assert!(
             end <= SLOTS,

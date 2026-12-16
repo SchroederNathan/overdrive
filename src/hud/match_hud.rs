@@ -8,22 +8,42 @@ use crate::{
 use exact_game_core::math::Vec3;
 
 pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Item>) {
+    arena_panels(aspect, &view, items);
+    arena_pins(s, aspect, &view, items);
+}
+
+// Only the pins depend on the interpolated camera and player positions.
+pub(crate) fn arena_pins(s: &State, aspect: f32, view: &ArenaView, items: &mut Vec<Item>) {
+    if !view.board
+        && view.game.winner.is_none()
+        && view.game.tick >= COUNTDOWN
+        && view.game.players[view.slot].active()
+    {
+        arena_hud(aspect, items).player_pins(s, aspect, &view.game, view.slot);
+    }
+}
+
+fn arena_hud(aspect: f32, items: &mut Vec<Item>) -> Hud<'_> {
     let scale = (900. * aspect / 760.).min(1.);
-    let mut h = Hud {
+    Hud {
         team: None,
         items,
         scale,
         origin: [0.; 2],
         w: 900. * aspect / scale,
         h: 900. / scale,
-    };
+    }
+}
+
+pub(crate) fn arena_panels(aspect: f32, view: &ArenaView, items: &mut Vec<Item>) {
+    let mut h = arena_hud(aspect, items);
     let m = &view.game;
     let i = view.slot;
     let me = m.players[i];
     let mid = h.w / 2.;
     let cy = h.h / 2.;
     if view.board || m.winner.is_some() {
-        h.standings(&view);
+        h.standings(view);
         return;
     }
     h.scores(m, i);
@@ -90,7 +110,6 @@ pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Ite
         if let Some((label, color)) = message {
             h.centered(mid, cy + 104., 20., color, label);
         }
-        h.player_pins(s, aspect, m, i);
     }
 }
 

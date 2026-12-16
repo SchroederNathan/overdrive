@@ -10,7 +10,7 @@ use exact_game_core::math::{atan2, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
 mod match_hud;
-pub(crate) use match_hud::arena;
+pub(crate) use match_hud::{arena, arena_panels, arena_pins};
 mod boss;
 mod buddy;
 mod defense;
