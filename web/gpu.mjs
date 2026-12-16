@@ -30,7 +30,7 @@ export async function offscreen(worker, module, inspectPasses = false, options =
     for (const name of ['createRenderPipeline', 'createRenderPipelineAsync']) {
       const createPipeline = raw[name].bind(raw);
       raw[name] = descriptor => {
-        if (descriptor.fragment?.entryPoint === 'outline') {
+        if (['outline', 'stroke'].includes(descriptor.fragment?.entryPoint)) {
           assert.equal(descriptor.primitive?.cullMode, 'back', 'reject the inside of the ink hull before shading');
           inkPipelines.add(descriptor.vertex.entryPoint);
         }

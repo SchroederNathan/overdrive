@@ -485,7 +485,7 @@ impl Producer for Ink {
         );
         let field = landscape::terrain(r);
         let [starter, arms] = rig::meshes(r);
-        let arsenal = std::iter::once(starter).chain(landscape::arsenal(r));
+        let arsenal = landscape::arsenal(r);
         let (kit, tree_ranges) = landscape::kit(r);
         self.scenery = landscape::scenery();
         self.sources = air::survey();
@@ -508,7 +508,7 @@ impl Producer for Ink {
             r.pipeline(Pipeline::new(Role::Color, "project", &LAYOUT).fragment("paintSurvey"));
         let ink = r.pipeline(
             Pipeline::new(Role::Color, "expand", &LAYOUT)
-                .fragment("outline")
+                .fragment("stroke")
                 .cull_back(),
         );
         let field_color =
@@ -575,16 +575,9 @@ impl Producer for Ink {
                 .collect(),
             rims: kit.iter().map(|g| g.batch(field_ink)).collect(),
             shade: kit[30].batch(shade),
-            arms: held(arms, ink, solid),
-            arsenal: arsenal
-                .enumerate()
-                .map(|(index, g)| {
-                    if index == 0 {
-                        held(g, ink, solid)
-                    } else {
-                        held(g, field_ink, field_color)
-                    }
-                })
+            arms: arms.batches(ink, solid),
+            arsenal: std::iter::once(starter.batches(ink, solid))
+                .chain(arsenal.into_iter().map(|g| held(g, field_ink, field_color)))
                 .collect(),
             particles: Batch::new(sparks, shard),
             air: Batch::new(air, quad),

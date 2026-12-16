@@ -95,7 +95,18 @@ fn shift()->vec3f{
 // The terrain and first-person rig use full precision. Neither needs
 // the joint and wind programs for the instanced scenery.
 @vertex fn project(v:Vertex)->Painted{return surveyOrRig(v,false);}
-@vertex fn expand(v:Vertex)->Painted{return surveyOrRig(v,true);}
+fn rigClip(p:vec3f)->vec4f {
+    return vec4f(p.x*1.98/aspect(),p.z*1.98,.48*p.y+1.95,p.y);
+}
+// Only positive-width faces reach this pass. No pigment, derivatives
+// or per-fragment coverage are needed for the solid silhouette.
+@vertex fn expand(v:Vertex)->@builtin(position) vec4f {
+    let p=v.pos.xyz+v.hull.xyz*v.hull.w*1.17;
+    return rigClip(bone((u32(v.pos.w)-1u)*3u,vec4f(p,1.))+shift());
+}
+@fragment fn stroke()->@location(0) vec4f {
+    return vec4f(.049,.058,.092,1.);
+}
 fn surveyOrRig(v:Vertex,line:bool)->Painted {
     var o:Painted;
     let id=v.pos.w;
@@ -108,7 +119,7 @@ fn surveyOrRig(v:Vertex,line:bool)->Painted {
         if line {p+=v.hull.xyz*v.hull.w*1.17;}
         p=bone(joint,vec4f(p,1.))+shift();
         n=normalize(bone(joint,vec4f(n,0.)));
-        o.clip=vec4f(p.x*1.98/aspect(),p.z*1.98,.48*p.y+1.95,p.y);
+        o.clip=rigClip(p);
     }else{
         o.clip=clip(camera(p));
     }
