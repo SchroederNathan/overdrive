@@ -7,6 +7,8 @@ use crate::world::{nearby, wards, Block};
 #[derive(Default)]
 pub(super) struct Screens {
     walls: Vec<Screen>,
+    harbor_sectors: [Vec<Screen>; 8],
+    indexed: bool,
 }
 
 impl Screens {
@@ -18,6 +20,7 @@ impl Screens {
         visible: &impl Fn(Item, f32) -> bool,
     ) {
         self.walls.clear();
+        self.indexed = false;
         if court {
             return;
         }
@@ -62,13 +65,41 @@ impl Screens {
             self.walls
                 .push(Screen::slice([x, y], [w, h], [lo - eye[2], hi - eye[2]]));
         }
+        // A wall can only contain the centre of the sphere if each of
+        // its two side planes accepts some direction in that octant.
+        // The axes and diagonals span the octant with nonnegative weights.
+        self.indexed = true;
+        for (i, sector) in self.harbor_sectors.iter_mut().enumerate() {
+            sector.clear();
+            let x = if i & 4 == 0 { 1. } else { -1. };
+            let y = if i & 2 == 0 { 1. } else { -1. };
+            let accepts = |[a, b]: [f32; 2]| {
+                let axis = if i & 1 == 0 { a * x } else { b * y };
+                axis > 0. || a * x + b * y > 0.
+            };
+            sector.extend(
+                self.walls
+                    .iter()
+                    .copied()
+                    .filter(|w| accepts(w.left) && accepts(w.right)),
+            );
+        }
+    }
+
+    fn candidates(&self, x: f32, y: f32) -> &[Screen] {
+        if !self.indexed {
+            return &self.walls;
+        }
+        let i = usize::from(x < 0.) * 4 + usize::from(y < 0.) * 2 + usize::from(x.abs() < y.abs());
+        &self.harbor_sectors[i]
     }
 
     pub(super) fn hidden(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
-        self.walls.iter().any(|w| w.covers(x, y, z, r))
+        self.candidates(x, y).iter().any(|w| w.covers(x, y, z, r))
     }
 }
 
+#[derive(Clone, Copy)]
 struct Screen {
     left: [f32; 2],
     right: [f32; 2],
@@ -163,7 +194,10 @@ fn entering_the_court_clears_occlusion_even_without_camera_motion() {
     let mut screens = Screens::default();
     let s = State::run(5, 0);
     let visible = |_: Item, _| true;
+    screens.harbor(&s, 16. / 9., 0.);
+    assert!(screens.indexed);
     screens.update(&s, 16. / 9., false, &visible);
+    assert!(!screens.indexed);
     assert!(!screens.walls.is_empty());
     screens.update(&s, 16. / 9., true, &visible);
     assert!(screens.walls.is_empty());
@@ -241,4 +275,37 @@ fn the_spawn_screen_hides_only_the_far_side() {
             }
         }
     }
+}
+
+#[test]
+fn direction_filter_matches_all_walls_including_axes_and_diagonals() {
+    use crate::crosswind::{Match, Mode, MAX};
+    let mut s = State::default();
+    let mut screens = Screens::default();
+    let mut checked = 0;
+    let mut exhaustive = 0;
+    for mode in [Mode::Teams, Mode::FreeForAll] {
+        let m = Match::new(mode, MAX).unwrap();
+        for player in m.roster() {
+            s.runner = player.runner();
+            for sweep in [0., 0.23] {
+                screens.harbor(&s, 16. / 9., sweep);
+                for x in -14..=14 {
+                    for y in -14..=14 {
+                        let (x, y) = (x as f32 * 3., y as f32 * 3.);
+                        checked += screens.candidates(x, y).len();
+                        exhaustive += screens.walls.len();
+                        for (z, r) in [(0., 0.), (-1., 0.2), (4., 1.9), (12., 0.1)] {
+                            let full = screens.walls.iter().any(|w| w.covers(x, y, z, r));
+                            assert_eq!(screens.hidden(x, y, z, r), full, "{x} {y} {z} {r}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        checked > 0 && checked * 3 < exhaustive,
+        "{checked}/{exhaustive}"
+    );
 }
