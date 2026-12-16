@@ -96,6 +96,7 @@ const PUBLIC_FILES: &[&str] = &[
     "web/couriers.webp",
     "web/racers.webp",
     "web/crosswind.webp",
+    "web/routes.webp",
     "web/quality.mjs",
     "web/party.mjs",
     "names.json",

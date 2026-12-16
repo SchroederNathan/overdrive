@@ -6,7 +6,7 @@ export default {
   devices: true,
   frameRate: true,
   html: 'web/index.html',
-  files: ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/overslop.jpg', 'web/quality.mjs', 'web/party.mjs', 'web/couriers.webp', 'web/racers.webp', 'web/crosswind.webp'],
+  files: ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', 'web/overslop.jpg', 'web/quality.mjs', 'web/party.mjs', 'web/couriers.webp', 'web/racers.webp', 'web/crosswind.webp', 'web/routes.webp'],
   seed: 1,
   shaders: 'Ink contours, cel-shaded terrain, animated combatants and first-person effects',
   // Exact checks the precise list of sidecar names still held by each compiler.

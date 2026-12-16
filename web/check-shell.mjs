@@ -88,6 +88,7 @@ const elements = new Map();
 function create(name, key) {
   const target = Object.assign(new EventTarget(), {
     dataset: { key }, style: {}, classList: { add() {}, remove() {} },
+    setAttribute(name, value) { this[name] = value; },
     focus() {
       if (document.activeElement === this) return;
       document.activeElement?.blur();
@@ -204,6 +205,28 @@ assert.equal(worker.frames.size, 0, 'wait for capture before advancing');
 screenChanged('panel', 0);
 assert.deepEqual(watches(), []);
 assert.equal($('#play span').textContent, 'Play');
+$('#arena').onclick();
+assert.equal($('#arenaChoice').hidden,false);
+const routes = $('#routeGuide');
+routes.showModal = () => { routes.open = true; };
+routes.close = () => { routes.open = false; };
+$('#arenaMap').onclick();
+assert.equal(routes.open,true);
+for(const lane of ['glasshouse','bridge','market']){
+  $('#'+lane).onclick();
+  assert.equal(routes.dataset.lane,lane);
+  assert.equal($('#'+lane)['aria-pressed'],'true');
+}
+$('#market').onclick();
+assert.equal(routes.dataset.lane,undefined);
+assert.equal($('#bridge')['aria-pressed'],'false');
+key('Escape');
+assert.equal(routes.open,false);
+assert.equal($('#arenaChoice').hidden,false, 'closing the map returns to the match picker');
+key('Escape');
+assert.equal($('#arenaChoice').hidden,true);
+assert.equal(document.activeElement, $('#arena'));
+assert.equal(worker.frames.size,0);
 $('#help').onclick();
 assert.equal($('#guide').hidden, false);
 assert.equal(document.activeElement, $('#guide'));

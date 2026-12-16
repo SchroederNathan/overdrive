@@ -433,9 +433,69 @@
     font:950 12px/1 system-ui; padding:6px 12px; letter-spacing:.14em; text-transform:uppercase;
   }
   #arenaChoice header span {font:750 clamp(12px,1.7vw,15px) system-ui; text-shadow:1px 1px 4px #041126;}
-  #arenaBack {
+  #arenaBack,#arenaMap {
     position:absolute; top:15px; right:15px; background:#0c182bed; padding:10px 16px;
     font-size:14px; font-weight:850; border:1px solid #ffffff55;
+  }
+  #arenaMap {right:auto;left:15px;color:var(--gold);}
+  #lobbyMap {color:var(--sea);}
+  #lobby:not([data-mode]) #lobbyMap, #mapStrip {display:none;}
+  #routeGuide {
+    width:min(96vw,1000px);max-height:95dvh;overflow:auto;touch-action:pan-y;
+    padding:clamp(13px,2vw,24px);color:var(--paper);background:linear-gradient(120deg,#1d344e,#0b1625 70%);
+    border:3px solid #08111d;box-shadow:5px 5px var(--gold);text-align:left;
+  }
+  #routeGuide::backdrop {background:#041123be;backdrop-filter:blur(5px);}
+  #routeGuide header,#mapKey {display:flex;align-items:center;gap:12px;justify-content:space-between;}
+  #routeGuide header {margin-bottom:14px;}
+  #routeGuide h2 {margin:0;text-transform:uppercase;font:italic 900 clamp(25px,4.2vw,42px)/1 var(--face);}
+  #routeGuide h2 span {font:800 12px system-ui;color:#82e3ec;letter-spacing:.1em;}
+  #closeMap {padding:9px 17px;background:var(--gold);color:var(--ink);font-weight:900;}
+  #routeLayout {display:grid;grid-template-columns:2.25fr 1fr;align-items:stretch;gap:16px;}
+  #chart {position:relative;overflow:hidden;align-self:center;}
+  #chart img {display:block;width:100%;height:auto;}
+  #chart::after {
+    content:"";position:absolute;inset:var(--lane,0%) 0 auto;height:33.333%;pointer-events:none;
+    box-shadow:0 0 0 80vh #031020ac,inset 0 0 0 2px #ffe37e;opacity:0;
+    transition:inset .18s,opacity .16s;
+  }
+  #routeGuide[data-lane] #chart::after {opacity:1;}
+  #routeGuide[data-lane=bridge] {--lane:33.333%;}
+  #routeGuide[data-lane=market] {--lane:66.667%;}
+  #laneList {display:grid;grid-template-rows:repeat(3,1fr);gap:7px;}
+  #laneList button {
+    text-align:left;border-left:4px solid #537188;background:#ffffff0d;
+    font:650 clamp(12px,1.4vw,15px)/1.35 system-ui;color:#c1d6e7;padding:9px 13px;
+  }
+  #laneList button:hover,#laneList button[aria-pressed=true] {background:#ffcb3221;border-color:var(--gold);}
+  #laneList b {display:block;font:italic 900 clamp(18px,2.4vw,26px)/1.1 var(--face);color:var(--paper);text-transform:uppercase;margin-bottom:6px;}
+  #laneList i {color:var(--gold);margin-right:8px;}
+  #mapKey {font:800 clamp(11px,1.5vw,14px) system-ui;flex-wrap:wrap;gap:8px 12px;margin-top:15px;}
+  #mapKey b {margin-right:4px;font-size:1.4em;line-height:1;color:var(--gold);}
+  #mapKey .lift {color:#76f1f1;}
+  #mapKey .heal {color:#58ffa1;}
+  @media(max-width:680px) and (orientation:portrait) {
+    #routeLayout {grid-template-columns:1fr;gap:10px;}
+    #routeGuide h2 span {display:block;margin-top:4px;}
+    #mapKey {display:grid;grid-template-columns:1fr 1fr;}
+    #laneList button {padding:8px;}
+    #laneList b {margin-bottom:3px;}
+  }
+  @media(max-height:530px) and (min-width:561px) {
+    #lobby[data-mode] #duoCards {grid-row:2 / span 4;}
+    #lobby[data-mode] #mapStrip {
+      display:flex;align-items:center;gap:16px;border:1px solid #41536a;color:var(--paper);
+      background:#182b44;min-width:0;text-align:left;padding:0;font:italic 900 18px/1.3 var(--face);
+    }
+    #mapStrip img {width:42%;height:clamp(50px,22vh,106px);object-fit:cover;}
+    #mapStrip small {display:block;font:700 11px system-ui;color:var(--sea);}
+    #lobby #lobbyMap {display:none;}
+    #routeGuide {width:min(96vw,157vh);padding:10px 15px;}
+    #routeGuide header {margin-bottom:8px;}
+    #routeGuide h2 {font-size:22px;}
+    #laneList button {font-size:11px;padding:6px 8px;}
+    #laneList b {font-size:16px;margin-bottom:3px;}
+    #mapKey {margin-top:9px;}
   }
   #matchOptions {padding:var(--pad);}
   #rules,.hostActions {display:grid; grid-template-columns:1fr 1fr; gap:14px;}
@@ -513,6 +573,7 @@
     #arenaChoice header {border-bottom:0;border-right:3px solid var(--gold);background-position:center;}
     #arenaChoice h2 {font-size:clamp(21px,3.4vw,34px);}
     #arenaBack {right:auto;left:10px;top:10px;padding:5px 9px;}
+    #arenaMap {left:10px;top:48px;padding:5px 9px;}
     #matchOptions p {font-size:12px;margin:9px 0;}
     #rules button {padding:9px;}
     #rules b {font-size:clamp(14px,2vw,23px);}
@@ -556,6 +617,26 @@
   <button id="resultLeave" class="primary">Leave</button>
   <button id="rematch" class="primary">Rematch</button>
 </div>
+<dialog id="routeGuide" aria-labelledby="routeTitle">
+  <header>
+    <h2 id="routeTitle">Crosswind &nbsp; <span>78 × 52 M &nbsp; / &nbsp; ROUTE MAP</span></h2>
+    <button id="closeMap" autofocus>Back</button>
+  </header>
+  <div id="routeLayout">
+    <div id="chart">
+      <img src="/web/routes.webp" width="900" height="600" alt="Glasshouse at the top, Sun Bridge through the middle, Market below. Sun starts on the gold side at left, Surf on the blue side at right.">
+    </div>
+    <div id="laneList" role="group" aria-label="Highlight a lane">
+      <button id="glasshouse" aria-pressed="false"><b><i>01</i> Glasshouse</b>Launch over the planters. Swing from the cables above the glass roof.</button>
+      <button id="bridge" aria-pressed="false"><b><i>02</i> Sun Bridge</b>Slide under the arches or take the stairs for the high ground and a heal.</button>
+      <button id="market" aria-pressed="false"><b><i>03</i> Market</b>Cut between the awnings. Chain a speed strip into a rooftop swing.</button>
+    </div>
+  </div>
+  <div id="mapKey">
+    <span><b>⊙</b> Grapple point</span><span><b class="lift">⇈</b> Launch pad</span>
+    <span><b>»</b> Speed strip</span><span><b class="heal">✚</b> 35 HP every 10s</span>
+  </div>
+</dialog>
 <div id="menu">
   <header id="masthead">
     <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
@@ -615,6 +696,7 @@
   <section id="arenaChoice" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
     <header>
       <button id="arenaBack">← Back</button>
+      <button id="arenaMap" aria-controls="routeGuide">Route map ↗</button>
       <b>Competitive arena</b>
       <h2 id="arenaTitle">Crosswind</h2>
       <span>Glasshouse &nbsp; / &nbsp; Sun Bridge &nbsp; / &nbsp; Market</span>
@@ -653,9 +735,11 @@
       <button id="copyLink">Copy invite</button>
     </div>
     <p id="duoTips">Couriers are assigned in join order. Share rewards and pick your own upgrades. Stay within 3 m for 1.5 s to revive a teammate. Leaving ends the run for everyone.</p>
+    <button id="mapStrip" aria-controls="routeGuide"><img src="/web/routes.webp" alt=""><span>ROUTE MAP &nbsp; ↗<small>3 lanes · 73 hooks</small></span></button>
     <footer>
       <button id="leave">Back</button>
       <button id="duoSettings">Settings</button>
+      <button id="lobbyMap" aria-controls="routeGuide">Map</button>
       <button class="primary" id="ready" disabled>Ready up</button>
     </footer>
     <button id="duoKeys" hidden>Use keyboard controls</button>
@@ -1063,6 +1147,21 @@ let pendingInvite, fromLobby = false, gotTicket;
 try { gotTicket = window.sessionStorage?.getItem(ticketKey); } catch {}
 const arriving = arrival(location, window.history, gotTicket);
 const choice = $('#arenaChoice'), results = $('#results');
+const routeGuide = $('#routeGuide'), lanes = ['glasshouse','bridge','market'];
+function highlightLane(lane) {
+  if (lane) routeGuide.dataset.lane = lane;
+  else delete routeGuide.dataset.lane;
+  for (const id of lanes) $('#' + id).setAttribute('aria-pressed', String(id === lane));
+}
+for (const id of lanes) {
+  $('#' + id).onclick = () => highlightLane(routeGuide.dataset.lane === id ? null : id);
+}
+$('#arenaMap').onclick = $('#lobbyMap').onclick = $('#mapStrip').onclick = () => {
+  highlightLane(null);
+  routeGuide.showModal();
+  routeGuide.scrollTop = 0;
+};
+$('#closeMap').onclick = () => routeGuide.close();
 let matchMode = 'teams', practiceMode = null;
 function modePicker(visible) {
   choice.hidden = !visible;
@@ -1093,6 +1192,7 @@ $('#practice').onclick = event => {
 };
 $('#arenaHome').onclick = () => location.reload();
 function showResults() {
+  if (routeGuide.open) routeGuide.close();
   playing = requesting = false;
   clearTouch();
   canvas.blur();
@@ -1333,7 +1433,8 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   event.stopImmediatePropagation();
   if (event.repeat) return;
-  if (!choice.hidden) modePicker(false);
+  if (routeGuide.open) routeGuide.close();
+  else if (!choice.hidden) modePicker(false);
   else if (!$('#preferences').hidden) settings(false);
   else if (!$('#guide').hidden) guide(false);
   else if (!results.hidden) return;
@@ -1386,6 +1487,7 @@ window.game = open(canvas, {
     if (latest.renderScale !== initial.renderScale || latest.maxPixelRatio !== initial.maxPixelRatio) resize();
     if (arriving?.type === 'join') inviteScreen();
     else if (arriving?.type === 'resume') party.connect(arriving);
+    else if (new URLSearchParams(location.search).has('arena')) modePicker(true);
     else if ($('#guide').hidden && $('#preferences').hidden) play.focus({ preventScroll: true });
   }
   return host;
