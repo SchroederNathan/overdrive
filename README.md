@@ -12,6 +12,31 @@ The Hollow King has opened the floodgates. His machines follow you anywhere in t
 
 In [Aftershock](https://overslop.nathanschroeder.dev/trailer/), the same jump carries you from desktop to touch. [See how Blender puts the game on four screens](video/aftershock/README.md). Earlier films include the [basin flyover](video/OVERSLOP-Basin.mp4) and [Slipstream](video/OVERSLOP-Slipstream.mp4), with [replayable movement chains](video/slipstream/README.md).
 
+## Crosswind multiplayer arena
+
+[![Sol swings over the promenade toward the clock on Sun Bridge](docs/crosswind.jpg)](web/routes.webp)
+
+Choose **Arena** in the WebGPU build, or open `/?arena` on the [game server](server/README.md). Choose **Practice with bots** for an immediate eight-player match or **Host private match** to invite friends. The desktop shortcuts are **I** for team practice and **U** for free-for-all practice. Competitive rooms use the browser.
+
+| Mode | Players | Score to win |
+| --- | --- | --- |
+| Team deathmatch | 1v1, 2v2, 3v3 or 4v4 | 40 as a team |
+| Free for all | 2–8 | 20 individually |
+
+After a three-second countdown you have six minutes. A tie at time goes to sudden death for up to two minutes. Respawn takes 2.5 seconds. The brief shield ends early if you attack. Hold **M** or **Tab** for standings. **P** opens your menu while the live match keeps running.
+
+Hold **Shift** to sprint. Press **Q** to dash, **Space** to jump and **C** to slide. Hold **E** to catch a gold grapple point or hook a solid surface up to 32 m away. Release while swinging to carry your speed into a turn. You can reach 34 m/s. Use **X** to swap and **R** to reload.
+
+Open **Route map** before a match to see the three lanes of the 78 × 52 m harbor.
+
+- **Glasshouse** has a blue launch pad at each end. Clear the planters and catch a cable over the glass roof.
+- **Sun Bridge** has a fast lower arcade and an exposed upper crossing. The green cross sits above the arches.
+- **Market** has shorter sightlines between stalls. From the speed strip, swing past the awnings or cut through an alley to the bridge.
+
+There are 73 gold grapple points, four launch pads and six speed strips. Each of the five shared health pickups restores up to 35 HP and reappears after 10 seconds. Everyone starts on equal terms. The server assigns your courier automatically.
+
+[Start a private match](server/README.md#crosswind) · [See the map study](art/crosswind/keyframe.jpg) · [Recreate the films](video/crosswind/README.md)
+
 ## Play with up to three friends
 
 [![Sol, Tide, Gale and Ember in a private co-op game](docs/duo.jpg)](server/README.md)
@@ -24,7 +49,7 @@ In [Aftershock](https://overslop.nathanschroeder.dev/trailer/), the same jump ca
 
 Every player earns the bounty for each defeat and spends their own credits. **Build and Map keep the fight running.** Press **P** or tap Pause to stop the whole squad. Stand within 3 m of a fallen friend with a clear line of sight for 1.5 seconds to revive them. Clear the wave and fallen teammates return even if you could not reach them. When everyone falls, the squad votes to retry.
 
-After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host over HTTPS](server/README.md#host-over-https) for friends on other devices. Co-op supports keyboard, mouse and touch in WebGPU browsers. The static site and installed desktop and mobile apps support solo play.
+After [setting up Exact](#run-locally) and [the web toolchain](#web), run `./duo --build`. Use `./duo` for subsequent launches. The default address works on one computer. [Host over HTTPS](server/README.md#host-over-https) for friends on other devices. Co-op supports keyboard, mouse and touch in WebGPU browsers. The original basin remains playable solo on web, desktop and mobile.
 
 [Record a live session or replay the Hollow Court](video/duo/README.md) from any courier’s camera. [See the co-op benchmarks](docs/coop-benchmarks.md) for host load, browser frame rates, input delay and replay checks.
 
@@ -329,6 +354,8 @@ cargo run --release --locked --example benchmark -- 1280 720 300 300 target/pilo
 ```
 
 ## Art and sound
+
+[Crosswind’s art pipeline](video/crosswind/README.md#the-map-and-couriers) builds the 3D harbor, Blender and glTF scenes, lane guide and the four rigs in [Racers.blend](assets/Racers.blend). The [Mint and Dune](art/couriers/mint-dune.jpg) and [Iris and Rook](art/couriers/iris-rook.jpg) studies show the second row of the lobby.
 
 [Couriers.blend](assets/Couriers.blend) holds four original, editable 20-joint rigs. Sol wears amber, Tide wears teal, Gale wears violet and Ember wears coral. Antigravity CLI generated the [Sol and Tide concept](art/couriers/concept.jpg) and the [Gale and Ember concept](art/couriers/gale-ember.jpg) from [the first prompt](art/couriers/prompt.txt) and [the follow-up](art/couriers/gale-ember.txt). The tool did not report an exact image model version. Blender MCP ran [the bake](art/couriers/bake.py) in a separate scene. The game reads the packed geometry and joint data. Run these commands from the game root with Blender and Pillow installed.
 

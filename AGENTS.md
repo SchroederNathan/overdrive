@@ -28,6 +28,25 @@ The desktop and web entry points are `src/main.rs` and `web/index.html`. The 60 
   in `src/hud/market.rs`. The touch handler `shopKey` in `web/index.html` maps both wide and
   stacked layouts to the same actions using the panel and tab publications in `src/lib.rs`.
 
+## Crosswind arena
+
+`src/crosswind.rs` owns team and free-for-all rules. The controller in
+`src/crosswind/travel.rs` shares the collision plan and grapple points in
+`src/crosswind/map.rs` with `art/crosswind/bake.py`. The gate, bridge and roof shapes
+must agree with the visuals. The route map comes from `art/crosswind/guide.py` and
+the Blender plan. See `video/crosswind/README.md` for the bake and recording steps.
+
+The browser and Rust server use the same origin and the same `/coop` socket for
+all three modes. In competitive matches `server/src/arena.rs` owns the clock and
+score. `src/crosswind/session.rs` replays only local controls above the latest
+acknowledgment. A reconnect replaces a single stream. Team sizes run from 1v1
+to 4v4. Free-for-all accepts two to eight. Practice fills all seven other seats.
+
+Run `cargo test --locked --test crosswind`, the server tests and
+`node --test web/*.test.mjs`. With a built page, `node web/replay.mjs --arena`
+compares both practice modes with native. See `server/README.md` for
+`web/check-arena.mjs` and the HTTPS, delay and rematch checks.
+
 ## Online co-op
 
 The WebGPU page connects to the Rust host in `server/`. The host assigns Sol, Tide, Gale and
