@@ -13,7 +13,7 @@ pub(super) fn register(r: &mut Registrar<'_>) {
     }
 }
 
-fn reduce(mut side: usize, data: &[u8]) -> Vec<Vec<u8>> {
+pub(super) fn reduce(mut side: usize, data: &[u8]) -> Vec<Vec<u8>> {
     assert!(
         side.is_power_of_two() && data.len() == side * side * 4,
         "invalid paint sheet; fix: bake a square power-of-two RGBA mask"

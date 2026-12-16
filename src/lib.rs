@@ -102,8 +102,17 @@ impl Team {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+struct ArenaView {
+    game: crosswind::Match,
+    slot: usize,
+    board: bool,
+    practice: bool,
+}
+
 #[derive(Clone, PartialEq)]
 struct Scene {
+    arena: Option<ArenaView>,
     run: State,
     team: Option<Team>,
     opening: bool,
@@ -196,10 +205,17 @@ impl Game for TheGame {
             .resource::<Online>()
             .live()
             .map(|(run, slot)| Team::from_squad(run, slot));
+        let arena = w.query::<&Session>().iter().next().map(|(_, c)| ArenaView {
+            game: c.live,
+            slot: usize::from(c.slot),
+            board: c.board,
+            practice: c.local(),
+        });
         v.instance("overslop").look(Scene {
+            arena,
             team,
             run: *w.resource::<State>(),
-            opening: w.before(Tick(1)),
+            opening: arena.is_none() && w.before(Tick(1)),
             pixels,
             scale,
         });

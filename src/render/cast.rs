@@ -476,7 +476,7 @@ impl Frame {
         }
     }
 
-    fn clear(&mut self) {
+    pub(super) fn clear(&mut self) {
         self.matrices.clear();
         self.shadows.clear();
         self.plumes.clear();

@@ -49,7 +49,13 @@ fn world(r: &Runner, local: Vec3) -> [f32; 3] {
     [r.body.x + d.x, r.body.y + d.y, r.body.z + local.z]
 }
 
+type Surface = fn(f32, f32, f32, f32) -> (f32, [f32; 2]);
+#[cfg(test)]
 fn solve(r: &Runner, time: f32) -> [Pose; JOINTS] {
+    pose(r, time, contact::surface)
+}
+
+fn pose(r: &Runner, time: f32, surface: Surface) -> [Pose; JOINTS] {
     let p = r.body;
     let fallen = if r.health == 0 {
         ease(r.hurt as f32, 0., 29.)
@@ -92,7 +98,7 @@ fn solve(r: &Runner, time: f32) -> [Pose; JOINTS] {
             sole.x += side * (low * 0.085 + fallen * 0.045);
             sole.y += low * (0.46 + side * 0.16) + fallen * (side * 0.334 - 0.088);
             let [x, y, _] = world(r, sole);
-            let (z, [u, v]) = contact::surface(x, y, p.z + 0.22, 1.);
+            let (z, [u, v]) = surface(x, y, p.z + 0.22, 1.);
             if (p.z - z).abs() < 0.24 {
                 sole.z += z - p.z;
                 foot = cast::grade_rotation(Vec2::new(u, v).rotate(r.yaw)) * foot;
@@ -162,6 +168,16 @@ pub(super) fn gather(
     sorted: &mut [Vec<Item>],
     visible: &impl Fn(Item, f32) -> bool,
 ) {
+    gather_on(s, buddy, frame, sorted, visible, contact::surface)
+}
+pub(super) fn gather_on(
+    s: &State,
+    buddy: &Buddy,
+    frame: &mut cast::Frame,
+    sorted: &mut [Vec<Item>],
+    visible: &impl Fn(Item, f32) -> bool,
+    surface: Surface,
+) {
     let r = &buddy.runner;
     let p = r.body;
     let remote = State { runner: *r, ..*s };
@@ -174,7 +190,7 @@ pub(super) fn gather(
     if !paint && p.tether.is_none() && r.flash >= 3 {
         return;
     }
-    let rows = solve(r, s.time as f32 / 60.);
+    let rows = pose(r, s.time as f32 / 60., surface);
     if let Some(to) = p.tether {
         let from = world(r, rows[5].transform(bind(5)));
         sorted[31].push(Item::line(from, to, 0.03, 0x52effa));
@@ -200,7 +216,7 @@ pub(super) fn gather(
         sorted[landscape::COURIER + buddy.slot].push(item);
     }
     if s.prefs.shadows != 0 && distance < 62. {
-        let (z, [u, v]) = contact::surface(p.x, p.y, p.z, 1.);
+        let (z, [u, v]) = surface(p.x, p.y, p.z, 1.);
         let fade = (1. - ease(p.z - z, 0., 3.)) * (1. - ease(distance, 47., 62.));
         if fade > 0. {
             let mut pool =
@@ -209,7 +225,7 @@ pub(super) fn gather(
             frame.shadows.push(pool);
             for j in [11, 14] {
                 let [x, y, height] = world(r, rows[j].transform(Vec3::new(bind(j).x, 0., 0.)));
-                let (top, [u, v]) = contact::surface(x, y, height + 0.05, 1.);
+                let (top, [u, v]) = surface(x, y, height + 0.05, 1.);
                 if (height - top).abs() < 0.12 {
                     let mut foot =
                         Item::place(30, [x, y, top + 0.027], [0.38, 0.54, 1.], r.yaw, 4.)

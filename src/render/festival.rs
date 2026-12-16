@@ -1,0 +1,210 @@
+//! Crosswind uses a separate world draw. It shares the camera, pose buffer,
+//! first-person rig, font, post pass and MSAA setup with the basin.
+use super::*;
+use crate::crosswind::{self as game, map, Mode};
+use exact_game_core::math::Vec3;
+const MESH: &[u8] = include_bytes!("../../assets/crosswind.bin");
+const LIGHT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/crosswind-shade"));
+
+pub(super) struct Part {
+    batch: Batch,
+    sites: Vec<Item>,
+    radius: f32,
+}
+
+pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
+    r.mip_texture(
+        19,
+        [128, 128],
+        materials::reduce(128, include_bytes!("../../assets/crosswind.rgba")),
+    );
+    r.texture(20, [1536, 1536], LIGHT.to_vec());
+    let layout = [VertexFormat::Uint32; 3];
+    let pipeline =
+        r.pipeline(Pipeline::new(Role::Color, "festival", &layout).fragment("porcelain"));
+    let word = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
+    let short = |b: &[u8]| i16::from_le_bytes(b[..2].try_into().unwrap()) as f32;
+    let mut bytes = &MESH[8..];
+    let mut parts = Vec::new();
+    for _ in 0..word(&MESH[4..]) {
+        let (n, m, k) = (word(bytes), word(&bytes[4..]), word(&bytes[8..]));
+        let (verts, tail) = bytes[12..].split_at(n * 12);
+        let (indices, tail) = tail.split_at(m * 4);
+        let (copies, rest) = tail.split_at(k * 10);
+        bytes = rest;
+        let mut radius = 0_f32;
+        for v in verts.chunks_exact(12) {
+            let size = Vec3::new(short(v), short(&v[2..]), short(&v[4..])).length() / 128.;
+            radius = radius.max(
+                size + match v[6] {
+                    12 => 44.,
+                    16 => 24.,
+                    _ => 0.65,
+                },
+            );
+        }
+        let sites = copies
+            .chunks_exact(10)
+            .map(|row| {
+                let at = [short(row), short(&row[2..]), short(&row[4..])].map(|v| v / 128.);
+                Item::place(
+                    0,
+                    at,
+                    [short(&row[8..]) / 1024.; 3],
+                    short(&row[6..]) / 8192.,
+                    0.,
+                )
+            })
+            .collect();
+        let faces = indices.chunks_exact(4).map(|q| word(q) as u32).collect();
+        let id = r.geometry(&layout, verts.to_vec(), Some(faces));
+        parts.push(Part {
+            batch: Batch::new(pipeline, id),
+            sites,
+            radius,
+        });
+    }
+    parts
+}
+
+pub(crate) fn pigment(mode: Mode, i: usize) -> u32 {
+    if mode == Mode::Teams {
+        [0xffb224, 0x24dfff][i % 2]
+    } else {
+        [
+            0xffb224, 0x29d9ed, 0xb083ff, 0xff5642, 0x62ee86, 0xff8c40, 0xff62cb, 0x609dff,
+        ][i]
+    }
+}
+
+fn v(p: Vec3) -> [f32; 3] {
+    [p.x, p.y, p.z]
+}
+
+fn pickups(m: &game::Match, lines: &mut Vec<Item>) {
+    for (j, [x, y, z]) in map::HEARTS.into_iter().enumerate() {
+        let on = m.hearts[j] == 0;
+        let time = m.tick as f32 / 60.;
+        let color = if on { 0x69ffb2 } else { 0x42616e };
+        for k in 0..16 {
+            let circle = |k: usize| {
+                let a = k as f32 * std::f32::consts::TAU / 16.;
+                [x + 0.8 * a.cos(), y + 0.8 * a.sin(), z + 0.094]
+            };
+            lines.push(Item::line(circle(k), circle(k + 1), 0.045, color));
+        }
+        if on {
+            let top = z + 1.27 + 0.14 * (time * 2.9 + x).sin();
+            let (a, b) = (time * 1.7).sin_cos();
+            lines.push(Item::line(
+                [x, y, top - 0.43],
+                [x, y, top + 0.43],
+                0.23,
+                color,
+            ));
+            lines.push(Item::line(
+                [x - a * 0.43, y - b * 0.43, top],
+                [x + a * 0.43, y + b * 0.43, top],
+                0.23,
+                color,
+            ));
+        }
+    }
+}
+
+impl Ink {
+    pub(super) fn festival(&mut self, view: crate::ArenaView, aspect: f32) {
+        let art = self.art.as_ref().unwrap();
+        let s = self.state;
+        let items = &mut self.items;
+        let batches = &mut self.batches;
+        let m = &view.game;
+        let visible = view_test(&s, aspect);
+        let sorted = &mut self.sorted;
+        self.cast.clear();
+        for part in &art.harbor {
+            let start = items.len();
+            items.extend(
+                part.sites
+                    .iter()
+                    .copied()
+                    .filter(|&site| visible(site, part.radius * site.0[4])),
+            );
+            append(batches, &part.batch, start, items.len());
+        }
+        for (i, p) in m.roster().iter().enumerate() {
+            if !m.present(i) {
+                continue;
+            }
+            if i != view.slot && (p.active() || p.hurt < 36) {
+                let id = i % 4;
+                let buddy = crate::Buddy {
+                    slot: id,
+                    runner: p.runner(),
+                    distance: 0.,
+                    helping: false,
+                    rescues_local: false,
+                };
+                let end = sorted[landscape::COURIER + id].len();
+                courier::gather_on(&s, &buddy, &mut self.cast, sorted, &visible, surface);
+                if let Some(item) = sorted[landscape::COURIER + id].get_mut(end) {
+                    item.0[10] = pigment(m.mode, i) as f32;
+                    if p.shield > 0 {
+                        item.0[9] = 2.;
+                    }
+                }
+            }
+            if p.flash < 5 && p.shots > 0 {
+                let dir = p.pawn.aim();
+                let eye = p.pawn.eye();
+                let start = eye + dir * 0.5 - Vec3::Z * 0.20 + Vec3::new(dir.y, -dir.x, 0.) * 0.17;
+                let fade = 1. - p.flash as f32 / 5.;
+                sorted[31].push(Item::line(
+                    v(start),
+                    v(p.target),
+                    if p.alt { 0.068 } else { 0.032 } * fade,
+                    pigment(m.mode, i),
+                ));
+            }
+        }
+        crate::grapple::cable(&s, &mut sorted[31]);
+        pickups(m, &mut sorted[31]);
+        for id in std::iter::once(31).chain(landscape::COURIER..landscape::COURIER + 4) {
+            let start = items.len();
+            items.extend_from_slice(&sorted[id]);
+            if id != 31 {
+                append(batches, &art.rims[id], start, items.len());
+            }
+            append(batches, &art.props[id][0], start, items.len());
+        }
+        batches.push(art.sky.clone());
+        let start = items.len();
+        items.extend_from_slice(&self.cast.shadows);
+        append(batches, &art.shade, start, items.len());
+        if s.health > 0 && m.winner.is_none() {
+            batches.extend_from_slice(&art.arms);
+            batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
+        }
+        self.world_end = batches.len();
+        batches.push(art.screen.clone());
+        let end = items.len() + hud_slots(&s);
+        assert!(
+            end <= SLOTS,
+            "arena instance budget; fix: reduce Crosswind placements"
+        );
+        append(batches, &art.overlay, items.len(), end);
+    }
+}
+
+fn surface(x: f32, y: f32, z: f32, _: f32) -> (f32, [f32; 2]) {
+    let mut height = 0.;
+    let mut slope = 0.;
+    for b in map::blocks() {
+        let h = b.top(y);
+        if h <= z && h > height && b.overlaps(Vec3::new(x, y, z), 0.) {
+            height = h;
+            slope = if b.ramp { -0.5 * y.signum() } else { 0. };
+        }
+    }
+    (height, [0., slope])
+}

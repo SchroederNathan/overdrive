@@ -1307,3 +1307,14 @@ mod tests {
         }
     }
 }
+
+pub(crate) fn arena(_: &State, aspect: f32, view: crate::ArenaView, items: &mut Vec<Item>) {
+    text(
+        items,
+        450. * aspect - 70.,
+        28.,
+        28.,
+        WHITE,
+        view.game.mode.label(),
+    );
+}

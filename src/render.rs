@@ -5,6 +5,7 @@ mod contact;
 mod courier;
 mod coverage;
 mod fall;
+mod festival;
 mod materials;
 mod occlusion;
 mod reactions;
@@ -307,6 +308,7 @@ pub(crate) fn project(s: &State, aspect: f32, [x, y, z]: [f32; 3]) -> Option<[f3
 }
 
 struct Art {
+    harbor: Vec<festival::Part>,
     sky: Batch,
     ground: landscape::Terrain,
     survey: PipelineId,
@@ -326,6 +328,7 @@ struct Ink {
     #[cfg(feature = "handheld")]
     phone: Option<crate::handheld::DisplayPad>,
     state: State,
+    arena: Option<crate::ArenaView>,
     team: Option<crate::Team>,
     opening: bool,
     art: Option<Art>,
@@ -440,7 +443,8 @@ impl Producer for Ink {
             include_str!("plants.wgsl"),
             include_str!("air.wgsl"),
             include_str!("chart.wgsl"),
-            include_str!("effects.wgsl")
+            include_str!("effects.wgsl"),
+            include_str!("crosswind.wgsl")
         );
         #[cfg(feature = "handheld")]
         {
@@ -531,6 +535,7 @@ impl Producer for Ink {
             ]
         };
         self.art = Some(Art {
+            harbor: festival::register(r),
             sky: Batch::new(sky, screen).keys(0..1),
             ground: field,
             survey: solid,
@@ -573,6 +578,7 @@ impl Producer for Ink {
     fn sync(&mut self, changes: &Changes<'_>, out: &mut Records<'_>) {
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
+                self.arena = scene.arena;
                 self.state = scene.run;
                 self.team = scene.team;
                 self.opening = scene.opening;
@@ -610,7 +616,7 @@ impl Producer for Ink {
                     self.state.body.fov = self.state.body.fov * (motion + cinema * (1. - motion))
                         + (1.166 - f32::from(self.state.runner.prefs.fov).to_radians()) * cinema;
                 }
-                if self.state.health == 0 {
+                if self.state.health == 0 && self.arena.is_none() {
                     if let Some(buddy) = self.team.as_ref().and_then(crate::Team::watch) {
                         fall::watch(&mut self.state, &buddy.runner);
                     } else {
@@ -643,7 +649,18 @@ impl Producer for Ink {
         if self.opening {
             world::prepare_grips();
         }
-        let grip = if playing { s.grip() } else { None };
+        let grip = if !playing {
+            None
+        } else if let Some(view) = self.arena {
+            let p = view.game.players[view.slot].pawn;
+            crate::crosswind::map::hook(p.eye(), p.aim()).map(|q| world::Grip {
+                point: [q.x, q.y, q.z],
+                assisted: true,
+                riding: None,
+            })
+        } else {
+            s.grip()
+        };
         let reachable = p.tether.is_some() || grip.is_some();
         let [imprint, sweep] = s.horde.imprint();
         let params = [
@@ -672,7 +689,10 @@ impl Producer for Ink {
                 s.hurt as f32,
                 p.speed(),
                 // Zero triggers the solo blackout. Keep the arena visible during rescue.
-                if s.health == 0 && self.team.as_ref().and_then(crate::Team::watch).is_some() {
+                if s.health == 0
+                    && (self.arena.is_some()
+                        || self.team.as_ref().and_then(crate::Team::watch).is_some())
+                {
                     -1.
                 } else {
                     s.health as f32
@@ -732,7 +752,9 @@ impl Producer for Ink {
             let pad = *display.lock().expect("display pad");
             crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, items);
         }
-        if !phone && !self.opening {
+        if let Some(view) = self.arena {
+            crate::hud::arena(&s, aspect, view, items);
+        } else if !phone && !self.opening {
             crate::hud::with_team(&s, aspect, reachable, self.team.as_ref(), items);
         }
         assert!(items.len() - start <= hud_slots(&s));
@@ -782,6 +804,9 @@ impl Ink {
         let sorted = &mut self.sorted;
         for bucket in sorted.iter_mut() {
             bucket.clear();
+        }
+        if let Some(view) = self.arena {
+            return self.festival(view, aspect);
         }
         let visible = view_test(&s, aspect);
         let court = s.in_court() || s.gate >= 22;

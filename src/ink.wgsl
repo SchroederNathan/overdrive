@@ -916,6 +916,11 @@ fn pigment(o:Painted,b:Brush)->vec4f{
         var accent=select(vec3f(.99,.594,.113),vec3f(.145,.868,.893),tide);
         if model==202. { accent=vec3f(.70,.45,.99); }
         if model==203. { accent=vec3f(.99,.31,.23); }
+        if o.params.z>0. {
+            accent=unpack(o.params.z);
+            let cover=smoothstep(.13,.26,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
+            rgb=mix(rgb,accent*(.59+max(0.,l)*.41),.85*cover);
+        }
         // Enamel catches the sun while the suit stays matte and dark.
         let lacquer=plate(max(c.g,c.r),.47,.06);
         rgb+=c*.136+lacquer*sheen*vec3f(.31,.28,.219);
@@ -928,7 +933,8 @@ fn pigment(o:Painted,b:Brush)->vec4f{
             rgb=c*1.25+vec3f(.117,.094,.083)*sin(tm*4.);
         }
         rgb=mix(rgb,vec3f(1.,.269,.151),.41*o.params.x);
-        rgb+=o.params.y*rim*vec3f(.46,.135,.036)*(.6+.4*cos(6.3*tm));
+        if o.params.y>1.5 {rgb+=rim*vec3f(.64,.93,1.)+.18;}
+        else {rgb+=o.params.y*rim*vec3f(.46,.135,.036)*(.6+.4*cos(6.3*tm));}
     }else if model<14. || model==60. {
         let charging=o.params.y>0.;
         let view=normalize(eye()-pos);
