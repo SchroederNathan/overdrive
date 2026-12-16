@@ -249,7 +249,7 @@ impl Fighter {
 pub(crate) fn play(w: &mut World, input: &Input) -> Option<online::Update> {
     let player = input.player(Player(0));
     let mut entity = w.query::<&Session>().iter().next().map(|(e, _)| e);
-    if entity.is_none() && w.resource::<online::Online>().live().is_some() {
+    if entity.is_none() && w.try_resource::<online::Online>()?.live().is_some() {
         return None;
     }
     for msg in input.messages().iter().filter(|m| m.topic == "arena") {
