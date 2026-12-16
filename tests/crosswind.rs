@@ -159,6 +159,29 @@ fn duel(mode: Mode) -> Match {
 }
 
 #[test]
+fn full_health_duels_leave_time_to_react_in_both_modes() {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
+        for (alt, hits, ticks, left) in [(false, 7, 42, 10), (true, 4, 57, 4)] {
+            let mut m = duel(mode);
+            m.players[0].alt = alt;
+            m.players[1].pawn = advance_at(0., -8.);
+            let mut inputs = [Controls::default(); MAX];
+            inputs[0] = firing();
+            // Count from the first hit at t = 0.
+            for t in 0..ticks {
+                m.step(inputs);
+                assert!(m.players[1].active(), "{mode:?} alt={alt} ended at {t}");
+            }
+            assert_eq!(m.players[1].hp, left);
+            m.step(inputs);
+            assert_eq!(m.players[0].shots, hits);
+            assert_eq!(m.players[1].respawn, RESPAWN);
+            assert_eq!(m.feed[0].tick, COUNTDOWN + 1 + ticks);
+        }
+    }
+}
+
+#[test]
 fn match_admission_and_countdown() {
     for n in 0..=10 {
         for mode in [Mode::Teams, Mode::FreeForAll] {
@@ -196,7 +219,7 @@ fn same_lane_target_is_a_rival_only_in_free_for_all() {
         let mut m = duel(mode);
         let mut inputs = [Controls::default(); MAX];
         inputs[0] = firing();
-        for _ in 0..37 {
+        for _ in 0..43 {
             m.step(inputs);
         }
         if mode == Mode::Teams {
@@ -486,7 +509,7 @@ fn the_seen_position_can_be_hit_but_never_replaces_the_living_target() {
     assert_eq!(current.players[1].hp, 100, "the target has already crossed");
     let mut delayed = m;
     delayed.step_seen(shot, view);
-    assert_eq!(delayed.players[1].hp, 80);
+    assert_eq!(delayed.players[1].hp, 85);
     assert_eq!(delayed.players[1].pawn, current.players[1].pawn);
     assert_eq!(delayed.players[0].ammo, current.players[0].ammo);
 

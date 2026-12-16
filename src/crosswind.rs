@@ -417,7 +417,9 @@ impl Match {
             };
             self.players[i].target = point;
             self.players[i].hit = 0;
-            let damage = if self.players[i].alt { 45 } else { 20 };
+            // At 100 HP, seven hits at 7 ticks or four at 19 leave
+            // 42 or 57 ticks to react after the first hit.
+            let damage = if self.players[i].alt { 32 } else { 15 };
             let q = &mut self.players[j];
             if !q.active() {
                 continue;
