@@ -142,6 +142,47 @@ async fn an_abandoned_arena_lobby_releases_its_slot_after_one_grace_period() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn public_seats_reopen_after_grace_but_an_absent_host_ends_the_lobby() {
+    let hub = hub();
+    let mut host = Device::enter(
+        &hub,
+        Hello::Host {
+            mode: "free".into(),
+            name: "Bay".into(),
+        },
+        128,
+    )
+    .await;
+    let id = host.event("room").await["listing"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut guest = Device::enter(&hub, Hello::Enter { id: id.clone() }, 128).await;
+    let old = guest.seat["ticket"].as_str().unwrap().to_string();
+    host.event("room").await;
+    guest.room.send(Event::Gone { id: guest.id }).await.unwrap();
+    assert_eq!(host.event("room").await["vacant"][1], false);
+    advance(GRACE - Duration::from_secs(1)).await;
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(2), host.event("room"))
+            .await
+            .unwrap()["vacant"][1],
+        true
+    );
+    assert!(matches!(
+        hub.enter(Hello::Resume { ticket: old }, mpsc::channel(1).0),
+        Err("unavailable")
+    ));
+    guest = Device::enter(&hub, Hello::Enter { id }, 128).await;
+    assert_eq!(guest.seat["slot"], 1);
+    host.room.send(Event::Gone { id: host.id }).await.unwrap();
+    while guest.event("room").await["connected"][0] == true {}
+    advance(GRACE).await;
+    assert_eq!(guest.event("ended").await["reason"], "expired");
+    Device::enter(&hub, Hello::Create, 8).await;
+}
+
+#[tokio::test(start_paused = true)]
 async fn ready_timeout_and_disconnect_grace_release_capacity() {
     for disconnect in [false, true] {
         let hub = hub();

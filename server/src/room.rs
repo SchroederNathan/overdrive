@@ -116,21 +116,22 @@ impl Run {
     }
 
     fn attach(&mut self, entry: Entry, id: u64, out: Reply) {
-        let i = match entry {
-            Entry::Create if self.count == 0 => 0,
+        let seat = match entry {
+            Entry::Create if self.count == 0 => Some(0),
             Entry::Invite(i)
                 if self.game.is_none()
                     && i == self.count
                     && i < MAX_PLAYERS
                     && Instant::now() < self.invitation_expires =>
             {
-                i
+                Some(i)
             }
-            Entry::Resume(i) if i < self.count => i,
-            _ => {
-                let _ = out.try_send(refusal("unavailable"));
-                return;
-            }
+            Entry::Resume(ticket) => self.lease.seat(&ticket, self.count),
+            _ => None,
+        };
+        let Some(i) = seat else {
+            let _ = out.try_send(refusal("unavailable"));
+            return;
         };
         if self.players[i].is_some() {
             let _ = out.try_send(refusal("occupied"));

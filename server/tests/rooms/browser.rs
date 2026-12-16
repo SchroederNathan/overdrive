@@ -112,3 +112,85 @@ async fn lobby_names_are_short_plain_text_and_public_rooms_use_the_same_capacity
     assert_eq!(listing["id"].as_str().unwrap().len(), 16);
     assert_eq!(listings(addr).await.as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn the_last_open_seat_has_one_owner_and_can_be_refilled_after_leaving() {
+    let addr = start(1).await;
+    let (mut host, _, listing) = host(addr, "free", "Fast laps").await;
+    let mut peers = Vec::new();
+    for i in 1..7 {
+        let mut guest = enter(addr, &listing).await;
+        assert_eq!(event(&mut guest, "seat").await["slot"], i);
+        peers.push(guest);
+    }
+    roster(&mut host, 7).await;
+    assert_eq!(listings(addr).await[0]["open"], 1);
+    let (mut a, mut b) = tokio::join!(enter(addr, &listing), enter(addr, &listing));
+    let mut winners = 0;
+    for s in [&mut a, &mut b] {
+        let msg: Value = serde_json::from_str(next(s).await.to_text().unwrap()).unwrap();
+        match msg["type"].as_str() {
+            Some("seat") => {
+                assert_eq!(msg["slot"], 7);
+                winners += 1;
+            }
+            Some("error") => assert_eq!(msg["reason"], "unavailable"),
+            _ => panic!("missing seat decision"),
+        }
+    }
+    assert_eq!(winners, 1);
+    roster(&mut host, 8).await;
+    assert_eq!(listings(addr).await, json!([]));
+    send(&mut peers[1], json!({"type":"leave"})).await;
+    let updated = event(&mut host, "room").await;
+    assert_eq!(updated["connected"][2], false);
+    assert_eq!(updated["vacant"][2], true);
+    assert_eq!(listings(addr).await[0]["open"], 1);
+    let mut replacement = enter(addr, &listing).await;
+    assert_eq!(event(&mut replacement, "seat").await["slot"], 2);
+    assert_eq!(
+        event(&mut host, "room").await["connected"],
+        json!(vec![true; 8])
+    );
+    assert_eq!(listings(addr).await, json!([]));
+}
+
+#[tokio::test]
+async fn reconnecting_keeps_a_seat_leaving_releases_it_and_compaction_tracks_the_survivor() {
+    let addr = start(1).await;
+    let (mut host, _, listing) = host(addr, "teams", "Fast laps").await;
+    let mut a = enter(addr, &listing).await;
+    let first = event(&mut a, "seat").await;
+    let mut b = enter(addr, &listing).await;
+    let second = event(&mut b, "seat").await;
+    roster(&mut host, 3).await;
+    a.close(None).await.unwrap();
+    assert_eq!(event(&mut host, "room").await["vacant"][1], false);
+    assert_eq!(listings(addr).await[0]["open"], 5);
+    let resume = json!({"type":"resume","ticket":first["ticket"]});
+    let mut a = open(addr, resume.clone()).await;
+    assert_eq!(event(&mut a, "seat").await["slot"], 1);
+    event(&mut host, "room").await;
+    send(&mut a, json!({"type":"leave"})).await;
+    assert_eq!(event(&mut host, "room").await["vacant"][1], true);
+    let mut c = enter(addr, &listing).await;
+    let third = event(&mut c, "seat").await;
+    assert_eq!(third["slot"], 1);
+    assert_ne!(third["ticket"], first["ticket"]);
+    event(&mut host, "room").await;
+    assert_eq!(
+        event(&mut open(addr, resume).await, "error").await["reason"],
+        "unavailable"
+    );
+    send(&mut c, json!({"type":"leave"})).await;
+    event(&mut host, "room").await;
+    send(&mut b, json!({"type":"ready"})).await;
+    assert_eq!(event(&mut host, "room").await["ready"][2], true);
+    send(&mut host, json!({"type":"ready"})).await;
+    assert_eq!(binary(&mut b).await[5], 1);
+    b.close(None).await.unwrap();
+    while event(&mut host, "room").await["connected"][1] != false {}
+    let mut back = open(addr, json!({"type":"resume","ticket":second["ticket"]})).await;
+    assert_eq!(event(&mut back, "seat").await["slot"], 1);
+    assert_eq!(binary(&mut back).await[5], 1);
+}

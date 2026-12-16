@@ -37,12 +37,16 @@ pub(crate) enum Hello {
 
 pub(crate) type Reply = mpsc::Sender<Message>;
 type Sender = mpsc::Sender<Event>;
-#[derive(Copy, Clone, PartialEq)]
+enum Key {
+    Invite(usize),
+    Ticket,
+}
+
 pub(crate) enum Entry {
     Create,
     Public,
     Invite(usize),
-    Resume(usize),
+    Resume(String),
 }
 
 pub(crate) enum Event {
@@ -56,7 +60,7 @@ pub(crate) struct Hub {
     slots: Arc<Semaphore>,
     connections: Arc<Semaphore>,
     sequence: AtomicU64,
-    directory: Mutex<HashMap<String, (Sender, Entry)>>,
+    directory: Mutex<HashMap<String, (Sender, Key)>>,
     pub browser: Mutex<Browser>,
     attempts: Mutex<HashMap<IpAddr, (Instant, u32)>>,
 }
@@ -71,6 +75,32 @@ pub(crate) struct Lease {
 }
 
 impl Lease {
+    // A reconnect can already be queued when a guest leaves. Compare the
+    // original ticket again in the actor, after any reuse or seat moves.
+    pub fn seat(&self, ticket: &str, count: usize) -> Option<usize> {
+        self.tickets[..count]
+            .iter()
+            .position(|key| !key.is_empty() && key == ticket)
+    }
+
+    pub fn release(&mut self, i: usize) {
+        let key = std::mem::take(&mut self.tickets[i]);
+        self.hub.directory.lock().unwrap().remove(&key);
+    }
+
+    pub fn fill(&mut self, i: usize) -> Result<(), &'static str> {
+        if self.tickets[i].is_empty() {
+            let key = token()?;
+            self.hub
+                .directory
+                .lock()
+                .unwrap()
+                .insert(key.clone(), (self.sender.clone(), Key::Ticket));
+            self.tickets[i] = key;
+        }
+        Ok(())
+    }
+
     pub fn publish(&self, mode: &'static str, players: usize, open: usize) {
         if let Some(label) = &self.listing {
             self.hub
@@ -94,7 +124,7 @@ impl Lease {
         let mut index = self.hub.directory.lock().unwrap();
         if let Some((tx, _)) = index.remove(invite) {
             if let Some(next) = self.invite(slot + 1).filter(|_| advance) {
-                index.insert(next.to_owned(), (tx, Entry::Invite(slot + 1)));
+                index.insert(next.to_owned(), (tx, Key::Invite(slot + 1)));
             }
         }
     }
@@ -154,13 +184,13 @@ impl Hub {
         Some(permit)
     }
 
-    fn lookup(&self, token: &str, invite: bool) -> Result<(Sender, Entry), &'static str> {
+    fn lookup(&self, token: String, invite: bool) -> Result<(Sender, Entry), &'static str> {
         let index = self.directory.lock().unwrap();
-        index
-            .get(token)
-            .filter(|(_, e)| matches!(e, Entry::Invite(_)) == invite)
-            .cloned()
-            .ok_or("unavailable")
+        match index.get(&token) {
+            Some((tx, Key::Invite(slot))) if invite => Ok((tx.clone(), Entry::Invite(*slot))),
+            Some((tx, Key::Ticket)) if !invite => Ok((tx.clone(), Entry::Resume(token))),
+            _ => Err("unavailable"),
+        }
     }
 
     fn create(
@@ -191,10 +221,10 @@ impl Hub {
         {
             let mut index = self.directory.lock().unwrap();
             if let Some(invite) = lease.invites.first() {
-                index.insert(invite.clone(), (tx.clone(), Entry::Invite(1)));
+                index.insert(invite.clone(), (tx.clone(), Key::Invite(1)));
             }
-            for (i, key) in lease.tickets.iter().enumerate() {
-                index.insert(key.clone(), (tx.clone(), Entry::Resume(i)));
+            for key in &lease.tickets {
+                index.insert(key.clone(), (tx.clone(), Key::Ticket));
             }
         }
         if let Some(mode) = mode {
@@ -230,8 +260,8 @@ impl Hub {
                     .ok_or("unavailable")?,
                 Entry::Public,
             ),
-            Hello::Join { invite } => self.lookup(&invite, true)?,
-            Hello::Resume { ticket } => self.lookup(&ticket, false)?,
+            Hello::Join { invite } => self.lookup(invite, true)?,
+            Hello::Resume { ticket } => self.lookup(ticket, false)?,
         };
         let id = self.sequence.fetch_add(1, Ordering::Relaxed);
         tx.try_send(Event::Attach { id, entry, out })

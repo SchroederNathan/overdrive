@@ -36,9 +36,9 @@ struct Contest {
     mode: Mode,
     count: usize,
     peers: [Option<Peer>; MAX],
-    // A player who leaves before lock is omitted. A reconnect ticket keeps
-    // naming its owner even when that closes a gap in the starting lineup.
-    ticket: [usize; MAX],
+    // Public lobbies hold disconnected seats briefly. Once locked, only
+    // the original roster can rejoin, through the end of a rematch.
+    reserved: [Option<Instant>; MAX],
     epochs: [u32; MAX],
     streams: [Commands; MAX],
     game: Option<Match>,
@@ -55,7 +55,7 @@ impl Contest {
             mode,
             count: 0,
             peers: Default::default(),
-            ticket: std::array::from_fn(|j| j),
+            reserved: [None; MAX],
             epochs: [0; MAX],
             streams: Default::default(),
             game: None,
@@ -71,7 +71,24 @@ impl Contest {
     fn deadline(&self) -> Option<Instant> {
         // Returning cancels only the empty-room timer. The invitation and
         // rematch have fixed deadlines across any number of reconnects.
-        self.expires.into_iter().chain(self.empty_until).min()
+        self.expires
+            .into_iter()
+            .chain(self.empty_until)
+            .chain(self.reserved[0])
+            .min()
+    }
+    fn release(&mut self, i: usize) {
+        self.lease.release(i);
+        self.reserved[i] = None;
+        self.dirty = true;
+    }
+    fn free_expired(&mut self) {
+        let now = Instant::now();
+        for i in 1..self.count {
+            if self.reserved[i].is_some_and(|until| until <= now) {
+                self.release(i);
+            }
+        }
     }
     fn name(&self) -> &'static str {
         match self.mode {
@@ -90,6 +107,8 @@ impl Contest {
         self.history.forget(i);
         if let Some(m) = &mut self.game {
             m.away |= 1 << i;
+        } else if self.lease.listing.is_some() {
+            self.reserved[i] = Some(Instant::now() + GRACE);
         }
         if self.peers.iter().all(Option::is_none) {
             self.empty_until = Some(Instant::now() + GRACE);
@@ -121,8 +140,12 @@ impl Contest {
           "complete":self.game.is_some_and(|m|m.winner.is_some()),"tick":self.game.as_ref().map_or(0,|m|m.tick)});
         if let Some(label) = &self.lease.listing {
             state["listing"] = json!(label);
+            let vacant = std::array::from_fn::<_, MAX, _>(|i| {
+                i < self.count && self.lease.tickets[i].is_empty()
+            });
+            state["vacant"] = json!(&vacant[..self.count]);
             let open = if self.game.is_none() && connected[0] {
-                MAX - self.count
+                MAX - self.count + vacant.iter().filter(|&&v| v).count()
             } else {
                 0
             };
@@ -154,10 +177,9 @@ impl Contest {
             Entry::Public
                 if self.lease.listing.is_some()
                     && self.game.is_none()
-                    && self.peers[0].is_some()
-                    && self.count < MAX =>
+                    && self.peers[0].is_some() =>
             {
-                Some(self.count)
+                (1..MAX).find(|&i| i == self.count || self.lease.tickets[i].is_empty())
             }
             Entry::Invite(i)
                 if self.lease.listing.is_none()
@@ -167,7 +189,7 @@ impl Contest {
             {
                 Some(i)
             }
-            Entry::Resume(key) => self.ticket[..self.count].iter().position(|&j| j == key),
+            Entry::Resume(key) => self.lease.seat(&key, self.count),
             _ => None,
         };
         let Some(i) = seat else {
@@ -178,6 +200,11 @@ impl Contest {
             let _ = out.try_send(refusal("occupied"));
             return;
         }
+        if let Err(reason) = self.lease.fill(i) {
+            let _ = out.try_send(refusal(reason));
+            return;
+        }
+        self.reserved[i] = None;
         if i == self.count {
             if i > 0 {
                 self.lease.retire_invite(i, true);
@@ -197,7 +224,8 @@ impl Contest {
             m.away &= !(1 << i);
             self.epochs[i] += 1;
         }
-        let mut info = json!({"type":"seat","slot":i,"mode":self.name(),"ticket":self.lease.tickets[self.ticket[i]]});
+        let mut info =
+            json!({"type":"seat","slot":i,"mode":self.name(),"ticket":self.lease.tickets[i]});
         if i == 0 && self.game.is_none() {
             if let Some(link) = self.lease.invite(self.count) {
                 info["invite"] = json!(link);
@@ -215,11 +243,12 @@ impl Contest {
             for j in 0..self.count {
                 if self.peers[j].is_some() {
                     self.peers.swap(next, j);
-                    self.ticket.swap(next, j);
+                    self.lease.tickets.swap(next, j);
                     next += 1;
                 }
             }
             self.count = next;
+            self.reserved.fill(None);
         }
         self.game = Some(game);
         self.expires = None;
@@ -277,6 +306,10 @@ impl Contest {
                     }
                 }
                 Ok(Control::Leave) if self.game.is_none() && i == 0 => return false,
+                Ok(Control::Leave) if self.game.is_none() && self.lease.listing.is_some() => {
+                    self.drop_peer(i);
+                    self.release(i);
+                }
                 Ok(Control::Leave) | Err(_) => self.drop_peer(i),
             },
             Message::Binary(bytes) if self.playing() => {
@@ -369,9 +402,15 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, mode: M
     let reason = loop {
         let live = room.deadline().is_none();
         let deadline = room.deadline().unwrap_or_else(Instant::now);
+        let release = if room.game.is_none() {
+            room.reserved[1..].iter().flatten().copied().min()
+        } else {
+            None
+        };
         tokio::select! {
             _=clock.tick(), if live=>room.step(),
             _=tokio::time::sleep_until(deadline), if !live=>break "expired",
+            _=tokio::time::sleep_until(release.unwrap_or(deadline)), if release.is_some()=>room.free_expired(),
             _=ping.tick()=>{
                 room.broadcast(Message::Ping(Default::default()));
                 if !live {room.broadcast(text(json!({"type":"heartbeat"})));}
@@ -379,6 +418,7 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, mode: M
             event=events.recv()=>match event {
                 Some(Event::Attach{id,entry,out})=>{
                     if !live && Instant::now()>=deadline {let _=out.try_send(refusal("unavailable"));break "expired"}
+                    if release.is_some() { room.free_expired(); }
                     room.attach(entry,id,out)
                 },
                 Some(Event::Packet{id,packet})=>if !room.packet(id,packet){break "left"},
