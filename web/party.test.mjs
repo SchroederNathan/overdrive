@@ -435,6 +435,24 @@ test('guests may move down only at arena lock, including across a lobby reconnec
   }
 });
 
+test('another ready vote crossing a guest click cannot undo that click',()=>{
+  const {party,room,sent}=arenaRig('teams',1);
+  const lobby={locked:false,playing:false,connected:[true,true,true,true]};
+  room({...lobby,ready:[false,false,false,false]});
+  party.ready();
+  for(const own of [false,true]) {
+    room({...lobby,ready:[false,own,true,false]});
+    const view=lobbyView(party.state,party.armed);
+    assert.match(view.message,/Waiting for the host/);
+    assert.equal(view.canStart,false);
+  }
+  assert.equal(sent.filter(m=>JSON.parse(m).type==='ready').length,1);
+  party.pause();
+  room({...lobby,ready:[false,false,true,false]});
+  assert.equal(party.armed,false);
+  assert.equal(lobbyView(party.state,party.armed).canStart,true);
+});
+
 test('a recovered guest resends readiness only after confirming an open lobby',()=>{
   const {party,events,room,post,sent}=arenaRig();
   const lobby={locked:false,playing:false,ready:Array(8).fill(false)};

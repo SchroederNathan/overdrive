@@ -208,10 +208,10 @@ export class Party {
       const slot = message.mode ? message.slot : this.state.slot;
       if (!playing && !complete) this.hold();
       if (message.mode && !playing && !ready[slot]) {
-        // A disconnect can span the finish. Never turn a lobby ready signal
-        // into a rematch vote, or start a different roster for the host.
-        if (!locked && slot > 0 && this.armed && this.state.status === 'reconnecting') this.signal('ready');
-        else this.armed = false;
+        // A roster update can cross a guest's ready click. Keep that vote
+        // until pause, but never carry it into a rematch or retry a host start.
+        if (locked || slot === 0) this.armed = false;
+        else if (this.armed && this.state.status === 'reconnecting') this.signal('ready');
       }
       this.state = { ...this.state, slot, connected, ready, playing, locked, complete, invite, status: 'room',
         public: !!listing, id:listing?.id, name:listing?.name, listing, vacant };
