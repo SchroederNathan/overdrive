@@ -1418,7 +1418,10 @@ publicName.oninput = () => {
   publicName.setAttribute('aria-invalid','false');
 };
 publicName.onkeydown = event => {
-  if (event.key === 'Enter' && !event.isComposing && !event.repeat) $('#hostPublic').click();
+  if (event.key !== 'Enter' || event.isComposing) return;
+  // Joining moves focus to Leave. Don't activate it with the same Enter.
+  event.preventDefault();
+  if (!event.repeat) $('#hostPublic').click();
 };
 function modePicker(visible) {
   choice.hidden = !visible;

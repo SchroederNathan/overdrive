@@ -1,33 +1,21 @@
 // Run against a built page and a loopback server on a Mac. Exercise the
 // browser's default GPU settings, including WebKit without pointer lock.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
+import { launch, local } from './arena-browser.mjs';
 import { scene, moved } from './arena-image.mjs';
 
-const pw = createRequire(new URL('../engine/package.json', import.meta.url))('playwright-core');
 const dir = resolve(process.env.CAPTURE ?? 'target/crosswind/entry');
 mkdirSync(dir, {recursive:true});
-const server = spawn(process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server', [], {
-  env: {...process.env, OVERSLOP_ADDR:'127.0.0.1:0', OVERSLOP_DIST:resolve(process.env.OVERSLOP_DIST ?? 'web/dist')},
-  stdio:['ignore','pipe','inherit'],
-});
 const engine = process.argv[2] ?? 'chromium';
-assert(['chromium','webkit'].includes(engine), 'fix: select chromium or webkit');
+const { origin, stop } = await local();
 const cases = process.argv.length > 3 ? process.argv.slice(3) :
   ['desktop', 'denied', 'silent', 'audio', 'clock', 'renderer', 'module'];
 let browser;
 try {
-  const [line] = await once(server.stdout,'data');
-  const origin = String(line).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
-  browser = await pw[engine].launch(engine === 'chromium' ? {
-    executablePath:chromium({needs:['gpu']}).executable, chromiumSandbox:!chromiumSandboxArgs().length,
-  } : {});
+  browser = await launch(engine);
   for (const test of cases) {
     const page = await browser.newPage({viewport:{width:1280,height:800}, deviceScaleFactor:test === 'desktop' ? 2 : 1});
     page.setDefaultTimeout(15000);
@@ -108,5 +96,5 @@ try {
   }
 } finally {
   await browser?.close();
-  server.kill('SIGINT');
+  stop();
 }
