@@ -79,7 +79,15 @@ impl Fighter {
             pawn: Pawn {
                 pos: Vec3::new(x, y, 0.),
                 grounded: true,
-                yaw: atan2(-x, -y),
+                yaw: if y.abs() > 32. {
+                    // Open straight through the quay gates or toward a launch pad.
+                    let lane = if x.abs() < 10. { 6.55 } else { 18. };
+                    atan2(x.signum() * lane - x, -y.signum() * 13.)
+                } else if x.abs() < 19. {
+                    atan2(x.signum() * 18. - x, -y)
+                } else {
+                    atan2(-x, -y)
+                },
                 ..Default::default()
             },
             hp: 100,
@@ -163,24 +171,24 @@ pub struct Match {
 }
 
 const START: [(f32, f32); 8] = [
-    (-5.8, -35.),
-    (-5.8, 35.),
-    (5.8, -35.),
-    (5.8, 35.),
-    (-16., -35.),
-    (-16., 35.),
-    (16., -35.),
-    (16., 35.),
+    (-6.5, -35.),
+    (-6.5, 35.),
+    (6.5, -35.),
+    (6.5, 35.),
+    (-15.4, -35.),
+    (-15.4, 35.),
+    (15.4, -35.),
+    (15.4, 35.),
 ];
 const FREE: [(f32, f32); 8] = [
-    (-5.8, -35.),
-    (5.8, 35.),
-    (-19., 9.),
-    (18., -8.8),
-    (16., -33.),
-    (-16., 33.),
-    (-23., -15.),
-    (24., 14.),
+    START[0],
+    START[3],
+    (-17., 10.),
+    (17., -10.),
+    (-23., -27.),
+    (23., 27.),
+    (-24., -9.),
+    (24., 9.),
 ];
 
 impl Match {

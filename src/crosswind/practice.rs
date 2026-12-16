@@ -73,7 +73,7 @@ impl Match {
                     if x.abs() > 10. {
                         x.signum() * 16.2
                     } else {
-                        x.signum() * 5.6
+                        x.signum() * 6.5
                     },
                     -dir * 22.,
                 )

@@ -287,6 +287,8 @@ def city(plan, pins, lifts, strips):
                 murals[int(y > 0)].at(px, py, (t - 0.1) / 2, angle, (t - 1.03) / 2.39)
                 if w > 6:
                     for j in [-1, 1]:
+                        windows.at(px + j * 4.24, py, 0.84, angle, 1.08)
+                        flowers.at(px + j * 4.24, py + sy * 0.26, 0.84, angle, 0.64)
                         banners[int(y > 0)].at(
                             px + j * 2.45, py + sy * 0.2, t - 0.66, angle, 1.21
                         )

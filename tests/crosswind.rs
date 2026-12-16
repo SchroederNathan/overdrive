@@ -530,3 +530,38 @@ fn the_seen_position_can_be_hit_but_never_replaces_the_living_target() {
     wall.step_seen(shot, view);
     assert_eq!(wall.players[1].hp, 100);
 }
+
+#[test]
+fn rivals_have_cover_at_start_and_an_open_forward_exit() {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
+        let m = Match::new(mode, MAX).unwrap();
+        let mut exposed = Vec::new();
+        for i in 0..MAX {
+            let pawn = m.players[i].pawn;
+            let a = pawn.eye();
+            assert!(clear(a, a + pawn.aim() * 4.), "{mode:?} {i} facing a wall");
+            for j in 0..MAX {
+                if !m.opponent(i, j) {
+                    continue;
+                }
+                let b = m.players[j].pawn.eye();
+                for margin in [
+                    Vec3::ZERO,
+                    Vec3::X * 0.45,
+                    Vec3::X * -0.45,
+                    Vec3::Y * 0.45,
+                    Vec3::Y * -0.45,
+                ] {
+                    if clear(a, b + margin) || clear(a, b + margin + Vec3::Z * 0.33) {
+                        exposed.push((i, j));
+                        break;
+                    }
+                }
+            }
+        }
+        assert!(
+            exposed.is_empty(),
+            "{mode:?} exposed starting pairs {exposed:?}"
+        );
+    }
+}
