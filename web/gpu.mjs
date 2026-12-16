@@ -68,9 +68,9 @@ export async function offscreen(worker, module, inspectPasses = false, options =
   }) };
   const times = [];
   let sequence = 0n, before;
-  async function frame(scale = 100) {
+  async function frame(scale = 100, phase = 1) {
     passes.length = 0;
-    draw(++sequence, 0, 1);
+    draw(++sequence, 0, phase);
     while (device.pending()) {
       for (const { body } of worker.decodeReplies(device.poll())) {
         if (['Fault', 'Refused', 'DeviceLost'].includes(body.name)) throw Error(JSON.stringify(body));
@@ -124,7 +124,7 @@ export async function offscreen(worker, module, inspectPasses = false, options =
     const last = await sample();
     assert(last.colors > 24 && last.fingerprint !== first.fingerprint, 'blank or frozen last frame. fix: check GPU submissions');
     times.sort((a, b) => a - b);
-    if (!inspectPasses && !measure && times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
+    if (!options.quiet && !inspectPasses && !measure && times.length > 1) console.log('WebGPU offscreen, synchronized each frame', {
       width, height, frames: times.length,
       fps: (times.length * 1000 / times.reduce((a, b) => a + b, 0)).toFixed(1),
       p95ms: times[Math.floor(times.length * .95)].toFixed(2),
@@ -135,5 +135,5 @@ export async function offscreen(worker, module, inspectPasses = false, options =
     raw.destroy();
     delete globalThis.navigator.gpu;
   }
-  return { width, height, game: wasm, session: pointer, attach, frame, close };
+  return { width, height, game: wasm, session: pointer, attach, frame, sample, close };
 }

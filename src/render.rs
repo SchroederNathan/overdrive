@@ -1,5 +1,6 @@
 //! One immutable mesh per archetype, batched with visible transforms each frame.
 mod air;
+mod cadence;
 mod cast;
 mod contact;
 mod coop_camera;
@@ -334,6 +335,7 @@ struct Ink {
     phone: Option<crate::handheld::DisplayPad>,
     state: State,
     camera: coop_camera::Camera,
+    motion: cadence::Motion,
     arena: Option<crate::ArenaView>,
     team: Option<crate::Team>,
     opening: bool,
@@ -585,9 +587,12 @@ impl Producer for Ink {
     fn sync(&mut self, changes: &Changes<'_>, out: &mut Records<'_>) {
         if changes.starts_over() {
             self.camera = Default::default();
+            self.motion = Default::default();
+            self.arena = None;
         }
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
+                self.motion.sync(self.arena, scene.arena);
                 self.arena = scene.arena;
                 self.state = scene.run;
                 self.camera
@@ -648,13 +653,18 @@ impl Producer for Ink {
                     out.remove(owner, i);
                 }
                 self.camera = Default::default();
+                self.motion = Default::default();
+                self.arena = None;
                 self.slots = false;
             }
         }
     }
-    fn frame(&mut self, _at: &FrameAt, out: &mut FrameData<'_>) {
+    fn frame(&mut self, at: &FrameAt, out: &mut FrameData<'_>) {
         let mut s = self.state;
         self.camera.shift(&mut s);
+        let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
+        self.motion.clock.sample(at.tick.0, at.phase);
+        self.sample_practice(&mut s, aspect, at.phase);
         let p = s.body;
         let reachable = self.reachable;
         let [imprint, sweep] = s.horde.imprint();
@@ -737,7 +747,6 @@ impl Producer for Ink {
         if let Some(display) = &self.phone {
             // The pad can change between ticks, even on a paused screen.
             let pad = *display.lock().expect("display pad");
-            let aspect = _at.pixels[0] as f32 / _at.pixels[1].max(1) as f32;
             let start = self.items.len();
             crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, &mut self.items);
             if let Some(view) = self.arena {
@@ -822,10 +831,21 @@ impl Ink {
         } else {
             if let Some(view) = self.arena {
                 crate::hud::arena(&s, aspect, view, items);
+                if self.motion.previous.is_some() {
+                    self.motion.hud = Some(start);
+                    self.motion.assist = grip.filter(|g| g.assisted).map(|g| g.point);
+                }
             } else if !self.opening {
                 crate::hud::with_team(&s, aspect, reachable, self.team.as_ref(), items);
             }
+            // A turn between ticks can expose three allied names, four
+            // opponent markers and one grapple hint.
             items.len()
+                + if self.motion.hud.is_some() {
+                    3 * (5 + 2) + 4 + 1
+                } else {
+                    0
+                }
         };
         assert!(
             end <= SLOTS,
@@ -834,6 +854,9 @@ impl Ink {
         append(&mut self.batches, &art.overlay, start, end);
         self.bytes.clear();
         self.bytes.extend(items.iter().map(Item::packed));
+        if self.motion.hud.is_some() {
+            self.bytes.resize(end, [[0; 4]; 12]);
+        }
     }
 
     fn plan(&mut self, [width, height]: [u32; 2], scale: u8) {

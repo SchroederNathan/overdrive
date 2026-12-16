@@ -129,7 +129,16 @@ impl Ink {
         let items = &mut self.items;
         let batches = &mut self.batches;
         let m = &view.game;
-        let visible = view_test(&s, aspect);
+        let current = view_test(&s, aspect);
+        let before = self.motion.previous.map(|v| {
+            let mut old = s;
+            old.runner = v.game.players[v.slot].runner();
+            old.prefs = s.prefs;
+            old
+        });
+        let previous = before.as_ref().map(|s| view_test(s, aspect));
+        let visible =
+            |item, r| current(item, r) || previous.as_ref().is_some_and(|test| test(item, r + 0.7));
         let sorted = &mut self.sorted;
         self.cast.clear();
         for part in &art.harbor {
@@ -146,6 +155,8 @@ impl Ink {
             if !m.present(i) {
                 continue;
             }
+            let line = sorted[31].len();
+            let shadow = self.cast.shadows.len();
             if i != view.slot && (p.active() || p.hurt < 36) {
                 let buddy = crate::Buddy {
                     slot: i,
@@ -177,19 +188,29 @@ impl Ink {
                     pigment(m, view.slot, i),
                 ));
             }
+            self.motion.ranges(
+                i,
+                [line, sorted[31].len()],
+                [shadow, self.cast.shadows.len()],
+            );
         }
+        let lines = items.len();
         crate::grapple::cable(&s, &mut sorted[31]);
         pickups(m, &mut sorted[31]);
         for id in std::iter::once(31).chain(landscape::COURIER..landscape::COURIER + game::MAX) {
             let start = items.len();
             items.extend_from_slice(&sorted[id]);
             if id != 31 {
+                if items.len() > start {
+                    self.motion.figure(id - landscape::COURIER, start);
+                }
                 append(batches, &art.rims[id], start, items.len());
             }
             append(batches, &art.props[id][0], start, items.len());
         }
         batches.push(art.sky.clone());
         let start = items.len();
+        self.motion.offsets(lines, start);
         items.extend_from_slice(&self.cast.shadows);
         append(batches, &art.shade, start, items.len());
         if s.health > 0 && m.winner.is_none() {
