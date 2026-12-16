@@ -19,6 +19,7 @@ impl Page {
             "worker.mjs",
             "fixture.wasm",
             "web/party.mjs",
+            "web/directory.mjs",
             "names.json",
             "refusals.json",
             "ledger.json",
@@ -74,6 +75,8 @@ async fn publish_the_game_with_its_policy_and_keep_build_reports_private() {
     for path in [
         "/index.html",
         "/web/party.mjs",
+        "/web/directory.mjs",
+        "/lobbies",
         "/worker.mjs",
         "/fixture.wasm",
         "/names.json",

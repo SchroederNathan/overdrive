@@ -100,6 +100,7 @@ const PUBLIC_FILES: &[&str] = &[
     "web/routes.webp",
     "web/quality.mjs",
     "web/party.mjs",
+    "web/directory.mjs",
     "names.json",
     "refusals.json",
     "fixture.wasm",
