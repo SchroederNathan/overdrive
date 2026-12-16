@@ -2,6 +2,7 @@
 
 import bpy
 import math
+import sys
 from pathlib import Path
 from mathutils import Vector
 
@@ -25,21 +26,63 @@ scene.render.image_settings.file_format = "PNG"
 scene.render.resolution_x = 1458
 scene.render.resolution_y = 972
 scene.render.resolution_percentage = 100
-scene.frame_set(55)
-cam = scene.camera = bpy.data.objects["Plan"]
-cam.rotation_euler = (0, 0, math.pi / 2)
-cam.data.type = "ORTHO"
-cam.data.ortho_scale = 84
-scene.render.filepath = str(root / "plan.png")
-bpy.ops.render.render(write_still=True)
-cam.data.type = "PERSP"
-cam.data.lens = 27
-cam.location = (-27, -31, 21)
-cam.rotation_euler = (
-    (Vector((0, 2, 5.7)) - cam.location).to_track_quat("-Z", "Y").to_euler()
-)
-scene.render.resolution_x = 1600
-scene.render.resolution_y = 900
-scene.frame_set(39)
-scene.render.filepath = str(root / "harbor.png")
-bpy.ops.render.render(write_still=True)
+
+
+def plates():
+    scene.frame_set(55)
+    cam = scene.camera = bpy.data.objects["Plan"]
+    cam.rotation_euler = (0, 0, math.pi / 2)
+    cam.data.type = "ORTHO"
+    cam.data.ortho_scale = 84
+    scene.render.filepath = str(root / "plan.png")
+    bpy.ops.render.render(write_still=True)
+    cam.data.type = "PERSP"
+    cam.data.lens = 27
+    cam.location = (-27, -31, 21)
+    cam.rotation_euler = (
+        (Vector((0, 2, 5.7)) - cam.location).to_track_quat("-Z", "Y").to_euler()
+    )
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 900
+    scene.frame_set(39)
+    scene.render.filepath = str(root / "harbor.png")
+    bpy.ops.render.render(write_still=True)
+
+
+def crane(frames=range(1, 151), preview=False):
+    """A five second, 30 Hz crane shot over the opening of the match."""
+    folder = root / ("proof" if preview else "crane")
+    folder.mkdir(exist_ok=True)
+    cam = scene.camera = bpy.data.objects["Clock"]
+    cam.data.lens = 27
+    scene.render.use_persistent_data = True
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 8
+    scene.render.resolution_x = 1600
+    scene.render.resolution_y = 900
+    scene.render.resolution_percentage = 40 if preview else 100
+    scene.cycles.samples = 4 if preview else 12
+    scene.cycles.use_animated_seed = False
+    for frame in frames:
+        path = folder / f"{frame:04}.png"
+        t = (frame - 1) / 149
+        t = 0.48 * t + 0.52 * t * t * (3 - 2 * t)
+        scene.frame_set(frame + 12)
+        distance = 41 - 28 * t
+        angle = -0.76 + 1.03 * t
+        cam.location = (
+            distance * math.sin(angle),
+            -distance * math.cos(angle),
+            21 - 14 * t,
+        )
+        focus = Vector((0, 2 * (1 - t), 5.2 + t * 3.65))
+        cam.rotation_euler = (focus - cam.location).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = str(path)
+        bpy.ops.render.render(write_still=True)
+
+
+if __name__ == "__main__":
+    if "--crane" in sys.argv:
+        crane()
+    else:
+        plates()
