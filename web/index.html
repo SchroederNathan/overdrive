@@ -113,7 +113,7 @@
   }
   #links button:hover { color: var(--gold); }
   #help span { padding-right: .8em; margin-right: .8em; border-right: 1px solid #fff7; }
-  #keyboard { padding: 8px 12px; color: var(--ink); background: var(--gold); }
+  #keyboard, #retryLoad { padding: 8px 12px; color: var(--ink); background: var(--gold); }
   #status { padding: 10px; background: var(--ink); color: var(--paper); margin: 12px auto 0; max-width: 38em; }
   #preferences, #guide {
     position: absolute;
@@ -691,6 +691,7 @@
     </div>
     <button id="arenaHome" hidden>Leave practice</button>
     <p id="status" role="status" hidden></p>
+    <button id="retryLoad" hidden>Reload game</button>
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
   <section id="arenaChoice" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
@@ -827,6 +828,23 @@
     <button id="back" class="primary">Back</button>
   </section>
 </div>
+<script>
+// Keep a retry available even if the module graph itself can't load.
+{
+  const retry = document.querySelector('#retryLoad');
+  retry.onclick = event => { event.stopPropagation(); location.reload(); };
+  const slow = message => {
+    if (!document.querySelector('#play').disabled || !retry.hidden) return;
+    const notice = document.querySelector('#status');
+    notice.textContent = message;
+    notice.hidden = retry.hidden = false;
+  };
+  window.addEventListener('error', e => {
+    if (e.target?.type === 'module') slow('A game file failed to load. Check your connection and reload.');
+  }, true);
+  setTimeout(() => slow('Still loading game files and starting graphics. You can wait or reload.'), 10000);
+}
+</script>
 <script type="module">
 import { Party, arrival, lobbyView } from './web/party.mjs';
 import { open } from './host.mjs';
@@ -1010,18 +1028,27 @@ for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
 }
 
 function error(reason) {
-  clearTouch();
-  $('#keyboard').hidden = true;
-  playing = requesting = false;
+  if (failed) return;
   failed = true;
   console.error(reason);
-  menu.hidden = false;
+  party.detach();
+  playing = requesting = false;
+  clearTouch();
+  if (routeGuide.open) routeGuide.close();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  game?.close().catch(() => {});
+  standby.hidden = results.hidden = choice.hidden = lobby.hidden = true;
+  $('#preferences').hidden = $('#guide').hidden = $('#links').hidden = true;
+  $('#duo').hidden = $('#arena').hidden = $('#arenaHome').hidden = true;
+  $('#keyboard').hidden = $('#retryLoad').hidden = true;
+  menu.hidden = $('#start').hidden = $('#masthead').hidden = false;
   label('Reload');
   play.disabled = false;
   notice.hidden = false;
   notice.textContent = navigator.gpu
-    ? 'The game could not start. Reload this page or try another browser with hardware acceleration.'
+    ? 'The game stopped drawing. Reload to try again with hardware acceleration enabled.'
     : 'OVERSLOP needs WebGPU. Open this link in a current browser with hardware acceleration enabled.';
+  play.focus({preventScroll:true});
 }
 
 const prefKey = 'overslop.preferences';
@@ -1145,7 +1172,7 @@ const lobby = $('#lobby'), standby = $('#standby'), ready = $('#ready');
 const ticketKey = 'overslop.room.v2';
 let pendingInvite, fromLobby = false, gotTicket;
 try { gotTicket = window.sessionStorage?.getItem(ticketKey); } catch {}
-const arriving = arrival(location, window.history, gotTicket);
+let arriving;
 const choice = $('#arenaChoice'), results = $('#results');
 const routeGuide = $('#routeGuide'), lanes = ['glasshouse','bridge','market'];
 function highlightLane(lane) {
@@ -1421,6 +1448,10 @@ canvas.addEventListener('click', event => {
   if (keyboardOnly) event.stopImmediatePropagation();
 }, true);
 menu.addEventListener('click', event => {
+  if (failed) {
+    if (event.target.closest('#play')) location.reload();
+    return;
+  }
   if (!choice.hidden || !lobby.hidden || party.active || pendingInvite || event.target.closest('#duo, #lobby, #leave, #duoSettings, #arena, #arenaChoice, #arenaHome')) return;
   if (!event.target.closest('#guide, #help, #back, #settings, #preferences') && $('#guide').hidden && $('#preferences').hidden) begin(event);
 });
@@ -1483,10 +1514,12 @@ window.game = open(canvas, {
   window.addEventListener('resize', resize);
   coarse.addEventListener('change', resize);
   if (!failed) {
+    $('#retryLoad').hidden = notice.hidden = true;
     label('Play');
     play.disabled = $('#duo').disabled = $('#arena').disabled = false;
     const latest = graphics(config.resolution);
     if (latest.renderScale !== initial.renderScale || latest.maxPixelRatio !== initial.maxPixelRatio) resize();
+    arriving = arrival(location, window.history, gotTicket);
     if (arriving?.type === 'join') inviteScreen();
     else if (arriving?.type === 'resume') party.connect(arriving);
     else if (new URLSearchParams(location.search).has('arena')) modePicker(true);

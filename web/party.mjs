@@ -296,6 +296,13 @@ export class Party {
       if (generation === this.generation) this.dial({ type: 'resume', ticket: this.ticket });
     }, Math.min(3000, 300 * 2 ** (this.attempts - 1)));
   }
+  // A failed renderer can't drain another checkpoint. A reload of this
+  // tab can use its existing ticket while the seat is still reserved.
+  detach() {
+    this.generation++;
+    this.active = this.admitted = this.armed = this.live = this.away = false;
+    this.socket?.close();
+  }
   finish(reason) {
     this.hold();
     this.generation++;

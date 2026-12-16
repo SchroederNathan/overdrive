@@ -83,6 +83,20 @@ test('a dead connection freezes both clocks even without a socket close event', 
   assert.equal(party.state.status,'reconnecting');
 });
 
+test('an interrupted renderer retires the socket while reload can still reclaim the seat', () => {
+  const { party, history, sockets:[socket], timers } = rig();
+  const before = history.slice();
+  let closed = 0;
+  socket.close = () => { closed++; socket.onclose(); };
+  party.detach();
+  for (const timer of timers) timer();
+  socket.onmessage({data:'{"type":"ended","reason":"left"}'});
+  assert.equal(party.active, false);
+  assert.equal(closed, 1);
+  assert.deepEqual(history, before);
+  assert.equal(party.ticket, key);
+});
+
 test('waiting heartbeats keep the lobby, and stale checkpoints cannot unpause it', () => {
   const {party,sockets:[s],timers,history}=rig();
   party.ready();
