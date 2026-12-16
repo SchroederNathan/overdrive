@@ -18,16 +18,16 @@ use tokio::{
     time::{interval, Duration, Instant, MissedTickBehavior},
 };
 
-const TICK: Duration = Duration::from_nanos(1_000_000_000 / 60);
-const INVITE: Duration = Duration::from_secs(300);
-const GRACE: Duration = Duration::from_secs(45);
+pub(crate) const TICK: Duration = Duration::from_nanos(1_000_000_000 / 60);
+pub(crate) const INVITE: Duration = Duration::from_secs(300);
+pub(crate) const GRACE: Duration = Duration::from_secs(45);
 const PAUSED: Duration = Duration::from_secs(180);
-const INPUT_TIMEOUT: Duration = Duration::from_secs(3);
+pub(crate) const INPUT_TIMEOUT: Duration = Duration::from_secs(3);
 const SYNC_INTERVAL: Duration = Duration::from_millis(500);
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
-enum Control {
+pub(crate) enum Control {
     Ready,
     Pause,
     Leave,

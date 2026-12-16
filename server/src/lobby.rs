@@ -1,9 +1,10 @@
 //! Lookup happens only on admission. After that, each connection holds a
 //! bounded sender to its own room and the registry stays off the tick path.
-use crate::{room, Config};
+use crate::{arena, room, Config};
 use axum::extract::ws::Message;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use exact_game_net::MAX_PLAYERS;
+use game::crosswind::{Mode, MAX};
 use serde::Deserialize;
 use std::{
     collections::HashMap,
@@ -22,6 +23,8 @@ use tokio::{
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
 pub(crate) enum Hello {
     Create,
+    Teams,
+    Free,
     Join { invite: String },
     Resume { ticket: String },
 }
@@ -53,8 +56,8 @@ pub(crate) struct Hub {
 pub(crate) struct Lease {
     hub: Arc<Hub>,
     _permit: OwnedSemaphorePermit,
-    invites: [String; MAX_PLAYERS - 1],
-    pub tickets: [String; MAX_PLAYERS],
+    invites: Vec<String>,
+    pub tickets: Vec<String>,
 }
 
 impl Lease {
@@ -97,7 +100,7 @@ impl Hub {
         Arc::new(Self {
             origin: config.origin,
             slots: Arc::new(Semaphore::new(config.rooms)),
-            connections: Arc::new(Semaphore::new((MAX_PLAYERS + 1) * config.rooms + 32)),
+            connections: Arc::new(Semaphore::new((MAX + 1) * config.rooms + 32)),
             directory: Mutex::new(HashMap::new()),
             attempts: Mutex::new(HashMap::new()),
             sequence: AtomicU64::new(1),
@@ -136,16 +139,17 @@ impl Hub {
             .ok_or("unavailable")
     }
 
-    fn create(self: &Arc<Self>) -> Result<(Sender, Entry), &'static str> {
+    fn create(self: &Arc<Self>, mode: Option<Mode>) -> Result<(Sender, Entry), &'static str> {
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| "busy")?;
         let (tx, rx) = mpsc::channel(128);
         let mut seed = [0; 8];
         getrandom::fill(&mut seed).map_err(|_| "busy")?;
+        let capacity = if mode.is_some() { MAX } else { MAX_PLAYERS };
         let lease = Lease {
             hub: self.clone(),
             _permit: permit,
-            invites: [token()?, token()?, token()?],
-            tickets: [token()?, token()?, token()?, token()?],
+            invites: (1..capacity).map(|_| token()).collect::<Result<_, _>>()?,
+            tickets: (0..capacity).map(|_| token()).collect::<Result<_, _>>()?,
         };
         {
             let mut index = self.directory.lock().unwrap();
@@ -154,7 +158,11 @@ impl Hub {
                 index.insert(key.clone(), (tx.clone(), Entry::Resume(i)));
             }
         }
-        tokio::spawn(room::run(rx, lease, seed));
+        if let Some(mode) = mode {
+            tokio::spawn(arena::run(rx, lease, mode));
+        } else {
+            tokio::spawn(room::run(rx, lease, seed));
+        }
         Ok((tx, Entry::Create))
     }
 
@@ -164,7 +172,9 @@ impl Hub {
         out: Reply,
     ) -> Result<(Sender, u64), &'static str> {
         let (tx, entry) = match hello {
-            Hello::Create => self.create()?,
+            Hello::Create => self.create(None)?,
+            Hello::Teams => self.create(Some(Mode::Teams))?,
+            Hello::Free => self.create(Some(Mode::Free))?,
             Hello::Join { invite } => self.lookup(&invite, true)?,
             Hello::Resume { ticket } => self.lookup(&ticket, false)?,
         };

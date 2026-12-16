@@ -341,3 +341,6 @@ async fn reconnecting_two_absent_friends_restores_their_original_seats_and_one_c
     assert_eq!(third[5], 2);
     assert_eq!(third[6..], resume[6..]);
 }
+
+#[path = "rooms/arena.rs"]
+mod arena;

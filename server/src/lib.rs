@@ -1,6 +1,7 @@
 //! The public listener serves one built game and accepts same-origin rooms.
 //! No client can choose a seat, seed, position, reward, clock or checkpoint.
 #![forbid(unsafe_code)]
+mod arena;
 mod lobby;
 mod room;
 
