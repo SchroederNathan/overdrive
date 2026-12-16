@@ -66,7 +66,7 @@ impl Camera {
         // speed so a forward run never turns into a backward camera step.
         let mut remaining = distance;
         for _ in 0..dt {
-            remaining -= (remaining * 0.18).min(0.04);
+            remaining -= (remaining * 0.25).min(0.04);
         }
         if remaining < 0.001 {
             return;
@@ -120,6 +120,27 @@ mod tests {
         for tick in 1..=10 {
             camera.apply(&mut state, tick, Some(1));
             assert_eq!(state.eye(), eye);
+        }
+    }
+
+    #[test]
+    fn a_small_correction_settles_before_the_end_of_a_short_walk() {
+        let mut camera = Camera::default();
+        let mut raw = above_basin();
+        camera.apply(&mut raw, 0, Some(1));
+        raw.time -= 3;
+        raw.body.y -= 0.16;
+        for tick in 1..=20 {
+            let mut shown = raw;
+            camera.apply(&mut shown, tick, Some(1));
+            if tick == 1 {
+                assert!(shown.body.y > raw.body.y + 0.1);
+            }
+            if tick == 20 {
+                assert_eq!(shown.eye(), raw.eye());
+            }
+            raw.body.y += 0.09;
+            raw.time += 1;
         }
     }
 
