@@ -52,6 +52,7 @@ pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Ite
         };
         h.centered(mid, cy + 71., 21., color, &format!("PLAYING AS {name}"));
     } else if !me.active() {
+        let tenths = me.respawn.div_ceil(6);
         h.tag(
             mid,
             cy - 46.,
@@ -63,7 +64,7 @@ pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Ite
             cy + 12.,
             29.,
             WHITE,
-            &format!("BACK IN {:.1}", me.respawn as f32 / 60.),
+            &format!("BACK IN {}.{}", tenths / 10, tenths % 10),
         );
     } else {
         let message =
@@ -97,7 +98,7 @@ pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Ite
                 }
                 let q = p.pawn.eye();
                 if let Some([x, y]) = project(s, aspect, [q.x, q.y, q.z + 0.52]) {
-                    let x = (x / scale).clamp(52., h.w - 52.);
+                    let x = crate::render::limit(x / scale, 52., h.w - 52.);
                     let y = names.place([x, y / scale - 28.], 91., [124., h.h - 169.]);
                     h.centered(x, y, 17., pigment(m.mode, j), game::NAMES[j]);
                     h.mark(x, y + 25., 10., INK, 2);
@@ -257,7 +258,7 @@ impl Hud<'_> {
             y + 6.,
             22.,
             if speed >= 16. { CYAN } else { WHITE },
-            &format!("{motion}   {:02.0} M/S", speed),
+            &format!("{motion}   {:02} M/S", (speed + 0.5) as u32),
         );
         self.meter(
             [x - 68., y + 38., 136., 6.],

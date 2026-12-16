@@ -90,7 +90,7 @@ impl Pawn {
             speed *= drag;
         }
         let gain = if self.grounded { 2.65 } else { 0.56 };
-        speed += direction * (cap - speed.dot(direction)).clamp(0., gain);
+        speed += direction * (cap - speed.dot(direction)).max(0.).min(gain);
         if self.dash == 0 && c.pressed("dodge") {
             speed = forward * speed.length().clamp(20., 27.);
             self.dash = 50;
