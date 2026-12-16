@@ -1,10 +1,11 @@
-//! The clock, score and player colours agree with the host and the lobby.
+//! The host owns scores and sides. The local player sees allies in cyan on either side.
 use super::*;
 use crate::{
     crosswind::{self as game, Match, Mode, COUNTDOWN, DRAW, LIMIT, SIDES},
     render::pigment,
     ArenaView,
 };
+use exact_game_core::math::Vec3;
 
 pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Item>) {
     let scale = (900. * aspect / 760.).min(1.);
@@ -30,7 +31,7 @@ pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Ite
     h.feed(m, i);
     if m.tick < COUNTDOWN {
         let t = COUNTDOWN - m.tick;
-        let color = pigment(m.mode, i);
+        let color = pigment(m, i, i);
         h.centered(mid, cy - 170., 45., WHITE, "CROSSWIND");
         h.tag(
             mid,
@@ -89,24 +90,36 @@ pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Ite
         if let Some((label, color)) = message {
             h.centered(mid, cy + 104., 20., color, label);
         }
-        if m.mode == Mode::Teams {
-            let mut names = buddy::Labels::default();
-            names.avoid([mid, cy]);
-            for (j, p) in m.roster().iter().enumerate() {
-                if j == i || m.opponent(i, j) || !m.present(j) || !p.active() {
-                    continue;
-                }
-                let q = p.pawn.eye();
-                if let Some([x, y]) = project(s, aspect, [q.x, q.y, q.z + 0.52]) {
-                    let x = crate::render::limit(x / scale, 52., h.w - 52.);
-                    let y = names.place([x, y / scale - 28.], 91., [124., h.h - 169.]);
-                    h.centered(x, y, 17., pigment(m.mode, j), game::NAMES[j]);
-                    h.mark(x, y + 25., 10., INK, 2);
-                    h.mark(x, y + 25., 7., pigment(m.mode, j), 2);
-                }
+        h.player_pins(s, aspect, m, i);
+    }
+}
+
+// A marker needs sight of the rival, even when the space above them is clear.
+// Nearby couriers can hide a head too, including teammates in the same lane.
+fn visible_head(m: &Match, viewer: usize, slot: usize) -> bool {
+    let eye = m.players[viewer].pawn.eye();
+    let head = m.players[slot].pawn.eye();
+    let ray = head - eye;
+    if !game::map::clear(eye, head) {
+        return false;
+    }
+    let distance = ray.length_squared();
+    for (k, p) in m.roster().iter().enumerate() {
+        if k == viewer || k == slot || !m.present(k) || !p.active() {
+            continue;
+        }
+        let top = p.pawn.eye();
+        let t = (top - eye).dot(ray);
+        if t > 0. && t < distance {
+            let point = eye + ray * (t / distance);
+            let z = crate::render::limit(point.z, p.pawn.pos.z + 0.3, top.z);
+            let center = Vec3::new(top.x, top.y, z);
+            if (point - center).length_squared() < 0.27 * 0.27 {
+                return false;
             }
         }
     }
+    true
 }
 
 fn clock(m: &Match) -> String {
@@ -120,6 +133,47 @@ fn clock(m: &Match) -> String {
 }
 
 impl Hud<'_> {
+    fn player_pins(&mut self, s: &State, aspect: f32, m: &Match, i: usize) {
+        let mut names = buddy::Labels::default();
+        names.avoid([self.w * 0.5, self.h * 0.5]);
+        // Reserve the small rival pins first. Only ally names can move.
+        for rival in [true, false] {
+            for (j, p) in m.roster().iter().enumerate() {
+                if j == i || m.opponent(i, j) != rival || !m.present(j) || !p.active() {
+                    continue;
+                }
+                let q = p.pawn.eye();
+                let Some([x, y]) = project(s, aspect, [q.x, q.y, q.z + 0.34]) else {
+                    continue;
+                };
+                let (x, y) = (x / self.scale, y / self.scale - 8.);
+                let tint = pigment(m, i, j);
+                if rival {
+                    if y > 20. && visible_head(m, i, j) {
+                        let y = if (x - self.w * 0.5).abs() < 30.
+                            && (y - 10. - self.h * 0.5).abs() < 24.
+                        {
+                            self.h * 0.5 - 15.
+                        } else {
+                            y
+                        };
+                        names.avoid([x, y - 10.]);
+                        self.shape([x - 14., y - 20., 28., 20.], tint, 1., 131, 0.);
+                    }
+                } else {
+                    let x = crate::render::limit(x, 48., self.w - 48.);
+                    let bottom = crate::render::limit(y - 19., 134., self.h - 148.);
+                    let y = names.place([x, bottom], 93., [134., bottom]);
+                    let name = game::NAMES[j];
+                    let w = width(18., name) + 40.;
+                    self.paint(Slab::within([x - w * 0.5, y - 14., w, 28.]), INK, 0.9);
+                    self.mark(x - w * 0.5 + 16., y, 14., tint, 2);
+                    self.centered(x + 9., y - 9., 18., tint, name);
+                }
+            }
+        }
+    }
+
     fn scores(&mut self, m: &Match, i: usize) {
         let x = self.w / 2.;
         let teams = m.mode == Mode::Teams;
@@ -135,7 +189,7 @@ impl Hud<'_> {
         self.panel([x - 222., 23., 444., 55.], None);
         for (k, (j, label)) in sides.into_iter().enumerate() {
             let d = if k == 0 { -1. } else { 1. };
-            let tint = pigment(m.mode, j);
+            let tint = pigment(m, i, j);
             let local = m.mode.side(i) == m.mode.side(j);
             self.centered(x + d * 159., 40., 21., tint, label);
             self.centered(x + d * 92., 32., 34., WHITE, &m.score(j).to_string());
@@ -183,7 +237,7 @@ impl Hud<'_> {
         } else {
             "PROMENADE"
         };
-        let tint = pigment(m.mode, i);
+        let tint = pigment(m, i, i);
         let y = self.h - 102.;
         if self.w > 1060. {
             self.label(35., 32., 21., WHITE, location);
@@ -291,7 +345,7 @@ impl Hud<'_> {
                     right + dx,
                     y + 7.,
                     17.,
-                    pigment(m.mode, j),
+                    pigment(m, i, j),
                     if j == i { "YOU" } else { game::NAMES[j] },
                 );
             }
@@ -305,7 +359,7 @@ impl Hud<'_> {
         let x = self.w / 2.;
         let h = 306. + 52. * f32::from(m.count);
         let y = (self.h - h) / 2.;
-        let tint = pigment(m.mode, v.slot);
+        let tint = pigment(m, v.slot, v.slot);
         self.shape([0., 0., self.w, self.h], INK, 0.53, 0, 0.);
         self.shape([x - 330., y, 660., h], NAVY, 0.97, 0, 0.);
         self.shape([x - 330., y, 660., 5.], tint, 1., 0, 0.);
@@ -335,7 +389,7 @@ impl Hud<'_> {
                     u,
                     y + 122.,
                     27.,
-                    pigment(m.mode, k),
+                    pigment(m, v.slot, k),
                     &format!("{}   {}", label, m.score(k)),
                 );
             }
@@ -347,7 +401,7 @@ impl Hud<'_> {
                 x,
                 y + 122.,
                 27.,
-                pigment(m.mode, j),
+                pigment(m, v.slot, j),
                 &format!("{}   /   {} TAGS", game::NAMES[j], m.score(j)),
             );
         }
@@ -369,7 +423,7 @@ impl Hud<'_> {
         for (row, &j) in order.iter().enumerate() {
             let p = m.players[j];
             let y = top + 33. + row as f32 * 52.;
-            let color = pigment(m.mode, j);
+            let color = pigment(m, v.slot, j);
             self.shape(
                 [x - 293., y, 586., 47.],
                 if j == v.slot { STEEL } else { INK },

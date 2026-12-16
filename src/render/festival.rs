@@ -1,7 +1,7 @@
 //! Crosswind uses a separate world draw. It shares the camera, pose buffer,
 //! first-person rig, font, post pass and MSAA setup with the basin.
 use super::*;
-use crate::crosswind::{self as game, map, Mode};
+use crate::crosswind::{self as game, map};
 use exact_game_core::math::Vec3;
 const MESH: &[u8] = include_bytes!("../../assets/crosswind.bin");
 const LIGHT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/crosswind-shade"));
@@ -78,13 +78,12 @@ pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
     parts
 }
 
-pub(crate) fn pigment(mode: Mode, i: usize) -> u32 {
-    if mode == Mode::Teams {
-        [0xffb224, 0x24dfff][i % 2]
+// Colours follow the local side, even when the room assigns the Surf seats.
+pub(crate) fn pigment(m: &game::Match, viewer: usize, slot: usize) -> u32 {
+    if m.opponent(viewer, slot) {
+        0xff4056
     } else {
-        [
-            0xffb224, 0x29d9ed, 0xb083ff, 0xff5642, 0x62ee86, 0xff8c40, 0xff62cb, 0x609dff,
-        ][i]
+        0x43f4ef
     }
 }
 
@@ -158,7 +157,9 @@ impl Ink {
                 let end = sorted[landscape::COURIER + i].len();
                 courier::gather_on(&s, &buddy, &mut self.cast, sorted, &visible, surface);
                 if let Some(item) = sorted[landscape::COURIER + i].get_mut(end) {
-                    item.0[10] = pigment(m.mode, i) as f32;
+                    if p.active() {
+                        item.0[10] = pigment(m, view.slot, i) as f32;
+                    }
                     if p.shield > 0 {
                         item.0[9] = 2.;
                     }
@@ -173,7 +174,7 @@ impl Ink {
                     v(start),
                     v(p.target),
                     if p.alt { 0.068 } else { 0.032 } * fade,
-                    pigment(m.mode, i),
+                    pigment(m, view.slot, i),
                 ));
             }
         }
@@ -221,7 +222,7 @@ fn surface(x: f32, y: f32, z: f32, _: f32) -> (f32, [f32; 2]) {
 
 #[test]
 fn seven_remote_rigs_and_their_tethers_fit_in_one_palette() {
-    let m = game::Match::new(Mode::Teams, game::MAX).unwrap();
+    let m = game::Match::new(game::Mode::Teams, game::MAX).unwrap();
     let s = State {
         runner: m.players[0].runner(),
         ..State::default()

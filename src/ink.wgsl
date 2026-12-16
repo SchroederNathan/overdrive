@@ -149,7 +149,11 @@ fn transform(v:Vertex,line:bool)->Painted{
             if line{
                 // Keep silhouettes legible at gameplay distance without filling
                 // the gaps in small, distant fittings and cables.
-                let stroke=select(.0029,.0021,model>=14.);
+                var stroke=select(.0029,.0021,model>=14.);
+                if model>=200. && model<208. && t.params.z>0. {
+                    let tint=unpack(t.params.z);
+                    stroke=select(.0026,.0036,tint.r>tint.b);
+                }
                 let thickness=clamp(length(t.at.xyz-eye())*stroke,.006,.115);
                 let fullInk=creature || (model>=61. && model<=65.) || model==128. || model==129.;
                 let weight=select(1.-smoothstep(84.,112.,length(t.at.xy-game.eye.xy)),1.,fullInk);
@@ -564,6 +568,9 @@ fn faded(o:Painted)->bool {
 @fragment fn outline(o:Painted)->@location(0) vec4f{
     if o.info.z<=0.||faded(o) {discard;}
     if game.action.z<24. && o.info.y>=0. && o.info.y<14. && arrival(o)<.045 {discard;}
+    if o.info.y>=200. && o.info.y<208. && o.params.z>0. {
+        return vec4f(unpack(o.params.z),1.);
+    }
     let tone=vec3f(.049,.058,.092);
     if o.info.x>0. {return vec4f(tone,1.);}
     return vec4f(scatter(tone,o.world,length(o.world-eye()),o.clip.xy),1.);
@@ -918,8 +925,10 @@ fn pigment(o:Painted,b:Brush)->vec4f{
         if model==203. { accent=vec3f(.99,.31,.23); }
         if o.params.z>0. {
             accent=unpack(o.params.z);
-            let cover=smoothstep(.13,.26,max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)));
-            rgb=mix(rgb,accent*(.59+max(0.,l)*.41),.85*cover);
+            let peak=max(c.r,max(c.g,c.b));
+            let cover=smoothstep(.115,.23,peak-min(c.r,min(c.g,c.b)));
+            let enamelValue=(.33+.58*smoothstep(.16,.82,peak))*(.74+.26*band);
+            rgb=mix(rgb,accent*enamelValue,.94*cover);
         }
         // Enamel catches the sun while the suit stays matte and dark.
         let lacquer=plate(max(c.g,c.r),.47,.06);
@@ -932,9 +941,16 @@ fn pigment(o:Painted,b:Brush)->vec4f{
         if (id== -3. || id== -20.) && lens {
             rgb=c*1.25+vec3f(.117,.094,.083)*sin(tm*4.);
         }
-        rgb=mix(rgb,vec3f(1.,.269,.151),.41*o.params.x);
-        if o.params.y>1.5 {rgb+=rim*vec3f(.64,.93,1.)+.18;}
-        else {rgb+=o.params.y*rim*vec3f(.46,.135,.036)*(.6+.4*cos(6.3*tm));}
+        if o.params.z>0. {
+            // Retain the side colour through hits, shade and spawn protection.
+            rgb=mix(rgb,accent,.035+.22*rim+.12*smoothstep(10.,30.,dist));
+            rgb=mix(rgb,vec3f(1.),.32*o.params.x);
+            if o.params.y>1.5 {rgb+=rim*.59+.19;}
+        }else{
+            rgb=mix(rgb,vec3f(1.,.269,.151),.41*o.params.x);
+            if o.params.y>1.5 {rgb+=rim*vec3f(.64,.93,1.)+.18;}
+            else {rgb+=o.params.y*rim*vec3f(.46,.135,.036)*(.6+.4*cos(6.3*tm));}
+        }
     }else if model<14. || model==60. {
         let charging=o.params.y>0.;
         let view=normalize(eye()-pos);

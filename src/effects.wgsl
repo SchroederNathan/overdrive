@@ -477,6 +477,12 @@ fn printLabel(o:Overlay)->vec4f{
     let radiusEdge=1.32*max(min(pixel.x,pixel.y),length(pixel*p)/max(.001,dist));
     let diamondEdge=1.32*length(pixel);
     if k==128u {return vec4f(chartTerrain(o.uv,pixel),1.);}
+    if k==131u {
+        // Downward rival pin with a dark keyline on bright walls and sky.
+        let side=max(-p.y-.78,.76*(p.y-.86)+1.43*abs(p.x));
+        let edge=1.4*length(pixel);
+        return vec4f(mix(inkColor.rgb,c,inkCoverage(side+.32,edge)),a*inkCoverage(side,edge));
+    }
     if k==130u {
         // Open centre keeps the exact grapple contact visible.
         let band=abs(taxi-.63);

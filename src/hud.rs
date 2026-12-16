@@ -1317,6 +1317,94 @@ mod arena_tests {
         crosswind::{Match, Mode, Tag, COUNTDOWN},
         ArenaView,
     };
+    use exact_game_core::math::Vec3;
+
+    fn arena_items(game: Match, slot: usize) -> Vec<Item> {
+        let mut s = State::default();
+        s.body = game.players[slot].runner().body;
+        s.yaw = 0.;
+        s.pitch = 0.;
+        let mut items = Vec::new();
+        arena(
+            &s,
+            16. / 9.,
+            ArenaView {
+                game,
+                slot,
+                board: false,
+                practice: false,
+            },
+            &mut items,
+        );
+        items
+    }
+
+    fn pins(game: Match, slot: usize) -> (usize, usize) {
+        let items = arena_items(game, slot);
+        let count = |tint: u32, kind: u32| {
+            items
+                .iter()
+                .filter(|item| {
+                    let (_, [_, y, _], [color, _, shape], _) = item.placement();
+                    y > 120. && color == tint as f32 && shape == kind as f32
+                })
+                .count()
+        };
+        (count(0xff4056, 131), count(0x43f4ef, 2))
+    }
+
+    #[test]
+    fn arena_pins_follow_the_viewer_on_both_sides_and_in_free_for_all() {
+        for i in [0, 1] {
+            let mut m = Match::new(Mode::Teams, 4).unwrap();
+            m.tick = COUNTDOWN + 10;
+            m.away = 1 << (i ^ 3);
+            m.players[i].pawn.pos = Vec3::new(0., -12., 0.);
+            m.players[i ^ 1].pawn.pos = Vec3::new(-1., -5., 0.);
+            m.players[i ^ 2].pawn.pos = Vec3::new(1., -5., 0.);
+            assert_eq!(pins(m, i), (1, 1));
+            m.mode = Mode::FreeForAll;
+            assert_eq!(pins(m, i), (2, 0));
+            m.players[i ^ 1].hp = 0;
+            m.away |= 1 << (i ^ 2);
+            assert_eq!(pins(m, i), (0, 0));
+        }
+    }
+
+    #[test]
+    fn rival_pins_respect_cover_other_players_and_the_two_bridge_levels() {
+        let mut m = Match::new(Mode::Teams, 4).unwrap();
+        m.tick = COUNTDOWN + 10;
+        m.away = 0b1100;
+        for (x, z, expected) in [(8., 0., 0), (0., 4.7, 0), (0., 0., 1)] {
+            m.players[0].pawn.pos = Vec3::new(x, -5., 0.);
+            m.players[1].pawn.pos = Vec3::new(x, 2., z);
+            assert_eq!(pins(m, 0).0, expected);
+        }
+        m.away = 0b1000;
+        m.players[2].pawn.pos = Vec3::new(0., -2., 0.);
+        assert_eq!(pins(m, 0), (0, 1));
+    }
+
+    #[test]
+    fn clustered_ally_labels_stay_above_the_crowd() {
+        let mut m = Match::new(Mode::Teams, 8).unwrap();
+        m.tick = COUNTDOWN + 10;
+        m.players[0].pawn.pos = Vec3::new(0., -13., 0.);
+        for (j, p) in m.players[1..].iter_mut().enumerate() {
+            p.pawn.pos = Vec3::new(0.08 * j as f32, -7. + j as f32, 0.);
+        }
+        let mut badges = 0;
+        for item in arena_items(m, 0) {
+            let (_, [_, y, _], [color, _, shape], _) = item.placement();
+            if shape == 2. && color == 0x43f4ef as f32 && y > 120. {
+                assert!(y + 20. < 450., "badge covers a player at {y}");
+                badges += 1;
+            }
+        }
+        assert_eq!(badges, 3);
+    }
+
     #[test]
     fn arena_labels_fit_the_full_roster_in_play_and_at_the_buzzer() {
         let s = State::default();
