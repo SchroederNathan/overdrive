@@ -242,7 +242,7 @@ function arenaRig(mode='teams',slot=7) {
   const events=[], sent=[];
   const socket={readyState:1,bufferedAmount:0,send:m=>sent.push(m),close:()=>{}};
   const party=new Party({
-    open:()=>socket,timeout:()=>{},later:()=>{},save:()=>{},update:()=>{},
+    open:()=>socket,timeout:()=>{},later:fn=>events.push(['retry',fn]),save:()=>{},update:()=>{},
     deliver:(bytes,topic)=>events.push([topic,bytes[0]]),clock:value=>events.push(['clock',value]),
   });
   party.connect({type:'join',mode,invite:key});
@@ -336,4 +336,60 @@ test('only arena inputs carry a host snapshot receipt',()=>{
   }
   assert.equal(sent.length,n+1);
   assert.equal(sent.at(-1).length,31);
+});
+
+test('reconnecting across the finish never turns readiness into a rematch vote',()=>{
+  const {party,room,post,sent}=arenaRig();
+  party.ready();room();post(binary([5,1,0,0,0,7],690));
+  party.visibility(true);
+  party.visibility(false);
+  party.socket.onopen();
+  const resumed=sent.length;
+  post({type:'seat',slot:7,ticket:key,mode:'teams'});
+  room({playing:false,complete:true,ready:Array(8).fill(false)});
+  assert.equal(sent.length,resumed);
+  assert.equal(party.armed,false);
+  party.ready();
+  assert.deepEqual(JSON.parse(sent.at(-1)),{type:'ready'});
+});
+
+test('guests may move down only at arena lock, including across a lobby reconnect',()=>{
+  for(const retry of [false,true]){
+    const {party,events,room,post,sent}=arenaRig('teams',3);
+    room({locked:false,playing:false,connected:[true,false,false,true],ready:[false,false,false,false]});
+    party.ready();
+    if(retry){
+      party.socket.onclose();
+      events.at(-1)[1]();
+      party.socket.onopen();
+      post({type:'seat',slot:1,ticket:key,mode:'teams'});
+    }
+    const previous=sent.length;
+    room({slot:1,connected:[true,true],ready:[true,true]});
+    post(binary([5,1,0,0,0,1],690));
+    assert.equal(party.live,true);
+    assert.equal(party.state.slot,1);
+    assert.equal(sent.length,previous);
+  }
+  for(const [slot,next] of [[1,0],[0,1],[1,2]]){
+    const {party,room}=arenaRig('teams',slot);
+    room({slot:next});
+    assert.equal(party.admitted,false);
+  }
+});
+
+test('a recovered guest resends readiness only after confirming an open lobby',()=>{
+  const {party,events,room,post,sent}=arenaRig();
+  const lobby={locked:false,playing:false,ready:Array(8).fill(false)};
+  room(lobby);
+  party.ready();
+  party.socket.onclose();
+  events.at(-1)[1]();
+  party.socket.onopen();
+  const before=sent.length;
+  post({type:'seat',slot:7,ticket:key,mode:'teams'});
+  assert.equal(sent.length,before);
+  room(lobby);
+  assert.equal(sent.length,before+1);
+  assert.deepEqual(JSON.parse(sent.at(-1)),{type:'ready'});
 });

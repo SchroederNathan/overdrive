@@ -4,6 +4,7 @@ const valid = value => typeof value === 'string' && /^[\w-]{32}$/.test(value);
 const competitive = mode => mode === 'teams' || mode === 'free';
 const flags = (xs, limit) => Array.isArray(xs) && xs.length >= 1 && xs.length <= limit && xs.every(x => typeof x === 'boolean');
 const seat = (value, mode) => Number.isInteger(value) && value >= 0 && value < (mode ? 8 : 4);
+const compacted = (state, slot) => state.mode && !state.locked && slot > 0 && slot < state.slot;
 
 function room(message, state) {
   const { connected, ready, playing, locked, invite, mode, complete } = message;
@@ -14,7 +15,8 @@ function room(message, state) {
       !flags(connected, cap) || !flags(ready, cap) || connected.length !== ready.length ||
       !connected[slot] || typeof playing !== 'boolean' || typeof locked !== 'boolean') return false;
   // The host can omit disconnected seats when locking an arena roster.
-  if ((!locking && (slot !== state.slot || connected.length < state.connected.length)) ||
+  if ((slot !== state.slot && !(locking && compacted(state, slot))) ||
+      (!locking && connected.length < state.connected.length) ||
       (state.locked && (!locked || connected.length !== state.connected.length))) return false;
   if (locked && connected.length < 2 || ready.some((r,i) => r && !connected[i])) return false;
   if (mode) {
@@ -144,7 +146,7 @@ export class Party {
     s.binaryType = 'arraybuffer';
     // A phone can lose its route without a WebSocket close. Keep just one
     // timer per socket. During a pause the host sends a heartbeat every 5 s.
-    let received = false;
+    let received = false, movedTo;
     const check = () => {
       if (!current()) return;
       if (!this.admitted || !received) return this.lost();
@@ -169,25 +171,31 @@ export class Party {
         if (this.admitted || !valid(message.ticket) || !seat(message.slot, mode) ||
             (mode !== undefined && !competitive(mode)) ||
             (mode !== this.state.mode && !(hello.type === 'resume' && this.state.slot === undefined)) ||
-            (this.state.slot !== undefined && this.state.slot !== message.slot) ||
+            (this.state.slot !== undefined && this.state.slot !== message.slot && !compacted(this.state,message.slot)) ||
             (message.invite !== undefined && (message.slot !== 0 || this.state.locked || !valid(message.invite)))) return this.finish('offline');
         this.ticket = message.ticket;
         this.admitted = true;
         this.io.save(this.ticket);
         this.attempts = 0;
         this.state.mode = mode;
-        this.state.slot = message.slot;
+        if (compacted(this.state,message.slot)) movedTo = message.slot;
+        else this.state.slot = message.slot;
         this.state.invite = message.invite;
-        if (this.armed) this.signal('ready');
+        if (this.armed && !mode) this.signal('ready');
         return;
       }
       if (!this.admitted) return this.finish('offline');
       if (message.type === 'heartbeat') return;
-      if (!room(message, this.state)) return this.finish('offline');
+      if (!room(message, this.state) || (movedTo !== undefined && movedTo !== message.slot)) return this.finish('offline');
       const { connected, ready, playing, locked, invite, complete } = message;
       const slot = message.mode ? message.slot : this.state.slot;
       if (!playing && !complete) this.hold();
-      if (message.mode && !playing && !ready[slot]) this.armed = false;
+      if (message.mode && !playing && !ready[slot]) {
+        // A disconnect can span the finish. Never turn a lobby ready signal
+        // into a rematch vote, or start a different roster for the host.
+        if (!locked && slot > 0 && this.armed && this.state.status === 'reconnecting') this.signal('ready');
+        else this.armed = false;
+      }
       this.state = { ...this.state, slot, connected, ready, playing, locked, complete, invite, status: 'room' };
       this.io.update(this.state);
     };
