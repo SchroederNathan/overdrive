@@ -89,8 +89,14 @@ async fn a_waiting_browser_can_tell_a_quiet_lobby_from_a_dead_connection() {
 
 #[tokio::test(start_paused = true)]
 async fn an_unused_room_and_its_routes_expire_even_after_host_reconnect() {
+    for create in [Hello::Create, Hello::Teams, Hello::Free] {
+        check_lobby_expiry(create).await;
+    }
+}
+
+async fn check_lobby_expiry(create: Hello) {
     let hub = hub();
-    let a = Device::enter(&hub, Hello::Create, 100).await;
+    let a = Device::enter(&hub, create, 100).await;
     let ticket = a.seat["ticket"].as_str().unwrap().to_string();
     advance(Duration::from_secs(10)).await;
     a.room.send(Event::Gone { id: a.id }).await.unwrap();
@@ -106,13 +112,33 @@ async fn an_unused_room_and_its_routes_expire_even_after_host_reconnect() {
     tokio::task::yield_now().await;
     assert!(!again.messages.is_closed());
     advance(INVITE - GRACE - Duration::from_secs(11)).await;
-    assert_eq!(again.event("ended").await["reason"], "expired");
+    assert_eq!(
+        tokio::time::timeout(Duration::from_secs(1), again.event("ended"))
+            .await
+            .expect("reconnecting must not extend the original deadline")["reason"],
+        "expired"
+    );
     let (tx, _) = mpsc::channel(1);
     assert!(matches!(
         hub.enter(Hello::Resume { ticket }, tx),
         Err("unavailable")
     ));
     Device::enter(&hub, Hello::Create, 8).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_abandoned_arena_lobby_releases_its_slot_after_one_grace_period() {
+    let hub = hub();
+    let mut a = Device::enter(&hub, Hello::Teams, 32).await;
+    a.event("room").await;
+    a.room.send(Event::Gone { id: a.id }).await.unwrap();
+    tokio::task::yield_now().await;
+    advance(GRACE - Duration::from_secs(1)).await;
+    assert!(!a.room.is_closed());
+    tokio::time::timeout(Duration::from_secs(2), a.room.closed())
+        .await
+        .unwrap();
+    Device::enter(&hub, Hello::Free, 8).await;
 }
 
 #[tokio::test(start_paused = true)]

@@ -43,7 +43,8 @@ struct Contest {
     streams: [Commands; MAX],
     game: Option<Match>,
     history: History,
-    deadline: Option<Instant>,
+    expires: Option<Instant>,
+    empty_until: Option<Instant>,
     dirty: bool,
 }
 
@@ -59,12 +60,18 @@ impl Contest {
             streams: Default::default(),
             game: None,
             history: History::default(),
-            deadline: Some(Instant::now() + INVITE),
+            expires: Some(Instant::now() + INVITE),
+            empty_until: None,
             dirty: false,
         }
     }
     fn playing(&self) -> bool {
         self.game.is_some_and(|m| m.winner.is_none())
+    }
+    fn deadline(&self) -> Option<Instant> {
+        // Returning cancels only the empty-room timer. The invitation and
+        // rematch have fixed deadlines across any number of reconnects.
+        self.expires.into_iter().chain(self.empty_until).min()
     }
     fn name(&self) -> &'static str {
         match self.mode {
@@ -85,8 +92,7 @@ impl Contest {
             m.away |= 1 << i;
         }
         if self.peers.iter().all(Option::is_none) {
-            let until = Instant::now() + GRACE;
-            self.deadline = Some(self.deadline.unwrap_or(until).min(until));
+            self.empty_until = Some(Instant::now() + GRACE);
         }
         self.dirty = true;
     }
@@ -158,9 +164,7 @@ impl Contest {
             last_input: Instant::now(),
             observer: Observer::new(self.game.as_ref().map_or(0, |m| m.tick)),
         });
-        if playing {
-            self.deadline = None;
-        }
+        self.empty_until = None;
         if let Some(m) = &mut self.game {
             m.away &= !(1 << i);
             self.epochs[i] += 1;
@@ -190,7 +194,7 @@ impl Contest {
             self.count = next;
         }
         self.game = Some(game);
-        self.deadline = None;
+        self.expires = None;
         self.streams = Default::default();
         self.history = History::default();
         let fresh = 1 + self.epochs.iter().max().unwrap();
@@ -289,7 +293,7 @@ impl Contest {
                 self.drop_peer(i);
             }
         }
-        if self.deadline.is_some() {
+        if self.deadline().is_some() {
             return;
         }
         let samples = self.streams.each_mut().map(Commands::step);
@@ -321,7 +325,7 @@ impl Contest {
             for p in self.peers.iter_mut().flatten() {
                 p.ready = false;
             }
-            self.deadline = Some(Instant::now() + RESULTS);
+            self.expires = Some(Instant::now() + RESULTS);
             self.status();
         }
     }
@@ -335,8 +339,8 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, mode: M
     ping.set_missed_tick_behavior(MissedTickBehavior::Skip);
     ping.reset();
     let reason = loop {
-        let live = room.deadline.is_none();
-        let deadline = room.deadline.unwrap_or_else(Instant::now);
+        let live = room.deadline().is_none();
+        let deadline = room.deadline().unwrap_or_else(Instant::now);
         tokio::select! {
             _=clock.tick(), if live=>room.step(),
             _=tokio::time::sleep_until(deadline), if !live=>break "expired",
@@ -357,7 +361,7 @@ pub(crate) async fn run(mut events: mpsc::Receiver<Event>, lease: Lease, mode: M
         while room.dirty {
             room.status();
         }
-        if !live && room.deadline.is_none() {
+        if !live && room.deadline().is_none() {
             clock.reset();
         }
     };
