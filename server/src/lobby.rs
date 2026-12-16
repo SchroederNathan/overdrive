@@ -3,7 +3,7 @@
 use crate::{arena, room, Config};
 use axum::extract::ws::Message;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use exact_game_net::MAX_PLAYERS;
+use exact_game_net::{MAX_PLAYERS, WINDOW};
 use game::crosswind::{Mode, MAX};
 use serde::Deserialize;
 use std::{
@@ -141,10 +141,13 @@ impl Hub {
 
     fn create(self: &Arc<Self>, mode: Option<Mode>) -> Result<(Sender, Entry), &'static str> {
         let permit = self.slots.clone().try_acquire_owned().map_err(|_| "busy")?;
-        let (tx, rx) = mpsc::channel(128);
+        let capacity = if mode.is_some() { MAX } else { MAX_PLAYERS };
+        // While the room is between polls, each player can submit a full
+        // window of controls and disconnect. Budget one event per command
+        // and one more per connection, even for an eight-player match.
+        let (tx, rx) = mpsc::channel(capacity * (WINDOW + 1));
         let mut seed = [0; 8];
         getrandom::fill(&mut seed).map_err(|_| "busy")?;
-        let capacity = if mode.is_some() { MAX } else { MAX_PLAYERS };
         let lease = Lease {
             hub: self.clone(),
             _permit: permit,
@@ -182,5 +185,40 @@ impl Hub {
         tx.try_send(Event::Attach { id, entry, out })
             .map_err(|_| "busy")?;
         Ok((tx, id))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn room_inbox_fits_all_players_before_the_next_poll() {
+        for (mode, seats) in [
+            (Some(Mode::Teams), MAX),
+            (Some(Mode::FreeForAll), MAX),
+            (None, MAX_PLAYERS),
+        ] {
+            let hub = Hub::new(Config::new("http://localhost:8787".into(), 1).unwrap());
+            let (room, _) = hub.create(mode).unwrap();
+            // A single-thread runtime cannot drain the actor until this test yields.
+            for id in 0..seats as u64 {
+                for _ in 0..WINDOW {
+                    assert!(
+                        room.try_send(Event::Packet {
+                            id,
+                            packet: Message::Binary(Default::default()),
+                        })
+                        .is_ok(),
+                        "seat {id} could not queue its window"
+                    );
+                }
+                assert!(room.try_send(Event::Gone { id }).is_ok());
+            }
+            assert!(matches!(
+                room.try_send(Event::Gone { id: 0 }),
+                Err(mpsc::error::TrySendError::Full(_))
+            ));
+        }
     }
 }
