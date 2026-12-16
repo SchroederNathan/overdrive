@@ -15,6 +15,8 @@ const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
 const html = read('dist/index.html');
 assert.equal(page.title, 'OVERSLOP — Endless Arena');
 assert.ok(html.includes(`<title>${page.title}</title>`));
+assert.match(html, /<section id="loading" aria-label="OVERSLOP">/);
+assert.match(html, /<div id="menu" hidden>/);
 assert.match(html, /<svg id="logo"[^>]+aria-label="OVERSLOP"/);
 assert.match(html, /<canvas[^>]+aria-label="OVERSLOP\./);
 assert.doesNotMatch(html, /open cache|near a cache|deploy field/i);
@@ -123,7 +125,7 @@ for (const [input, id] of html.matchAll(/<input id="([^"]+)" type="range"[^>]*>/
 for (const [, key] of html.matchAll(/\bdata-key="([^"]+)"/g)) create(key, key);
 for (const name of ['#play span', '#help span', '#stick i']) create(name);
 const $ = document.querySelector = name => elements.get(name);
-for (const id of ['#preferences', '#guide', '#touch', '#lobby', '#arenaChoice', '#results']) $(id).hidden = true;
+for (const id of ['#menu', '#preferences', '#guide', '#touch', '#lobby', '#arenaChoice', '#results']) $(id).hidden = true;
 const canvas = create('canvas');
 const coarse = Object.assign(new EventTarget(), { matches: false });
 canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: env.innerWidth, height: env.innerHeight });
@@ -166,6 +168,7 @@ env.open = async (...args) => {
   return host;
 };
 const { screenChanged, opening, showResults } = compile(script, env, '({ screenChanged, opening, showResults })');
+assert.equal($('#menu').hidden, true, 'keep the menu hidden while opening the renderer');
 await turns();
 const game = await window.game;
 const dispatch = (receiver, type, target, props) => {
@@ -204,6 +207,8 @@ for (const query of ['', '?entry=', '?entry=-1', '?entry=1.5', '?entry=0x10', '?
 }
 assert.equal(sent[0].facts.ratio, 2, 'use native 2560 × 1440 on a double-density 720p canvas');
 assert.equal(worker.submits(), 1, 'show the world before play');
+assert.equal($('#loading').hidden, true);
+assert.equal($('#menu').hidden, false);
 assert.equal(worker.frames.size, 0, 'wait for capture before advancing');
 screenChanged('panel', 0);
 assert.deepEqual(watches(), []);

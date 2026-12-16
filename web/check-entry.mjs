@@ -12,7 +12,7 @@ mkdirSync(dir, {recursive:true});
 const engine = process.argv[2] ?? 'chromium';
 const { origin, stop } = await local();
 const cases = process.argv.length > 3 ? process.argv.slice(3) :
-  ['desktop', 'denied', 'silent', 'audio', 'clock', 'stall', 'renderer', 'module'];
+  ['loading', 'desktop', 'denied', 'silent', 'audio', 'clock', 'stall', 'renderer', 'module', 'graphics'];
 let browser;
 try {
   browser = await launch(engine);
@@ -24,8 +24,50 @@ try {
     const capture = name => page.screenshot({path:resolve(dir,engine+'-'+test+'-'+name+'.png'),
       mask:[page.locator('#inviteLink:visible')], scale:'css'});
     try {
+      if (test === 'loading') {
+        // Hold the module graph, then the renderer. Neither wait should
+        // expose the menu or let a click start a run.
+        const {promise,resolve:release} = Promise.withResolvers();
+        await page.route('**/web/party.mjs', async route => { await promise; await route.continue(); });
+        await page.addInitScript(() => {
+          const post = Worker.prototype.postMessage;
+          Worker.prototype.postMessage = function(packet, ...args) {
+            if (packet.type === 'start') window.startRenderer = () => post.call(this,packet,...args);
+            else return post.call(this,packet,...args);
+          };
+        });
+        const loading = page.locator('#loading');
+        try {
+          await page.goto(origin, {waitUntil:'commit'});
+          await page.locator('#play').waitFor({state:'attached'});
+          assert.equal(await page.locator('#menu').isVisible(),false,'menu exposed before game files arrived');
+          assert(await loading.isVisible());
+          assert.equal(await page.locator('button:visible').count(),0);
+          await page.mouse.click(640,565);
+        } finally { release(); }
+        await page.waitForFunction(() => !!window.startRenderer);
+        assert(await loading.isVisible());
+        assert.equal(await page.locator('#menu').isVisible(),false);
+        await capture('first');
+        await page.locator('#retryLoad').waitFor({state:'visible'});
+        await capture('slow');
+        await page.evaluate(() => window.startRenderer());
+        await page.locator('#play:enabled').waitFor({state:'visible'});
+        assert.equal(await loading.isVisible(),false);
+        assert.equal(await page.locator('#retryLoad').isVisible(),false);
+        assert(await page.locator('#play:focus').count());
+        assert.deepEqual(errors,[]);
+        // WebKit's first snapshot can omit the composited GPU surface.
+        if (engine === 'webkit') await page.screenshot({scale:'css'});
+        await scene(page, await capture('ready'));
+        console.log(engine,test,'first paint, slow start and recovery passed');
+        continue;
+      }
       await page.addInitScript(test => {
         const element = HTMLCanvasElement.prototype;
+        if (test === 'graphics' && !sessionStorage.getItem('retry')) {
+          element.transferControlToOffscreen = () => { throw Error('test surface unavailable'); };
+        }
         if (test === 'denied') element.requestPointerLock = () => Promise.reject(Error('denied'));
         if (test === 'silent') element.requestPointerLock = () => {};
         if (test === 'stall') {
@@ -47,17 +89,34 @@ try {
         }
       }, test);
       if (test === 'module') await page.route('**/web/party.mjs', route => route.abort());
+      if (test === 'graphics') {
+        await page.emulateMedia({reducedMotion:'reduce'});
+        await page.setViewportSize({width:320,height:568});
+      }
       if (test === 'audio') await page.route('**/sound.mjs', async route => {
         await sleep(6500);
         await route.continue().catch(() => {});
       });
       await page.goto(origin+'/?arena', {waitUntil:'domcontentloaded'});
-      if (test === 'module') {
-        await page.locator('#retryLoad').waitFor({state:'visible'});
+      if (test === 'module' || test === 'graphics') {
+        await page.locator('#retryLoad').waitFor({state:'visible',timeout:5000});
+        assert(await page.locator('#loading').isVisible());
+        assert.equal(await page.locator('#menu').isVisible(),false);
+        assert.equal(await page.locator('#loadTrack').isVisible(),false);
+        assert.match(await page.locator('#loadMessage').innerText(), test === 'module' ? /file failed/ : /graphics|WebGPU/);
+        if (test === 'graphics') {
+          assert.equal(await page.locator('#airship').evaluate(el => getComputedStyle(el).animationName),'none');
+          const box = await page.locator('#retryLoad').boundingBox();
+          assert(box.x >= 0 && box.x + box.width <= 320 && box.y >= 0 && box.y + box.height <= 568);
+        }
+        await capture('retry');
+        if (test === 'graphics') await page.setViewportSize({width:1280,height:800});
         await page.unroute('**/web/party.mjs');
+        await page.evaluate(()=>sessionStorage.setItem('retry','1'));
         await page.locator('#retryLoad').click();
       }
       await page.locator('#practice').waitFor({state:'visible'});
+      assert.equal(await page.locator('#loading').isVisible(),false);
       if (test === 'renderer') {
         await page.locator('#createArena').click();
         await page.locator('#inviteLink').waitFor({state:'visible'});

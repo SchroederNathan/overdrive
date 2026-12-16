@@ -51,6 +51,71 @@
     touch-action: none;
   }
   button:focus-visible { outline: 3px solid #84f9ff; outline-offset: 4px; }
+  /* The worker owns the canvas from startup. Keep the first paint independent
+     of it, including the artwork and the slow-connection recovery control. */
+  #loading {
+    position: fixed; inset: 0; overflow: hidden; text-align: center;
+    background:
+      radial-gradient(circle at 50% 61%, #fffbe4 0, #ffeb96 18.9vh, transparent 19vh),
+      radial-gradient(ellipse at 50% 68%, #ffdf81 4%, transparent 62%),
+      linear-gradient(#221d57, #6e4c9a 24%, #f37678 46%, #ffb855 59%, #ffe386 69%, #252248 70%);
+  }
+  #basin, #loadingTitle, #loadInfo { position:absolute; left:50%; transform:translateX(-50%); }
+  #basin { top:0; width:max(100%, 128vh); height:100%; }
+  #airship {
+    position:absolute; right:10%; top:7%; width:min(18vw, 29vh); overflow:visible;
+    animation: drift 6s ease-in-out infinite alternate;
+  }
+  #loadingTitle {
+    width:min(64vw, 95vh, 920px); overflow:visible;
+    top:39%; transform:translate(-50%,-50%) rotate(-4deg);
+  }
+  #loadInfo {
+    bottom:max(10%, env(safe-area-inset-bottom)); width:min(88%, 490px);
+    font-size:clamp(14px, 1.9vh, 19px); color:var(--paper);
+  }
+  #loadMessage { margin:0; line-height:1.45; text-wrap:balance; }
+  #loadMessage strong {
+    text-transform:uppercase; letter-spacing:.23em; padding-left:.23em; font-weight:900; font-style:italic;
+  }
+  #loadTrack {
+    margin:0 auto 16px; width:min(72%, 38vh); height:clamp(6px, 1.1vh, 12px);
+    transform:skew(-24deg); overflow:hidden; background:#464365;
+  }
+  #loadTrack::before {
+    content:''; display:block; height:100%; width:100%;
+    background:linear-gradient(90deg, transparent, #ff7840 37%, var(--gold) 63% 86%, #fff7bd 86%);
+    animation:dash 1.45s -.55s linear infinite;
+  }
+  #loadTrack::after {
+    content:''; position:absolute; inset:0;
+    background:repeating-linear-gradient(90deg,#120f28 0 3px,transparent 3px 5%);
+  }
+  #retryLoad { margin-top:12px; font-weight:850; transform:skew(-8deg); }
+  #loadInfo:has(#retryLoad:not([hidden])) { bottom:max(6%,env(safe-area-inset-bottom)); }
+  #loadInfo:has(#retryLoad:not([hidden]))::before {
+    content:''; position:absolute; z-index:-1;
+    inset:-40px calc(50% - 50vw) calc(-6vh - env(safe-area-inset-bottom));
+    background:linear-gradient(transparent, #101127 40px);
+  }
+  @media (scripting:none) {
+    #loadTrack, #loadMessage { display:none; }
+  }
+  @keyframes drift { from {transform:translate(4%,6%)} to {transform:translate(-6%,-3%)} }
+  @keyframes dash { from { transform:translateX(-100%) } to { transform:translateX(100%) } }
+  @media (orientation:portrait) {
+    #loadingTitle { width:90vw; top:42%; }
+    #airship { width:min(42vw,24vh); right:8%; top:14%; }
+    #loadInfo { bottom:max(12%,env(safe-area-inset-bottom)); }
+  }
+  @media (max-height:480px) {
+    #loadInfo { bottom:max(5%,env(safe-area-inset-bottom)); font-size:13px; }
+    #loadTrack { margin-bottom:8px; }
+    #retryLoad { margin-top:6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #airship, #loadTrack::before { animation:none; }
+  }
   #menu {
     background: linear-gradient(#06102047, transparent 38% 55%, #060d19aa);
     text-align: center;
@@ -757,29 +822,27 @@
     <span><b>»</b> Speed strip</span><span><b class="heal">✚</b> 35 HP every 10s</span>
   </div>
 </dialog>
-<div id="menu">
-  <header id="masthead">
-    <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP" fill-rule="evenodd">
-      <defs>
-        <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
-          <stop stop-color="#fff596"/><stop offset=".39" stop-color="#ffda34"/>
-          <stop offset=".4" stop-color="#ffbf1b"/><stop offset="1" stop-color="#ff7d19"/>
-        </linearGradient>
-        <pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
-          <circle cx="1.5" cy="1.5" r=".65" fill="#792615"/>
-        </pattern>
-        <path id="o" d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
-        <path id="v" d="M0 0H15L21 39 27 0H42L30 60H12Z"/>
-        <path id="e" d="M0 0H36V13H15V24H32V35H15V47H37L34 60H0Z"/>
-        <path id="r" d="M0 0H31L40 9V29L32 36 42 60H26L18 39H15V60H0ZM15 12V27H23L26 24V15L23 12Z"/>
-        <g id="word" transform="translate(48 9) skewX(-13)">
-          <use href="#o"/><use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
-          <path d="M179 10L189 0H211L220 9V18H205V15L203 13H196L194 15V21L212 27 220 34V50L210 60H188L179 51V41H194V45L196 47H203L205 45V39L187 33 179 26Z"/>
-          <path d="M225 0H240V47H261L258 60H225Z"/>
-          <use href="#o" x="265"/>
-          <path d="M313 0H344L354 10V31L344 41H328V60H313ZM328 13V28H336L339 25V16L336 13Z"/>
-        </g>
-      </defs>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="paint" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff596"/><stop offset=".39" stop-color="#ffda34"/>
+      <stop offset=".4" stop-color="#ffbf1b"/><stop offset="1" stop-color="#ff7d19"/>
+    </linearGradient>
+    <pattern id="dots" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(24)">
+      <circle cx="1.5" cy="1.5" r=".65" fill="#792615"/>
+    </pattern>
+    <path id="o" d="M0 10L10 0H33L43 10V50L33 60H10L0 50ZM15 15V45L18 48H25L28 45V15L25 12H18Z"/>
+    <path id="v" d="M0 0H15L21 39 27 0H42L30 60H12Z"/>
+    <path id="e" d="M0 0H36V13H15V24H32V35H15V47H37L34 60H0Z"/>
+    <path id="r" d="M0 0H31L40 9V29L32 36 42 60H26L18 39H15V60H0ZM15 12V27H23L26 24V15L23 12Z"/>
+    <g id="word" transform="translate(48 9) skewX(-13)">
+      <use href="#o"/><use href="#v" x="46"/><use href="#e" x="92"/><use href="#r" x="133"/>
+      <path d="M179 10L189 0H211L220 9V18H205V15L203 13H196L194 15V21L212 27 220 34V50L210 60H188L179 51V41H194V45L196 47H203L205 45V39L187 33 179 26Z"/>
+      <path d="M225 0H240V47H261L258 60H225Z"/>
+      <use href="#o" x="265"/>
+      <path d="M313 0H344L354 10V31L344 41H328V60H313ZM328 13V28H336L339 25V16L336 13Z"/>
+    </g>
+    <g id="wordmark" fill-rule="evenodd">
       <path fill="#11151d" d="M9 15L99 7 75 63 3 64 56 52 0 44 60 32Z"/>
       <path fill="#ffb918" d="M15 21L60 19 55 27ZM3 43L54 39 48 47ZM13 60L57 52 47 60Z"/>
       <g stroke="#10151e" stroke-linejoin="round">
@@ -788,13 +851,98 @@
       </g>
       <use href="#word" fill="url(#paint)"/>
       <use href="#word" fill="url(#dots)" opacity=".26"/>
+    </g>
+  </defs>
+</svg>
+<section id="loading" aria-label="OVERSLOP">
+  <svg id="basin" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-hidden="true">
+    <defs>
+      <pattern id="screen" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+        <circle cx="4" cy="4" r="1.8" fill="#120f28"/>
+      </pattern>
+      <linearGradient id="ridge" x2="0" y2="1">
+        <stop stop-color="#4e356d"/><stop offset=".8" stop-color="#1e1c42"/>
+      </linearGradient>
+      <linearGradient id="basalt" x2="0" y2="1">
+        <stop stop-color="#201839"/><stop offset="1" stop-color="#0c1024"/>
+      </linearGradient>
+      <path id="fir" d="M0 0L-9 23L-4 21L-14 35L-7 33L-17 49L-2 45V55H2V45L17 49L8 33L14 35L5 21L10 23Z"/>
+      <path id="glint" d="M0-12L2-2L9 0L2 2L0 12L-2 2L-9 0L-2-2Z"/>
+    </defs>
+    <path fill="url(#screen)" opacity=".38" d="M0 0H570L0 326ZM1600 0H1130L1600 265Z"/>
+    <path fill="#ffc498" opacity=".22" d="M782 510L0 265V209ZM789 505L44 0H118ZM827 520L1426 0H1475ZM913 490L1600 220V245Z"/>
+    <g fill="#fff2cb">
+      <use href="#glint" x="428" y="177"/><use href="#glint" x="1086" y="96"/>
+      <use href="#glint" transform="translate(686 106) scale(.54)"/>
+      <use href="#glint" transform="translate(925 182) scale(.48)"/>
+      <use href="#glint" transform="translate(107 119) scale(.51)"/>
+    </g>
+    <path fill="#e185aa" opacity=".63" d="M0 130L101 142L155 174L248 192L182 200L345 226L144 225L97 209L0 211ZM1600 196L1470 207L1452 235L1260 267L1446 256L1398 272L1600 241Z"/>
+    <path fill="#ffc08f" d="M0 211L110 206L165 220L351 226L148 231L100 218L0 220ZM1600 235L1388 276L1528 259L1576 250L1600 254ZM331 164L247 141L495 193ZM1067 160L1147 132L1196 129Z"/>
+    <path fill="#ffdf9b" d="M0 325L100 326L132 345L243 377L163 377L436 430L0 398ZM1600 321L1495 335L1471 352L1335 387L1473 372L1155 454L1600 377ZM343 505L691 530L533 530ZM952 495L1284 449L1200 471Z"/>
+    <path fill="#ac587c" d="M0 364L158 419L216 390L283 459L374 425L511 545L605 522L639 545L694 551L787 604L913 555L946 563L1070 494L1102 500L1199 416L1282 473L1357 397L1600 339V820H0Z"/>
+    <path fill="#f78a6e" d="M216 390L295 492L231 448L244 469L200 421ZM374 425L511 545L394 488L415 519L347 455ZM605 522L677 582L613 552L578 573ZM1070 494L990 581L1074 522ZM1199 416L1102 500L1090 566L1163 479L1151 536ZM1357 397L1282 473L1326 451Z"/>
+    <path fill="#704376" d="M0 461L248 490L285 460L416 566L457 533L514 596L588 571L745 639L849 611L888 618L953 575L990 582L1132 489L1185 561L1320 465L1600 414V818H0Z"/>
+    <path fill="#ffb476" d="M364 580L572 565L532 574L642 579ZM902 574L1080 554L1051 564L1183 556Z"/>
+    <path fill="url(#ridge)" d="M0 420L382 567L401 521L524 511L559 526L550 634L618 614L649 657L749 641L818 663L1029 615L1046 579L1154 567L1187 516L1207 535L1600 379V900H0Z"/>
+    <path fill="#ef8363" d="M400 521L527 505L565 524L466 532L500 525ZM1044 577L1120 561L1185 568L1042 584Z"/>
+    <path fill="#965079" d="M504 529L564 524L541 611L528 582L505 601ZM1042 584L1108 577L1058 604L1061 642L1020 637Z"/>
+    <g fill="#382555">
+      <path d="M450 516V484L474 470L493 484V513ZM460 479V470H465V479ZM1068 574V550H1106V570ZM1073 550L1088 535L1113 550Z"/>
+      <use href="#fir" x="429" y="465"/><use href="#fir" transform="translate(511 478) scale(.6)"/>
+      <use href="#fir" transform="translate(1122 523) scale(.8)"/>
+    </g>
+    <path fill="none" stroke="#422348" stroke-width="6" d="M172 445Q289 593 425 519M1091 578Q1287 631 1439 414"/>
+    <path fill="none" stroke="#422348" stroke-width="3" d="M172 424Q289 572 425 498M1091 557Q1287 610 1439 393"/>
+    <path fill="#ffd27e" d="M466 487H473V499H466ZM479 487H486V499H479ZM1074 555H1082V564H1074Z"/>
+    <path fill="none" stroke="#422348" stroke-width="23" stroke-dasharray="3 16" d="M172 434Q289 582 425 508M1091 567Q1287 620 1439 403"/>
+    <path fill="url(#basalt)" d="M0 387L109 400L164 432L237 436L207 544L230 585L378 613L443 664L550 654L655 705L834 682L918 702L1021 653L1093 652L1155 613L1322 566L1343 462L1326 429L1473 398L1600 391V900H0Z"/>
+    <path fill="#482857" d="M0 384L222 423L251 441L172 461L117 452L0 468ZM209 458L249 441L236 525L208 543ZM1322 427L1538 386L1600 384V398L1351 453ZM1343 460L1387 453L1330 552Z"/>
+    <g fill="#171632">
+      <use href="#fir" transform="translate(60 328) scale(1.3)"/><use href="#fir" x="101" y="360"/>
+      <use href="#fir" transform="translate(1502 313) scale(1.6)"/><use href="#fir" x="1467" y="354"/>
+      <use href="#fir" transform="translate(367 545) scale(1.5)"/><use href="#fir" x="403" y="588"/>
+      <use href="#fir" transform="translate(1187 541) scale(1.3)"/><use href="#fir" x="1220" y="544"/>
+    </g>
+    <path fill="#412758" d="M70 463L171 462L142 469L126 618L109 512L97 547ZM1452 429L1513 418L1489 514L1461 562L1472 493L1455 525Z"/>
+    <path fill="#ffe095" d="M782 163L806 155L792 165L797 177L785 168L772 174ZM577 257L601 247L588 258L591 265L581 261L565 269Z"/>
+    <path fill="url(#screen)" d="M0 546L563 900H0ZM1600 513L1029 900H1600Z"/>
+  </svg>
+  <svg id="airship" viewBox="0 0 300 160" aria-hidden="true">
+    <g transform="rotate(-8 150 80)" stroke="#211734" stroke-width="4" stroke-linejoin="round">
+      <path fill="#763652" d="M226 55L267 12L284 13L267 61L278 112L257 106L220 78Z"/>
+      <path stroke-width="3" fill="#41214a" d="M98 128L63 61L233 68L203 129M140 134V70M183 120L201 60"/>
+      <path fill="#e8704c" d="M72 109L123 119L200 114L233 96L219 128L179 144L119 143L91 134Z"/>
+      <path fill="#3d2147" d="M103 130L194 127L221 116L219 128L179 144L119 143Z"/>
+      <path fill="#ffdb7d" d="M68 110L198 111L236 94L232 106L200 121L88 126Z"/>
+      <circle cx="135" cy="130" r="6" fill="#ffc44a"/><circle cx="161" cy="130" r="6" fill="#ffc44a"/>
+      <path fill="#ffdb91" d="M19 63Q34 16 99 9Q170-1 231 26L267 54L267 68L228 98Q156 115 82 103Q31 95 19 63Z"/>
+      <path fill="#f35a42" stroke-width="2" d="M47 91Q3 65 49 32L79 14Q36 59 75 101ZM107 8Q68 58 105 106L137 108Q109 54 144 6ZM181 11Q159 59 177 107L211 101Q191 61 210 17ZM238 31L302 58L240 84Z"/>
+      <path fill="#ffdc96" stroke="none" opacity=".74" d="M34 51Q95-24 224 26L149 17L85 24Z"/>
+      <path fill="#44214e" stroke="none" opacity=".64" d="M21 65Q113 95 258 62L224 97Q173 113 77 102Q37 96 21 65Z"/>
+      <path fill="none" stroke="#5b2c42" stroke-width="1.7" d="M25 61Q137 69 263 57M53 91L103 122L126 86M187 84L194 119L236 80"/>
+      <path fill="#f2a049" d="M252 62L299 47L298 62L263 77ZM16 58H26V74H16Z"/>
+    </g>
+  </svg>
+  <svg id="loadingTitle" viewBox="0 0 407 88" aria-hidden="true"><use href="#wordmark"/></svg>
+  <div id="loadInfo">
+    <div id="loadTrack" aria-hidden="true"></div>
+    <p id="loadMessage" role="status"><strong>Loading game</strong></p>
+    <button id="retryLoad" hidden>Reload game</button>
+    <noscript>Enable JavaScript and reload to play.</noscript>
+  </div>
+</section>
+<div id="menu" hidden>
+  <header id="masthead">
+    <svg id="logo" viewBox="0 0 407 88" role="img" aria-label="OVERSLOP">
+      <use href="#wordmark"/>
     </svg>
     <div id="chapter">ENDLESS ARENA</div>
   </header>
   <main id="start">
     <div id="modes">
     <button id="play" class="primary" disabled>
-      <span>Loading</span><svg viewBox="0 0 22 18" aria-hidden="true"><path fill="currentColor" d="M0 0H6L13 9 6 18H0L7 9ZM9 0H15L22 9 15 18H9L16 9Z"/></svg>
+      <span>Play</span><svg viewBox="0 0 22 18" aria-hidden="true"><path fill="currentColor" d="M0 0H6L13 9 6 18H0L7 9ZM9 0H15L22 9 15 18H9L16 9Z"/></svg>
     </button>
     <button id="duo" class="primary" aria-controls="lobby" disabled>
       <svg aria-hidden="true" viewBox="0 0 28 22" fill="currentColor"><circle cx="10" cy="6" r="5"/><path d="M1 21v-3c0-8 18-8 18 0v3zM16 3a5 5 0 1 1 1 7q3-3-1-7M19 12q9 0 9 7v2h-6q0-6-3-9"/></svg>
@@ -811,7 +959,6 @@
     </div>
     <button id="arenaHome" hidden>Leave practice</button>
     <p id="status" role="status" hidden></p>
-    <button id="retryLoad" hidden>Reload game</button>
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
   <section id="arenaChoice" data-pane="browse" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
@@ -1001,18 +1148,21 @@
 <script>
 // Keep a retry available even if the module graph itself can't load.
 {
+  const loading = document.querySelector('#loading');
   const retry = document.querySelector('#retryLoad');
-  retry.onclick = event => { event.stopPropagation(); location.reload(); };
-  const slow = message => {
-    if (!document.querySelector('#play').disabled || !retry.hidden) return;
-    const notice = document.querySelector('#status');
-    notice.textContent = message;
-    notice.hidden = retry.hidden = false;
-  };
+  retry.onclick = () => location.reload();
+  const message = document.querySelector('#loadMessage');
   window.addEventListener('error', e => {
-    if (e.target?.type === 'module') slow('A game file failed to load. Check your connection and reload.');
+    if (loading.hidden || e.target?.type !== 'module') return;
+    document.querySelector('#loadTrack').hidden = true;
+    message.textContent = 'A game file failed to load. Check your connection and reload.';
+    retry.hidden = false;
   }, true);
-  setTimeout(() => slow('Still loading game files and starting graphics. You can wait or reload.'), 10000);
+  setTimeout(() => {
+    if (loading.hidden || !retry.hidden) return;
+    message.textContent = 'Still loading. You can keep waiting or reload.';
+    retry.hidden = false;
+  }, 10000);
 }
 </script>
 <script type="module">
@@ -1212,10 +1362,19 @@ function error(reason) {
   if (routeGuide.open) routeGuide.close();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   game?.close().catch(() => {});
+  if (!$('#loading').hidden) {
+    $('#loadTrack').hidden = true;
+    $('#loadMessage').textContent = navigator.gpu
+      ? 'The game could not start. Check your connection and graphics settings, then reload.'
+      : 'OVERSLOP needs a browser with WebGPU and hardware acceleration enabled.';
+    $('#retryLoad').hidden = false;
+    $('#retryLoad').focus({preventScroll:true});
+    return;
+  }
   standby.hidden = results.hidden = choice.hidden = lobby.hidden = true;
   $('#preferences').hidden = $('#guide').hidden = $('#links').hidden = true;
   $('#duo').hidden = $('#arena').hidden = $('#arenaHome').hidden = true;
-  $('#keyboard').hidden = $('#retryLoad').hidden = true;
+  $('#keyboard').hidden = true;
   menu.hidden = $('#start').hidden = $('#masthead').hidden = false;
   label('Reload');
   play.disabled = false;
@@ -1828,7 +1987,8 @@ window.game = open(canvas, {
   window.addEventListener('resize', resize);
   coarse.addEventListener('change', resize);
   if (!failed) {
-    $('#retryLoad').hidden = notice.hidden = true;
+    $('#loading').hidden = true;
+    menu.hidden = false;
     label('Play');
     play.disabled = $('#duo').disabled = $('#arena').disabled = false;
     const latest = graphics(config.resolution);
