@@ -34,6 +34,11 @@ def run(rooms, warmup, ticks, players):
             timeout=60 + (ticks + warmup) / 30,
             text=True,
         )
+    except subprocess.CalledProcessError as error:
+        # The driver already printed the room, operation and recovery advice.
+        raise SystemExit(error.returncode) from None
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"{rooms} rooms timed out; fix: retry with fewer rooms") from None
     finally:
         host.send_signal(signal.SIGINT)
         _, status, usage = os.wait4(host.pid, 0)
@@ -65,5 +70,7 @@ if __name__ == "__main__":
     if not (all(1 <= n <= 512 for n in args.rooms)
             and 120 <= args.ticks <= 18000 and 1 <= args.warmup <= 600):
         parser.error("out of range; fix: use 1–512 rooms, 120–18000 ticks and 1–600 warmup ticks")
+    if args.arena and (args.ticks % 2 or args.warmup % 2):
+        parser.error("partial arena update; fix: use even --ticks and --warmup")
     for count in args.rooms:
         run(count, args.warmup, args.ticks, args.arena or args.players)

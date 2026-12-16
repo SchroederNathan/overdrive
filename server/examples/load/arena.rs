@@ -137,11 +137,15 @@ pub(super) async fn measure(
                 }
                 pending[i].push_back((seq, Instant::now()));
                 result.max_lead = result.max_lead.max(pending[i].len());
-                send(s, Message::binary(packet)).await?;
+                send(s, Message::binary(packet))
+                    .await
+                    .map_err(|reason| format!("slot {i} input {seq}: {reason}"))?;
             }
             game.step_seen(controls, [seen.as_ref(); MAX]);
         }
-        let frames = try_join_all(sockets.iter_mut().map(|s| binary(s, session::UPDATE))).await?;
+        let frames = try_join_all(sockets.iter_mut().map(|s| binary(s, session::UPDATE)))
+            .await
+            .map_err(|reason| format!("waiting for tick {tick}: {reason}"))?;
         let b = &frames[0].0;
         if b.len() < 5
             || b[1..5] != 1u32.to_le_bytes()

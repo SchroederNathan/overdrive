@@ -29,26 +29,41 @@ use tokio::{
 };
 use tokio_tungstenite::{
     connect_async_with_config,
-    tungstenite::{client::IntoClientRequest, Message},
+    tungstenite::{client::IntoClientRequest, Error as SocketError, Message},
     MaybeTlsStream, WebSocketStream,
 };
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 const FIX: &str = "fix: start the release host with server/benchmark.py";
+const REDUCE: &str = "fix: retry with fewer rooms and check host and driver load separately";
 type Result<T> = std::result::Result<T, String>;
 
+// Preserve useful diagnostics while keeping message bodies out of reports.
+fn transport(action: &str, error: SocketError) -> String {
+    let cause = match error {
+        SocketError::Io(e) => format!("{:?}", e.kind()),
+        SocketError::Protocol(_) => "protocol".to_string(),
+        SocketError::Capacity(_) => "capacity".to_string(),
+        _ => "connection ended".to_string(),
+    };
+    format!("socket {action} failed ({cause}); {REDUCE}")
+}
+
 async fn send(socket: &mut Socket, m: Message) -> Result<()> {
-    socket
-        .send(m)
-        .await
-        .map_err(|_| format!("closed socket; {FIX}"))
+    socket.send(m).await.map_err(|e| transport("write", e))
 }
 async fn receive(socket: &mut Socket) -> Result<Message> {
     loop {
         match timeout(Duration::from_secs(6), socket.next()).await {
             Ok(Some(Ok(m @ (Message::Text(_) | Message::Binary(_))))) => return Ok(m),
             Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => continue,
-            _ => return Err(format!("lost room; {FIX}")),
+            Err(_) => return Err(format!("no room message for six seconds; {REDUCE}")),
+            Ok(None) => return Err(format!("room stream ended; {REDUCE}")),
+            Ok(Some(Err(e))) => return Err(transport("read", e)),
+            Ok(Some(Ok(Message::Close(_)))) => {
+                return Err(format!("host closed a connection; {REDUCE}"))
+            }
+            Ok(Some(Ok(Message::Frame(_)))) => return Err(format!("raw frame; {FIX}")),
         }
     }
 }
@@ -334,7 +349,12 @@ async fn main() -> Result<()> {
     let pilot_setup_ms = (ms(init.elapsed()) * 1000.).round() / 1000.;
     let mut tasks = JoinSet::new();
     for i in 0..rooms {
-        tasks.spawn(play(cfg.clone(), i));
+        let config = cfg.clone();
+        tasks.spawn(async move {
+            play(config, i)
+                .await
+                .map_err(|reason| format!("room {}: {reason}", i + 1))
+        });
     }
     let mut total = Results {
         finished_ms: u128::MAX,
