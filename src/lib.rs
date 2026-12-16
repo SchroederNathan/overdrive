@@ -127,6 +127,16 @@ pub struct TheGame;
 pub const PANEL: Publication<u8> = Publication::named("panel");
 pub const TAB: Publication<u8> = Publication::named("tab");
 
+fn arena_panel(session: &Session) -> u8 {
+    if session.live.winner.is_none() {
+        5
+    } else if session.local() {
+        6
+    } else {
+        7
+    }
+}
+
 fn screen_panel(s: &State, can_revive: bool) -> u8 {
     if s.map {
         1
@@ -189,7 +199,12 @@ impl Game for TheGame {
                 .resource::<Online>()
                 .live()
                 .is_some_and(|(d, _)| !d.wiped());
-            out.look(Publish::new(PANEL, &screen_panel(&s, can_revive)));
+            let panel = w
+                .query::<&Session>()
+                .iter()
+                .next()
+                .map_or_else(|| screen_panel(&s, can_revive), |(_, a)| arena_panel(a));
+            out.look(Publish::new(PANEL, &panel));
             out.look(Publish::new(TAB, &s.shop.tab));
         });
     }
@@ -264,6 +279,15 @@ exact_game_web_sound::export!(audio::sounds());
 #[cfg(test)]
 mod touch_tests {
     use super::*;
+    #[test]
+    fn competitive_respawns_keep_the_controls_until_the_actual_result() {
+        let mut arena = Session::practice(crosswind::Mode::Free);
+        arena.live.players[0].hp = 0;
+        assert_eq!(arena_panel(&arena), 5);
+        arena.live.winner = Some(3);
+        assert_eq!(arena_panel(&arena), 6);
+    }
+
     #[test]
     fn only_offer_touch_actions_for_the_current_screen() {
         let mut s = State::default();
