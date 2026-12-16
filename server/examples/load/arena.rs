@@ -1,7 +1,33 @@
 //! Each pilot observes only the last host broadcast. Between broadcasts
-//! send two consecutive samples, one nominal tick apart, on each socket.
+//! sample twice, one nominal tick apart, subject to the browser input window.
 use super::*;
 use game::crosswind::{session, Match, COUNTDOWN};
+
+/// A stalled browser stops submitting at the Exact window. The host clock
+/// continues, but a pilot must not consume a command number while waiting.
+#[derive(Clone, Copy, Default)]
+struct InputStream {
+    sent: u32,
+    ack: u32,
+}
+
+impl InputStream {
+    fn reserve(&mut self) -> Option<u32> {
+        if (self.sent - self.ack) as usize >= exact_game_net::WINDOW {
+            return None;
+        }
+        self.sent = self.sent.checked_add(1)?;
+        Some(self.sent)
+    }
+
+    fn acknowledge(&mut self, ack: u32) -> Result<()> {
+        if !(self.ack..=self.sent).contains(&ack) {
+            return Err(format!("invalid acknowledgment; {FIX}"));
+        }
+        self.ack = ack;
+        Ok(())
+    }
+}
 
 /// Fill a single guest seat for a full browser test. The invitation arrives
 /// through stdin so it never appears in a command line or a test report.
@@ -14,7 +40,7 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
     }
     let ready = || Message::text(r#"{"type":"ready"}"#);
     send(&mut socket, ready()).await?;
-    let mut seq = 0;
+    let mut stream = InputStream::default();
     let mut epoch = 0;
     let mut tick = 0;
     loop {
@@ -24,7 +50,7 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
         let (id, bytes) = online::unpack(&packet).ok_or(FIX)?;
         if packet[0] == session::JOIN && id > epoch && bytes.first() == Some(&(slot as u8)) {
             epoch = id;
-            seq = 0;
+            stream = InputStream::default();
             tick = 0;
             continue;
         }
@@ -36,9 +62,10 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
             receipt,
             acks,
         } = data::decode(bytes).map_err(|_| FIX)?;
-        if slot >= m.count as usize || m.tick <= tick || m.tick > tick + 2 || acks[slot] > seq {
+        if slot >= m.count as usize || m.tick <= tick || m.tick > tick + 2 {
             return Err(format!("unexpected pilot state; {FIX}"));
         }
+        stream.acknowledge(acks[slot])?;
         tick = m.tick;
         if let Some(winner) = m.winner {
             println!(
@@ -53,7 +80,7 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
             if second {
                 tokio::time::sleep(Duration::from_millis(15)).await;
             }
-            seq += 1;
+            let Some(seq) = stream.reserve() else { break };
             let controls = m.pilot(slot);
             let sample = Sample {
                 sequence: seq,
@@ -112,18 +139,27 @@ pub(super) async fn measure(
     let mut pending = vec![VecDeque::new(); MAX];
     let mut previous = [Instant::now(); MAX];
     let mut started = previous[0];
-    let mut last = [0; MAX];
+    let mut streams = [InputStream::default(); MAX];
     let mut kills = 0;
     let mut receipt = 0;
     for tick in (2..=config.ticks + config.warmup).step_by(2) {
         let next = tokio::time::Instant::now() + Duration::from_nanos(1_000_000_000 / 60);
         let seen = (receipt != 0).then(|| game::crosswind::Sight::capture(&game));
-        for seq in [tick - 1, tick] {
-            if seq == tick {
+        for at in [tick - 1, tick] {
+            if at == tick {
                 tokio::time::sleep_until(next).await;
             }
-            let controls = std::array::from_fn(|i| game.pilot(i));
+            let mut controls = [Default::default(); MAX];
             for (i, s) in sockets.iter_mut().enumerate() {
+                let Some(seq) = streams[i].reserve() else {
+                    if at > config.warmup {
+                        result.window_waits += 1;
+                    } else {
+                        result.warmup_waits += 1;
+                    }
+                    continue;
+                };
+                controls[i] = game.pilot(i);
                 let packet = session::command(
                     1,
                     Sample {
@@ -132,16 +168,21 @@ pub(super) async fn measure(
                     },
                     receipt,
                 );
-                if seq > config.warmup {
+                let measured = at > config.warmup;
+                if measured {
                     result.commands += packet.len();
                 }
-                pending[i].push_back((seq, Instant::now()));
+                pending[i].push_back((seq, Instant::now(), measured));
                 result.max_lead = result.max_lead.max(pending[i].len());
                 send(s, Message::binary(packet))
                     .await
                     .map_err(|reason| format!("slot {i} input {seq}: {reason}"))?;
             }
-            game.step_seen(controls, [seen.as_ref(); MAX]);
+            // Only the second sample needs a predicted pose. The next pair
+            // starts at the authoritative snapshot below.
+            if at < tick {
+                game.step_seen(controls, [seen.as_ref(); MAX]);
+            }
         }
         let frames = try_join_all(sockets.iter_mut().map(|s| binary(s, session::UPDATE)))
             .await
@@ -173,12 +214,9 @@ pub(super) async fn measure(
         }
         for (i, (_, at)) in frames.iter().enumerate() {
             let ack = frame.acks[i];
-            if !(last[i]..=tick).contains(&ack) {
-                return Err(format!("invalid acknowledgment; {FIX}"));
-            }
-            last[i] = ack;
-            while let Some(&(seq, t)) = pending[i].front().filter(|(s, _)| *s <= ack) {
-                if seq > config.warmup {
+            streams[i].acknowledge(ack)?;
+            while let Some(&(_, t, measured)) = pending[i].front().filter(|(s, _, _)| *s <= ack) {
+                if measured {
                     result.ack.push(ms(*at - t));
                 }
                 pending[i].pop_front();
@@ -212,4 +250,41 @@ pub(super) async fn measure(
         send(s, Message::text(r#"{"type":"leave"}"#)).await?;
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backpressure_preserves_order_until_the_next_ack() {
+        let mut stream = InputStream::default();
+        let mut host = exact_game_net::Commands::default();
+        let sample = |sequence| {
+            data::encode(&Sample {
+                sequence,
+                controls: Default::default(),
+            })
+        };
+        for n in 1..=32 {
+            assert_eq!(stream.reserve(), Some(n));
+            host.receive(&sample(n), 0).unwrap();
+        }
+        assert_eq!(
+            host.receive(&sample(33), 0),
+            Err(exact_game_net::Error::Full)
+        );
+        assert_eq!(stream.reserve(), None);
+        assert_eq!(stream.reserve(), None);
+        assert!(stream.acknowledge(33).is_err());
+        assert_eq!(stream.reserve(), None);
+        let ack = host.step().sequence;
+        stream.acknowledge(ack).unwrap();
+        assert!(stream.acknowledge(ack - 1).is_err());
+        for n in 33..=32 + ack {
+            assert_eq!(stream.reserve(), Some(n));
+            host.receive(&sample(n), 0).unwrap();
+        }
+        assert_eq!(stream.reserve(), None);
+    }
 }

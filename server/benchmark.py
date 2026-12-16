@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import resource
 import signal
 import subprocess
 import sys
@@ -17,6 +18,11 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 BIN = Path(os.environ.get("CARGO_TARGET_DIR", ROOT / "target")).resolve() / "release"
+
+
+def child_cpu():
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
 
 
 def run(rooms, warmup, ticks, players):
@@ -29,11 +35,14 @@ def run(rooms, warmup, ticks, players):
         address = re.search(r"at http://127\.0\.0\.1:(\d+)", host.stdout.readline())
         if not address:
             raise SystemExit("host did not start; fix: build the page and set OVERSLOP_DIST")
+        before = child_cpu()
         output = subprocess.check_output(
             [BIN / "examples/load", address[1], str(rooms), str(warmup), str(ticks), str(players)],
             timeout=60 + (ticks + warmup) / 30,
             text=True,
         )
+        # Only the load driver has exited. Collect the server separately below.
+        driver_cpu = child_cpu() - before
     except subprocess.CalledProcessError as error:
         # The driver already printed the room, operation and recovery advice.
         raise SystemExit(error.returncode) from None
@@ -53,6 +62,7 @@ def run(rooms, warmup, ticks, players):
     result.update(
         host_peak_mib=round(peak / 2**20, 2),
         host_average_cores=round(cpu / elapsed, 4),
+        driver_average_cores=round(driver_cpu / elapsed, 4),
         elapsed_seconds=round(elapsed, 3),
     )
     print(json.dumps(result, sort_keys=True), flush=True)

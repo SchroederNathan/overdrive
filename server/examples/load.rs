@@ -117,6 +117,8 @@ struct Results {
     checkpoint: usize,
     wiped_ticks: u64,
     max_lead: usize,
+    window_waits: usize,
+    warmup_waits: usize,
     eliminations: u64,
 }
 // Compare a browser sample with the intersection of all room intervals on
@@ -373,8 +375,13 @@ async fn main() -> Result<()> {
         total.wiped_ticks += row.wiped_ticks;
         total.digests += row.digests;
         total.eliminations += row.eliminations;
+        total.window_waits += row.window_waits;
+        total.warmup_waits += row.warmup_waits;
         total.max_lead = total.max_lead.max(row.max_lead);
         total.checkpoint = total.checkpoint.max(row.checkpoint);
+    }
+    if total.ack.is_empty() {
+        return Err(format!("no controls acknowledged; {REDUCE}"));
     }
     let ticks = rooms * cfg.ticks as usize;
     let seconds: f64 = total.hz.iter().map(|hz| f64::from(cfg.ticks) / hz).sum();
@@ -392,6 +399,7 @@ async fn main() -> Result<()> {
         "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":n*ticks/stride,
         "checkpoint_bytes":total.checkpoint,"downlink_bytes_per_player_s":per_player(total.payload),
         "uplink_bytes_per_player_s":per_player(total.commands),"peak_pending":total.max_lead,
+        "window_waits":total.window_waits,"warmup_waits":total.warmup_waits,
         "room_hz":percentiles(total.hz),"ack_ms":percentiles(total.ack),"frame_gap_ms":percentiles(total.gaps)})
     );
     Ok(())
