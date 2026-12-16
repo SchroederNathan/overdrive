@@ -103,6 +103,32 @@ try {
   assert.ok(page.headers.get('strict-transport-security'));
   const protocol = (await page.text()).match(/overslop-v2\.[0-9a-f]{16}/)?.[0];
   assert(protocol);
+  const arena = process.argv[2] === '--arena';
+  if (arena) assert.ok(['teams','free'].includes(process.argv[3]),
+    'fix: choose --arena teams or --arena free');
+  else await squad(origin, protocol);
+  if (arena || process.argv.includes('--browsers')) {
+    // Trust just this test's ephemeral public key in the temporary profiles.
+    const cert = new X509Certificate(readFileSync(file('cert.pem')));
+    const spki = cert.publicKey.export({ format: 'der', type: 'spki' });
+    const pin = createHash('sha256').update(spki).digest('base64');
+    const check = arena ? ['web/check-arena.mjs', process.argv[3]] : ['web/check-duo.mjs'];
+    execFileSync(process.execPath, [...check, '--loopback-tls', String(port), pin],
+      { cwd, stdio: 'inherit', timeout: 150000 });
+  }
+} finally {
+  if (listen.listening) listen.close();
+  for (const ws of sockets) ws.close();
+  for (const child of children.reverse()) {
+    if (child.exitCode !== null || child.signalCode !== null || !child.pid) continue;
+    const done = once(child, 'exit');
+    child.kill('SIGTERM');
+    await done;
+  }
+  rmSync(scratch, { recursive: true, force: true });
+}
+
+async function squad(origin, protocol) {
   const host = await connect(origin, protocol);
   host.send({ type: 'create' });
   const clients = [host];
@@ -140,22 +166,4 @@ try {
   host.send({ type: 'leave' });
   for (const guest of clients.slice(1)) assert.equal((await guest.next('ended')).reason, 'left');
   console.log('HTTPS page, three single-use WSS invitations, four slots, shared checkpoint, 120 identical frames and closure passed.');
-  if (process.argv.includes('--browsers')) {
-    // Trust just this test's ephemeral public key in the temporary profiles.
-    const cert = new X509Certificate(readFileSync(file('cert.pem')));
-    const spki = cert.publicKey.export({ format: 'der', type: 'spki' });
-    const pin = createHash('sha256').update(spki).digest('base64');
-    execFileSync(process.execPath, ['web/check-duo.mjs', '--loopback-tls', String(port), pin],
-      { cwd, stdio: 'inherit', timeout: 150000 });
-  }
-} finally {
-  if (listen.listening) listen.close();
-  for (const ws of sockets) ws.close();
-  for (const child of children.reverse()) {
-    if (child.exitCode !== null || child.signalCode !== null || !child.pid) continue;
-    const done = once(child, 'exit');
-    child.kill('SIGTERM');
-    await done;
-  }
-  rmSync(scratch, { recursive: true, force: true });
 }

@@ -18,6 +18,9 @@ const touch = process.env.OVERSLOP_TOUCH === '1';
 const delay = Number(process.env.OVERSLOP_DELAY || 0);
 const practice = process.env.OVERSLOP_PRACTICE === '1';
 const full = process.env.OVERSLOP_FULL === '1';
+const tls = process.argv[3] === '--loopback-tls';
+if(tls) assert(!full && /^\d{1,5}$/.test(process.argv[4]) && /^[A-Za-z0-9+/]{43}=$/.test(process.argv[5]),
+  'fix: run node server/check-https.mjs --arena teams or free without OVERSLOP_FULL');
 const windows = full ? 2 : n;
 assert(!full || n===8, 'fix: use OVERSLOP_PLAYERS=8 for a full match with six socket pilots');
 const sample = Number(process.env.OVERSLOP_SAMPLE || 4200);
@@ -28,7 +31,7 @@ const {executable,unavailable} = chromium({needs:['gpu']});
 assert(!unavailable,String(unavailable)+'. fix: set CHROME to a recent Chromium');
 const playwright = createRequire(new URL('../engine/package.json', import.meta.url))('playwright-core');
 mkdirSync(output,{recursive:true});
-const server = spawn(process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server',[],{
+const server = tls ? null : spawn(process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server',[],{
   env:{...process.env,OVERSLOP_ADDR:'127.0.0.1:0',OVERSLOP_DIST:resolve('web/dist')},stdio:['ignore','pipe','inherit'],
 });
 const clients=[],browsers=[],errors=[],packets=new Map(),pilots=[];
@@ -45,7 +48,8 @@ const wait = async (fn,why,ms=15000) => {
 const quantile=(xs,p)=>+xs.sort((a,b)=>a-b)[Math.floor((xs.length-1)*p)].toFixed(2);
 async function player(i) {
   const browser = await playwright.chromium.launch({executablePath:executable,chromiumSandbox:!chromiumSandboxArgs().length,
-    args:['--enable-unsafe-webgpu','--autoplay-policy=no-user-gesture-required','--disable-backgrounding-occluded-windows']});
+    args:['--enable-unsafe-webgpu','--autoplay-policy=no-user-gesture-required','--disable-backgrounding-occluded-windows',
+      ...(tls ? ['--ignore-certificate-errors-spki-list='+process.argv[5]] : [])]});
   browsers.push(browser);
   const mobile=touch && i===1;
   const viewport=mobile?{width:393,height:852}: windows>4?{width:800,height:450}:{width:1280,height:720};
@@ -64,7 +68,7 @@ async function player(i) {
   const stats={slot:i,viewport,checkpoints:0,round:0,tick:0,snapshots:0,inputs:0,rx:0,tx:0,latencies:[],received:new Set()};
   p.on('websocket',ws=>{
     const pending=new Map();
-    assert.equal(ws.url(),origin.replace('http://','ws://')+'/coop');
+    assert.equal(ws.url(),origin.replace(/^http/,'ws')+'/coop');
     ws.on('framesent',({payload:b})=>{
       if (typeof b==='string') return;
       assert.equal(b.length,31);
@@ -248,8 +252,11 @@ async function playOut(a,b) {
   return summary;
 }
 try{
-  const [line]=await once(server.stdout,'data');
-  origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  if(tls) origin='https://127.0.0.1:'+process.argv[4];
+  else {
+    const [line]=await once(server.stdout,'data');
+    origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
+  }
   assert(origin,'fix: unset OVERSLOP_ORIGIN for the local test');
   await Promise.all(Array.from({length:windows},(_,i)=>player(i)));
   const a=clients[0].p, b=clients[1].p;
@@ -336,10 +343,11 @@ try{
     const {latencies,received,...data}=stats;
     const times=delay?await p.evaluate(()=>window.duoLatency):latencies;
     assert.ok(times.length>150);
+    if(delay) assert.ok(quantile(times,.5)>=2*delay,'delay missing on a link. fix: install the queue in both directions');
     assert.equal(stats.checkpoints,(p===last.p?2:1)+Number(full));
     results.push({...data,frames:frames[data.slot],acks:times.length,medianMS:quantile(times,.5),p95MS:quantile(times,.95)});
   }
-  const result={mode,count:n,browsers:windows,pilots:pilots.length,finish,oneWayDelayMS:delay?[delay,delay+30]:[0,0],commonSnapshots:common.length,clients:results};
+  const result={mode,count:n,tls,browsers:windows,pilots:pilots.length,finish,oneWayDelayMS:delay?[delay,delay+30]:[0,0],commonSnapshots:common.length,clients:results};
   writeFileSync(resolve(output,'browser.json'),JSON.stringify(result,null,2)+'\n');
   console.log(JSON.stringify(result));
 } catch(error) {
@@ -352,5 +360,5 @@ try{
 } finally {
   for(const proc of pilots)proc.kill();
   await Promise.all(browsers.map(b=>b.close()));
-  server.kill('SIGINT');
+  server?.kill('SIGINT');
 }
