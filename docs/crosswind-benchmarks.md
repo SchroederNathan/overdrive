@@ -1,12 +1,67 @@
 # Crosswind multiplayer measurements
 
-[Play the arena](https://overslop-play.nathanschroeder.dev/?arena) · [Host a private match](../server/README.md#crosswind) · [Reproduce the films](../video/crosswind/README.md)
+[Play the arena](https://overslop-play.nathanschroeder.dev/?arena) · [Host or find a match](../server/README.md#crosswind) · [Reproduce the films](../video/crosswind/README.md)
 
-In separate one-minute tests on a single Mac, **128 eight-player rooms** ran at a median **60.000 Hz** in both modes. All **3,686,400 player deliveries** agreed with the other clients in their room. The host acknowledged 95% of measured inputs within **66.86 ms** in team deathmatch and **34.55 ms** in free-for-all.
+## Server browser and arena entry
+
+Release `6347bbb` added public hosting and search on December 16, 2026. The live service keeps a **16-room limit** across all modes. A normal reload of the previous page showed the new controls. All 21 delivered assets matched the package at both check locations.
+
+On the live service, public rooms appeared under their name, short code and mode. They disappeared at match start. Private matches and co-op stayed out of the results. Simultaneous ready clicks left every guest waiting for the host. An eight-player team match recovered a dropped guest in **531 ms**. Eight-player free-for-all also passed. The two- to four-player co-op checks verified 6,300 deliveries and one guest reconnect in 487 ms. These are individual recovery times.
+
+The live Chromium check compared the scene before and after a 535 ms camera turn. It counted changes in a central area of the picture to avoid mistaking a moving HUD for a working game. In Practice, 83.6% of samples changed. Both multiplayer tabs shared one Mac and one pointer. The team host and free-for-all guest used the mouse. The other tab used simulated touch in each match.
+
+| Public lobby | Host | Guest | Guest after reload |
+| --- | ---: | ---: | ---: |
+| Team deathmatch | 84.5% | 72.0% | 71.8% |
+| Free-for-all | 83.4% | 74.6% | 77.9% |
+
+### Live input timing
+
+Separate checks ran eight automated players in a single room over the public WebSocket connection. Timing starts when the client sends an input and ends when a state update acknowledges it. Each row pools acknowledged inputs across the eight connections. Neither run filled the input window.
+
+| Match | Ticks | Matching player deliveries | Acknowledged inputs | Median | 95th percentile |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4v4 | 720 | 2,866 | 5,687 | 67.6 ms | 87.3 ms |
+| Free-for-all | 480 | 1,920 | 3,800 | 68.2 ms | 86.0 ms |
+
+These short samples cover one network route. They do not measure the time from moving the mouse to seeing the result on screen. A separate public co-op guest using offscreen WebGPU sent 480 commands and verified 478 frame pairs with zero prediction waits and zero forced resyncs.
+
+### Local browser results
+
+The packaged release ran behind nginx over loopback HTTPS and WSS on a shared Apple M5 Pro Mac. Each seat had its own Chromium process. All common snapshots agreed byte for byte after excluding the connection epoch. In each run the last guest rejoined without requiring a new checkpoint for the others.
+
+| Public match | Browsers | Shared snapshots | Median worker FPS | Median ack, ms | Highest player p95 ack, ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 4v4 | 8 | 812 | 59.90 | 50.89 | 74.51 |
+| Free-for-all | 8 | 767 | 59.95 | 47.50 | 77.64 |
+| Free-for-all with delay | 3 | 494 | 60.00 | 233.60 | 258.90 |
+
+The eight-seat clients used 800 × 450 viewports with a 20-second frame sample. The third run used two 1280 × 720 clients and a 393 × 852 touch guest, with an 11-second sample and 80–110 ms of ordered delay each way. Worker FPS counts canvas texture acquisitions. Ack covers the full active test, including recovery. The table reports the median of the per-player medians and the highest per-player 95th percentile. These use a different aggregation from the live timings above.
+
+[Entry checks](../web/check-entry.mjs) passed eight scenarios each in Playwright WebKit and Chromium. These cover high pixel density, denied and unanswered mouse capture, delayed audio, a missed clock request, a persistent stall, a renderer failure and a missing module. [Mixed-engine matches](../web/check-browser.mjs) covered both hosting directions, public search, private invitations and guest reload. A second pass kept the sound module pending and made mouse capture unavailable on both clients until after the first camera turn. [Image checks](../web/arena-image.mjs) test the composited scene and the response to a turn. The tests did not run the Safari and Dia applications on separate Macs.
+
+### Match completion and recovery
+
+Two Chromium players and six WebSocket pilots filled each private match on loopback. A guest disconnected and returned. The six pilots agreed on the final scores, both browsers reached the same finish tick, and a jump key did not cast an accidental vote. After eight explicit votes, both browsers passed the new countdown and resumed play.
+
+| Match | Result | Finish tick | Updates shared by both browsers through the rematch |
+| --- | --- | ---: | ---: |
+| 4v4 | Sun 40–33 Surf | 10,844 | 5,518 |
+| Free-for-all | Gale won with 20 points | 10,444 | 5,319 |
+
+### Local load and build checks
+
+The local socket driver also filled 16 rooms with 128 players in each mode. After a 180-tick warmup it measured 1,200 ticks per room, with median simulation rates of 59.999 Hz in teams and 60.000 Hz in free-for-all. The driver verified 153,600 deliveries across the two runs. This check excludes rendering and TLS.
+
+Both hardware WebGPU builds passed. Stable used 7,044,639 Brotli bytes and nightly used 6,998,134. All 452 game tests, 32 server tests and 40 JavaScript tests passed. Native and optimized web practice matched for 8,120 frames per mode.
+
+## Earlier releases
+
+In separate one-minute tests of the original release on a single Mac, **128 eight-player rooms** ran at a median **60.000 Hz** in both modes. All **3,686,400 player deliveries** agreed with the other clients in their room. The host acknowledged 95% of measured inputs within **66.86 ms** in team deathmatch and **34.55 ms** in free-for-all.
 
 The live service caps concurrent rooms at **16**. A public eight-player check measured **133.5 ms p95** in 4v4 and **133.1 ms p95** in free-for-all. The initial 4v4 check measured **375.3 ms p95**. A player can feel late corrections even when the host maintains its tick rate.
 
-## Public service
+### Public service before lobby search
 
 The December 16, 2026 rollout used Linux x86-64 server `8224c4f3be96ea33e06f453765b78c852cd6d8ad`. An update to browser build `f7effd64b7a5cbc54b525b10d3e374efcae2fdde` changed how the co-op camera displays corrections. All 20 packaged assets matched the direct asset checks from Toronto and Virginia.
 
@@ -21,13 +76,13 @@ The hosting checks used the shipped party client over WSS. Each short run used o
 
 The later checks measured 5,683 acknowledged inputs over 720 ticks in 4v4 and 3,799 over 480 ticks in free-for-all. Neither reached the command window limit. The camera update leaves the server and network protocol unchanged. These observations cannot attribute a latency difference to the update or establish regional latency, simultaneous room capacity or display performance.
 
-### Co-op guest movement
+#### Co-op guest movement
 
 Two public sessions sent a guest forward in offscreen WebGPU. One introduced four 100 ms delays. Replaying the same commands and broadcasts through the previous client produced 26 backward camera steps across 960 updates, with a maximum of 0.84 m. The updated client showed zero. All hashes, commands and look angles matched between versions. The filter can temporarily separate the camera from the simulated position. These checks did not use the reported Safari and Dia pairing.
 
 A separate public four-player recovery test returned Gale to the same seat in 588 ms. All 1,440 player deliveries agreed. Only Gale opened a second connection.
 
-## Local host load
+## Original local host load
 
 The load trials and roster tests used the original `8224c4f` release on loopback. The local machine had a 15-core Apple M5 Pro, 24 GiB of RAM and macOS 27.2.1. The tools were Rust 1.100.1, Chrome for Testing 159.0.8154.6, Node 26.13.0 and Bun 1.4.5. The game used [Exact `0c76390c64`](https://github.com/expo/exact/pull/4774) and protocol `overslop-v2.d7d1011ead05002a`. Measurements were taken on December 16, 2026.
 
@@ -79,7 +134,7 @@ The pilot waits once it has 32 unacknowledged inputs. It preserves the next sequ
 
 No pilot in a completed trial reached the window limit. The largest observed backlog was nine inputs. The 384-room result is a reason to keep headroom. It does not isolate the host from the load generator.
 
-## WebGPU clients
+## Original WebGPU clients
 
 The [browser check](../web/check-arena.mjs) runs each seat in its own Chromium process. It uses the lobby, joins with different one-use links, checks the route map, plays the game, opens the scoreboard and returns from the menu. The last browser then loses its socket. Only that player should receive a new checkpoint. The test compares state bytes for all shared round and tick pairs, excluding each connection's epoch.
 
@@ -120,7 +175,7 @@ The [two-camera film](../video/crosswind/README.md#two-online-cameras) uses sepa
 
 The extracted Apple silicon package paired browser `f7effd6` with server `8224c4f` over local HTTPS. Four co-op browsers passed individual Build use, pause and guest reload. In fresh eight-browser checks, the players agreed on 330 shared updates in 4v4 and 337 in free-for-all. In each match, only the disconnected browser needed a second checkpoint. Each movement sample lasted six seconds. One initial attempt timed out during Chromium launch before any browser joined a match.
 
-## Build checks
+## Original build checks
 
 - `./game ship --webgpu hardware` passed 452 tests with the co-op camera correction, including six camera tests. The original release passed 446. Uninterrupted, restored and restarted histories matched on Apple silicon, Wasm and optimized Wasm. The x86-64 macOS proof was unavailable. Both compiler builds passed hardware WebGPU startup. The updated stable delivery totaled 7,038,278 Brotli bytes. The nightly release used 6,991,773 bytes. All 20 rebuilt browser files matched the deployed release package by SHA-256.
 - Native and both web builds agreed over 8,120 ticks and 11 replay checkpoints per practice mode, including a rematch. Team play ended at `1cfbf29350f7a181` and free-for-all at `cf7fe4fb143e3685`. The JavaScript suite passed 32 tests.
@@ -141,6 +196,23 @@ node --test web/*.test.mjs
 node web/replay.mjs --arena
 node web/replay.mjs --gpu-smoke
 node web/check-play.mjs
+```
+
+Use the [Mac browser prerequisites](../server/README.md#verify-a-local-build) for the server browser and entry checks. Each HTTPS run uses a local test certificate and a fresh server.
+
+```sh
+for browser in webkit chromium; do
+  node web/check-entry.mjs "$browser"
+  node web/check-list.mjs "$browser"
+done
+node web/check-browser.mjs
+for mode in teams free; do
+  OVERSLOP_PUBLIC=1 OVERSLOP_DIRECT=1 OVERSLOP_PLAYERS=8 OVERSLOP_SAMPLE=20000 \
+    CAPTURE=target/crosswind/public-"$mode" node server/check-https.mjs --arena "$mode"
+done
+OVERSLOP_PUBLIC=1 OVERSLOP_DIRECT=1 OVERSLOP_PLAYERS=3 OVERSLOP_TOUCH=1 \
+  OVERSLOP_DELAY=80 OVERSLOP_SAMPLE=11000 CAPTURE=target/crosswind/public-delay \
+  node server/check-https.mjs --arena free
 ```
 
 Run the load trials one at a time on an idle machine. The benchmark always starts its own loopback host. A free-for-all can end early if a pilot reaches 20 points. Use fewer ticks for a shorter observation window and report it separately.
