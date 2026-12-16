@@ -12,7 +12,7 @@ mkdirSync(dir, {recursive:true});
 const engine = process.argv[2] ?? 'chromium';
 const { origin, stop } = await local();
 const cases = process.argv.length > 3 ? process.argv.slice(3) :
-  ['desktop', 'denied', 'silent', 'audio', 'clock', 'renderer', 'module'];
+  ['desktop', 'denied', 'silent', 'audio', 'clock', 'stall', 'renderer', 'module'];
 let browser;
 try {
   browser = await launch(engine);
@@ -28,12 +28,18 @@ try {
         const element = HTMLCanvasElement.prototype;
         if (test === 'denied') element.requestPointerLock = () => Promise.reject(Error('denied'));
         if (test === 'silent') element.requestPointerLock = () => {};
-        if (test === 'clock' || test === 'renderer') {
+        if (test === 'stall') {
+          localStorage.setItem('overslop.preferences',JSON.stringify({adaptive:0,resolution:85}));
+          if (sessionStorage.getItem('retry')) return;
+        }
+        if (test === 'clock' || test === 'stall' || test === 'renderer') {
+          window.missed = 0;
           const post = Worker.prototype.postMessage;
           Worker.prototype.postMessage = function (packet, ...args) {
             if (packet.type === 'start') window.stopRenderer = () => this.dispatchEvent(new ErrorEvent('error', {message:'test renderer stopped'}));
-            if (test === 'clock' && packet.type === 'clock' && packet.value === 'live' && !window.clockMissed) {
-              window.clockMissed = true;
+            if (packet.type === 'clock' && packet.value === 'live' &&
+                (test === 'stall' || (test === 'clock' && !window.missed))) {
+              window.missed++;
               return;
             }
             return post.call(this,packet,...args);
@@ -67,13 +73,24 @@ try {
         continue;
       }
       await page.locator(test === 'silent' ? '#free' : '#teams').click();
+      if (test === 'stall') {
+        await page.locator('#practice').click();
+        await page.getByText('Restarting the game clock…').waitFor({state:'visible',timeout:5000});
+        await page.locator('#status').waitFor({state:'visible',timeout:9000});
+        assert.equal(await page.evaluate(()=>window.missed),2);
+        assert.equal(await page.locator('#play span').textContent(),'Reload');
+        await capture('recovery');
+        await page.evaluate(()=>sessionStorage.setItem('retry','1'));
+        await page.locator('#play').click();
+        await page.locator('#practice').waitFor({state:'visible'});
+      }
       const start = performance.now();
       await page.locator('#practice').click();
       await page.waitForFunction(() => document.querySelector('#menu').hidden &&
         document.querySelector('#standby').hidden && document.querySelector('#touch').dataset.arena === 'true',
         null, {timeout:test === 'clock' ? 8000 : 4500});
       const ms = Math.round(performance.now()-start);
-      if (test === 'clock') assert(await page.evaluate(() => window.clockMissed));
+      if (test === 'clock') assert.equal(await page.evaluate(() => window.missed),1);
       if (['silent','denied'].includes(test)) assert(await page.locator('#aimHelp').isVisible());
       await sleep(3500);
       const before = await scene(page, await capture('practice'));
