@@ -112,13 +112,23 @@ for part in parts:
         ob.rotation_euler.z = yaw
         ob.scale = (scale, scale, scale)
         groups[label].objects.link(ob)
-        if label == "Heliostat" and "petals" in part.name:
-            for f in (1, 121, 241):
-                ob.rotation_euler.y = (f - 1) * math.tau / 240
+        if label == "Heliostat" and ("petals" in part.name or "band" in part.name):
+            axis = 1 if "petals" in part.name else 2
+            for f in range(1, 242, 10):
+                ob.rotation_euler[axis] = (
+                    (f - 1) * math.tau / 240 * (-2 if axis == 1 else 1)
+                )
+                ob.keyframe_insert(data_path="rotation_euler", index=axis, frame=f)
+        if label == "Regatta":
+            for f in range(1, 242, 10):
+                phase = (f - 1) * math.tau / 120 + y
+                ob.location.z = z + 0.105 * math.cos(phase)
+                ob.rotation_euler.y = 0.057 * math.sin(phase)
+                ob.keyframe_insert(data_path="location", index=2, frame=f)
                 ob.keyframe_insert(data_path="rotation_euler", index=1, frame=f)
         if label == "Harbor line":
-            for f in (1, 121, 241):
-                ob.location.y = 32 * math.sin((f - 1) * math.pi / 240)
+            for f in range(1, 242, 10):
+                ob.location.y = 15 * math.sin((f - 1) * math.tau / 240 + x * 0.45)
                 ob.keyframe_insert(data_path="location", index=1, frame=f)
 
 scene.frame_end = 240
@@ -155,6 +165,9 @@ bpy.ops.export_scene.gltf(
     export_format="GLB",
     export_vertex_color="ACTIVE",
     export_animations=True,
+    export_animation_mode="ACTIVE_ACTIONS",
+    export_cameras=True,
+    export_lights=True,
     export_yup=True,
 )
 report = {

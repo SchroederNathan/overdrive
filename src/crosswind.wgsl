@@ -47,6 +47,11 @@ fn qShort(value:u32)->f32 {
             p.y+=21.;
             p=vec3f(rotate(p.xy,time*.274),p.z);
         }
+        case 27u: {
+            let phase=time*1.7+t.at.y;
+            let roll=rotate(p.xz,.057*sin(phase));
+            p=vec3f(roll.x,p.y,roll.y+.105*cos(phase*.84));
+        }
         default: {}
     }
     p=vec3f(rotate(p.xy,t.at.w),p.z)*t.size.x+t.at.xyz;
@@ -134,6 +139,12 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
         paint=textureSampleLevel(harborPrints,linear_sampler,st,clamp(log2(max(dist*.19,.5)),0.,3.)).rgb;
         spec=.09;
       }
+      case 26u: {
+        let sky=clamp(.5+v.z,.06,.94);
+        let stripe=sin((p.z+.45*p.y)*3.74+v.y*2.);
+        paint=mix(paint,vec3f(.31,.82,.9),.15+.19*sky+.175*smoothstep(.78,.82,stripe));
+        spec=.46;
+      }
       default: {}
     }
     let grainScale=.98+.075*grain.x-.052*grain.y;
@@ -143,6 +154,7 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
     col+=spec*sun*pow(gleam,36.)*vec3f(1.,.83,.59);
     col+=spec*.115*pow(max(0.,1.-dot(n,v)),3.);
     if k>=22u && k<=25u { col=mix(col,paint,.34); }
+    if k==26u { col=mix(col,paint,.48); }
     if k==9u || k==18u || k==14u || k==15u {
         col=paint*1.12+vec3f(.095,.082,.047)*sin(tm*4.2+p.y*3.8);
     }

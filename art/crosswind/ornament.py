@@ -63,3 +63,109 @@ def pennant(surf):
         for j, c in enumerate((dye, ivory, rim, rim, ivory, dye, ivory, rim)):
             m.face([a[j], a[j + 1], b[j + 1], b[j]], c, 7)
     return m
+
+
+def conservatory(variant):
+    """Deep bays. Style 26 shades the plants and backing through a shared pane."""
+    from monument import arch
+
+    m = Mesh("Conservatory • botanical bay " + str(variant))
+    m.box((0, 0.68, 2.71), (1.8, 0.18, 4.28), 0x17656F if variant else 0x17617A, 26)
+    # Long folded leaves sprout from a central stalk inside the bay.
+    for i in range(13):
+        side = 1 if (i + variant) % 2 else -1
+        depth = 0.49 - 0.027 * i
+        root = (0.19 * sin(i * 2.0), depth, 2.17 - i * 0.124)
+        stem = (
+            side * (0.62 + 0.09 * sin(i)),
+            depth - 0.04,
+            root[2] + 1.34 + 0.54 * cos(i * 3.58 + variant),
+        )
+        color = [0x1D836B, 0x56B958, 0x167957, 0x76B843, 0x279271][
+            (i + 2 * variant) % 5
+        ]
+
+        def leaf(t, edge):
+            along = add(mul(root, 1 - t), mul(stem, t))
+            curl = sin(pi * t)
+            return add(
+                along,
+                (
+                    edge * 0.19 * curl,
+                    0.044 * abs(edge) * curl,
+                    curl * (0.29 - edge * 0.19 * side),
+                ),
+            )
+
+        for j in range(5):
+            for s in (-1, 1):
+                a, b = j / 5, (j + 1) / 5
+                m.face(
+                    [leaf(a, 0), leaf(b, 0), leaf(b, s), leaf(a, s)],
+                    color if s > 0 else tint(color, 0.74),
+                    26,
+                )
+        if i % 3 == 0:
+            m.beam(root, (stem[0] * 0.59, depth, stem[2] - 0.05), 0.019, pine, 26, 4)
+            center = (stem[0] * 0.59, depth, stem[2])
+            for j in range(5):
+                m.jewel(
+                    add(center, mul(circle(j * tau / 5, X, Z), 0.123)),
+                    (0.097, 0.075, 0.11),
+                    0xF55974 if variant else 0xFFA629,
+                    26,
+                    4,
+                )
+            m.jewel(add(center, (0, -0.08, 0)), (0.087, 0.066, 0.083), gilt, 26, 4)
+    # A fanlight, sill and the curved transom give the wall a legible rhythm.
+    arch(m, 0, -0.087, 3.59, 1.53, 0.94, 0.108, 0.18, 0x79D5BD, 4, 12)
+    for j in range(1, 8):
+        a = j * pi / 8
+        m.beam(
+            (0, -0.05, 3.59),
+            (0.75 * cos(a), -0.05, 3.59 + 0.94 * sin(a)),
+            0.027,
+            brass,
+            4,
+            5,
+        )
+    m.jewel((0, -0.085, 3.62), (0.20, 0.096, 0.25), gilt, 4, 7)
+    for side in (-1, 1):
+        m.box((0.837 * side, 0.23, 2.69), (0.12, 0.69, 4.24), teal, 4)
+        m.box((0.778 * side, -0.122, 2.16), (0.041, 0.06, 3.01), brass, 4)
+        for z in (0.81, 3.54):
+            m.box((0.772 * side, -0.092, z), (0.25, 0.2, 0.19), mint, 4)
+        m.box((side * 0.27, -0.012, 2.22), (0.041, 0.064, 2.92), teal, 4)
+    for z in (1.12, 3.59, 4.65):
+        m.box((0, -0.036, z), (1.8, 0.135, 0.073), brass, 4)
+    m.box((0, 0.29, 0.66), (1.81, 0.976, 0.18), stone)
+    m.box((0, 0.32, 4.75), (1.81, 0.79, 0.16), teal, 4)
+    return m
+
+
+def lantern():
+    m = Mesh("Lantern • pierced copper")
+    m.box((0, 0, 0), (0.19, 0.12, 0.52), teal, 4)
+    m.beam((0, 0, -0.12), (0, -0.51, 0.25), 0.036, bronze, 4)
+    m.beam((0, 0, 0.25), (0, -0.79, 0.25), 0.051, teal, 4)
+    m.hoop((0, -0.34, 0.366), 0.13, 0.031, brass, 4, 9, Y, Z)
+    m.beam((0, -0.68, 0.25), (0, -0.68, 0.057), 0.051, brass, 4)
+    p = (0, -0.68, 0)
+    m.lathe(
+        p, [(0.02, 0.094), (0.234, -0.054), (0.26, -0.093), (0.168, -0.125)], teal, 4, 6
+    )
+    m.lathe(p, [(0.196, -0.10), (0.14, -0.51)], 0xFFDC8C, 9, 6)
+    for j in range(6):
+        d = circle(j * tau / 6)
+        m.beam(
+            add(p, mul(d, 0.198), (0, 0, -0.11)),
+            add(p, mul(d, 0.146), (0, 0, -0.51)),
+            0.024,
+            bronze,
+            4,
+            4,
+        )
+    m.lathe(
+        p, [(0.188, -0.51), (0.167, -0.565), (0.064, -0.61), (0, -0.74)], brass, 4, 6
+    )
+    return m

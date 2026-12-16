@@ -3,7 +3,7 @@
 from form import *
 from monument import arch, dome
 from garden import vine, planter, palm, crate, stall, umbrella
-from ornament import mural, pennant
+from ornament import conservatory, lantern, mural, pennant
 
 
 def window():
@@ -100,6 +100,8 @@ def pad(lift):
 
 def city(plan, pins, lifts, strips):
     arches = gate()
+    lights = lantern()
+    bays = [conservatory(i) for i in range(2)]
     windows = window()
     lamp = cleat()
     launch = pad(True)
@@ -163,6 +165,32 @@ def city(plan, pins, lifts, strips):
                         blue,
                         3,
                     )
+            # Inlaid stone courses on the outer and inner stair cheeks.
+            for side in [-1, 1]:
+                u = side * (w / 2 + 0.013)
+                direction = 1 if y > 0 else -1
+                start = (u, -direction * d / 2, t - 0.24)
+                end = (u, direction * (d / 2 - 0.47), 0.02)
+                m.beam(start, end, 0.088, brass, 4, 6)
+                for h in [0.23, 0.41, 1.16]:
+                    span = d - (h + 0.14) * 2
+                    m.box(
+                        (u, direction * (span - d) / 2, h),
+                        (0.067, span, 0.12 if h < 1 else 0.20),
+                        blue if h != 0.41 else ivory,
+                        3 if h != 0.41 else 0,
+                    )
+                for j in range(4):
+                    cy = direction * (-3.94 + j * 1.48)
+                    z = (d / 2 - cy * direction) * 0.5
+                    for dz, c in [(0.08, blue), (0.22, teal)]:
+                        m.jewel(
+                            (u + side * dz * 0.34, cy, z - 1.03),
+                            (0.071, 0.44 - dz, 0.62 - dz),
+                            c,
+                            3 if dz < 0.1 else 4,
+                            4,
+                        )
             continue
         if kind == 11:
             for i in [-1, 1]:
@@ -199,7 +227,13 @@ def city(plan, pins, lifts, strips):
             9: teal,
             10: ivory,
         }.get(kind, stone)
-        m.box((0, 0, (b + t) / 2), (w, d, t - b), color, 1)
+        if kind == 9:
+            # The hollow fronts of the conservatory keep the plan's outer edge.
+            m.box((-0.42, 0, t / 2), (w - 0.84, d, t), color, 1)
+            m.box((0, 0, t - 0.45), (w, d, 0.90), teal, 4)
+            m.box((0, 0, 0.29), (w, d, 0.58), stone, 1)
+        else:
+            m.box((0, 0, (b + t) / 2), (w, d, t - b), color, 1)
         if kind in (2, 3):
             continue
         if kind == 12:
@@ -221,12 +255,17 @@ def city(plan, pins, lifts, strips):
             continue
         if kind == 9:
             for i in range(7):
-                cy = (i - 3) * 1.74
-                m.box((w * 0.5, cy, 2.69), (0.115, 1.57, 4.14), 0x33999D, 5)
-                m.box((w * 0.5 + 0.08, cy, 2.69), (0.12, 0.052, 4.1), brass, 4)
-                m.box((w * 0.5 + 0.05, cy - 0.816, 2.69), (0.16, 0.16, 4.24), teal, 4)
-            for h in (1.12, 3.76, 4.21):
-                m.box((w * 0.5 + 0.07, 0, h), (0.18, d, 0.084), brass, 4)
+                bays[i % 2].at(r, y + (i - 3) * 1.8, 0, pi / 2)
+            for side in (-1, 1):
+                m.box((0, side * (d / 2 - 0.08), 2.7), (w, 0.16, 4.22), teal, 4)
+                py = y + side * (d / 2 + 0.05)
+                angle = 0 if side < 0 else pi
+                murals[2].at(x, py, 2.44, angle, 1.41)
+                for px in (x - 1.35, x + 1.35):
+                    lights.at(px, py, 4.36, angle, 0.9)
+                flowers.at(r - 0.05, y + side * 1.8, t, pi / 2, 0.94)
+            for cy in (-5.4, 0, 5.4):
+                lights.at(r + 0.07, y + cy, 4.49, pi / 2, 0.78)
             continue
 
         for u in [-1, 1]:
@@ -265,6 +304,11 @@ def city(plan, pins, lifts, strips):
                     banners[int(y > 0)].at(
                         px + j * 1.93, py + sy * 0.2, 4.94, angle, 1.37
                     )
+            if kind == 5 and length > 5.15 and (sy or abs(x) < 14):
+                off = (1 if sx + sy > 0 else -1) * (length * 0.5 - 0.66)
+                lights.at(
+                    px + off * cos(angle), py + off * sin(angle), 2.95, angle, 0.82
+                )
             if t > 5.3:
                 for floor in range(int((t - 3) / 2.54)):
                     z = 3.51 + floor * 2.49

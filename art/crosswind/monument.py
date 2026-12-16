@@ -130,6 +130,7 @@ def clock():
     ]:
         m.hoop((0, y, 0), r, w, c, k)
     m.jewel((0, 0, 0), (0.95, 0.92, 0.95), aqua, 9, 16)
+    m = Mesh("Heliostat • equatorial band").at(0, 0, z)
     m.hoop((0, 0, 0), 4.53, 0.135, brass, 21, 64, u=X, v=(0, 0.78, 0.626))
     m.hoop((0, 0, 0), 4.73, 0.05, gilt, 21, 64, u=X, v=(0, 0.78, 0.626))
     for i in range(4):

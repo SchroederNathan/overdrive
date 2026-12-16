@@ -20,14 +20,17 @@ def verify(buf):
     assert magic == b"XW01"
     triangles = items = vertices = 0
     found = set()
+    bays, boats = [], []
     for _ in range(n):
         nv, ni, copies = read("III")
         assert nv > 0 and 0 < ni and ni % 3 == 0 and copies
+        finishes = set()
         for _ in range(nv):
             x, y, z, style, rgb = read("hhhHI")
             assert abs(x) <= 16128 and abs(y) <= 16128 and -10 * 128 <= z <= 72 * 128
             assert rgb < (1 << 24)
             found.add(style)
+            finishes.add(style)
         indices = read(f"{ni}I")
         assert max(indices) < nv
         triangles_seen = {tuple(sorted(indices[i : i + 3])) for i in range(0, ni, 3)}
@@ -37,10 +40,20 @@ def verify(buf):
         for _ in range(copies):
             x, y, z, angle, scale = read("hhhhh")
             assert scale > 0
+            if 26 in finishes:
+                bays.append((x, y))
+            if 27 in finishes:
+                boats.append((x, y))
         vertices += nv
         items += copies
         triangles += ni * copies // 3
     assert at == len(buf)
+    assert len(set(bays)) == 7 and all(x == round(-21.6 * 128) for x, _ in bays), (
+        "glasshouse bay mismatch; fix: align seven bays to the west lane"
+    )
+    assert len(boats) >= 2 and all(x < -32 * 128 for x, _ in boats), (
+        "boat in play; fix: keep the harbor traffic offshore"
+    )
     assert {3, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18} <= found
     assert {22, 23, 24, 25} <= found, "missing mural; fix: mount all four harbor prints"
     assert items < 8000 and triangles < 900000
@@ -68,7 +81,20 @@ def check_export(counts):
     assert (magic, version, size, chunk) == (b"glTF", 2, len(data), b"JSON")
     gltf = json.loads(data[20 : 20 + length])
     assert len(gltf["meshes"]) == counts[0]
-    assert len(gltf["animations"]) >= 3
+    animated = {
+        gltf["nodes"][ch["target"]["node"]]["name"]
+        for clip in gltf["animations"]
+        for ch in clip["channels"]
+    }
+    assert sum(name.startswith("Regatta") for name in animated) == 3
+    assert sum(name.startswith("Heliostat") for name in animated) == 2
+    assert sum(name.startswith("Harbor line") for name in animated) == 2
+    assert {cam["name"] for cam in gltf["cameras"]} >= {
+        "Clock",
+        "Market",
+        "Quayside",
+        "Plan",
+    }
     assert {image["name"] for image in gltf["images"] if "bufferView" in image} == {
         "azulejo",
         "murals",

@@ -164,3 +164,58 @@ def town(dome):
                 dome.at(x, s * 43.8, 9.0, 0, 1.36)
             if j % 4 != 2:
                 rng.choice(homes).at(31.0, x * 1.4, -0.7, -pi / 2, 1.63)
+
+
+def regatta():
+    """Lateen sails on the western water beyond the garden roofs."""
+    boat = Mesh("Regatta • lateen")
+    ring = [
+        (0, -4.63),
+        (1.17, -1.25),
+        (1.23, 1.15),
+        (0.82, 3.5),
+        (-0.82, 3.5),
+        (-1.23, 1.15),
+        (-1.17, -1.25),
+    ]
+    old = None
+    for h, s, c in [
+        (-0.46, 0.58, ink),
+        (0.4, 0.94, blue),
+        (0.62, 1.0, ivory),
+        (0.81, 1.02, red),
+    ]:
+        hull = [(s * x, s * y, h + 0.018 * y**2) for x, y in ring]
+        if old:
+            boat.wrap(old, hull, c, 27)
+        old = hull
+    boat.face(old, oak, 27)
+    boat.beam((0, 0, 0), (0, 0, 9), 0.092, bronze, 27)
+    boat.beam((0, -3.38, 1.04), (0, 2.85, 9.34), 0.074, oak, 27)
+    for j in range(10):
+
+        def sail(i, t):
+            u = i / 10
+            return (
+                1.05 * sin(t * pi) * sin(u * pi),
+                -3.38 + 6.23 * u,
+                1.04 + 8.3 * u * (1 - t) + u * 0.55 * t,
+            )
+
+        for q in range(5):
+            boat.face(
+                [
+                    sail(j, q / 5),
+                    sail(j + 1, q / 5),
+                    sail(j + 1, (q + 1) / 5),
+                    sail(j, (q + 1) / 5),
+                ],
+                0xFCA531 if j in (1, 7, 8) else ivory,
+                27,
+            )
+    for x, y, a, s in [
+        (-37, -19, -0.72, 1.14),
+        (-43, 6, 0.54, 1.46),
+        (-36, 23, 0.32, 0.92),
+    ]:
+        boat.at(x, y, -2.26, a, s)

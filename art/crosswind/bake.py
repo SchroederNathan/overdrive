@@ -7,7 +7,7 @@ import struct
 from form import meshes
 from harbor import city
 from monument import arcade, clock
-from festival import town
+from festival import regatta, town
 
 root = Path(__file__).resolve().parents[2]
 output = root / "assets"
@@ -41,6 +41,7 @@ def build():
     arcade()
     clock()
     town(dome)
+    regatta()
     return meshes
 
 

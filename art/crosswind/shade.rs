@@ -63,7 +63,7 @@ pub fn build(bytes: &[u8]) -> Vec<u8> {
             };
             for face in idx.chunks_exact(12) {
                 let k = word(face);
-                if matches!(verts[k*12+6],7|10..=12|14..=16|21) {
+                if matches!(verts[k*12+6],7|10..=12|14..=16|21|27) {
                     continue;
                 }
                 let tri = [place(k), place(word(&face[4..])), place(word(&face[8..]))];
