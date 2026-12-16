@@ -344,6 +344,11 @@ try{
   await guide(b,'guest-map');
   await all(async(p,i)=>{if(i) await ready(p,i);});
   await a.waitForFunction(()=>!document.querySelector('#ready').disabled);
+  await all(async(p,i)=>{
+    if(!i) return;
+    assert(await p.locator('#standby').isVisible());
+    assert.match(await p.locator('#waitingFor').textContent(),/Waiting for the host to start/);
+  });
   await capture(a,'ready');
   await ready(a,0);
   await all(playable);
