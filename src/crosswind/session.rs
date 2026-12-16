@@ -1,6 +1,6 @@
 //! State updates every other tick. Only the unacknowledged local inputs run
 //! again on receipt. A remote player never predicts the result of a hit.
-use super::{Fighter, Match, Mode, COUNTDOWN, DRAW, LIMIT, MAX};
+use super::{Fighter, Match, Mode, Pilot, COUNTDOWN, DRAW, LIMIT, MAX};
 use crate::{controls::button, coop::Squad, online, Runner, State};
 use exact_game_core::{
     data::{self, Seq},
@@ -103,6 +103,7 @@ pub struct Session {
     receipt: u64,
     queue: [Controls; WINDOW],
     deferred: Controls,
+    pilots: [Pilot; MAX],
     pub board: bool,
 }
 
@@ -125,6 +126,7 @@ impl Session {
             receipt: 0,
             queue: Default::default(),
             deferred: Default::default(),
+            pilots: Default::default(),
             board: false,
         }
     }
@@ -300,11 +302,13 @@ pub(crate) fn play(w: &mut World, input: &Input) -> Option<online::Update> {
         if session.live.winner.is_some() && player.pressed("retry") {
             *session = Session::practice(session.live.mode);
         }
+        let Session { live, pilots, .. } = &mut *session;
         let controls = std::array::from_fn(|j| {
             if j == i && !player.held("demo") {
+                pilots[j] = Pilot::default();
                 c
             } else {
-                session.live.pilot(j)
+                pilots[j].input(live, j)
             }
         });
         session.live.step(controls);

@@ -1,7 +1,7 @@
 //! Each pilot observes only the last host broadcast. Between broadcasts
 //! sample twice, one nominal tick apart, subject to the browser input window.
 use super::*;
-use game::crosswind::{session, Match, COUNTDOWN};
+use game::crosswind::{session, Match, Pilot, COUNTDOWN};
 
 /// A stalled browser stops submitting at the Exact window. The host clock
 /// continues, but a pilot must not consume a command number while waiting.
@@ -41,6 +41,7 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
     let ready = || Message::text(r#"{"type":"ready"}"#);
     send(&mut socket, ready()).await?;
     let mut stream = InputStream::default();
+    let mut pilot = Pilot::default();
     let mut epoch = 0;
     let mut tick = 0;
     loop {
@@ -51,6 +52,7 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
         if packet[0] == session::JOIN && id > epoch && bytes.first() == Some(&(slot as u8)) {
             epoch = id;
             stream = InputStream::default();
+            pilot = Pilot::default();
             tick = 0;
             continue;
         }
@@ -81,7 +83,7 @@ pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
                 tokio::time::sleep(Duration::from_millis(15)).await;
             }
             let Some(seq) = stream.reserve() else { break };
-            let controls = m.pilot(slot);
+            let controls = pilot.input(&m, slot);
             let sample = Sample {
                 sequence: seq,
                 controls,
@@ -140,6 +142,7 @@ pub(super) async fn measure(
     let mut previous = [Instant::now(); MAX];
     let mut started = previous[0];
     let mut streams = [InputStream::default(); MAX];
+    let mut pilots = [Pilot::default(); MAX];
     let mut kills = 0;
     let mut receipt = 0;
     for tick in (2..=config.ticks + config.warmup).step_by(2) {
@@ -159,7 +162,7 @@ pub(super) async fn measure(
                     }
                     continue;
                 };
-                controls[i] = game.pilot(i);
+                controls[i] = pilots[i].input(&game, i);
                 let packet = session::command(
                     1,
                     Sample {

@@ -3,6 +3,7 @@
 use super::{map, Match};
 use crate::controls::button;
 use exact_game_core::math::{atan2, round, sin, sin_cos, Vec3};
+use exact_game_core::Data;
 use exact_game_net::Controls;
 use std::f32::consts::{PI, TAU};
 
@@ -17,32 +18,49 @@ fn wrap(a: f32) -> f32 {
     }
 }
 
-impl Match {
-    pub fn pilot(&self, i: usize) -> Controls {
-        let me = self.players[i];
-        if !me.active() || self.winner.is_some() {
+/// One practice player's attention. This belongs in the local save, outside
+/// the match that a host sends to human players.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Data)]
+pub struct Pilot {
+    target: Option<u8>,
+    wait: u8,
+}
+
+impl Pilot {
+    /// Sample once per tick. Begin tracking immediately, then allow fire
+    /// after 150 ms of uninterrupted sight of the same rival.
+    pub fn input(&mut self, m: &Match, i: usize) -> Controls {
+        let me = m.players[i];
+        if !me.active() || !m.present(i) || m.winner.is_some() {
+            *self = Self::default();
             return Controls::default();
         }
         let p = me.pawn;
         let eye = p.eye();
-        let time = self.tick + 73 * i as u32;
+        let time = m.tick + 73 * i as u32;
         let mut input = Controls::default();
         let mut range = 41.;
         let mut enemy = None;
-        for (j, q) in self.roster().iter().enumerate() {
-            if !self.opponent(i, j) || !self.present(j) || !q.active() || q.shield > 0 {
+        for (j, q) in m.roster().iter().enumerate() {
+            if !m.opponent(i, j) || !m.present(j) || !q.active() || q.shield > 0 {
                 continue;
             }
             let at = q.pawn.eye() - Vec3::Z * 0.41;
             let distance = (at - eye).length();
             if distance < range && map::clear(eye, at) {
                 range = distance;
-                enemy = Some(at);
+                enemy = Some((j as u8, at));
             }
         }
         let mut go;
         let mut aim;
-        if let Some(enemy) = enemy {
+        if let Some((j, enemy)) = enemy {
+            if self.target != Some(j) {
+                self.target = Some(j);
+                self.wait = 9;
+            } else {
+                self.wait = self.wait.saturating_sub(1);
+            }
             aim = enemy - eye;
             let side = Vec3::new(aim.y, -aim.x, 0.).normalize_or_zero();
             let t = time as f32;
@@ -55,13 +73,14 @@ impl Match {
             };
             go = side * sin(t * 0.051) + aim.normalize_or_zero() * towards;
             aim += side * (range * 0.042 * sin(t * 0.082)) + Vec3::Z * (0.42 * sin(t * 0.117));
-            if time % 120 < 87 && aim.normalize_or_zero().dot(p.aim()) > 0.982 {
+            if self.wait == 0 && time % 120 < 87 && aim.normalize_or_zero().dot(p.aim()) > 0.982 {
                 input.held |= button("fire");
             }
             if time % 157 == 0 {
                 input.pressed |= button("dodge");
             }
         } else {
+            *self = Self::default();
             // Take different lanes out of the spawn. Change route at the
             // inner cross street or head back through the arches from mid.
             let x = p.pos.x;

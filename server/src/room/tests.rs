@@ -277,7 +277,7 @@ impl Device {
 async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
     use exact_game_core::data;
     use exact_game_net::Sample;
-    use game::crosswind::{session, Match, Mode, Sight, LIMIT, MAX};
+    use game::crosswind::{session, Match, Mode, Pilot, Sight, LIMIT, MAX};
     for mode in [Mode::Teams, Mode::FreeForAll] {
         let hub = hub();
         let host = Device::enter(
@@ -300,6 +300,7 @@ async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
             p.ready().await;
         }
         let mut m = Match::new(mode, MAX).unwrap();
+        let mut pilots = [Pilot::default(); MAX];
         for (i, p) in players.iter_mut().enumerate() {
             assert_eq!(p.binary().await, session::join(1, i, &m));
         }
@@ -309,7 +310,7 @@ async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
             let seen = (receipt != 0).then(|| Sight::capture(&m));
             assert!(m.tick < LIMIT);
             for _ in 0..2 {
-                let controls = std::array::from_fn(|i| m.pilot(i));
+                let controls = std::array::from_fn(|i| pilots[i].input(&m, i));
                 for (p, c) in players.iter().zip(controls) {
                     let b = session::command(
                         1,

@@ -136,7 +136,7 @@ fn pads_launch_once_and_walls_stop_a_dash() {
     assert!(p.vel.y > 16.);
 }
 
-use rogue_shooter_exact::crosswind::{Match, Mode, COUNTDOWN, LIMIT, MAX, RESPAWN};
+use rogue_shooter_exact::crosswind::{Match, Mode, Pilot, COUNTDOWN, LIMIT, MAX, RESPAWN};
 fn firing() -> Controls {
     Controls {
         held: button("fire"),
@@ -297,14 +297,57 @@ fn scores_belong_to_the_team_and_heals_use_one_clock() {
 }
 
 #[test]
+fn pilots_need_continuous_sight_before_firing() {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
+        let mut m = duel(mode);
+        m.tick = 240; // An open firing window for the pilot in slot zero.
+        m.away = (1 << 2) | (1 << 3);
+        m.players[1].pawn = advance_at(0., -6.);
+        let mut pilot = Pilot::default();
+        let sample = |pilot: &mut Pilot, m: &mut Match| {
+            let c = pilot.input(m, 0);
+            m.tick += 1;
+            c.held & button("fire") != 0
+        };
+        let reacquire = |pilot: &mut Pilot, m: &mut Match, reason: &str| {
+            for t in 0..9 {
+                if t == 5 {
+                    *pilot = data::decode(&data::encode(pilot)).unwrap();
+                }
+                assert!(!sample(pilot, m), "{mode:?} {reason} fired on tick {t}");
+            }
+            assert!(sample(pilot, m), "{mode:?} {reason} never fired");
+        };
+        reacquire(&mut pilot, &mut m, "first sight");
+
+        m.players[0].pawn = advance_at(8., -6.);
+        m.players[1].pawn = advance_at(8., 6.);
+        assert!(!sample(&mut pilot, &mut m));
+        m.players[0].pawn = advance_at(0., -12.);
+        m.players[1].pawn = advance_at(0., -6.);
+        reacquire(&mut pilot, &mut m, "after cover");
+
+        m.away = 1 << 2;
+        m.players[3].pawn = advance_at(0., -7.);
+        reacquire(&mut pilot, &mut m, "new rival");
+
+        m.players[0].hp = 0;
+        assert!(!sample(&mut pilot, &mut m));
+        m.players[0].hp = 100;
+        reacquire(&mut pilot, &mut m, "after respawn");
+    }
+}
+
+#[test]
 fn practice_completes_real_matches_with_canonical_controls() {
     use exact_game_core::data::{decode, encode};
     for mode in [Mode::Teams, Mode::FreeForAll] {
         let mut m = Match::new(mode, 8).unwrap();
+        let mut pilots = [Pilot::default(); MAX];
         let mut lanes = 0;
         let mut hooks = 0;
         while m.winner.is_none() && m.tick < LIMIT {
-            let c = std::array::from_fn(|i| m.pilot(i));
+            let c = std::array::from_fn(|i| pilots[i].input(&m, i));
             assert!(c.iter().all(|s| !s.movement.contains(&i8::MIN)));
             if m.tick % 997 == 0 {
                 let mut fork: Match = decode(&encode(&m)).unwrap();

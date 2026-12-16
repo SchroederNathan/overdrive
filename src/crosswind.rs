@@ -4,6 +4,7 @@ mod practice;
 pub mod session;
 mod sight;
 mod travel;
+pub use practice::Pilot;
 pub use sight::{Sight, MAX_AGE};
 pub use travel::Pawn;
 
