@@ -1219,11 +1219,16 @@ fn arena_countdown_workload(detail: u8) -> (u32, u32) {
 
 #[cfg(test)]
 fn entrance_cost(detail: u8, picture: impl exact_game_core::Data) -> (u32, u32) {
+    match_cost(detail, picture, vec![0u8])
+}
+
+#[cfg(test)]
+fn match_cost(detail: u8, picture: impl exact_game_core::Data, lobby: Vec<u8>) -> (u32, u32) {
     use exact_game_core::{Settings, Sim, Size, View, ViewId};
     use exact_gpu_device::{Capabilities, Command, Handle, PresentTarget};
     let mut sim =
         Sim::new::<crate::TheGame>(crate::Args::default(), crate::SEED, crate::IDENTITY).unwrap();
-    sim.send("arena", vec![0u8]).unwrap();
+    sim.send("arena", lobby).unwrap();
     sim.send("picture", picture).unwrap();
     let prefs = crate::preferences::Preferences {
         detail,
@@ -1297,4 +1302,25 @@ fn player_only_ink_keeps_the_hud_and_saves_a_rig_pass() {
     );
     // A truncated option packet must not partially turn off outlines.
     assert_eq!(entrance_cost(1, [100u8, 0, 2, 2, 0, 1]), (labels, full));
+}
+
+#[test]
+fn a_screened_player_costs_no_body_pass_but_keeps_a_visible_cable() {
+    use crate::crosswind::{session, Match, Mode};
+    use exact_game_core::math::Vec3;
+    let cost = |y, tether| {
+        let mut m = Match::new(Mode::Teams, 2).unwrap();
+        m.players[0].pawn.pos = Vec3::new(0., -34., 0.);
+        m.players[0].pawn.yaw = 0.;
+        m.players[1].pawn.pos = Vec3::new(0., y, 0.);
+        m.players[1].pawn.hook = tether;
+        match_cost(1, crate::Picture::default(), session::join(1, 0, &m)).1
+    };
+    let behind = cost(-14., None);
+    let open = cost(-32., None);
+    let line = cost(-14., Some(Vec3::new(0., -30., 9.)));
+    assert!(
+        open > behind + 10_000 && line > behind && line < open,
+        "open {open}, hidden {behind}, tether {line}"
+    );
 }

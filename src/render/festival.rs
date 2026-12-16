@@ -226,7 +226,29 @@ impl Ink {
                     rescues_local: false,
                 };
                 let end = sorted[landscape::COURIER + i].len();
-                courier::gather_on(&s, &buddy, &mut self.cast, sorted, &visible, surface);
+                // A tether can leave cover while its owner stays behind a wall.
+                // Let gather_on solve those joints independently. Keep elevated
+                // players when a contact shadow could land on a lower surface.
+                let paint = |item: Item, radius| {
+                    if !visible(item, radius) {
+                        return false;
+                    }
+                    if s.prefs.shadows != 0 && p.pawn.pos.z > 0. {
+                        return true;
+                    }
+                    let movement = self.motion.previous.map_or(0., |old| {
+                        (old.game.players[i].pawn.pos - p.pawn.pos).length().min(1.)
+                    });
+                    // Enclose the full pose, stroke and ground contact through
+                    // the whole display interval. The wall already guards the eye.
+                    !self.screens.hidden(
+                        item.0[0] - eye[0],
+                        item.0[1] - eye[1],
+                        item.0[2] - eye[2],
+                        1.85 + movement,
+                    )
+                };
+                courier::gather_on(&s, &buddy, &mut self.cast, sorted, &paint, surface);
                 if let Some(item) = sorted[landscape::COURIER + i].get_mut(end) {
                     if p.active() {
                         item.0[10] = pigment(m, view.slot, i) as f32;
