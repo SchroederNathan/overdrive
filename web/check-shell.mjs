@@ -35,6 +35,15 @@ for (const path of ['favicon.ico', 'web/icon.svg', 'web/apple-touch-icon.png', '
 }
 const { encode, decode, encodedSize } = await import('./dist/wire.mjs');
 const { actions, publications, messagesIn } = await import('./dist/schema.mjs');
+assert.deepEqual(messagesIn.arena, { seq:'U8', max:4096 });
+assert.ok(page.files.includes('web/crosswind.webp'));
+for (const id of ['arena', 'teams', 'free', 'practice', 'createArena', 'rematch', 'arenaHome']) {
+  assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
+}
+for (let i=4;i<8;i++) {
+  assert.ok(html.includes('id="you' + i + '" hidden'));
+  assert.ok(html.includes('id="state' + i + '"'));
+}
 assert.equal(page.frameRate, true, 'include the frame listener in delivery builds');
 assert.equal(publications.panel, 'U8');
 assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab');
@@ -110,7 +119,7 @@ for (const [input, id] of html.matchAll(/<input id="([^"]+)" type="range"[^>]*>/
 for (const [, key] of html.matchAll(/\bdata-key="([^"]+)"/g)) create(key, key);
 for (const name of ['#play span', '#help span', '#stick i']) create(name);
 const $ = document.querySelector = name => elements.get(name);
-for (const id of ['#preferences', '#guide', '#touch', '#lobby']) $(id).hidden = true;
+for (const id of ['#preferences', '#guide', '#touch', '#lobby', '#arenaChoice', '#results']) $(id).hidden = true;
 const canvas = create('canvas');
 const coarse = Object.assign(new EventTarget(), { matches: false });
 canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: env.innerWidth, height: env.innerHeight });

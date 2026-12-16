@@ -403,6 +403,124 @@
     #lobby h2 {font-size:24px;} #duoTips {line-height:1.32;}
     #matchText,#duoTips {margin:0;} #duoKeys {position:absolute;right:170px;bottom:12px;}
   }
+  #arena {
+    background:linear-gradient(172deg,#ffb898 38%,#ff8158 39% 84%,#db5237 85%);
+    min-width:7.5em;
+  }
+  #arena:is(:hover,:focus-visible) {background:#ffd6b5;}
+  #arena svg {margin:0 .24em 0 0;}
+  #modes:has(#arena:not([hidden])) .primary {min-width:0; padding-inline:1em; flex:1 0 auto;}
+  #arenaChoice {
+    position:absolute; left:50%; top:50%; translate:-50% -50%; text-align:left;
+    width:min(94vw,840px); max-height:94%; overflow:auto; touch-action:pan-y;
+    background:linear-gradient(132deg,#1d314c,#0b1625); cursor:default;
+    border:4px solid #081321; box-shadow:5px 6px var(--gold),0 20px 54px #060f1c99;
+    --pad:clamp(16px,3vw,34px);
+  }
+  #arenaChoice header {
+    position:relative; display:flex; flex-direction:column; justify-content:flex-end;
+    isolation:isolate; min-height:clamp(155px,33vh,300px); padding:var(--pad);
+    background:linear-gradient(70deg,#071627ed 1%,#0a152980 40%,transparent 70%),
+      linear-gradient(0deg,#0916288a,transparent 53%),url('/web/crosswind.webp') center 28%/cover;
+    border-bottom:3px solid var(--gold);
+  }
+  #arenaChoice h2 {
+    font:italic 900 clamp(43px,8vw,83px)/1 var(--face); letter-spacing:.025em;
+    text-transform:uppercase; margin:10px 0 6px; text-shadow:4px 5px 0 #08111e;
+  }
+  #arenaChoice header b {
+    align-self:flex-start; background:var(--gold); color:var(--ink); transform:skew(-10deg);
+    font:950 12px/1 system-ui; padding:6px 12px; letter-spacing:.14em; text-transform:uppercase;
+  }
+  #arenaChoice header span {font:750 clamp(12px,1.7vw,15px) system-ui; text-shadow:1px 1px 4px #041126;}
+  #arenaBack {
+    position:absolute; top:15px; right:15px; background:#0c182bed; padding:10px 16px;
+    font-size:14px; font-weight:850; border:1px solid #ffffff55;
+  }
+  #matchOptions {padding:var(--pad);}
+  #rules,.hostActions {display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+  #rules button {
+    color:#c2d7ee; background:#0c1b2b; text-align:left; position:relative;
+    border:2px solid #41536a; padding:16px 18px; transition:background .15s;
+  }
+  #rules button::after {
+    content:""; position:absolute; right:16px; top:16px; width:12px; height:12px;
+    border:2px solid #56728c; transform:rotate(45deg);
+  }
+  #rules button[aria-pressed="true"] {background:#2b3844; border-color:var(--gold); color:var(--paper);}
+  #rules button[aria-pressed="true"]::after {background:var(--gold); border-color:var(--gold); box-shadow:inset 0 0 0 2px #192637;}
+  #rules b {display:block; font:italic 900 clamp(20px,3vw,26px)/1.1 var(--face); margin:6px 0; text-transform:uppercase;}
+  #rules strong {font-size:12px; color:#7ce5e6; font-weight:850; letter-spacing:.06em;}
+  #rules span,.hostActions button {font-size:clamp(12px,1.7vw,15px);}
+  #matchOptions p {color:#bbd2e9; font-size:14px; line-height:1.5; margin:18px 0 22px;}
+  #matchOptions p b {color:#fff6d8;}
+  #matchOptions button:hover {filter:brightness(1.14);}
+  #matchOptions .hostActions {align-items:center;}
+  #matchOptions .hostActions button {font:italic 900 clamp(16px,2.4vw,22px)/1.15 var(--face); padding:14px; min-width:0; transform:skew(-8deg);}
+  #practice {background:#88eeea;}
+  #arenaHome {font-size:14px;margin-top:10px;background:#081321df; padding:9px 13px;}
+  #results {
+    position:fixed; bottom:max(env(safe-area-inset-bottom),2%); left:50%; transform:translateX(-50%);
+    display:flex; align-items:center; justify-content:center; gap:14px; width:min(96vw,540px);
+  }
+  #results button {min-width:0; font-size:clamp(14px,2.1vh,20px); padding:.55em .95em;}
+  #resultLeave {background:#0a1726; color:var(--paper);}
+  #rematch:disabled {background:#cad6df;}
+  #mint {--team:#62ee86;} #dune {--team:#ff9543;} #iris {--team:#ff6fcf;} #rook {--team:#689dff;}
+  #dune::before {background-position:33.3333% bottom;}
+  #iris::before {background-position:66.6667% bottom;}
+  #rook::before {background-position:right bottom;}
+  #lobby[data-mode=teams] .courier:nth-child(odd) {--team:var(--gold);}
+  #lobby[data-mode=teams] .courier:nth-child(even) {--team:var(--sea);}
+  #lobby[data-mode=teams] .courier:nth-child(odd) {order:1;}
+  #lobby[data-mode=teams] .courier:nth-child(even) {order:2;}
+  #lobby[data-mode] .courier {height:clamp(75px,14vh,138px);}
+  #lobby[data-mode] .courier::before {left:76%;height:93%;}
+  #lobby[data-mode] .courier strong {font-size:clamp(16px,2.5vh,21px);}
+  #lobby[data-mode] .courier em {font-size:10px;}
+  #lobby[data-mode] .courier[data-waiting=true]::before {opacity:.19;}
+  #lobby[data-mode] .courier[data-waiting=true] {background:#142438;filter:none;}
+  #lobby[data-mode] .courier[data-waiting=true] strong {color:#8fa2b6;}
+  #lobby[data-mode] .courier[data-waiting=true] em {color:#b8cbda;}
+  #lobby[data-mode] .courier::after {
+    content:attr(data-side); color:var(--team); padding:4px 7px; font:900 11px/1 system-ui;
+    letter-spacing:.04em; background:#061327; position:absolute; top:5px;left:5px;
+  }
+  #lobby[data-mode] .courier small {display:none;}
+  #lobby[data-mode] #private {border:0;color:var(--sea);}
+  #touch[data-arena] #actions :is([data-key=KeyB],[data-key=KeyT],[data-key=KeyY],[data-key=KeyF]),
+  #touch[data-arena] #gear {display:none;}
+  @media(max-width:680px) {
+    #modes:has(#arena:not([hidden])) {gap:5px;}
+    #modes:has(#arena:not([hidden])) .primary {padding-inline:.48em;font-size:clamp(14px,4.1vw,20px);}
+    #arenaChoice h2 {font-size:clamp(38px,10vw,56px);}
+    #rules,.hostActions {gap:8px;}
+    #rules button {padding:11px;}
+    #rules button::after {width:8px;height:8px;right:10px;top:13px;}
+    #rules b {font-size:clamp(17px,4.15vw,21px);}
+    #rules strong {font-size:10px;}
+    #rules span {font-size:11px;}
+    #matchOptions p {font-size:13px; margin:15px 0;}
+    #matchOptions .hostActions button {font-size:16px;padding:9px 7px;min-height:60px;}
+    #lobby[data-mode] .courier {height:clamp(62px,9.3vh,100px);}
+    #lobby[data-mode] #private {font-size:9px;padding:3px;}
+    #lobby[data-mode] .courier em {float:right;margin:.3em 0 0;font-size:9px;}
+    #lobby[data-mode] .courier::after {font-size:9px;}
+  }
+  @media(max-height:510px) and (orientation:landscape) {
+    #arenaChoice {display:grid;grid-template-columns:32% 68%; --pad:14px;}
+    #arenaChoice header {border-bottom:0;border-right:3px solid var(--gold);background-position:center;}
+    #arenaChoice h2 {font-size:clamp(21px,3.4vw,34px);}
+    #arenaBack {right:auto;left:10px;top:10px;padding:5px 9px;}
+    #matchOptions p {font-size:12px;margin:9px 0;}
+    #rules button {padding:9px;}
+    #rules b {font-size:clamp(14px,2vw,23px);}
+    #rules strong {font-size:10px;}
+    #matchOptions .hostActions button {font-size:16px;min-height:50px;padding:5px 8px;}
+    #lobby[data-mode] .courier {height:clamp(48px,15.6vh,85px);}
+    #lobby[data-mode] .courier strong {font-size:14px;}
+    #lobby[data-mode] .courier::after {font-size:8px;padding:3px;}
+  }
 </style>
 </head>
 <body>
@@ -432,6 +550,10 @@
 <div id="standby" role="status" hidden>
   <span id="waitingFor"></span><small>Esc or P to pause</small>
   <button id="waitPause">Back to lobby</button>
+</div>
+<div id="results" hidden>
+  <button id="resultLeave" class="primary">Leave</button>
+  <button id="rematch" class="primary">Rematch</button>
 </div>
 <div id="menu">
   <header id="masthead">
@@ -476,21 +598,53 @@
       <svg aria-hidden="true" viewBox="0 0 28 22" fill="currentColor"><circle cx="10" cy="6" r="5"/><path d="M1 21v-3c0-8 18-8 18 0v3zM16 3a5 5 0 1 1 1 7q3-3-1-7M19 12q9 0 9 7v2h-6q0-6-3-9"/></svg>
       Co-op
     </button>
+    <button id="arena" class="primary" aria-controls="arenaChoice" disabled>
+      <svg aria-hidden="true" viewBox="0 0 24 22" fill="currentColor"><path d="M2 2h20v4h-2c0 6-2 8-6 9v2h4v3H6v-3h4v-2C6 14 4 12 4 6H2zM8 5c0 5 2 7 4 7s4-2 4-7z" fill-rule="evenodd"/></svg>
+      Arena
+    </button>
     </div>
     <div id="links">
       <button id="help" aria-controls="guide"><span>WASD move &nbsp; · &nbsp; Mouse aim &amp; fire</span>Controls</button>
       <button id="settings" aria-controls="preferences">Settings</button>
     </div>
+    <button id="arenaHome" hidden>Leave practice</button>
     <p id="status" role="status" hidden></p>
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
+  <section id="arenaChoice" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
+    <header>
+      <button id="arenaBack">← Back</button>
+      <b>Competitive arena</b>
+      <h2 id="arenaTitle">Crosswind</h2>
+      <span>Glasshouse &nbsp; / &nbsp; Sun Bridge &nbsp; / &nbsp; Market</span>
+    </header>
+    <div id="matchOptions">
+      <div id="rules" role="group" aria-label="Match type">
+        <button id="teams" aria-pressed="true">
+          <strong>1v1 – 4v4</strong><b>Team deathmatch</b><span>Sun vs Surf · First to 40</span>
+        </button>
+        <button id="free" aria-pressed="false">
+          <strong>2 – 8 PLAYERS</strong><b>Free for all</b><span>Every player for themselves · First to 20</span>
+        </button>
+      </div>
+      <p><b>Six minutes.</b> Swing from gold hooks, sprint over speed strips and jump off the blue pads. Grab green crosses to heal. Standings on M or Tab.</p>
+      <div class="hostActions">
+        <button id="createArena" class="primary">Host private match</button>
+        <button id="practice" class="primary">Practice with bots</button>
+      </div>
+    </div>
+  </section>
   <section id="lobby" role="dialog" aria-modal="true" aria-labelledby="duoTitle" hidden>
-    <header><h2 id="duoTitle">Basin squad</h2><span id="private">PRIVATE<span> &nbsp; / &nbsp; 2–4 PLAYERS</span></span></header>
+    <header><h2 id="duoTitle">Basin squad</h2><span id="private">PRIVATE<span id="partyLimit"> &nbsp; / &nbsp; 2–4 PLAYERS</span></span></header>
     <div id="duoCards">
       <div class="courier" id="sol"><strong>Sol <em id="state0">—</em></strong><small id="you0" hidden>YOU</small></div>
       <div class="courier" id="tide"><strong>Tide <em id="state1">—</em></strong><small id="you1" hidden>YOU</small></div>
       <div class="courier" id="gale"><strong>Gale <em id="state2">—</em></strong><small id="you2" hidden>YOU</small></div>
       <div class="courier" id="ember"><strong>Ember <em id="state3">—</em></strong><small id="you3" hidden>YOU</small></div>
+      <div class="courier" id="mint" hidden><strong>Mint <em id="state4">—</em></strong><small id="you4" hidden>YOU</small></div>
+      <div class="courier" id="dune" hidden><strong>Dune <em id="state5">—</em></strong><small id="you5" hidden>YOU</small></div>
+      <div class="courier" id="iris" hidden><strong>Iris <em id="state6">—</em></strong><small id="you6" hidden>YOU</small></div>
+      <div class="courier" id="rook" hidden><strong>Rook <em id="state7">—</em></strong><small id="you7" hidden>YOU</small></div>
     </div>
     <p id="matchText" role="status">Connecting…</p>
     <div id="inviteRow" hidden>
@@ -663,14 +817,18 @@ function screenChanged(name, panel) {
   if (name === 'tab') shopTab = panel;
   if (name !== 'panel' || panel === currentPanel) return;
   currentPanel = panel;
+  if (panel >= 5) touch.dataset.arena = 'true';
+  else delete touch.dataset.arena;
+  if (panel === 7 && party.state?.complete && !party.armed) showResults();
+  if (panel === 5) results.hidden = true;
   monitorFrames();
   for (const id of fingers.keys()) releaseFinger(id);
-  $('#actions').hidden = stick.hidden = panel !== 0;
+  $('#actions').hidden = stick.hidden = panel !== 0 && panel !== 5;
   $('#runKeys').hidden = panel === 2;
   $('#gear').hidden = panel !== 0;
-  $('#survey').hidden = panel > 1;
-  $('#survey').textContent = panel === 1 ? 'Close' : 'Map';
-  $('#retry').hidden = panel !== 3;
+  $('#survey').hidden = panel > 1 && panel !== 5;
+  $('#survey').textContent = panel === 5 ? 'Scores' : panel === 1 ? 'Close' : 'Map';
+  $('#retry').hidden = panel !== 3 && panel !== 6;
 }
 
 // Invert the centered sheet in src/hud/market.rs. The cards themselves
@@ -813,7 +971,7 @@ function sceneBudget(box = canvas.getBoundingClientRect()) {
 }
 let budget = sceneBudget(), monitoring = false;
 function monitorFrames() {
-  const enabled = playing && currentPanel === 0 && !!config.adaptive;
+  const enabled = playing && (currentPanel === 0 || currentPanel === 5) && !!config.adaptive;
   if (enabled === monitoring) return;
   monitoring = enabled;
   budget.reset();
@@ -903,6 +1061,61 @@ const ticketKey = 'overslop.room.v2';
 let pendingInvite, fromLobby = false, gotTicket;
 try { gotTicket = window.sessionStorage?.getItem(ticketKey); } catch {}
 const arriving = arrival(location, window.history, gotTicket);
+const choice = $('#arenaChoice'), results = $('#results');
+let matchMode = 'teams', practiceMode = null;
+function modePicker(visible) {
+  choice.hidden = !visible;
+  $('#start').hidden = $('#masthead').hidden = visible;
+  (visible ? $('#' + matchMode) : $('#arena')).focus({preventScroll:true});
+}
+$('#arena').onclick = () => {
+  if (game && !started && !party.active) modePicker(true);
+};
+$('#arenaBack').onclick = () => modePicker(false);
+for (const mode of ['teams','free']) {
+  $('#' + mode).onclick = () => {
+    matchMode = mode;
+    for (const key of ['teams','free']) $('#' + key).setAttribute('aria-pressed', String(key === mode));
+  };
+}
+$('#createArena').onclick = () => {
+  if (!game || started || party.active) return;
+  choice.hidden = true;
+  party.connect({type:matchMode});
+  $('#leave').focus({preventScroll:true});
+};
+$('#practice').onclick = event => {
+  if (!game || started || party.active) return;
+  modePicker(false);
+  practiceMode = matchMode;
+  begin(event);
+};
+$('#arenaHome').onclick = () => location.reload();
+function showResults() {
+  playing = requesting = false;
+  clearTouch();
+  canvas.blur();
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  standby.hidden = menu.hidden = true;
+  results.hidden = false;
+  $('#rematch').focus({preventScroll:true});
+}
+$('#rematch').onclick = event => {
+  if (!$('#rematch').disabled) begin(event);
+};
+$('#resultLeave').onclick = () => $('#leave').onclick();
+const coopTips = $('#duoTips').textContent;
+function lobbyDetails(mode) {
+  if (mode) lobby.dataset.mode = mode;
+  else delete lobby.dataset.mode;
+  $('#duoTitle').textContent = !mode ? 'Basin squad' : mode === 'teams' ? 'Team deathmatch' : 'Free for all';
+  $('#partyLimit').textContent = !mode ? '  /  2–4 PLAYERS' : '  /  CROSSWIND';
+  $('#duoTips').textContent = !mode ? coopTips :
+    (mode === 'teams' ? 'Sun and Surf alternate in join order. First team to 40 wins.' :
+      'First to 20 wins. Everyone is a rival.') +
+    ' Hold ' + ['E','Z','H'][config.hook] + ' to grapple. Q to dash, C to slide, M for standings. The clock keeps running when you leave.';
+  for (const name of ['mint','dune','iris','rook']) $('#' + name).hidden = !mode;
+}
 function showLobby(visible) {
   lobby.hidden = !visible;
   $('#start').hidden = $('#masthead').hidden = visible;
@@ -910,11 +1123,27 @@ function showLobby(visible) {
 }
 function partyScreen(state) {
   if (!party.active && !pendingInvite) return;
-  const {status} = state;
+  const {status,mode} = state;
+  lobbyDetails(mode);
+  if (state.complete) {
+    const vote = $('#rematch');
+    vote.disabled = !!state.ready[state.slot];
+    vote.textContent = (vote.disabled ? 'Voted' : 'Rematch') + '   ' + state.ready.filter(Boolean).length + '/' + state.connected.length;
+    if (currentPanel === 7 && !party.armed && results.hidden && playing) showResults();
+  }
+  if (status === 'ended' && !results.hidden) {
+    $('#rematch').disabled = true;
+    $('#rematch').textContent = 'Room closed';
+    return;
+  }
   const {cards, message, invite, canStart, action} = lobbyView(state, party.armed);
   for (const [i, card] of cards.entries()) {
     const el = $('#' + card.name.toLowerCase());
     $('#you' + i).hidden = !card.you;
+    if (mode) {
+      const label = mode === 'teams' ? (i % 2 ? 'SURF' : 'SUN') : '0' + (i+1);
+      el.dataset.side = label + (card.you ? '  /  YOU' : '');
+    }
     el.dataset.waiting = String(!card.present);
     el.dataset.you = String(card.you);
     $('#state' + i).textContent = card.status;
@@ -922,7 +1151,7 @@ function partyScreen(state) {
   $('#matchText').textContent = message;
   $('#inviteRow').hidden = !invite;
   const link = $('#inviteLink');
-  const url = invite ? location.origin + location.pathname + '#join=' + invite : '';
+  const url = invite ? location.origin + location.pathname + '#' + (mode || 'join') + '=' + invite : '';
   if (url !== link.value) {
     link.value = url;
     $('#copyLink').textContent = 'Copy invite';
@@ -930,15 +1159,20 @@ function partyScreen(state) {
   ready.hidden = status === 'ended' || (status === 'room' && state.connected.length === 1);
   ready.disabled = !game || !canStart;
   ready.textContent = action;
-  $('#leave').textContent = status === 'room' || status === 'reconnecting' ? 'End run' : 'Back';
+  $('#leave').textContent = status === 'room' || status === 'reconnecting' ? (mode ? 'Leave' : 'End run') : 'Back';
   if (status === 'ended' && (playing || requesting)) pause();
-  standby.hidden = !playing || party.live;
+  standby.hidden = !playing || (party.live && !state.complete);
+  if (mode && state.status === 'room' && playing && !state.locked && !party.armed && state.slot === 0) {
+    // A last-second arrival can invalidate the host's start request.
+    pause();
+    return;
+  }
   $('#waitingFor').textContent = message;
-  if (!playing && !requesting && !fromLobby) showLobby(true);
+  if (!playing && !requesting && !fromLobby && results.hidden) showLobby(true);
 }
 const party = new Party({
   open: () => new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/coop', 'overslop-v2.d7d1011ead050029'),
-  deliver: bytes => game.send('duo', bytes),
+  deliver: (bytes,topic) => game.send(topic, bytes),
   clock(live) {
     standby.hidden = live || !playing;
     game.clock(live ? 'live' : 'held').catch(error);
@@ -955,7 +1189,7 @@ const party = new Party({
 });
 function inviteScreen() {
   pendingInvite = arriving;
-  partyScreen({status:'invite', connected:[], ready:[]});
+  partyScreen({status:'invite', mode:arriving.mode, connected:[], ready:[]});
   ready.focus({preventScroll:true});
 }
 $('#duo').onclick = () => {
@@ -989,7 +1223,7 @@ $('#leave').onclick = async () => {
   $('#leave').disabled = false;
   // Guests can enter pointer capture before the host starts the run.
   // Discard that pending run too, restoring both play buttons on the title.
-  if (started) return location.reload();
+  if (started || currentPanel >= 5) return location.reload();
   showLobby(false);
   play.focus({preventScroll:true});
 };
@@ -1010,14 +1244,22 @@ function pause(reason) {
   const wasPlaying = playing;
   playing = requesting = false;
   monitorFrames();
+  results.hidden = true;
   if (party.active) party.pause();
   else if (wasPlaying) game.clock('held').catch(error);
-  game.suspend(true).catch(error);
+  // Release local controls on blur. In a live match the worker must keep
+  // acknowledging the host while the player looks at the menu.
+  if (!party.active || !party.state.mode || !party.state.locked) game.suspend(true).catch(error);
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   menu.hidden = false;
-  $('#chapter').textContent = started ? 'RUN PAUSED' : 'ENDLESS ARENA';
-  label(started ? 'Resume' : 'Play');
+  $('#chapter').textContent = practiceMode ? 'CROSSWIND  /  PRACTICE' : started ? 'RUN PAUSED' : 'ENDLESS ARENA';
+  $('#arenaHome').hidden = !practiceMode;
+  if (!started && practiceMode) {
+    label('Practice');
+    $('#duo').hidden = $('#arena').hidden = true;
+  }
+  label(started ? 'Resume' : practiceMode ? 'Practice' : 'Play');
   notice.hidden = !reason;
   if (reason) notice.textContent = 'Mouse capture was blocked. Click again or use the keyboard.';
   $('#keyboard').hidden = !reason && !keyboardOnly;
@@ -1029,6 +1271,8 @@ function pause(reason) {
 }
 
 function run() {
+  if (!started && practiceMode) game.send('arena', [practiceMode === 'teams' ? 0 : 1]).catch(error);
+  results.hidden = true;
   started = playing = true;
   requesting = false;
   menu.hidden = true;
@@ -1041,7 +1285,7 @@ function run() {
     game.send('preferences', preferences).catch(error);
     applied = config;
   }
-  $('#duo').hidden = true;
+  $('#duo').hidden = $('#arena').hidden = true;
   if (party.active) party.ready();
   else game.clock('live').catch(error);
 }
@@ -1074,24 +1318,34 @@ canvas.addEventListener('click', event => {
   if (keyboardOnly) event.stopImmediatePropagation();
 }, true);
 menu.addEventListener('click', event => {
-  if (!lobby.hidden || party.active || pendingInvite || event.target.closest('#duo, #lobby, #leave, #duoSettings')) return;
+  if (!choice.hidden || !lobby.hidden || party.active || pendingInvite || event.target.closest('#duo, #lobby, #leave, #duoSettings, #arena, #arenaChoice, #arenaHome')) return;
   if (!event.target.closest('#guide, #help, #back, #settings, #preferences') && $('#guide').hidden && $('#preferences').hidden) begin(event);
 });
 document.addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('keydown', event => {
+  // Native inspection keys must never replace a solo browser run.
+  if (event.code === 'KeyI' || event.code === 'KeyU') {
+    if (playing) event.stopImmediatePropagation();
+    return;
+  }
   if (event.code !== 'Escape' && event.code !== 'KeyP') return;
   event.preventDefault();
   event.stopImmediatePropagation();
   if (event.repeat) return;
-  if (!$('#preferences').hidden) settings(false);
+  if (!choice.hidden) modePicker(false);
+  else if (!$('#preferences').hidden) settings(false);
   else if (!$('#guide').hidden) guide(false);
+  else if (!results.hidden) return;
   else if (playing || requesting) pause();
   else if (!lobby.hidden) {
     if (event.code === 'KeyP' && !ready.disabled && !pendingInvite) begin(event);
   } else if (event.code === 'KeyP' && started) begin(event);
 }, true);
 window.addEventListener('blur', () => pause());
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) pause();
+  party.visibility(document.hidden);
+});
 
 function resize() {
   const box = canvas.getBoundingClientRect();
@@ -1112,7 +1366,7 @@ window.game = open(canvas, {
   held: true,
   entry: opening(location.search),
   ...initial,
-  onPointerLockLost: pause,
+  onPointerLockLost: reason => { if (results.hidden) pause(reason); },
   onPublish: screenChanged,
   onMessage: (name, bytes) => party.command(name,bytes),
   onError: error,
@@ -1126,7 +1380,7 @@ window.game = open(canvas, {
   coarse.addEventListener('change', resize);
   if (!failed) {
     label('Play');
-    play.disabled = $('#duo').disabled = false;
+    play.disabled = $('#duo').disabled = $('#arena').disabled = false;
     const latest = graphics(config.resolution);
     if (latest.renderScale !== initial.renderScale || latest.maxPixelRatio !== initial.maxPixelRatio) resize();
     if (arriving?.type === 'join') inviteScreen();
