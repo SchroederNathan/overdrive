@@ -80,7 +80,7 @@ async fn eight_live_clients_share_one_authority_and_one_result_stream() {
                     if mode == "teams" {
                         Mode::Teams
                     } else {
-                        Mode::Free
+                        Mode::FreeForAll
                     },
                     8
                 )

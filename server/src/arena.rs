@@ -64,7 +64,7 @@ impl Contest {
     fn name(&self) -> &'static str {
         match self.mode {
             Mode::Teams => "teams",
-            Mode::Free => "free",
+            Mode::FreeForAll => "free",
         }
     }
     fn slot(&self, id: u64) -> Option<usize> {

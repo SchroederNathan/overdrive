@@ -174,7 +174,7 @@ impl Hub {
         let (tx, entry) = match hello {
             Hello::Create => self.create(None)?,
             Hello::Teams => self.create(Some(Mode::Teams))?,
-            Hello::Free => self.create(Some(Mode::Free))?,
+            Hello::Free => self.create(Some(Mode::FreeForAll))?,
             Hello::Join { invite } => self.lookup(&invite, true)?,
             Hello::Resume { ticket } => self.lookup(&ticket, false)?,
         };

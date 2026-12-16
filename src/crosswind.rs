@@ -25,14 +25,14 @@ pub const SIDES: [&str; 2] = ["SUN", "SURF"];
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Data)]
 pub enum Mode {
     Teams,
-    Free,
+    FreeForAll,
 }
 
 impl Mode {
     pub fn goal(self) -> u16 {
         match self {
             Self::Teams => 40,
-            Self::Free => 20,
+            Self::FreeForAll => 20,
         }
     }
     pub fn side(self, i: usize) -> usize {
@@ -45,7 +45,7 @@ impl Mode {
     pub fn label(self) -> &'static str {
         match self {
             Self::Teams => "TEAM DEATHMATCH",
-            Self::Free => "FREE FOR ALL",
+            Self::FreeForAll => "FREE FOR ALL",
         }
     }
 }

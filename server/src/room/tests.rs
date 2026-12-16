@@ -211,7 +211,7 @@ async fn two_full_arena_matches_agree_with_all_eight_seats_through_rematch() {
     use exact_game_core::data;
     use exact_game_net::Sample;
     use game::crosswind::{session, Match, Mode, LIMIT, MAX};
-    for mode in [Mode::Teams, Mode::Free] {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
         let hub = hub();
         let host = Device::enter(
             &hub,

@@ -55,7 +55,7 @@ pub fn update(epoch: u32, ack: [u32; MAX], m: &Match) -> Vec<u8> {
 fn valid(m: &Match) -> bool {
     let n = m.count as usize;
     (2..=MAX).contains(&n)
-        && (m.mode == Mode::Free || n % 2 == 0)
+        && (m.mode == Mode::FreeForAll || n % 2 == 0)
         && m.tick <= LIMIT + 7200
         && m.winner.is_none_or(|w| w == DRAW || w < m.count)
         && m.feed
@@ -116,7 +116,7 @@ impl Session {
     fn start(bytes: &[u8]) -> Option<Self> {
         match bytes {
             [0] => Some(Self::practice(Mode::Teams)),
-            [1] => Some(Self::practice(Mode::Free)),
+            [1] => Some(Self::practice(Mode::FreeForAll)),
             [JOIN, ..] => {
                 let (epoch, raw) = online::unpack(bytes)?;
                 let Seat { slot, m } = data::decode::<Seat>(raw).ok()?;
@@ -264,7 +264,7 @@ pub(crate) fn play(w: &mut World, input: &Input) -> Option<online::Update> {
     }
     if entity.is_none() && (player.pressed("scrim") || player.pressed("rumble")) {
         let mode = if player.pressed("rumble") {
-            Mode::Free
+            Mode::FreeForAll
         } else {
             Mode::Teams
         };

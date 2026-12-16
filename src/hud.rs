@@ -1320,7 +1320,7 @@ mod arena_tests {
     #[test]
     fn arena_labels_fit_the_full_roster_in_play_and_at_the_buzzer() {
         let s = State::default();
-        for mode in [Mode::Teams, Mode::Free] {
+        for mode in [Mode::Teams, Mode::FreeForAll] {
             let mut m = Match::new(mode, 8).unwrap();
             m.feed = [Tag {
                 tick: COUNTDOWN + 1,

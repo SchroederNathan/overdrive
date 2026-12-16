@@ -281,7 +281,7 @@ mod touch_tests {
     use super::*;
     #[test]
     fn competitive_respawns_keep_the_controls_until_the_actual_result() {
-        let mut arena = Session::practice(crosswind::Mode::Free);
+        let mut arena = Session::practice(crosswind::Mode::FreeForAll);
         arena.live.players[0].hp = 0;
         assert_eq!(arena_panel(&arena), 5);
         arena.live.winner = Some(3);

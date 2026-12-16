@@ -1,4 +1,4 @@
-// Quantized local metres, finish number and sRGB pigment from Crosswind.blend.
+// Quantized local metres, finish number and sRGB pigment from the arena mesh library.
 @group(1) @binding(19) var azulejo:texture_2d<f32>;
 @group(1) @binding(20) var harborHeight:texture_2d<f32>;
 struct QuayIn {

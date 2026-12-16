@@ -137,7 +137,7 @@ impl Roster {
         match self {
             Self::Coop(_) => "create",
             Self::Arena(Mode::Teams) => "teams",
-            Self::Arena(Mode::Free) => "free",
+            Self::Arena(Mode::FreeForAll) => "free",
         }
     }
 }
@@ -295,7 +295,7 @@ async fn main() -> Result<()> {
         rooms,
         roster: match size.as_str() {
             "teams" => Roster::Arena(Mode::Teams),
-            "free" => Roster::Arena(Mode::Free),
+            "free" => Roster::Arena(Mode::FreeForAll),
             _ => Roster::Coop(Seats::new(size.parse().map_err(|_| FIX)?).map_err(|_| FIX)?),
         },
         warmup: warmup.parse().map_err(|_| FIX)?,

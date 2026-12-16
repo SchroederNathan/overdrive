@@ -190,7 +190,7 @@ impl Ink {
         let end = items.len() + hud_slots(&s);
         assert!(
             end <= SLOTS,
-            "arena instance budget; fix: reduce Crosswind placements"
+            "arena instance budget; fix: reduce arena placements"
         );
         append(batches, &art.overlay, items.len(), end);
     }

@@ -161,8 +161,8 @@ fn duel(mode: Mode) -> Match {
 #[test]
 fn match_admission_and_countdown() {
     for n in 0..=10 {
-        for mode in [Mode::Teams, Mode::Free] {
-            let allowed = (2..=MAX).contains(&n) && (mode == Mode::Free || n % 2 == 0);
+        for mode in [Mode::Teams, Mode::FreeForAll] {
+            let allowed = (2..=MAX).contains(&n) && (mode == Mode::FreeForAll || n % 2 == 0);
             let Some(mut m) = Match::new(mode, n) else {
                 assert!(!allowed);
                 continue;
@@ -192,7 +192,7 @@ fn match_admission_and_countdown() {
 
 #[test]
 fn same_lane_target_is_a_rival_only_in_free_for_all() {
-    for mode in [Mode::Teams, Mode::Free] {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
         let mut m = duel(mode);
         let mut inputs = [Controls::default(); MAX];
         inputs[0] = firing();
@@ -226,7 +226,7 @@ fn occlusion_trade_overtime_and_final_score() {
         m.step([firing(); MAX]);
     }
     assert_eq!(m.players[1].hp, 100);
-    let mut m = duel(Mode::Free);
+    let mut m = duel(Mode::FreeForAll);
     m.players[2].pawn.yaw = std::f32::consts::PI;
     for i in [0, 2] {
         m.players[i].hp = 1;
@@ -276,7 +276,7 @@ fn scores_belong_to_the_team_and_heals_use_one_clock() {
 #[test]
 fn practice_completes_real_matches_with_canonical_controls() {
     use exact_game_core::data::{decode, encode};
-    for mode in [Mode::Teams, Mode::Free] {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
         let mut m = Match::new(mode, 8).unwrap();
         let mut lanes = 0;
         let mut hooks = 0;
@@ -419,7 +419,7 @@ fn delayed_host_acknowledgments_correct_only_the_pending_suffix() {
 fn results_stop_commands_even_with_a_full_queue_and_a_rematch_starts_fresh() {
     let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
     let mut delivery = Delivery::new(sim.lifetime());
-    let mut m = Match::new(Mode::Free, 5).unwrap();
+    let mut m = Match::new(Mode::FreeForAll, 5).unwrap();
     let mut frame = |bytes: Option<Vec<u8>>| {
         if let Some(packet) = bytes {
             sim.send("arena", packet).unwrap();
@@ -451,7 +451,7 @@ fn results_stop_commands_even_with_a_full_queue_and_a_rematch_starts_fresh() {
     stale.winner = None;
     stale.tick += 2;
     assert_eq!(frame(Some(session::update(41, [21; MAX], &stale))).1, m);
-    let next = Match::new(Mode::Free, 5).unwrap();
+    let next = Match::new(Mode::FreeForAll, 5).unwrap();
     let (cmd, result) = frame(Some(session::join(42, 3, &next)));
     let msg = cmd.unwrap();
     assert_eq!(result.tick, 1);
