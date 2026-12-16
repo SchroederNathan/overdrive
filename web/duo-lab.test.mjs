@@ -61,3 +61,34 @@ test('a full outage needs a gap shared by all browsers before anyone reconnects'
   assert.throws(()=>offlineOverlap([first, [{opened:30,closed:470}, {opened:800}]]), /overlap/);
   assert.throws(()=>offlineOverlap([first, [{opened:30}]]), /overlap/);
 });
+
+test('the delayed link samples the local arena slot and clears old inputs at a new checkpoint',async()=>{
+  const {delayedLink}=await import('./duo-lab.mjs');
+  const env={};
+  let time=0;
+  class Wire {
+    send() {}
+    set onmessage(handler){this.receive=handler;}
+  }
+  const inject=new Function('window','WebSocket','performance','setTimeout','return ('+delayedLink.toString()+')');
+  inject(env,Wire,{now:()=>time},(fn,ms)=>{time+=ms+1;fn();})({slot:7,delay:35});
+  const wire=new env.WebSocket();
+  wire.onmessage=()=>{};
+  const packet=(kind,sequence,offset=5)=>{
+    const b=new Uint8Array(128);
+    b[0]=kind;
+    new DataView(b.buffer).setUint32(offset,sequence,true);
+    return b;
+  };
+  const reply=b=>wire.receive({data:b.buffer});
+  wire.send(packet(3,1));
+  reply(packet(6,1,5));
+  assert.equal(env.duoLatency.length,0,'a different seat does not confirm this input');
+  reply(packet(6,1,33));
+  assert.equal(env.duoLatency.length,1);
+  assert(env.duoLatency[0]>=70);
+  wire.send(packet(3,2));
+  reply(packet(5,0));
+  reply(packet(6,2,33));
+  assert.equal(env.duoLatency.length,1);
+});

@@ -121,9 +121,10 @@ export function delayedLink({ slot, delay }) {
       super.onmessage = event => this.#down(() => {
         if (event.data instanceof ArrayBuffer) {
           const bytes = new DataView(event.data);
-          if (bytes.getUint8(0) === 1) pending.clear();
-          if (bytes.getUint8(0) === 2) {
-            const ack = bytes.getUint32(13 + slot * 18, true);
+          const kind = bytes.getUint8(0);
+          if (kind === 1 || kind === 5) pending.clear();
+          if (kind === 2 || kind === 6) {
+            const ack = bytes.getUint32(kind === 6 ? 5 + slot * 4 : 13 + slot * 18, true);
             const now = performance.now();
             for (const [seq, at] of pending) {
               if (seq > ack) break;
