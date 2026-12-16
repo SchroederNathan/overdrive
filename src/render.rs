@@ -204,18 +204,28 @@ fn focal(s: &State) -> f32 {
 }
 // Use the same pitched and rolled camera as project(). When looking down,
 // a visible object below the player can be behind the horizontal heading.
-fn view_test(s: &State, aspect: f32) -> impl Fn(Item, f32) -> bool + '_ {
-    let (sn, cs) = s.yaw.sin_cos();
-    let (sp, cp) = s.pitch.sin_cos();
+fn view_test(s: &State, aspect: f32) -> impl Fn(Item, f32) -> bool {
+    frustum(s, aspect, s.eye(), s.yaw, s.pitch)
+}
+
+fn frustum(
+    s: &State,
+    aspect: f32,
+    eye: [f32; 3],
+    yaw: f32,
+    pitch: f32,
+) -> impl Fn(Item, f32) -> bool {
+    let (sn, cs) = yaw.sin_cos();
+    let (sp, cp) = pitch.sin_cos();
     let (sr, cr) = s.body.roll.sin_cos();
     let slope = 1. / focal(s);
     let view_width = aspect * slope;
     let plane = (1. + slope * slope).sqrt();
     let side_plane = (1. + view_width * view_width).sqrt();
     move |i, r| {
-        let x = i.0[0] - s.body.x;
-        let y = i.0[1] - s.body.y;
-        let z = i.0[2] - s.body.eye();
+        let x = i.0[0] - eye[0];
+        let y = i.0[1] - eye[1];
+        let z = i.0[2] - eye[2];
         let front = x * sn + y * cs;
         let depth = front * cp + z * sp;
         let rise = z * cp - front * sp;

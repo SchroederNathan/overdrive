@@ -146,6 +146,64 @@ fn pickups(m: &game::Match, lines: &mut Vec<Item>) {
     }
 }
 
+// Cull once for all phases. At the midpoint each endpoint is at most
+// half the translation plus the arc swept by yaw and pitch away. Testing
+// just the two endpoint views can miss scenery between them.
+fn moving_view(
+    s: &State,
+    aspect: f32,
+    prior: Option<game::Pawn>,
+) -> (f32, impl Fn(Item, f32) -> bool) {
+    let [x, y, z] = s.eye();
+    let eye = Vec3::new(x, y, z);
+    let (step, yaw, pitch) = prior.map_or((Vec3::ZERO, 0., 0.), |p| {
+        (
+            p.eye() - eye,
+            cadence::turn(s.yaw, p.yaw) * 0.5,
+            (p.pitch - s.pitch) * 0.5,
+        )
+    });
+    let center = eye + step * 0.5;
+    let sweep = step.length();
+    let arc = yaw.abs() + pitch.abs();
+    let test = frustum(
+        s,
+        aspect,
+        [center.x, center.y, center.z],
+        s.yaw + yaw,
+        s.pitch + pitch,
+    );
+    (sweep, move |item: Item, r| {
+        let mut radius = r + sweep * 0.5;
+        if arc > 0. {
+            let d = Vec3::new(item.0[0], item.0[1], item.0[2]) - center;
+            radius += arc * d.length();
+        }
+        test(item, radius)
+    })
+}
+
+#[test]
+fn a_turn_keeps_the_middle_of_the_sweep_on_a_narrow_display() {
+    let m = game::Match::new(game::Mode::Teams, 2).unwrap();
+    let mut s = State {
+        runner: m.players[0].runner(),
+        ..State::default()
+    };
+    let mut old = m.players[0].pawn;
+    s.yaw = 0.70;
+    old.yaw = -0.70;
+    s.pitch = 0.;
+    old.pitch = 0.;
+    let [x, y, z] = s.eye();
+    let ahead = Item::place(0, [x, y + 15., z], [1.; 3], 0., 0.);
+    let behind = Item::place(0, [x, y - 15., z], [1.; 3], 0., 0.);
+    assert!(!view_test(&s, 0.5)(ahead, 0.1));
+    let (_, test) = moving_view(&s, 0.5, Some(old));
+    assert!(test(ahead, 0.1));
+    assert!(!test(behind, 0.1));
+}
+
 impl Ink {
     pub(super) fn festival(&mut self, view: crate::ArenaView, aspect: f32) {
         let art = self.art.as_ref().unwrap();
@@ -153,26 +211,15 @@ impl Ink {
         let items = &mut self.items;
         let batches = &mut self.batches;
         let m = &view.game;
-        let current = view_test(&s, aspect);
-        let before = self.motion.previous.map(|v| {
-            let mut old = s;
-            old.runner = v.game.players[v.slot].runner();
-            old.prefs = s.prefs;
-            old
-        });
-        let previous = before.as_ref().map(|s| view_test(s, aspect));
-        let visible =
-            |item, r| current(item, r) || previous.as_ref().is_some_and(|test| test(item, r + 0.7));
+        let prior = self
+            .motion
+            .previous
+            .as_ref()
+            .map(|v| v.game.players[v.slot].pawn);
+        let (sweep, visible) = moving_view(&s, aspect, prior);
         let sorted = &mut self.sorted;
         self.cast.clear();
         let eye = s.eye();
-        let sweep = before.as_ref().map_or(0., |old| {
-            let prior = old.eye();
-            ((eye[0] - prior[0]).powi(2)
-                + (eye[1] - prior[1]).powi(2)
-                + (eye[2] - prior[2]).powi(2))
-            .sqrt()
-        });
         self.screens.harbor(&s, aspect, sweep);
         let distance = [0.55, 1., f32::INFINITY][s.prefs.detail as usize];
         // The basin buckets are empty in Crosswind. Reuse one to gather
@@ -230,15 +277,15 @@ impl Ink {
                 // Let gather_on solve those joints independently. Keep elevated
                 // players when a contact shadow could land on a lower surface.
                 let paint = |item: Item, radius| {
-                    if !visible(item, radius) {
+                    let movement = self.motion.previous.as_ref().map_or(0., |old| {
+                        (old.game.players[i].pawn.pos - p.pawn.pos).length().min(1.)
+                    });
+                    if !visible(item, radius + movement) {
                         return false;
                     }
                     if s.prefs.shadows != 0 && p.pawn.pos.z > 0. {
                         return true;
                     }
-                    let movement = self.motion.previous.map_or(0., |old| {
-                        (old.game.players[i].pawn.pos - p.pawn.pos).length().min(1.)
-                    });
                     // Enclose the full pose, stroke and ground contact through
                     // the whole display interval. The wall already guards the eye.
                     !self.screens.hidden(

@@ -96,7 +96,7 @@ impl Motion {
     }
 }
 
-fn turn(yaw: f32, old: f32) -> f32 {
+pub(super) fn turn(yaw: f32, old: f32) -> f32 {
     let d = old - yaw;
     d - (d / std::f32::consts::TAU).round() * std::f32::consts::TAU
 }
