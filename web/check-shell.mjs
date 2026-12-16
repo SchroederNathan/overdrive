@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { compile, gameWorker, turns } from '../engine/game/web/tests/lifecycle-cases.mjs';
 import page from '../page.mjs';
-import { Party, arrival, lobbyView } from './party.mjs';
+import { Party, arrival, lobbyView, lobbyName } from './party.mjs';
 import { SceneBudget } from './quality.mjs';
 
 assert.deepEqual(page.start({}), { paused: false, entry: 0 });
@@ -37,7 +37,8 @@ const { encode, decode, encodedSize } = await import('./dist/wire.mjs');
 const { actions, publications, messagesIn } = await import('./dist/schema.mjs');
 assert.deepEqual(messagesIn.arena, { seq:'U8', max:4096 });
 assert.ok(page.files.includes('web/crosswind.webp'));
-for (const id of ['arena', 'teams', 'free', 'practice', 'createArena', 'rematch', 'arenaHome']) {
+for (const id of ['arena', 'teams', 'free', 'practice', 'createArena', 'rematch', 'arenaHome',
+  'servers', 'hostPublic', 'lobbyName', 'serverSearch', 'serverMode', 'serverList', 'refreshServers']) {
   assert.ok(html.includes('id="' + id + '"'), 'missing ' + id);
 }
 for (let i=4;i<8;i++) {
@@ -50,6 +51,7 @@ assert.equal(publications.tab, 'U8', 'touch browsing needs the current shop tab'
 assert(!Object.hasOwn(publications, 'pulse'), 'a picture no longer needs a game publication');
 assert.deepEqual(read('dist/web/quality.mjs'), read('quality.mjs'));
 assert.deepEqual(read('dist/web/party.mjs'), read('party.mjs'));
+assert.deepEqual(read('dist/web/directory.mjs'), read('directory.mjs'));
 for (const [i, name] of ['sol','tide','gale','ember'].entries()) {
   assert.ok(html.includes('<div class="courier" id="' + name + '">'));
   assert.ok(html.includes('id="you' + i + '" hidden'));
@@ -106,6 +108,7 @@ function create(name, key) {
       return selector.split(', ').includes(name) ? target : null;
     },
     setPointerCapture() {},
+    getClientRects: () => [],
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 1280, height: 720 }),
   });
   elements.set(name, target);
@@ -135,7 +138,7 @@ document.exitPointerLock = () => lock(null);
 const store = new Map([['overdrive.preferences', JSON.stringify({ fov: 82 })]]);
 let now = 0;
 const env = {
-  Party, arrival, lobbyView, SceneBudget, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
+  Party, arrival, lobbyView, lobbyName, SceneBudget, location: { search: '?entry=7' }, performance: { now: () => now, mark() {}, measure() {} },
   localStorage: { getItem: k => store.get(k), setItem: (k,v) => store.set(k,v) },
   actions, messagesIn, encode, encodedSize, Worker, window, document, navigator: {}, innerWidth: 1280, innerHeight: 720,
   Math: Object.assign(Object.create(Math), { random: () => 0xffffffff / 2 ** 32 }),

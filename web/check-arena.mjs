@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { chromium, chromiumSandboxArgs } from '../engine/tools/browser/launch.mjs';
 import { delayedLink, gameSound, record, sampleFrames, sleep } from './duo-lab.mjs';
+import { moved, scene } from './arena-image.mjs';
 
 const mode = process.argv[2] ?? 'teams';
 const n = Number(process.env.OVERSLOP_PLAYERS || 2);
@@ -18,6 +19,8 @@ const touch = process.env.OVERSLOP_TOUCH === '1';
 const delay = Number(process.env.OVERSLOP_DELAY || 0);
 const practice = process.env.OVERSLOP_PRACTICE === '1';
 const full = process.env.OVERSLOP_FULL === '1';
+const listed = process.env.OVERSLOP_PUBLIC === '1';
+assert(!listed || !full,'fix: use browser players for public server search');
 const tls = process.argv[3] === '--loopback-tls';
 if(tls) assert(!full && /^\d{1,5}$/.test(process.argv[4]) && /^[A-Za-z0-9+/]{43}=$/.test(process.argv[5]),
   'fix: run node server/check-https.mjs --arena teams or free without OVERSLOP_FULL');
@@ -121,8 +124,38 @@ async function playable(p) {
 }
 async function pick(p) {
   if(!await p.locator('#arenaChoice').isVisible()) await p.locator('#arena').click();
+  if(await p.locator('#hostTab').isVisible()) await p.locator('#hostTab').click();
   await p.locator('#'+mode).click();
   assert.equal(await p.locator('#'+mode).getAttribute('aria-pressed'),'true');
+}
+async function publicLobby(a) {
+  const name = 'Harbor League';
+  await a.locator('#lobbyName').fill(name);
+  await a.locator('#hostPublic').click();
+  await a.locator('#listedName').waitFor({state:'visible'});
+  assert.match(await a.locator('#listedName').textContent(), /Harbor League/);
+  assert.equal(await a.locator('#inviteLink').inputValue(),'');
+  await capture(a,'lobby');
+  for(let i=1;i<n;i++) {
+    const p=clients[i].p;
+    await load(p,origin+'/?arena');
+    await p.locator('.matchRow').waitFor({state:'visible'});
+    await p.locator('#serverSearch').pressSequentially('pier');
+    assert.equal(await p.locator('#serverSearch').inputValue(),'pier');
+    assert.equal(await p.locator('.matchRow').count(),0);
+    await p.locator('#resetServers').click();
+    await p.locator('#serverMode').selectOption(mode==='free'?'teams':'free');
+    assert.equal(await p.locator('.matchRow').count(),0);
+    await p.locator('#serverMode').selectOption(mode);
+    await p.locator('#serverSearch').fill('harbor');
+    const match = p.getByRole('button',{name:/Join Harbor League/});
+    assert.match(await match.textContent(),new RegExp((8-i)+' open'));
+    if(i===1) await capture(p,'search');
+    await match.click();
+    await p.waitForFunction(j=>document.querySelector('#you'+j).hidden===false,i);
+    await a.waitForFunction(j=>document.querySelector('#state'+j).textContent==='IN LOBBY',i);
+    assert.equal(await p.locator('#inviteLink').inputValue(),'');
+  }
 }
 async function guide(p, name) {
   const modal=p.locator('#routeGuide');
@@ -279,11 +312,14 @@ try{
     await a.waitForFunction(()=>!document.querySelector('#arena').disabled && !document.querySelector('#arena').hidden);
     await pick(a);
   }
-  await a.locator('#createArena').click();
-  await a.locator('#inviteLink').waitFor({state:'visible'});
-  await capture(a,'lobby');
+  if(listed) await publicLobby(a);
+  else {
+    await a.locator('#createArena').click();
+    await a.locator('#inviteLink').waitFor({state:'visible'});
+    await capture(a,'lobby');
+  }
   const used=new Set();
-  for (let i=1;i<n;i++) {
+  for (let i=1;!listed && i<n;i++) {
     const link=await a.locator('#inviteLink').inputValue();
     assert(link.startsWith(origin+'/#'+mode+'=')&&!used.has(link),'invite did not rotate');
     used.add(link);
@@ -313,11 +349,14 @@ try{
   await all(playable);
   await capture(a,'start');
   await wait(()=>clients.every(c=>c.stats.tick>180),'countdown stalled');
+  const startImage = await scene(a);
+  await scene(b);
   const stop=film?await Promise.all(clients.slice(0,2).map(({p},i)=>record(p,output,i))):[];
   const end=await all(sampleFrames);
   await Promise.all([sleep(sample),all(crossing),sleep(1730).then(()=>capture(a,'flight'))]);
   const frames=await Promise.all(end.map(f=>f()));
   if(film) await Promise.all(stop.map(f=>f()));
+  const changed = moved(startImage,await scene(a));
   await capture(b,'guest');
   await a.keyboard.down('KeyM');
   await sleep(270);
@@ -333,6 +372,7 @@ try{
   await wait(()=>last.stats.checkpoints===2,'lost seat failed to rejoin');
   await wait(()=>last.stats.tick>paused+95,'recovered game stalled');
   await all(playable);
+  await scene(last.p);
   await capture(a,'recovery');
   const finish=full ? await playOut(a,b) : undefined;
   const common=Array.from(clients[0].stats.received).filter(t=>clients.every(c=>c.stats.received.has(t)));
@@ -347,7 +387,7 @@ try{
     assert.equal(stats.checkpoints,(p===last.p?2:1)+Number(full));
     results.push({...data,frames:frames[data.slot],acks:times.length,medianMS:quantile(times,.5),p95MS:quantile(times,.95)});
   }
-  const result={mode,count:n,tls,browsers:windows,pilots:pilots.length,finish,oneWayDelayMS:delay?[delay,delay+30]:[0,0],commonSnapshots:common.length,clients:results};
+  const result={mode,count:n,tls,listed,sceneChangedPercent:changed,browsers:windows,pilots:pilots.length,finish,oneWayDelayMS:delay?[delay,delay+30]:[0,0],commonSnapshots:common.length,clients:results};
   writeFileSync(resolve(output,'browser.json'),JSON.stringify(result,null,2)+'\n');
   console.log(JSON.stringify(result));
 } catch(error) {

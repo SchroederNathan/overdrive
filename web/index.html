@@ -421,20 +421,20 @@
   #modes:has(#arena:not([hidden])) .primary {min-width:0; padding-inline:1em; flex:1 0 auto;}
   #arenaChoice {
     position:absolute; left:50%; top:50%; translate:-50% -50%; text-align:left;
-    width:min(94vw,840px); max-height:94%; overflow:auto; touch-action:pan-y;
+    width:min(94vw,1060px); max-height:94%; overflow:auto; touch-action:pan-y;
     background:linear-gradient(132deg,#1d314c,#0b1625); cursor:default;
     border:4px solid #081321; box-shadow:5px 6px var(--gold),0 20px 54px #060f1c99;
-    --pad:clamp(16px,3vw,34px);
+    --pad:clamp(16px,min(2.4vw,3.2vh),28px); --sea:#72eeec;
   }
   #arenaChoice header {
     position:relative; display:flex; flex-direction:column; justify-content:flex-end;
-    isolation:isolate; min-height:clamp(155px,33vh,300px); padding:var(--pad);
+    isolation:isolate; min-height:clamp(154px,24vh,230px); padding:var(--pad);
     background:linear-gradient(70deg,#071627ed 1%,#0a152980 40%,transparent 70%),
       linear-gradient(0deg,#0916288a,transparent 53%),url('/web/crosswind.webp') center 28%/cover;
     border-bottom:3px solid var(--gold);
   }
   #arenaChoice h2 {
-    font:italic 900 clamp(43px,8vw,83px)/1 var(--face); letter-spacing:.025em;
+    font:italic 900 clamp(43px,min(7vw,8vh),78px)/1 var(--face); letter-spacing:.025em;
     text-transform:uppercase; margin:10px 0 6px; text-shadow:4px 5px 0 #08111e;
   }
   #arenaChoice header b {
@@ -446,7 +446,7 @@
     position:absolute; top:15px; right:15px; background:#0c182bed; padding:10px 16px;
     font-size:14px; font-weight:850; border:1px solid #ffffff55;
   }
-  #arenaMap {right:auto;left:15px;color:var(--gold);}
+  #arenaMap {right:110px;color:var(--gold);}
   #lobbyMap {color:var(--sea);}
   #lobby:not([data-mode]) #lobbyMap, #mapStrip {display:none;}
   #routeGuide {
@@ -506,27 +506,106 @@
     #laneList b {font-size:16px;margin-bottom:3px;}
     #mapKey {margin-top:9px;}
   }
-  #matchOptions {padding:var(--pad);}
-  #rules,.hostActions {display:grid; grid-template-columns:1fr 1fr; gap:14px;}
+  #arenaPanels {display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);}
+  #arenaTabs {display:none;}
+  #servers,#matchOptions {min-width:0; padding:var(--pad);display:flex;flex-direction:column;}
+  #servers {background:#08152485;border-right:1px solid #445975;}
+  .sectionTitle {display:flex;align-items:center;gap:12px;min-height:33px;margin:0 0 15px;}
+  .sectionTitle h3,#emptyTitle {
+    margin:0; text-transform:uppercase;letter-spacing:.03em;
+    font:italic 900 clamp(20px,2.3vw,26px)/1.12 var(--face);
+  }
+  .sectionTitle span {font:850 11px system-ui;letter-spacing:.07em;text-transform:uppercase;color:#b5cee4;}
+  #matchOptions .sectionTitle span,#refreshServers {margin-left:auto;}
+  #serverCount[data-live=true] {color:var(--sea);}
+  #serverCount[data-live=true]::before {content:"";display:inline-block;border-radius:50%;width:7px;height:7px;background:currentColor;margin-right:7px;vertical-align:1px;}
+  #refreshServers,#resetServers,#serverPager button {
+    display:flex;gap:6px;align-items:center;color:var(--sea);background:#213951;
+    padding:8px 11px;font:800 13px/1 system-ui;
+  }
+  #refreshServers:disabled,#serverPager button:disabled {opacity:.48;}
+  #serverControls {display:grid;grid-template-columns:1fr minmax(96px,34%);gap:9px;margin-bottom:13px;}
+  #serverControls label {position:relative;min-width:0;}
+  #serverControls svg {position:absolute;left:12px;top:13px;pointer-events:none;color:#9fbed6;}
+  #arenaChoice input,#serverMode {
+    border:1px solid #4a6683; color:#fcf9ea; padding:0 12px; border-radius:2px;
+    background:#071525; height:44px; font:650 14px system-ui; width:100%; min-width:0;
+    user-select:text; -webkit-user-select:text; touch-action:manipulation;
+  }
+  #arenaChoice input::placeholder {color:#a7bed4;}
+  #arenaChoice input:focus,#serverMode:focus {outline:2px solid var(--sea);outline-offset:1px;}
+  #arenaChoice #serverSearch {padding-left:39px;}
+  #serverMode {background:#192c42;cursor:pointer;user-select:none;}
+  #serverEmpty {
+    position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:235px;display:flex;
+    align-items:center;justify-content:center;flex-direction:column;gap:9px;text-align:center;
+    background:#0a192a;border:1px solid #2e455c;padding:18px;
+  }
+  #serverEmpty::before {
+    content:"";position:absolute;inset:0;z-index:-1;opacity:.12;
+    background:linear-gradient(#0a192a33,#0a192a99),url('/web/routes.webp') center/cover;
+    filter:grayscale(1);
+  }
+  #serverEmpty svg {color:var(--sea);margin-bottom:3px;}
+  #emptyDetail {font:650 14px/1.45 system-ui;color:#b8cfe4;max-width:26ch;}
+  #resetServers {margin-top:4px;}
+  #serverList {display:grid;gap:6px;align-content:start;overflow-y:auto;max-height:344px;touch-action:pan-y;}
+  .matchRow {
+    text-align:left; min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto auto;
+    align-items:center; gap:18px; padding:11px 15px; background:#1b324a;
+    border-left:4px solid var(--gold); font:850 15px/1.25 system-ui; touch-action:pan-y;
+  }
+  .matchRow[data-mode=free] {border-color:var(--sea);}
+  .matchRow:hover,.matchRow:focus-visible {background:#29465f;outline-offset:-3px;}
+  .matchRow strong {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+  .matchRow small {display:block;color:#b8cee5;font:650 12px/1.4 system-ui;margin-top:2px;}
+  .matchRow span:nth-child(2) {text-align:center;font-variant-numeric:tabular-nums;}
+  .matchRow span:nth-child(2) small {color:var(--sea);}
+  .matchRow b {
+    font:italic 900 17px/1 var(--face);text-transform:uppercase;letter-spacing:.05em;
+    background:var(--gold);color:var(--ink);padding:9px 19px;transform:skew(-7deg);
+  }
+  #serverPager {display:flex;align-items:center;justify-content:center;gap:12px;margin-top:10px;font-size:13px;}
+  #serverPager button {font-size:18px;padding:6px 12px;}
+  #rules,.hostActions {display:grid;gap:9px;}
+  .hostActions {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;}
   #rules button {
     color:#c2d7ee; background:#0c1b2b; text-align:left; position:relative;
-    border:2px solid #41536a; padding:16px 18px; transition:background .15s;
+    border:2px solid #41536a; padding:11px 40px 11px 15px; transition:background .15s;
   }
   #rules button::after {
-    content:""; position:absolute; right:16px; top:16px; width:12px; height:12px;
-    border:2px solid #56728c; transform:rotate(45deg);
+    content:""; position:absolute; right:19px; top:50%; width:12px; height:12px;
+    border:2px solid #56728c; transform:translateY(-50%) rotate(45deg);
   }
   #rules button[aria-pressed="true"] {background:#2b3844; border-color:var(--gold); color:var(--paper);}
   #rules button[aria-pressed="true"]::after {background:var(--gold); border-color:var(--gold); box-shadow:inset 0 0 0 2px #192637;}
-  #rules b {display:block; font:italic 900 clamp(20px,3vw,26px)/1.1 var(--face); margin:6px 0; text-transform:uppercase;}
-  #rules strong {font-size:12px; color:#7ce5e6; font-weight:850; letter-spacing:.06em;}
-  #rules span,.hostActions button {font-size:clamp(12px,1.7vw,15px);}
-  #matchOptions p {color:#bbd2e9; font-size:14px; line-height:1.5; margin:18px 0 22px;}
-  #matchOptions p b {color:#fff6d8;}
-  #matchOptions button:hover {filter:brightness(1.14);}
-  #matchOptions .hostActions {align-items:center;}
-  #matchOptions .hostActions button {font:italic 900 clamp(16px,2.4vw,22px)/1.15 var(--face); padding:14px; min-width:0; transform:skew(-8deg);}
+  #rules b {display:block;font:italic 900 clamp(18px,2.1vw,23px)/1.1 var(--face);margin:0 0 3px;text-transform:uppercase;}
+  #rules span {font:700 13px system-ui;color:#bcd3e9;}
+  #publicName {margin:17px 0 7px;color:#c4d9ed;font:850 11px system-ui;letter-spacing:.09em;text-transform:uppercase;}
+  #nameError {font-size:13px;color:#ffb495;margin:8px 0 0;}
+  #arenaChoice button:hover {filter:brightness(1.14);}
+  #matchOptions .hostActions button {font:italic 900 clamp(14px,1.5vw,17px)/1.1 var(--face);padding:11px 8px;min-width:0;transform:skew(-7deg);}
+  #matchOptions .hostActions #hostPublic {grid-column:1/-1;font-size:21px;padding:13px;}
+  #createArena {background:#253b55;color:var(--paper);border-color:#617c97;}
   #practice {background:#88eeea;}
+  #listedName {margin-top:9px;color:#80efe7;font:800 15px system-ui;overflow-wrap:anywhere;}
+  #lobby:has(#listedName:not([hidden])) #duoCards {margin-top:12px;}
+  @media(max-width:870px),(max-height:540px) {
+    #arenaChoice {width:min(94vw,600px);}
+    #arenaPanels {display:block;}
+    #arenaTabs {display:flex;background:#0b192b;}
+    #arenaTabs button {flex:1;padding:14px 6px;border-bottom:3px solid transparent;color:#b2c7da;font:italic 900 18px/1.1 var(--face);text-transform:uppercase;}
+    #arenaTabs button[aria-pressed=true] {color:var(--gold);border-color:var(--gold);background:#243a54;}
+    #arenaChoice[data-pane=browse] #matchOptions,#arenaChoice[data-pane=host] #servers,.sectionTitle h3,#matchOptions .sectionTitle {display:none;}
+    #servers {border:0;}
+    #arenaChoice header {padding-top:62px;min-height:160px;}
+    #arenaMap {right:auto;left:15px;}
+    #serverEmpty {min-height:230px;}
+    #arenaChoice input,#serverMode {font-size:16px;}
+    #serverMode {padding:0 5px;}
+    .matchRow {gap:10px;padding:10px;}
+    .matchRow b {padding:9px 13px;}
+  }
   #arenaHome {font-size:14px;margin-top:10px;background:#081321df; padding:9px 13px;}
   #results {
     position:fixed; bottom:max(env(safe-area-inset-bottom),2%); left:50%; transform:translateX(-50%);
@@ -565,29 +644,43 @@
     #modes:has(#arena:not([hidden])) .primary {padding-inline:.48em;font-size:clamp(14px,4.1vw,20px);}
     #arenaChoice h2 {font-size:clamp(38px,10vw,56px);}
     #rules,.hostActions {gap:8px;}
-    #rules button {padding:11px;}
-    #rules button::after {width:8px;height:8px;right:10px;top:13px;}
+    #rules button {padding:11px 29px 11px 12px;}
+    #rules button::after {width:8px;height:8px;right:11px;}
     #rules b {font-size:clamp(17px,4.15vw,21px);}
-    #rules strong {font-size:10px;}
-    #rules span {font-size:11px;}
-    #matchOptions p {font-size:13px; margin:15px 0;}
-    #matchOptions .hostActions button {font-size:16px;padding:9px 7px;min-height:60px;}
+    #rules span {font-size:12px;}
+    #matchOptions .hostActions button {font-size:15px;padding:9px 7px;min-height:50px;}
+    #arenaChoice #serverSearch {padding-left:10px;font-size:16px;}
+    #serverControls svg {display:none;}
+    .matchRow small {font-size:11px;}
+    .matchRow {font-size:14px;}
     #lobby[data-mode] .courier {height:clamp(62px,9.3vh,100px);}
     #lobby[data-mode] #private {font-size:9px;padding:3px;}
     #lobby[data-mode] .courier em {float:right;margin:.3em 0 0;font-size:9px;}
     #lobby[data-mode] .courier::after {font-size:9px;}
   }
-  @media(max-height:510px) and (orientation:landscape) {
-    #arenaChoice {display:grid;grid-template-columns:32% 68%; --pad:14px;}
+  @media(max-height:540px) and (orientation:landscape) {
+    #arenaChoice {width:min(95vw,930px);display:grid;grid-template-columns:30% 70%; --pad:13px;}
+    #arenaPanels {min-width:0;}
     #arenaChoice header {border-bottom:0;border-right:3px solid var(--gold);background-position:center;}
     #arenaChoice h2 {font-size:clamp(21px,3.4vw,34px);}
     #arenaBack {right:auto;left:10px;top:10px;padding:5px 9px;}
     #arenaMap {left:10px;top:48px;padding:5px 9px;}
-    #matchOptions p {font-size:12px;margin:9px 0;}
-    #rules button {padding:9px;}
-    #rules b {font-size:clamp(14px,2vw,23px);}
-    #rules strong {font-size:10px;}
-    #matchOptions .hostActions button {font-size:16px;min-height:50px;padding:5px 8px;}
+    #arenaTabs button {padding:9px 3px;font-size:16px;}
+    .sectionTitle {margin-bottom:7px;}
+    #serverControls {margin-bottom:7px;}
+    #serverEmpty {min-height:127px;padding:10px;gap:4px;}
+    #serverEmpty svg {height:42px;}
+    #emptyDetail {max-width:40ch;font-size:12px;}
+    #serverList {max-height:calc(93dvh - 208px);min-height:100px;}
+    #rules {grid-template-columns:repeat(2,minmax(0,1fr));}
+    #rules button {padding:9px 22px 9px 9px;}
+    #rules button::after {right:8px;width:8px;height:8px;}
+    #rules b {font-size:clamp(14px,2vw,20px);}
+    #rules span {font-size:11px;}
+    #publicName {margin:10px 0 4px;}
+    #matchOptions .hostActions button,#matchOptions .hostActions #hostPublic {font-size:16px;min-height:42px;padding:6px 8px;}
+    #lobby[data-mode] #listedName {margin:0;font-size:12px;}
+    #lobby[data-mode]:has(#listedName:not([hidden])) #duoCards {grid-row:2 / span 5;margin:0;}
     #lobby[data-mode] .courier {height:clamp(48px,15.6vh,85px);}
     #lobby[data-mode] .courier strong {font-size:14px;}
     #lobby[data-mode] .courier::after {font-size:8px;padding:3px;}
@@ -704,7 +797,7 @@
     <button id="retryLoad" hidden>Reload game</button>
     <button id="keyboard" hidden>Play with arrow keys, J to fire and K to grapple</button>
   </main>
-  <section id="arenaChoice" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
+  <section id="arenaChoice" data-pane="browse" role="dialog" aria-modal="true" aria-labelledby="arenaTitle" hidden>
     <header>
       <button id="arenaBack">← Back</button>
       <button id="arenaMap" aria-controls="routeGuide">Route map ↗</button>
@@ -712,24 +805,74 @@
       <h2 id="arenaTitle">Crosswind</h2>
       <span>Glasshouse &nbsp; / &nbsp; Sun Bridge &nbsp; / &nbsp; Market</span>
     </header>
-    <div id="matchOptions">
-      <div id="rules" role="group" aria-label="Match type">
-        <button id="teams" aria-pressed="true">
-          <strong>1v1 – 4v4</strong><b>Team deathmatch</b><span>Sun vs Surf · First to 40</span>
-        </button>
-        <button id="free" aria-pressed="false">
-          <strong>2 – 8 PLAYERS</strong><b>Free for all</b><span>Every player for themselves · First to 20</span>
+    <div id="arenaPanels">
+    <div id="arenaTabs" role="group" aria-label="Play Crosswind">
+      <button id="browseTab" aria-controls="servers" aria-pressed="true">Server browser</button>
+      <button id="hostTab" aria-controls="matchOptions" aria-pressed="false">Host &amp; practice</button>
+    </div>
+    <section id="servers" aria-label="Server browser">
+      <div class="sectionTitle">
+        <h3>Server browser</h3>
+        <span id="serverCount" role="status">Searching</span>
+        <button id="refreshServers" aria-label="Refresh server list" title="Refresh server list">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M20 10a8.2 8.2 0 1 0-.5 6M20 3v7h-7"/></svg>Refresh
         </button>
       </div>
-      <p><b>Six minutes.</b> Swing from gold hooks, sprint over speed strips and jump off the blue pads. Grab green crosses to heal. Standings on M or Tab.</p>
+      <div id="serverControls">
+        <label>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg>
+          <input id="serverSearch" type="search" aria-label="Search by lobby name or code" placeholder="Search name or code" autocomplete="off" maxlength="40" spellcheck="false">
+        </label>
+        <select id="serverMode" aria-label="Filter by mode">
+          <option value="">All modes</option>
+          <option value="teams">Team deathmatch</option>
+          <option value="free">Free for all</option>
+        </select>
+      </div>
+      <div id="serverList" role="group" aria-label="Open public lobbies" hidden></div>
+      <div id="serverEmpty">
+        <svg width="76" height="76" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="40" cy="40" r="31" stroke-dasharray="3 4"/>
+          <circle cx="40" cy="40" r="22" stroke-width="1.5" opacity=".65"/>
+          <path d="M40 9v12m0 38v12M9 40h12m38 0h12" stroke-width="3"/>
+          <path d="M40 40V10a30 30 0 0 1 26 15Z" fill="currentColor" opacity=".24" stroke="none"/>
+          <path d="m40 40 26-15" stroke-width="3"/>
+          <circle cx="40" cy="40" r="4" fill="currentColor"/><circle cx="27" cy="50" r="3" fill="var(--gold)" stroke="none"/>
+        </svg>
+        <strong id="emptyTitle">Finding lobbies…</strong>
+        <span id="emptyDetail">Checking for open seats.</span>
+        <button id="resetServers" hidden>Clear filters</button>
+      </div>
+      <div id="serverPager" hidden>
+        <button id="prevServers" aria-label="Previous page">←</button>
+        <span id="serverPage"></span>
+        <button id="nextServers" aria-label="Next page">→</button>
+      </div>
+    </section>
+    <section id="matchOptions" aria-label="Host and practice">
+      <div class="sectionTitle"><h3>Host &amp; practice</h3><span>6 min</span></div>
+      <div id="rules" role="group" aria-label="Match type">
+        <button id="teams" aria-pressed="true">
+          <b>Team deathmatch</b><span>1v1 – 4v4 · First to 40</span>
+        </button>
+        <button id="free" aria-pressed="false">
+          <b>Free for all</b><span>2 – 8 players · First to 20</span>
+        </button>
+      </div>
+      <label id="publicName" for="lobbyName">Public lobby name</label>
+      <input id="lobbyName" type="text" maxlength="28" autocomplete="off" spellcheck="false" aria-describedby="nameError">
+      <p id="nameError" role="alert" hidden>Use letters, numbers, spaces, underscores, apostrophes or hyphens.</p>
       <div class="hostActions">
+        <button id="hostPublic" class="primary">Host public lobby</button>
         <button id="createArena" class="primary">Host private match</button>
         <button id="practice" class="primary">Practice with bots</button>
       </div>
+    </section>
     </div>
   </section>
   <section id="lobby" role="dialog" aria-modal="true" aria-labelledby="duoTitle" hidden>
-    <header><h2 id="duoTitle">Basin squad</h2><span id="private">PRIVATE<span id="partyLimit"> &nbsp; / &nbsp; 2–4 PLAYERS</span></span></header>
+    <header><h2 id="duoTitle">Basin squad</h2><span id="private"><b id="visibility">PRIVATE</b><span id="partyLimit"> &nbsp; / &nbsp; 2–4 PLAYERS</span></span></header>
+    <div id="listedName" hidden></div>
     <div id="duoCards">
       <div class="courier" id="sol"><strong>Sol <em id="state0">—</em></strong><small id="you0" hidden>YOU</small></div>
       <div class="courier" id="tide"><strong>Tide <em id="state1">—</em></strong><small id="you1" hidden>YOU</small></div>
@@ -856,7 +999,7 @@
 }
 </script>
 <script type="module">
-import { Party, arrival, lobbyView } from './web/party.mjs';
+import { Party, arrival, lobbyView, lobbyName } from './web/party.mjs';
 import { open } from './host.mjs';
 import { SceneBudget } from './web/quality.mjs';
 const $ = selector => document.querySelector(selector);
@@ -1045,6 +1188,7 @@ function error(reason) {
   failed = true;
   console.error(reason);
   party.detach();
+  servers?.show(false);
   playing = requesting = false;
   stopEntry();
   clearTouch();
@@ -1244,11 +1388,49 @@ $('#arenaMap').onclick = $('#lobbyMap').onclick = $('#mapStrip').onclick = () =>
   routeGuide.scrollTop = 0;
 };
 $('#closeMap').onclick = () => routeGuide.close();
-let matchMode = 'teams', practiceMode = null;
+let matchMode = 'teams', practiceMode = null, servers, loadingServers;
+function syncServers() {
+  const visible = !failed && !choice.hidden && !document.hidden && !!$('#servers').getClientRects().length;
+  if (servers) return servers.show(visible);
+  if (!visible || loadingServers) return;
+  loadingServers = import('./web/directory.mjs').then(({directory}) => {
+    servers = directory($,joinArena);
+    syncServers();
+  }).catch(() => {
+    $('#serverCount').textContent = 'Offline';
+    $('#emptyTitle').textContent = 'Server list unavailable';
+    $('#emptyDetail').textContent = 'Reload the page to try again, or practice with bots.';
+    $('#refreshServers').onclick = () => location.reload();
+  });
+}
+function arenaPane(pane) {
+  choice.dataset.pane = pane;
+  $('#browseTab').setAttribute('aria-pressed', String(pane === 'browse'));
+  $('#hostTab').setAttribute('aria-pressed', String(pane === 'host'));
+  syncServers();
+}
+$('#browseTab').onclick = () => arenaPane('browse');
+$('#hostTab').onclick = () => arenaPane('host');
+const publicName = $('#lobbyName');
+publicName.placeholder = 'Sun Quay ' + Math.floor(1000 + Math.random()*9000);
+publicName.oninput = () => {
+  $('#nameError').hidden = true;
+  publicName.setAttribute('aria-invalid','false');
+};
+publicName.onkeydown = event => {
+  if (event.key === 'Enter' && !event.isComposing && !event.repeat) $('#hostPublic').click();
+};
 function modePicker(visible) {
   choice.hidden = !visible;
   $('#start').hidden = $('#masthead').hidden = visible;
-  (visible ? $('#' + matchMode) : $('#arena')).focus({preventScroll:true});
+  if (visible) {
+    choice.scrollTop = 0;
+    arenaPane('browse');
+    ($('#browseTab').getClientRects().length ? $('#browseTab') : $('#serverSearch')).focus({preventScroll:true});
+  } else {
+    syncServers();
+    $('#arena').focus({preventScroll:true});
+  }
 }
 $('#arena').onclick = () => {
   if (game && !started && !party.active) modePicker(true);
@@ -1260,11 +1442,22 @@ for (const mode of ['teams','free']) {
     for (const key of ['teams','free']) $('#' + key).setAttribute('aria-pressed', String(key === mode));
   };
 }
-$('#createArena').onclick = () => {
-  if (!game || started || party.active) return;
+function joinArena(hello) {
+  if (!game || started || party.active || choice.hidden) return;
   choice.hidden = true;
-  party.connect({type:matchMode});
+  syncServers();
+  party.connect(hello);
   $('#leave').focus({preventScroll:true});
+}
+$('#createArena').onclick = () => joinArena({type:matchMode});
+$('#hostPublic').onclick = () => {
+  const name = publicName.value.trim() || publicName.placeholder;
+  if (!lobbyName(name)) {
+    $('#nameError').hidden = false;
+    publicName.setAttribute('aria-invalid','true');
+    return publicName.focus();
+  }
+  joinArena({type:'host',mode:matchMode,name});
 };
 $('#practice').onclick = event => {
   if (!game || started || party.active) return;
@@ -1272,7 +1465,13 @@ $('#practice').onclick = event => {
   practiceMode = matchMode;
   begin(event);
 };
-$('#arenaHome').onclick = () => location.reload();
+function exitArena() {
+  const url = new URL(location.href);
+  if (url.searchParams.has('arena')) return location.reload();
+  url.searchParams.set('arena','');
+  location.replace(url.href);
+}
+$('#arenaHome').onclick = exitArena;
 function showResults() {
   if (routeGuide.open) routeGuide.close();
   playing = requesting = false;
@@ -1311,6 +1510,9 @@ function partyScreen(state) {
   if (!party.active && !pendingInvite) return;
   const {status,mode} = state;
   lobbyDetails(mode);
+  $('#visibility').textContent = state.public ? 'PUBLIC' : 'PRIVATE';
+  $('#listedName').hidden = !state.listing;
+  $('#listedName').textContent = state.listing ? state.listing.name + '  ·  #' + state.listing.id.slice(-6) : '';
   if (state.complete) {
     const vote = $('#rematch');
     vote.disabled = !!state.ready[state.slot];
@@ -1342,10 +1544,12 @@ function partyScreen(state) {
     link.value = url;
     $('#copyLink').textContent = 'Copy invite';
   }
-  ready.hidden = status === 'ended' || (status === 'room' && state.connected.length === 1);
+  ready.hidden = status === 'ended' || (status === 'room' &&
+    (state.connected.length === 1 || (state.public && !state.locked && state.slot === 0 && state.connected.filter(Boolean).length === 1)));
   ready.disabled = !game || !canStart;
   ready.textContent = action;
-  $('#leave').textContent = status === 'room' || status === 'reconnecting' ? (mode ? 'Leave' : 'End run') : 'Back';
+  $('#leave').textContent = status === 'room' || status === 'reconnecting' ? (mode ? 'Leave' : 'End run') :
+    status === 'ended' && state.public ? 'Server browser' : 'Back';
   if (status === 'ended' && (playing || requesting)) pause();
   standby.hidden = !playing || (party.live && !state.complete);
   if (mode && state.status === 'room' && playing && !state.locked && !party.armed && state.slot === 0) {
@@ -1404,6 +1608,7 @@ $('#copyLink').onclick = async () => {
 };
 $('#inviteLink').onclick = () => $('#inviteLink').select();
 $('#leave').onclick = async () => {
+  const arena = pendingInvite?.mode || party.state?.mode;
   pendingInvite = null;
   $('#leave').disabled = ready.disabled = true;
   $('#inviteLink').value = '';
@@ -1411,8 +1616,9 @@ $('#leave').onclick = async () => {
   $('#leave').disabled = false;
   // Guests can enter pointer capture before the host starts the run.
   // Discard that pending run too, restoring both play buttons on the title.
-  if (started || currentPanel >= 5) return location.reload();
+  if (started || currentPanel >= 5) return arena ? exitArena() : location.reload();
   showLobby(false);
+  if (arena) return modePicker(true);
   play.focus({preventScroll:true});
 };
 $('#duoSettings').onclick = () => { fromLobby = true; lobby.hidden = true; settings(true); };
@@ -1528,6 +1734,9 @@ menu.addEventListener('click', event => {
 });
 document.addEventListener('contextmenu', event => event.preventDefault());
 window.addEventListener('keydown', event => {
+  if (event.target === publicName || event.target === $('#serverSearch') || event.target === $('#serverMode')) {
+    if (event.code !== 'Escape' || (event.target === $('#serverSearch') && event.target.value)) return;
+  }
   // Native inspection keys must never replace a solo browser run.
   if (event.code === 'KeyI' || event.code === 'KeyU') {
     if (playing) event.stopImmediatePropagation();
@@ -1551,9 +1760,13 @@ window.addEventListener('blur', () => pause());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pause();
   party.visibility(document.hidden);
+  syncServers();
 });
+window.addEventListener('pagehide', () => servers?.show(false));
+window.addEventListener('pageshow', syncServers);
 
 function resize() {
+  syncServers();
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   budget = sceneBudget(box);
