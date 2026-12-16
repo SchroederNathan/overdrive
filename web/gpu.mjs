@@ -3,10 +3,14 @@
 import assert from 'node:assert/strict';
 import { create, globals } from 'webgpu';
 
+let instance, users = 0;
+
 export async function offscreen(worker, module, inspectPasses = false, options = {}) {
   Object.assign(globalThis, globals);
-  // Keep Dawn alive while its native callbacks are pending, even across a GC.
-  const gpu = create([]);
+  // Paired trials use separate devices. Keep their shared Dawn instance
+  // alive through both queues' callbacks, even across a GC.
+  const gpu = instance ??= create([]);
+  users++;
   globalThis.navigator.gpu = gpu;
   const adapter = await gpu.requestAdapter();
   assert(adapter, 'WebGPU adapter unavailable. fix: use a machine with a supported GPU');
@@ -137,7 +141,10 @@ export async function offscreen(worker, module, inspectPasses = false, options =
     texture.destroy();
     device.free();
     raw.destroy();
-    delete globalThis.navigator.gpu;
+    if (--users === 0) {
+      delete globalThis.navigator.gpu;
+      instance = undefined;
+    }
   }
   return { width, height, game: wasm, session: pointer, attach, frame, sample, close };
 }
