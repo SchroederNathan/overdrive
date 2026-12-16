@@ -47,8 +47,10 @@ def build():
 
 def save():
     from PIL import Image
+    from distant import encode
 
     build()
+    (output / "crosswind-far.bin").write_bytes(encode(meshes))
     tile = Image.open(Path(__file__).with_name("azulejo.jpg")).convert("RGBA")
     tile = tile.resize((128, 128), Image.Resampling.LANCZOS)
     (output / "crosswind.rgba").write_bytes(tile.tobytes())

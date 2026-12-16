@@ -55,7 +55,7 @@ def tint(c, value):
 
 
 class Mesh:
-    def __init__(self, name, *, fade=0):
+    def __init__(self, name, *, fade=0, register=True):
         self.name = name
         # Non-solid ornament only. The high byte of the finish holds the
         # outer radius of the near-camera fade in sixteenths of a metre.
@@ -64,7 +64,8 @@ class Mesh:
         self.index = []
         self.lookup = {}
         self.copies = []
-        meshes.append(self)
+        if register:
+            meshes.append(self)
 
     def at(self, x=0, y=0, z=0, yaw=0, scale=1):
         self.copies.append((x, y, z, yaw, scale))

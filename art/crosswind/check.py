@@ -52,24 +52,24 @@ def verify(buf, names):
             assert rgb < (1 << 24)
             found.add(style)
             finishes.add(style)
-        assert len(clearance) == 1, (
-            "mixed draw modes; fix: give a mesh one fade distance"
-        )
+        assert (
+            len(clearance) == 1
+        ), "mixed draw modes; fix: give a mesh one fade distance"
         radius = clearance.pop()
         if name.startswith(("Paving ", "Quay ")):
             assert radius == 0, "solid cover fades; fix: keep the collision hull opaque"
         if name.startswith("Heliostat"):
-            assert radius >= 40, (
-                "clock blocks fast swings; fix: fade the non-solid rings near the eye"
-            )
+            assert (
+                radius >= 40
+            ), "clock blocks fast swings; fix: fade the non-solid rings near the eye"
         if 12 in finishes:
             assert radius >= 32, "tram blocks a swing; fix: fade cabins at close range"
         indices = read(f"{ni}I")
         assert max(indices) < nv
         triangles_seen = {tuple(sorted(indices[i : i + 3])) for i in range(0, ni, 3)}
-        assert len(triangles_seen) * 3 == ni, (
-            "duplicate face; fix: remove the repeated mesh"
-        )
+        assert (
+            len(triangles_seen) * 3 == ni
+        ), "duplicate face; fix: remove the repeated mesh"
         for _ in range(copies):
             x, y, z, angle, scale = read("hhhhh")
             assert scale > 0
@@ -81,12 +81,12 @@ def verify(buf, names):
         items += copies
         triangles += ni * copies // 3
     assert at == len(buf)
-    assert len(set(bays)) == 7 and all(x == round(-21.6 * 128) for x, _ in bays), (
-        "glasshouse bay mismatch; fix: align seven bays to the west lane"
-    )
-    assert len(boats) >= 2 and all(x < -32 * 128 for x, _ in boats), (
-        "boat in play; fix: keep the harbor traffic offshore"
-    )
+    assert len(set(bays)) == 7 and all(
+        x == round(-21.6 * 128) for x, _ in bays
+    ), "glasshouse bay mismatch; fix: align seven bays to the west lane"
+    assert len(boats) >= 2 and all(
+        x < -32 * 128 for x, _ in boats
+    ), "boat in play; fix: keep the harbor traffic offshore"
     assert {3, 7, 8, 9, 10, 11, 12, 14, 15, 16, 18} <= found
     assert {22, 23, 24, 25} <= found, "missing mural; fix: mount all four harbor prints"
     assert items < 8000 and triangles < 900000
@@ -150,6 +150,34 @@ def check_export(counts):
     print("GLB geometry, animation, pigments and packed texture sheets agree")
 
 
+def check_distance(parts):
+    from distant import encode
+
+    buf = (root / "assets/crosswind-far.bin").read_bytes()
+    assert buf == encode(parts), "stale distant scenery; fix: run art/crosswind/bake.py"
+    at = saved = 0
+    variants = set()
+    while at < len(buf):
+        slot, distance, nv, ni = struct.unpack_from("<4H", buf, at)
+        part = parts[slot]
+        at += 8
+        assert slot not in variants and not part.name.startswith(("Paving", "Quay"))
+        variants.add(slot)
+        assert 12 <= distance <= 48 and 0 < ni < len(part.index) // 2 and ni % 3 == 0
+        verts = list(struct.iter_unpack("<hhhBBI", buf[at : at + nv * 12]))
+        at += nv * 12
+        indices = struct.unpack_from(f"<{ni}H", buf, at)
+        at += ni * 2
+        assert max(indices) < nv and min(indices) >= 0
+        assert {p[4] for p in verts} == {part.fade}
+        # Don't drop the illuminated core that identifies a tow ring.
+        if part.name.startswith("Tow ring"):
+            assert {9, 18}.issubset(p[3] for p in verts)
+        saved += (len(part.index) - ni) // 3 * len(part.copies)
+    assert at == len(buf) and saved >= 205000
+    print("distant meshes, maximum triangles saved", len(variants), saved)
+
+
 if __name__ == "__main__":
     check_roofs()
     from form import meshes
@@ -157,6 +185,7 @@ if __name__ == "__main__":
     names = [m.name for m in meshes]
     buf = (root / "assets/crosswind.bin").read_bytes()
     counts = verify(buf, names)
+    check_distance(meshes)
     print("meshes, vertices, placed triangles, instances", counts)
     if "--glb" in sys.argv:
         check_export(counts)

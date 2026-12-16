@@ -49,6 +49,51 @@ def bunting(m, a, b, sag):
         m.jewel(center, (0.14, 0.04, 0.17), ivory, 7, 4)
 
 
+def house(m, j, c, flat=False):
+    def panel(p, size, color, kind=0):
+        if flat:
+            x, y, z = p
+            w, d, h = size
+            m.face(
+                [
+                    (x + a * w, y - d / 2, z + b * h)
+                    for a, b in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+                ],
+                color,
+                kind,
+            )
+        else:
+            m.box(p, size, color, kind)
+
+    m.box((0, 0, 3), (5, 5, 6), c, 1)
+    m.box((0, 0, 6.03), (5.4, 5.44, 0.36), sand)
+    for side in [-1, 1]:
+        m.face(
+            [
+                (-2.84, 2.85 * side, 6.22),
+                (2.84, 2.85 * side, 6.22),
+                (2.84, 0, 7.5),
+                (-2.84, 0, 7.5),
+            ],
+            0xB54C27,
+            17,
+        )
+        m.face(
+            [
+                (2.53 * side, -2.85, 6.22),
+                (2.53 * side, 2.85, 6.22),
+                (2.53 * side, 0, 7.5),
+            ],
+            c,
+        )
+    for x in [-1.34, 1.34]:
+        for z in [1.4, 4.3]:
+            panel((x, -2.51, z), (0.98, 0.14, 1.57), teal if j % 2 else ink, 5)
+            panel((x, -2.68, z - 0.86), (1.52, 0.46, 0.18), ivory)
+            panel((x, -2.60, z + 0.9), (1.41, 0.42, 0.12), red)
+    m.box((1.5, 0.5, 7), (0.61, 0.73, 1.98), c, 1)
+
+
 def town(dome):
     roads = Mesh("Orchard • signal cables", fade=1.4).at()
     gondola = cabin()
@@ -104,33 +149,7 @@ def town(dome):
     homes = []
     for j, c in enumerate([ivory, 0xE48866, 0xE8C27E, 0x6BBAB5, 0xF6C79E, 0xFDF1AD]):
         m = Mesh(f"Old town • {j}")
-        m.box((0, 0, 3), (5, 5, 6), c, 1)
-        m.box((0, 0, 6.03), (5.4, 5.44, 0.36), sand)
-        for side in [-1, 1]:
-            m.face(
-                [
-                    (-2.84, 2.85 * side, 6.22),
-                    (2.84, 2.85 * side, 6.22),
-                    (2.84, 0, 7.5),
-                    (-2.84, 0, 7.5),
-                ],
-                0xB54C27,
-                17,
-            )
-            m.face(
-                [
-                    (2.53 * side, -2.85, 6.22),
-                    (2.53 * side, 2.85, 6.22),
-                    (2.53 * side, 0, 7.5),
-                ],
-                c,
-            )
-        for x in [-1.34, 1.34]:
-            for z in [1.4, 4.3]:
-                m.box((x, -2.51, z), (0.98, 0.14, 1.57), teal if j % 2 else ink, 5)
-                m.box((x, -2.68, z - 0.86), (1.52, 0.46, 0.18), ivory)
-                m.box((x, -2.60, z + 0.9), (1.41, 0.42, 0.12), red)
-        m.box((1.5, 0.5, 7), (0.61, 0.73, 1.98), c, 1)
+        house(m, j, c)
         homes.append(m)
     for i in range(65):
         a = i * tau / 65
