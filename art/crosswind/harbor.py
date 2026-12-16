@@ -62,7 +62,7 @@ def gate():
 
 
 def cleat():
-    m = Mesh("Tow ring • amber")
+    m = Mesh("Tow ring • amber", fade=0.85)
     m.hoop((0, 0, 0), 0.35, 0.12, coal, 4, 12)
     m.hoop((0, 0, 0), 0.339, 0.083, brass, 18, 12)
     m.hoop((0, 0, 0), 0.33, 0.057, gilt, 18, 12, Y, Z)

@@ -18,7 +18,7 @@ fn qShort(value:u32)->f32 {
 }
 @vertex fn festival(v:QuayIn)->QuayOut {
     let t=atlas[exact_record(v.instance).word0];
-    let k=v.zf>>16u;
+    let k=(v.zf>>16u)&255u;
     let time=game.clock.x;
     var p=vec3f(qShort(v.xy),qShort(v.xy>>16u),qShort(v.zf));
     let local=p;
@@ -55,7 +55,7 @@ fn qShort(value:u32)->f32 {
         default: {}
     }
     p=vec3f(rotate(p.xy,t.at.w),p.z)*t.size.x+t.at.xyz;
-    return QuayOut(clip(camera(p)),p,local,unpack(f32(v.paint)),k);
+    return QuayOut(clip(camera(p)),p,local,unpack(f32(v.paint)),v.zf>>16u);
 }
 
 fn quaySun(uv:vec2f,z:f32)->f32 {
@@ -63,7 +63,7 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
     return smoothstep(-.12,.08,z-p);
 }
 
-@fragment fn porcelain(o:QuayOut)->@location(0) vec4f {
+fn quayPaint(o:QuayOut)->vec4f {
     let p=o.world;
     let tm=game.clock.x;
     let view=eye()-p;
@@ -88,7 +88,7 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
     let near=1.-smoothstep(34.,47.,max(abs(p.x),abs(p.y)));
     let sun=mix(1.,lightMask,near);
     let ao=near*smoothstep(.14,1.64,high-pos.z);
-    let k=o.kind;
+    let k=o.kind&255u;
     var paint=o.rgb;
     var spec=0.;
     let edge=clamp(dist*.005,.006,.24);
@@ -160,4 +160,19 @@ fn quaySun(uv:vec2f,z:f32)->f32 {
     }
     col=mix(col,vec3f(.61,.821,.964),smoothstep(17.,118.,dist)*.83);
     return vec4f(col,1.);
+}
+
+@fragment fn porcelain(o:QuayOut)->@location(0) vec4f {
+    return quayPaint(o);
+}
+
+// The clock, overhead cables and foliage can pass through the lens on a
+// swing. Screen-space coverage eases the transition without alpha sorting.
+@fragment fn ornament(o:QuayOut)->@location(0) vec4f {
+    let color=quayPaint(o);
+    let radius=f32(o.kind>>8u)/16.;
+    let coverage=smoothstep(radius*.57,radius,distance(o.world,eye()));
+    let dither=fract(52.9829189*fract(dot(floor(o.clip.xy),vec2f(.06711056,.00583715))));
+    if coverage<=dither { discard; }
+    return color;
 }

@@ -26,7 +26,7 @@ def check_roofs():
         assert count == 2, f"{mesh.name} has {count} roof faces; fix: cap the deck once"
 
 
-def verify(buf):
+def verify(buf, names):
     def read(fmt):
         nonlocal at
         args = struct.unpack_from("<" + fmt, buf, at)
@@ -39,16 +39,31 @@ def verify(buf):
     triangles = items = vertices = 0
     found = set()
     bays, boats = [], []
-    for _ in range(n):
+    assert len(names) == n
+    for name in names:
         nv, ni, copies = read("III")
         assert nv > 0 and 0 < ni and ni % 3 == 0 and copies
         finishes = set()
+        clearance = set()
         for _ in range(nv):
-            x, y, z, style, rgb = read("hhhHI")
+            x, y, z, style, radius, rgb = read("hhhBBI")
+            clearance.add(radius)
             assert abs(x) <= 16128 and abs(y) <= 16128 and -10 * 128 <= z <= 72 * 128
             assert rgb < (1 << 24)
             found.add(style)
             finishes.add(style)
+        assert len(clearance) == 1, (
+            "mixed draw modes; fix: give a mesh one fade distance"
+        )
+        radius = clearance.pop()
+        if name.startswith(("Paving ", "Quay ")):
+            assert radius == 0, "solid cover fades; fix: keep the collision hull opaque"
+        if name.startswith("Heliostat"):
+            assert radius >= 40, (
+                "clock blocks fast swings; fix: fade the non-solid rings near the eye"
+            )
+        if 12 in finishes:
+            assert radius >= 32, "tram blocks a swing; fix: fade cabins at close range"
         indices = read(f"{ni}I")
         assert max(indices) < nv
         triangles_seen = {tuple(sorted(indices[i : i + 3])) for i in range(0, ni, 3)}
@@ -137,13 +152,16 @@ def check_export(counts):
 
 if __name__ == "__main__":
     check_roofs()
+    from form import meshes
+
+    names = [m.name for m in meshes]
     buf = (root / "assets/crosswind.bin").read_bytes()
-    counts = verify(buf)
+    counts = verify(buf, names)
     print("meshes, vertices, placed triangles, instances", counts)
     if "--glb" in sys.argv:
         check_export(counts)
     try:
-        verify(buf[:-1])
+        verify(buf[:-1], names)
     except (AssertionError, struct.error):
         print("truncated placement refused")
     else:

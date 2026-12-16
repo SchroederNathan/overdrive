@@ -4,7 +4,7 @@ from form import *
 
 
 def cabin():
-    m = Mesh("Harbor line • passenger cabin")
+    m = Mesh("Harbor line • passenger cabin", fade=3.5)
 
     # All of the cabin's local surfaces translate along the cable in the vertex shader.
     def box(p, s, c):
@@ -50,7 +50,7 @@ def bunting(m, a, b, sag):
 
 
 def town(dome):
-    roads = Mesh("Orchard • signal cables").at()
+    roads = Mesh("Orchard • signal cables", fade=1.4).at()
     gondola = cabin()
     for x, z in [(-17.5, 16.8), (32.0, 14.0)]:
         for dx in [-0.22, 0.22]:

@@ -29,6 +29,7 @@ pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
     let layout = [VertexFormat::Uint32; 3];
     let pipeline =
         r.pipeline(Pipeline::new(Role::Color, "festival", &layout).fragment("porcelain"));
+    let detail = r.pipeline(Pipeline::new(Role::Color, "festival", &layout).fragment("ornament"));
     let word = |b: &[u8]| u32::from_le_bytes(b[..4].try_into().unwrap()) as usize;
     let short = |b: &[u8]| i16::from_le_bytes(b[..2].try_into().unwrap()) as f32;
     let mut bytes = &MESH[8..];
@@ -65,8 +66,11 @@ pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
             .collect();
         let faces = indices.chunks_exact(4).map(|q| word(q) as u32).collect();
         let id = r.geometry(&layout, verts.to_vec(), Some(faces));
+        // One fade radius per mesh, encoded alongside every vertex finish.
+        // Solids stay on a separate pipeline with early depth rejection.
+        let layer = if verts[7] == 0 { pipeline } else { detail };
         parts.push(Part {
-            batch: Batch::new(pipeline, id),
+            batch: Batch::new(layer, id),
             sites,
             radius,
         });

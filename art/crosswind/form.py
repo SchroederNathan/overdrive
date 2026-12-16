@@ -55,8 +55,11 @@ def tint(c, value):
 
 
 class Mesh:
-    def __init__(self, name):
+    def __init__(self, name, *, fade=0):
         self.name = name
+        # Non-solid ornament only. The high byte of the finish holds the
+        # outer radius of the near-camera fade in sixteenths of a metre.
+        self.fade = round(fade * 16)
         self.vertices = []
         self.index = []
         self.lookup = {}

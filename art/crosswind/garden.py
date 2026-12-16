@@ -4,7 +4,7 @@ from form import *
 
 
 def vine(name="Rose arch"):
-    m = Mesh(name)
+    m = Mesh(name, fade=0.95)
     for j in range(9):
         x, z = rng.uniform(-0.98, 0.98), rng.uniform(0.01, 0.24)
         y = rng.uniform(-0.12, 0.1)
@@ -32,7 +32,7 @@ def vine(name="Rose arch"):
 
 
 def planter():
-    m = Mesh("Iris • painted urn")
+    m = Mesh("Iris • painted urn", fade=1.0)
     m.lathe(
         (0, 0, 0),
         [
@@ -70,7 +70,7 @@ def planter():
 
 
 def palm():
-    m = Mesh("Date palm • slotted fronds")
+    m = Mesh("Date palm • slotted fronds", fade=1.45)
 
     def at(h):
         return (h * h * 0.022, 0, h)
@@ -188,7 +188,7 @@ def stall(color):
 
 
 def umbrella():
-    m = Mesh("Seafront • sunshade")
+    m = Mesh("Seafront • sunshade", fade=1.6)
     m.beam((0, 0, 0), (0, 0, 2.9), 0.052, oak, 6)
     m.jewel((0, 0, 2.91), (0.1, 0.1, 0.16), gilt, 4)
     for j in range(12):

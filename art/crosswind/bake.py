@@ -67,8 +67,8 @@ def save():
                     "<III", len(part.vertices), len(part.index), len(part.copies)
                 )
             )
-            for v in part.vertices:
-                out.write(struct.pack("<hhhHI", *v))
+            for x, y, z, finish, color in part.vertices:
+                out.write(struct.pack("<hhhBBI", x, y, z, finish, part.fade, color))
             out.write(struct.pack(f"<{len(part.index)}I", *part.index))
             for x, y, z, angle, s in part.copies:
                 yaw = math.remainder(angle, math.tau)

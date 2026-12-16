@@ -33,7 +33,7 @@ def arch(m, x, y, b, w, h, band, depth, c=ivory, k=0, n=18):
 
 
 def arcade():
-    bridge = Mesh("Sun gate • triple arcade").at()
+    bridge = Mesh("Sun gate • triple arcade", fade=0.95).at()
     for x, w in [(-4.55, 3.7), (0, 3.8), (4.55, 3.7)]:
         arch(bridge, x, -2.31, 2.72, w, 0.94, 0.26, 4.62)
         for i in range(12):
@@ -77,7 +77,7 @@ def arcade():
 
 def clock():
     z = 10.6
-    m = Mesh("Heliostat • fixed frame").at(0, 0, z)
+    m = Mesh("Heliostat • fixed frame", fade=2.5).at(0, 0, z)
     for s in [-1, 1]:
         m.beam((s * 4, 0, 0), (s * 6.5, 0, 0), 0.18, bronze, 4, 12)
         for x, r, w, c in [
@@ -102,7 +102,7 @@ def clock():
             )
     # Style 11 turns in the clock plane around the local origin. Style 21
     # precesses the orbital band independently around the vertical spindle.
-    m = Mesh("Heliostat • twelve fluted petals").at(0, 0, z)
+    m = Mesh("Heliostat • twelve fluted petals", fade=2.5).at(0, 0, z)
     m.hoop((0, 0, 0), 3.24, 0.11, brass, 11, 56)
     for i in range(12):
         a = i * tau / 12
@@ -122,7 +122,7 @@ def clock():
                 11,
             )
             m.beam(rim(a1, -1, 0), rim(a2, -1, 0), 0.054, gilt, 11, 5, False)
-    m = Mesh("Heliostat • orbital jewel").at(0, 0, z)
+    m = Mesh("Heliostat • orbital jewel", fade=3.25).at(0, 0, z)
     for r, w, y, c, k in [
         (1.04, 0.19, 0.0, bronze, 4),
         (0.94, 0.12, 0.28, gilt, 4),
@@ -130,7 +130,7 @@ def clock():
     ]:
         m.hoop((0, y, 0), r, w, c, k)
     m.jewel((0, 0, 0), (0.95, 0.92, 0.95), aqua, 9, 16)
-    m = Mesh("Heliostat • equatorial band").at(0, 0, z)
+    m = Mesh("Heliostat • equatorial band", fade=2.5).at(0, 0, z)
     m.hoop((0, 0, 0), 4.53, 0.135, brass, 21, 64, u=X, v=(0, 0.78, 0.626))
     m.hoop((0, 0, 0), 4.73, 0.05, gilt, 21, 64, u=X, v=(0, 0.78, 0.626))
     for i in range(4):
@@ -144,7 +144,7 @@ def clock():
 
 
 def dome():
-    m = Mesh("Conservatory • copper lantern")
+    m = Mesh("Conservatory • copper lantern", fade=1.85)
     m.lathe(
         (0, 0, 0),
         [(2, 0), (2, 0.18), (1.88, 0.25), (1.88, 1.53), (2, 1.62)],

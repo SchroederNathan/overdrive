@@ -30,7 +30,7 @@ def mural(i):
 
 
 def pennant(surf):
-    m = Mesh("Parade • " + ("azure" if surf else "scarlet"))
+    m = Mesh("Parade • " + ("azure" if surf else "scarlet"), fade=0.9)
     accent = 0x165998 if surf else 0xCA372E
     rim = aqua if surf else 0xFFAE23
     m.beam((-0.54, 0, 0), (0.54, 0, 0), 0.06, brass, 4, 8)
@@ -144,7 +144,7 @@ def conservatory(variant):
 
 
 def lantern():
-    m = Mesh("Lantern • pierced copper")
+    m = Mesh("Lantern • pierced copper", fade=0.95)
     m.box((0, 0, 0), (0.19, 0.12, 0.52), teal, 4)
     m.beam((0, 0, -0.12), (0, -0.51, 0.25), 0.036, bronze, 4)
     m.beam((0, 0, 0.25), (0, -0.79, 0.25), 0.051, teal, 4)
