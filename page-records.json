@@ -57,79 +57,10 @@
     }
   },
   "rogue-shooter-exact-nightly": {
-    "total": 2550594,
-    "grow": [
-      {
-        "bytes": 1214,
-        "for": "Disambiguate the WGSL glow condition for Dawn and WebGPU shader validation."
-      },
-      {
-        "bytes": 3891,
-        "for": "Cel lighting, inked water and clouds, and exposed mesh edge detection for thin surfaces."
-      },
-      {
-        "bytes": 292851,
-        "for": "Endless arena, articulated enemies, district props, glove and field effects, the Hollow Court and its gate score."
-      },
-      {
-        "bytes": 5663,
-        "for": "Terrain-aware enemy poses, winch cables, wave arrival effects and pursuit across raised routes."
-      },
-      {
-        "bytes": 211758,
-        "for": "Blender shop illustrations, run economy, animated powers, attack telegraphs and five cast cues."
-      },
-      {
-        "bytes": 6552,
-        "for": "Keep angled HUD panels, stripes and meter segments aligned at every width."
-      },
-      {
-        "bytes": 246079,
-        "for": "Adaptive stereo score, movement chains, electric knockout effects and the Hollow Court entrance."
-      },
-      {
-        "bytes": 607904,
-        "for": "Seven animated Blender loadouts, eight shop prints, 24 audio cues, titan entrances, surface grappling and pause settings."
-      },
-      {
-        "bytes": 222205,
-        "for": "Basin district meshes, animated machinery, regional vegetation, the material atlas, eclipse lighting and 24 new bridges."
-      },
-      {
-        "bytes": 30157,
-        "for": "Terrain-aware placement, launch signs, market boats, the outer valley, six defense modules and the recovery HUD."
-      },
-      {
-        "bytes": 689876,
-        "for": "Falling camera, knockout and warning cues, titan attack effects, integrated Mods grid, launcher icons and social share card."
-      },
-      {
-        "bytes": 804030,
-        "for": "Daybreak districts, roads, crossings and pressure lifts, fifteen articulated machines, foliage, sun visibility and reflected water, with packed mesh data and shared GPU frame storage."
-      },
-      {
-        "bytes": 29454,
-        "for": "Assisted grapple targeting, wall climbing and glove animation, distance field type, four-sample edges and filtered material mipmaps."
-      },
-      {
-        "bytes": 28789,
-        "for": "Left-hand punch animation and cues, master volume, adaptive scene scaling and separate opaque and cutout shaders."
-      },
-      {
-        "bytes": 83917,
-        "for": "Private two-player lobby and controls, deterministic co-op and prediction, rescue HUD, Sol and Tide rigs, motion and portraits."
-      },
-      {
-        "bytes": 36487,
-        "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
-      },
-      {
-        "bytes": 1146762,
-        "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
-      }
-    ],
+    "total": 6991773,
+    "grow": [],
     "tierAllowance": {
-      "bytes": 6671360,
+      "bytes": 6664192,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
     }
   }

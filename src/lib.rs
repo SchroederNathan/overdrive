@@ -112,6 +112,7 @@ struct ArenaView {
 
 #[derive(Clone, PartialEq)]
 struct Scene {
+    coop_epoch: Option<u32>,
     arena: Option<ArenaView>,
     run: State,
     team: Option<Team>,
@@ -216,10 +217,8 @@ impl Game for TheGame {
         let scale = w.resource::<Picture>().scale;
         #[cfg(target_arch = "wasm32")]
         exact_game_post::scene_scale(v, scale);
-        let team = w
-            .resource::<Online>()
-            .live()
-            .map(|(run, slot)| Team::from_squad(run, slot));
+        let online = w.resource::<Online>();
+        let team = online.live().map(|(run, slot)| Team::from_squad(run, slot));
         let arena = w.query::<&Session>().iter().next().map(|(_, c)| ArenaView {
             game: c.live,
             slot: usize::from(c.slot),
@@ -227,6 +226,7 @@ impl Game for TheGame {
             practice: c.local(),
         });
         v.instance("overslop").look(Scene {
+            coop_epoch: online.camera_epoch(),
             arena,
             team,
             run: *w.resource::<State>(),
