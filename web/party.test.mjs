@@ -252,14 +252,14 @@ test('a pending invitation never claims a courier and only the admitted slot sho
   }
 });
 
-function arenaRig(mode='teams',slot=7) {
+function arenaRig(mode='teams',slot=7,hello={type:'join',mode,invite:key}) {
   const events=[], sent=[];
   const socket={readyState:1,bufferedAmount:0,send:m=>sent.push(m),close:()=>{}};
   const party=new Party({
     open:()=>socket,timeout:()=>{},later:fn=>events.push(['retry',fn]),save:()=>{},update:()=>{},
     deliver:(bytes,topic)=>events.push([topic,bytes[0]]),clock:value=>events.push(['clock',value]),
   });
-  party.connect({type:'join',mode,invite:key});
+  party.connect(hello);
   socket.onopen();
   const post=data=>socket.onmessage({data: data instanceof ArrayBuffer?data:JSON.stringify(data)});
   post({type:'seat',mode,slot,ticket:key});
@@ -267,6 +267,49 @@ function arenaRig(mode='teams',slot=7) {
     playing:true,locked:true,complete:false,...props});
   return {party,events,sent,room,post};
 }
+
+const listing = {id:'0123456789ABCDEF',name:'Sea Glass'};
+const waiting = {playing:false,locked:false,listing,connected:[true,true,false],ready:[false,false,false],vacant:[false,false,true]};
+test('public guests use a listing ID, see open seats and keep their identity on reconnect',()=>{
+  const {party,room,post,sent,events}=arenaRig('free',1,{type:'enter',mode:'free',id:listing.id});
+  assert.deepEqual(JSON.parse(sent[0]),{type:'enter',id:listing.id});
+  room(waiting);
+  assert.deepEqual(party.state.listing,listing);
+  assert.equal(lobbyView(party.state,false).cards[2].status,'OPEN');
+  assert.equal(lobbyView(party.state,false).invite,undefined);
+  party.socket.onclose();
+  events.find(([t])=>t==='retry')[1]();
+  party.socket.onopen();
+  assert.deepEqual(JSON.parse(sent.at(-1)),{type:'resume',ticket:key});
+  post({type:'seat',mode:'free',slot:1,ticket:key});
+  room({...waiting,vacant:[false,false,false]});
+  assert.equal(lobbyView(party.state,false).cards[2].status,'AWAY');
+  assert.deepEqual(party.state.listing,listing);
+});
+
+test('public lobby status and failed joins offer the server browser without private invite copy',()=>{
+  const hello={type:'host',mode:'teams',name:listing.name};
+  const {party,room,post,sent}=arenaRig('teams',0,hello);
+  assert.deepEqual(JSON.parse(sent[0]),hello);
+  room({...waiting,connected:[true],ready:[false],vacant:[false]});
+  assert.match(lobbyView(party.state,false).message,/server browser/i);
+  post({type:'error',reason:'unavailable'});
+  assert.match(lobbyView(party.state,false).message,/server browser/i);
+});
+
+test('a room cannot change visibility, listing identity or mark a connected guest vacant',()=>{
+  for (const fields of [{listing:undefined},{listing:{...listing,id:'ABCD123456789000'}},
+    {listing:{...listing,name:'Other'}},{vacant:[true,false,true]},{vacant:[false,false]},{invite:key}]) {
+    const {party,room} = arenaRig('teams',0,{type:'host',mode:'teams',name:listing.name});
+    room(waiting);
+    assert(party.admitted);
+    room({...waiting,...fields});
+    assert(!party.admitted);
+  }
+  const {party,room}=arenaRig('teams',1);
+  room(waiting);
+  assert(!party.admitted);
+});
 
 test('an arena link identifies the mode before seating and only sends the invite to the host',()=>{
   let cleared;
