@@ -3,6 +3,79 @@
 use super::*;
 use game::crosswind::{session, Match, COUNTDOWN};
 
+/// Fill a single guest seat for a full browser test. The invitation arrives
+/// through stdin so it never appears in a command line or a test report.
+pub(super) async fn join(port: u16, slot: usize) -> Result<()> {
+    let mut invite = String::new();
+    std::io::stdin().read_line(&mut invite).map_err(|_| FIX)?;
+    let (mut socket, seat) = enter(port, json!({"type":"join","invite":invite.trim()})).await?;
+    if !(1..MAX).contains(&slot) || seat["slot"] != slot || !seat["mode"].is_string() {
+        return Err("unexpected seat; fix: use the next empty slot in the arena".into());
+    }
+    let ready = || Message::text(r#"{"type":"ready"}"#);
+    send(&mut socket, ready()).await?;
+    let mut seq = 0;
+    let mut epoch = 0;
+    let mut tick = 0;
+    loop {
+        let Message::Binary(packet) = receive(&mut socket).await? else {
+            continue;
+        };
+        let (id, bytes) = online::unpack(&packet).ok_or(FIX)?;
+        if packet[0] == session::JOIN && id > epoch && bytes.first() == Some(&(slot as u8)) {
+            epoch = id;
+            seq = 0;
+            tick = 0;
+            continue;
+        }
+        if packet[0] != session::UPDATE || id != epoch || id == 0 {
+            return Err(format!("unexpected pilot epoch; {FIX}"));
+        }
+        let session::Broadcast {
+            mut m,
+            receipt,
+            acks,
+        } = data::decode(bytes).map_err(|_| FIX)?;
+        if slot >= m.count as usize || m.tick <= tick || m.tick > tick + 2 || acks[slot] > seq {
+            return Err(format!("unexpected pilot state; {FIX}"));
+        }
+        tick = m.tick;
+        if let Some(winner) = m.winner {
+            println!(
+                "{}",
+                json!({"winner":winner,"tick":tick,
+                "scores":m.roster().iter().map(|p|p.kills).collect::<Vec<_>>()})
+            );
+            send(&mut socket, ready()).await?;
+            continue;
+        }
+        for second in [false, true] {
+            if second {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+            seq += 1;
+            let controls = m.pilot(slot);
+            let sample = Sample {
+                sequence: seq,
+                controls,
+            };
+            send(
+                &mut socket,
+                Message::binary(session::command(epoch, sample, receipt)),
+            )
+            .await?;
+            if !second {
+                // Predict the next local pose before sampling again. Applying
+                // the same relative turn twice overshoots at close range.
+                m.tick += 1;
+                if m.tick > COUNTDOWN && m.players[slot].active() {
+                    m.players[slot].advance(controls);
+                }
+            }
+        }
+    }
+}
+
 pub(super) async fn measure(
     config: &Settings,
     mut sockets: Vec<Socket>,

@@ -16,6 +16,9 @@ const film = process.env.OVERSLOP_RECORD === '1';
 const touch = process.env.OVERSLOP_TOUCH === '1';
 const delay = Number(process.env.OVERSLOP_DELAY || 0);
 const practice = process.env.OVERSLOP_PRACTICE === '1';
+const full = process.env.OVERSLOP_FULL === '1';
+const windows = full ? 2 : n;
+assert(!full || n===8, 'fix: use OVERSLOP_PLAYERS=8 for a full match with six socket pilots');
 const sample = Number(process.env.OVERSLOP_SAMPLE || 4200);
 assert(['teams','free'].includes(mode) && Number.isInteger(n) && n >= 2 && n <= 8 && (mode==='free'||n%2===0),
   'fix: choose teams with an even roster or free with two to eight players');
@@ -27,7 +30,7 @@ mkdirSync(output,{recursive:true});
 const server = spawn(process.env.OVERSLOP_SERVER ?? 'server/target/release/overslop-server',[],{
   env:{...process.env,OVERSLOP_ADDR:'127.0.0.1:0',OVERSLOP_DIST:resolve('web/dist')},stdio:['ignore','pipe','inherit'],
 });
-const clients=[],browsers=[],errors=[],packets=new Map();
+const clients=[],browsers=[],errors=[],packets=new Map(),pilots=[];
 let origin;
 const capture = (p,name) => p.screenshot({path:resolve(output,name+'.png'),mask:[p.locator('#inviteLink:visible')],maskColor:'#112337'});
 const all = fn => Promise.all(clients.map(({p},i)=>fn(p,i)));
@@ -44,7 +47,7 @@ async function player(i) {
     args:['--enable-unsafe-webgpu','--autoplay-policy=no-user-gesture-required','--disable-backgrounding-occluded-windows']});
   browsers.push(browser);
   const mobile=touch && i===1;
-  const viewport=mobile?{width:393,height:852}: n>4?{width:800,height:450}:{width:1280,height:720};
+  const viewport=mobile?{width:393,height:852}: windows>4?{width:800,height:450}:{width:1280,height:720};
   const ctx=await browser.newContext({viewport,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
   if(delay) await ctx.addInitScript(delayedLink,{slot:i,delay});
   if(film && !i) await ctx.addInitScript(gameSound);
@@ -57,7 +60,7 @@ async function player(i) {
   p.setDefaultTimeout(30000);
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.type()==='error') errors.push(m.text());});
-  const stats={slot:i,viewport,checkpoints:0,tick:0,snapshots:0,inputs:0,rx:0,tx:0,latencies:[],received:new Set()};
+  const stats={slot:i,viewport,checkpoints:0,round:0,tick:0,snapshots:0,inputs:0,rx:0,tx:0,latencies:[],received:new Set()};
   p.on('websocket',ws=>{
     const pending=new Map();
     assert.equal(ws.url(),origin.replace('http://','ws://')+'/coop');
@@ -76,6 +79,8 @@ async function player(i) {
         stats.checkpoints++; pending.clear();
         assert.equal(b[5],i);
         assert.equal(b[10],n);
+        stats.tick=b.readUInt32LE(11);
+        if(stats.tick===0)stats.round++;
         return;
       }
       assert.equal(b[0],6);
@@ -84,11 +89,12 @@ async function player(i) {
       const ack=b.readUInt32LE(5+i*4);
       const now=performance.now();
       for(const [seq,at] of pending)if(seq<=ack){stats.latencies.push(now-at);pending.delete(seq);}
-      if(packets.has(tick)) assert(b.subarray(5).equals(packets.get(tick)),'different state at tick '+tick);
-      else packets.set(tick,b.subarray(5));
+      const key=stats.round+'-'+tick;
+      if(packets.has(key)) assert(b.subarray(5).equals(packets.get(key)),'different state at tick '+tick);
+      else packets.set(key,b.subarray(5));
       stats.tick=tick;
       stats.snapshots++;
-      stats.received.add(tick);
+      stats.received.add(key);
     });
   });
   clients[i]={p,stats};
@@ -113,6 +119,17 @@ async function pick(p) {
   await p.locator('#'+mode).click();
   assert.equal(await p.locator('#'+mode).getAttribute('aria-pressed'),'true');
 }
+async function guide(p, name) {
+  const modal=p.locator('#routeGuide');
+  await modal.waitFor({state:'visible'});
+  await p.waitForFunction(()=>document.querySelector('#chart img').naturalWidth===900);
+  assert(await modal.evaluate(el=>el.scrollWidth<=el.clientWidth),'route map too wide');
+  await capture(p,name);
+  await p.locator('#bridge').click();
+  assert.equal(await modal.getAttribute('data-lane'),'bridge');
+  await p.locator('#closeMap').click();
+  await modal.waitFor({state:'hidden'});
+}
 async function routes(p,i) {
   if(touch && i===1) return;
   await p.keyboard.down('Shift');
@@ -136,16 +153,76 @@ async function routes(p,i) {
   await p.keyboard.up('KeyW');
   await p.keyboard.up('Shift');
 }
+function pilot(link,slot) {
+  const proc=spawn(process.env.OVERSLOP_LOAD ?? 'server/target/release/examples/load',
+    ['--join-arena',new URL(origin).port,String(slot)],{stdio:['pipe','pipe','inherit']});
+  pilots.push(proc);
+  proc.stdin.end(new URLSearchParams(new URL(link).hash.slice(1)).get(mode)+'\n');
+  proc.once('error',()=>errors.push('cannot launch the load example'));
+  proc.once('exit',()=>errors.push('lost pilot '+slot));
+  let log='';
+  proc.stdout.on('data',chunk=>{
+    log+=chunk;
+    if(log.includes('\n'))proc.summary=JSON.parse(log.trim());
+  });
+}
+async function playOut(a,b) {
+  const start=performance.now();
+  let pass=0;
+  while(!await a.locator('#results').isVisible()){
+    assert.deepEqual(errors,[]);
+    if(pass%8===0){
+      console.error('Active match ticks',clients.map(({stats})=>stats.tick));
+      await capture(a,'match-progress');
+    }
+    if(pilots[0].summary){
+      console.error('Host result',pilots[0].summary);
+      await a.locator('#results').waitFor({state:'visible',timeout:7000});
+      break;
+    }
+    assert(performance.now()-start<505000,'fix: check the six-minute clock and overtime');
+    await all(async(p,i)=>{
+      const turn=(pass+i)%2?'ArrowLeft':'ArrowRight';
+      await p.keyboard.down(turn);
+      await sleep(190+75*(pass%5));
+      await p.keyboard.up(turn);
+      await routes(p,i);
+    });
+    pass++;
+  }
+  await b.locator('#results').waitFor({state:'visible'});
+  await wait(()=>pilots.every(p=>p.summary),'missing final result');
+  const summary=pilots[0].summary;
+  for(const p of pilots)assert.deepEqual(p.summary,summary);
+  for(const {stats} of clients)assert.equal(stats.tick,summary.tick);
+  await a.waitForFunction(()=>document.querySelector('#rematch').textContent.endsWith('6/8'));
+  await all(async p=>{
+    await p.keyboard.press('Space');
+    assert.equal(await p.locator('#results').isVisible(),true,'jump input voted for a rematch');
+  });
+  await capture(a,'result');
+  await b.locator('#rematch').click();
+  await a.waitForFunction(()=>document.querySelector('#rematch').textContent.endsWith('7/8'));
+  await capture(a,'vote');
+  await a.locator('#rematch').click();
+  await wait(()=>clients.every(({stats:s})=>s.round===2 && s.tick>30 && s.tick<180),'no fresh countdown');
+  await all(playable);
+  await capture(a,'rematch');
+  await wait(()=>clients.every(({stats:s})=>s.tick>210),'second match stalled');
+  return summary;
+}
 try{
   const [line]=await once(server.stdout,'data');
   origin=String(line).match(/http:\/\/127\.0\.0\.1:\d+/)?.[0];
   assert(origin,'fix: unset OVERSLOP_ORIGIN for the local test');
-  await Promise.all(Array.from({length:n},(_,i)=>player(i)));
+  await Promise.all(Array.from({length:windows},(_,i)=>player(i)));
   const a=clients[0].p, b=clients[1].p;
   await load(a,origin);
   await capture(a,'title');
   await pick(a);
   await capture(a,'picker');
+  await a.locator('#arenaMap').click();
+  await guide(a,'guide');
   if (practice) {
     await a.locator('#practice').click();
     await playable(a);
@@ -163,10 +240,15 @@ try{
   await capture(a,'lobby');
   const used=new Set();
   for (let i=1;i<n;i++) {
-    const p=clients[i].p;
     const link=await a.locator('#inviteLink').inputValue();
     assert(link.startsWith(origin+'/#'+mode+'=')&&!used.has(link),'invite did not rotate');
     used.add(link);
+    if(i>=windows){
+      pilot(link,i);
+      await a.waitForFunction(j=>document.querySelector('#state'+j).textContent==='READY',i);
+      continue;
+    }
+    const p=clients[i].p;
     await load(p,link);
     assert.equal(new URL(p.url()).hash,'');
     await p.locator('#ready').waitFor({state:'visible'});
@@ -178,6 +260,8 @@ try{
     if(i<n-1) await a.waitForFunction(previous=>document.querySelector('#inviteLink').value!==previous,link);
   }
   await capture(a,'seats');
+  await b.locator('#lobbyMap:visible,#mapStrip:visible').click();
+  await guide(b,'guest-map');
   await all(async(p,i)=>{if(i) await ready(p,i);});
   await a.waitForFunction(()=>!document.querySelector('#ready').disabled);
   await capture(a,'ready');
@@ -206,6 +290,7 @@ try{
   await wait(()=>last.stats.tick>paused+95,'recovered game stalled');
   await all(playable);
   await capture(a,'recovery');
+  const finish=full ? await playOut(a,b) : undefined;
   const common=Array.from(clients[0].stats.received).filter(t=>clients.every(c=>c.stats.received.has(t)));
   assert.ok(common.length>130);
   assert.deepEqual(errors,[]);
@@ -214,10 +299,10 @@ try{
     const {latencies,received,...data}=stats;
     const times=delay?await p.evaluate(()=>window.duoLatency):latencies;
     assert.ok(times.length>150);
-    assert.equal(stats.checkpoints,p===last.p?2:1);
+    assert.equal(stats.checkpoints,(p===last.p?2:1)+Number(full));
     results.push({...data,frames:frames[data.slot],acks:times.length,medianMS:quantile(times,.5),p95MS:quantile(times,.95)});
   }
-  const result={mode,count:n,oneWayDelayMS:delay?[delay,delay+30]:[0,0],commonSnapshots:common.length,clients:results};
+  const result={mode,count:n,browsers:windows,pilots:pilots.length,finish,oneWayDelayMS:delay?[delay,delay+30]:[0,0],commonSnapshots:common.length,clients:results};
   writeFileSync(resolve(output,'browser.json'),JSON.stringify(result,null,2)+'\n');
   console.log(JSON.stringify(result));
 } catch(error) {
@@ -228,6 +313,7 @@ try{
   }
   throw error;
 } finally {
+  for(const proc of pilots)proc.kill();
   await Promise.all(browsers.map(b=>b.close()));
   server.kill('SIGINT');
 }

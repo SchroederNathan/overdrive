@@ -286,6 +286,15 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
 #[tokio::main]
 async fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [option, port, slot] = args.as_slice() {
+        if option == "--join-arena" {
+            return arena::join(
+                port.parse().map_err(|_| FIX)?,
+                slot.parse().map_err(|_| FIX)?,
+            )
+            .await;
+        }
+    }
     let [port, rooms, warmup, ticks, size] = args.as_slice() else {
         return Err(FIX.into());
     };
