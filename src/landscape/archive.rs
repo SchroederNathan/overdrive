@@ -117,11 +117,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn four_distinct_couriers_keep_their_rigid_joint_assignments() {
+    fn eight_distinct_couriers_keep_their_rigid_joint_assignments() {
         let mut items = couriers();
         let mut shapes = Vec::new();
         let mut finishes = Vec::new();
-        for (points, faces) in super::super::parts(include_bytes!("../../assets/couriers.bin")) {
+        for (points, faces) in super::super::parts(include_bytes!("../../assets/couriers.bin"))
+            .chain(super::super::parts(include_bytes!(
+                "../../assets/racers.bin"
+            )))
+        {
             let model = items.next().unwrap();
             let paint: Vec<_> = faces.as_chunks::<10>().0.iter().map(|f| &f[6..9]).collect();
             let helmet: Vec<_> = faces
@@ -149,7 +153,7 @@ mod tests {
             assert!(used.iter().all(|&b| b));
             assert!(groups.iter().all(Option::is_some));
         }
-        assert_eq!(couriers().count(), exact_game_net::MAX_PLAYERS);
+        assert_eq!(couriers().count(), crate::crosswind::MAX);
         assert!(items.next().is_none());
     }
 

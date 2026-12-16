@@ -94,6 +94,7 @@ const PUBLIC_FILES: &[&str] = &[
     "web/apple-touch-icon.png",
     "web/overslop.jpg",
     "web/couriers.webp",
+    "web/racers.webp",
     "web/crosswind.webp",
     "web/quality.mjs",
     "web/party.mjs",

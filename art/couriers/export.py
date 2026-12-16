@@ -5,15 +5,17 @@ import bpy
 from mathutils import Matrix
 
 root = Path(__file__).resolve().parents[2]
-if Path(bpy.data.filepath).resolve() != (root / 'assets/Couriers.blend').resolve():
-    raise RuntimeError('missing rig scene; fix: open assets/Couriers.blend before running the exporter')
+source=Path(bpy.data.filepath).resolve()
+racers=source==(root / 'assets/Racers.blend').resolve()
+if not racers and source != (root / 'assets/Couriers.blend').resolve():
+    raise RuntimeError('missing rig scene; fix: open assets/Couriers.blend or assets/Racers.blend before running the exporter')
 
-out = root / 'target/squad/results'
+out = root / ('target/crosswind/players' if racers else 'target/squad/results')
 out.mkdir(parents=True, exist_ok=True)
 scene = bpy.context.scene
 # The last key repeats the first. Keep it so the glTF loop lasts one second.
 scene.frame_end = 25
-for name in ('Sol', 'Tide', 'Gale', 'Ember'):
+for name in (('Mint','Dune','Iris','Rook') if racers else ('Sol', 'Tide', 'Gale', 'Ember')):
     arm = bpy.data.objects[name + ' | Runner']
     mesh = bpy.data.objects[name + ' | Mesh']
     action = bpy.data.actions[name + ' | Sprint']

@@ -144,17 +144,16 @@ impl Ink {
                 continue;
             }
             if i != view.slot && (p.active() || p.hurt < 36) {
-                let id = i % 4;
                 let buddy = crate::Buddy {
-                    slot: id,
+                    slot: i,
                     runner: p.runner(),
                     distance: 0.,
                     helping: false,
                     rescues_local: false,
                 };
-                let end = sorted[landscape::COURIER + id].len();
+                let end = sorted[landscape::COURIER + i].len();
                 courier::gather_on(&s, &buddy, &mut self.cast, sorted, &visible, surface);
-                if let Some(item) = sorted[landscape::COURIER + id].get_mut(end) {
+                if let Some(item) = sorted[landscape::COURIER + i].get_mut(end) {
                     item.0[10] = pigment(m.mode, i) as f32;
                     if p.shield > 0 {
                         item.0[9] = 2.;
@@ -176,7 +175,7 @@ impl Ink {
         }
         crate::grapple::cable(&s, &mut sorted[31]);
         pickups(m, &mut sorted[31]);
-        for id in std::iter::once(31).chain(landscape::COURIER..landscape::COURIER + 4) {
+        for id in std::iter::once(31).chain(landscape::COURIER..landscape::COURIER + game::MAX) {
             let start = items.len();
             items.extend_from_slice(&sorted[id]);
             if id != 31 {
@@ -214,4 +213,34 @@ fn surface(x: f32, y: f32, z: f32, _: f32) -> (f32, [f32; 2]) {
         }
     }
     (height, [0., slope])
+}
+
+#[test]
+fn seven_remote_rigs_and_their_tethers_fit_in_one_palette() {
+    let m = game::Match::new(Mode::Teams, game::MAX).unwrap();
+    let s = State {
+        runner: m.players[0].runner(),
+        ..State::default()
+    };
+    let mut frame = cast::Frame::default();
+    let mut sorted = vec![vec![]; landscape::COURIER + game::MAX];
+    for slot in 1..game::MAX {
+        let mut runner = m.players[slot].runner();
+        runner.body.tether = Some([slot as f32, 0., 10.]);
+        let buddy = crate::Buddy {
+            slot,
+            runner,
+            distance: 0.,
+            helping: false,
+            rescues_local: false,
+        };
+        courier::gather_on(&s, &buddy, &mut frame, &mut sorted, &|_, _| true, surface);
+        let bucket = &sorted[landscape::COURIER + slot];
+        assert_eq!(bucket.len(), 1);
+        assert_eq!(bucket[0].placement().0, landscape::COURIER_TAG + slot);
+        assert_eq!(bucket[0].0[5], ((slot - 1) * courier::JOINTS * 3) as f32);
+    }
+    assert_eq!(sorted[31].len(), 7);
+    assert_eq!(frame.matrices.len(), 7 * 48 * courier::JOINTS);
+    assert!(frame.matrices.len() as u64 <= cast::BUDGET);
 }

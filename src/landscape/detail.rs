@@ -39,7 +39,7 @@ fn tree_ranges(vertices: &[u8], indices: &mut [u32]) -> [u32; 3] {
 }
 
 pub(crate) fn kit(r: &mut Registrar<'_>) -> (Vec<Mesh>, [[u32; 3]; 4]) {
-    let mut meshes = Vec::with_capacity(COURIER + exact_game_net::MAX_PLAYERS);
+    let mut meshes = Vec::with_capacity(COURIER + crate::crosswind::MAX);
     let mut reduced = [None; DISTANT_ARCH + 3 - DISTANT_WALL];
     let mut trees = [[0; 3]; 4];
     for (id, model) in archive::field().enumerate() {
@@ -88,7 +88,7 @@ pub(crate) fn kit(r: &mut Registrar<'_>) -> (Vec<Mesh>, [[u32; 3]; 4]) {
     }
     assert_eq!(
         meshes.len(),
-        COURIER + exact_game_net::MAX_PLAYERS,
+        COURIER + crate::crosswind::MAX,
         "incomplete courier roster; fix: bake art/couriers/bake.py"
     );
     (meshes, trees)

@@ -127,7 +127,7 @@ fn transform(v:Vertex,line:bool)->Painted{
         let t=atlas[exact_record(v.instance).word0];
         model=t.size.w;
         o.params=t.params;
-        let creature=model<14. || model==60. || (model>=200. && model<204.);
+        let creature=model<14. || model==60. || (model>=200. && model<208.);
         let scale=select(t.size.xyz,vec3f(t.size.x),creature);
         if model==30. && t.params.x>=30. {
             o.clip=powerPlate(t,p);
@@ -908,8 +908,8 @@ fn pigment(o:Painted,b:Brush)->vec4f{
         rgb=enamel(o,rgb);
     }else if model==52. && (c.r>.89 || c.g>.94) {
         rgb=c*1.13;
-    }else if (model>=200. && model<204.) {
-        let tide=model==201.;
+    }else if (model>=200. && model<208.) {
+        let tide=model==201. || model==204. || model==207.;
         let view=normalize(eye()-pos);
         let rim=1.-plate(abs(dot(view,n)),.25,.065);
         let sheen=plate(dot(n,normalize(view+vec3f(-.56,-.39,.717))),.94,.012);

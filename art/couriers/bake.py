@@ -1,6 +1,7 @@
-"""Bake four couriers in an empty Blender process.
+"""Bake either set of four couriers in an empty Blender process.
 
     blender --background --factory-startup --python art/couriers/bake.py
+    blender --background --factory-startup --python art/couriers/bake.py -- --racers
 
 The same script runs in the Blender MCP background session via runpy.run_path.
 The asset uses rigid joint weights, identical in Blender and in the GPU palette.
@@ -15,7 +16,6 @@ from mathutils import Matrix, Vector
 HERE=Path(__file__).resolve().parent
 ROOT=HERE.parents[1]
 ASSETS=ROOT/'assets'
-STUDIES=ROOT/'target'/'couriers'
 sys.path.insert(0,str(HERE))
 import design
 
@@ -170,7 +170,10 @@ def studio(scene):
     floor=material('Limestone','E5DBCD',.38)
     plane.data.materials.append(floor)
 
-def bake():
+def bake(racers=False):
+    stem='racers' if racers else 'couriers'
+    studies=ROOT/'target'/stem
+    lineup = ['Mint','Dune','Iris','Rook'] if racers else ['Sol','Tide','Gale','Ember']
     scene=bpy.context.scene
     if bpy.context.mode!='OBJECT':
         bpy.ops.object.mode_set(mode='OBJECT')
@@ -184,7 +187,7 @@ def bake():
     out=bytearray()
     stats={}
     arms=[]
-    for i,name in enumerate(['Sol','Tide','Gale','Ember']):
+    for i,name in enumerate(lineup):
         arm,data=rig(name,design.model(name),1.59-i*1.06)
         run_loop(arm)
         arms.append(arm)
@@ -192,14 +195,17 @@ def bake():
         n,t=struct.unpack_from('<II',data)
         stats[name]=dict(vertices=n,triangles=t,joints=len(arm.data.bones))
     pivots=b''.join(struct.pack('<3f',*a) for _,_,a,_ in design.skeleton())
-    (ASSETS/'courier-rig.bin').write_bytes(pivots)
-    (ASSETS/'couriers.bin').write_bytes(out)
+    if racers:
+        assert pivots == (ASSETS/'courier-rig.bin').read_bytes(), 'rig changed; fix: rebake the original courier skeleton first'
+    else:
+        (ASSETS/'courier-rig.bin').write_bytes(pivots)
+    (ASSETS/(stem+'.bin')).write_bytes(out)
     studio(scene)
-    STUDIES.mkdir(parents=True,exist_ok=True)
+    studies.mkdir(parents=True,exist_ok=True)
     for side,angle in [('back',math.pi),('front',0.)]:
         for i,arm in enumerate(arms):
             arm.rotation_euler.z=angle+(.35 if i%2==0 else -.35)
-        scene.render.filepath=str(STUDIES/(side+'.png'))
+        scene.render.filepath=str(studies/(side+'.png'))
         bpy.ops.render.render(write_still=True)
     # Leave each action attached so pressing Play after opening the scene
     # previews the same one-second stride exported with every mesh.
@@ -209,14 +215,14 @@ def bake():
         arm.animation_data.action=action
         arm.animation_data.action_slot=action.slots[0]
     scene.frame_set(8)
-    scene.render.filepath=str(STUDIES/'sprint.png')
+    scene.render.filepath=str(studies/'sprint.png')
     bpy.ops.render.render(write_still=True)
-    scene.render.filepath='//../target/couriers/'
+    scene.render.filepath='//../target/'+stem+'/'
     bpy.ops.object.select_all(action='DESELECT')
     bpy.context.view_layer.objects.active=arms[0]
-    bpy.ops.wm.save_as_mainfile(filepath=str(ASSETS/'Couriers.blend'),compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(ASSETS/(stem.title()+'.blend')),compress=True)
     return stats
 
 if __name__=='__main__':
-    report=bake()
+    report=bake('--racers' in sys.argv)
     print(report)

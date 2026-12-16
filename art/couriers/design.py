@@ -1,5 +1,6 @@
-"""Four courier designs from concept.jpg and gale-ember.jpg."""
+"""Eight couriers sharing a single articulated rig."""
 from math import sin,cos,pi
+import racers
 from geometry import Surface, angle, Y, Z
 
 # Pivots and axes are also exported for the in-game two-bone IK solver.
@@ -48,6 +49,7 @@ def model(name):
             shell='E64E40', edge='FF9676', shade='9A343B', lid='EC5147', crown='FF8473',
             cheek='9B3838', trim='E78F67', band='754942', gleam='66F1F5', light='C9FFFF',
             cloth='C23733', fold='FF7554', hem='94212E', warm='F4E7CF')
+    palette.update(racers.colors.get(name,{}))
     m=Surface(palette)
     ring=m.loft
     cap=m.barrel
@@ -150,8 +152,9 @@ def model(name):
     m.window([(1.542,.064,.126,.049,.035),(1.588,.13,.158,.031,.02),
               (1.669,.151,.175,.011,.014),(1.691,.146,.173,.009,.009)],'lens',1.028)
     m.window([(1.561,.073,.164,.032,.018),(1.633,.139,.174,.012,.014)],'glass',.72)
-    m.window([(1.641,.148,.178,.017,.055 if gale else .014),(1.669,.149,.18,.012,.049 if gale else .014)],'gleam',1.018)
-    m.window([(1.652,.152,.181,.013,.054 if gale else .015),(1.665,.151,.181,.012,.051 if gale else .015)],'light',.965)
+    if name!="Iris":
+        m.window([(1.641,.148,.178,.017,.055 if gale else .014),(1.669,.149,.18,.012,.049 if gale else .014)],'gleam',1.018)
+        m.window([(1.652,.152,.181,.013,.054 if gale else .015),(1.665,.151,.181,.012,.051 if gale else .015)],'light',.965)
     m.window([(1.698,.156,.178,.006,.011),(1.724,.15,.159,.007,.006),
               (1.782,.116,.126,0.,-.006)],'lid',1.22)
     m.window([(1.700,.157,.18,.006,.011),(1.71,.156,.177,.006,.009)],'crown',1.22)
@@ -180,7 +183,7 @@ def model(name):
             stripe([(s*.159,.028,1.699),(s*.177,-.012,1.758),(s*.206,-.124,1.864),
                     (s*.217,-.195,1.897)],[.013,.012,.009,.003],.008,'edge')
             cap((s*.179,0,1.646),(s*.19,0,1.646),.026,'trim',8)
-        elif not tide and not ember:
+        elif name=="Sol":
             cap((s*.139,-.016,1.684),(s*.166,-.078,1.86),(.032,.007),'shade',7)
             cap((s*.145,.001,1.702),(s*.164,-.065,1.851),(.024,.004),'edge',7)
         else:
@@ -310,4 +313,6 @@ def model(name):
         cap((s*.191,-.004,.123),(s*.221,-.004,.123),.047,'shade',10)
         cap((s*.219,-.004,.123),(s*.225,-.004,.123),.033,'edge',10)
         pad((s*.142,-.084,.061),(.103,.044,.059),'shell',.012)
+    if name in racers.colors:
+        racers.helmet(m,name)
     return m
