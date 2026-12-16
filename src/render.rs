@@ -2,6 +2,7 @@
 mod air;
 mod cast;
 mod contact;
+mod coop_camera;
 mod courier;
 mod coverage;
 mod fall;
@@ -329,6 +330,7 @@ struct Ink {
     #[cfg(feature = "handheld")]
     phone: Option<crate::handheld::DisplayPad>,
     state: State,
+    camera: coop_camera::Camera,
     arena: Option<crate::ArenaView>,
     team: Option<crate::Team>,
     opening: bool,
@@ -577,10 +579,15 @@ impl Producer for Ink {
         Some(exact_game_core::Tick(u64::MAX))
     }
     fn sync(&mut self, changes: &Changes<'_>, out: &mut Records<'_>) {
+        if changes.starts_over() {
+            self.camera = Default::default();
+        }
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
                 self.arena = scene.arena;
                 self.state = scene.run;
+                self.camera
+                    .update(&self.state, changes.tick().0, scene.coop_epoch);
                 self.team = scene.team;
                 self.opening = scene.opening;
                 if self.opening {
@@ -635,12 +642,14 @@ impl Producer for Ink {
                 for i in 0..SLOTS as u32 {
                     out.remove(owner, i);
                 }
+                self.camera = Default::default();
                 self.slots = false;
             }
         }
     }
     fn frame(&mut self, at: &FrameAt, out: &mut FrameData<'_>) {
-        let s = self.state;
+        let mut s = self.state;
+        self.camera.shift(&mut s);
         let p = s.body;
         let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
         let playing =
@@ -660,7 +669,8 @@ impl Producer for Ink {
                 riding: None,
             })
         } else {
-            s.grip()
+            // A grapple starts at the simulated eye, even during a correction.
+            self.state.grip()
         };
         let reachable = p.tether.is_some() || grip.is_some();
         let [imprint, sweep] = s.horde.imprint();
@@ -793,7 +803,8 @@ impl Producer for Ink {
 // per-view uploads. The HUD quads fill the reserved tail at upload time.
 impl Ink {
     fn plan(&mut self, [width, height]: [u32; 2], scale: u8) {
-        let s = self.state;
+        let mut s = self.state;
+        self.camera.shift(&mut s);
         let p = s.body;
         let aspect = width as f32 / height.max(1) as f32;
         let art = self.art.as_ref().unwrap();

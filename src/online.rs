@@ -136,6 +136,9 @@ pub struct Online {
 }
 
 impl Online {
+    pub(crate) fn camera_epoch(&self) -> Option<u32> {
+        self.client.as_ref().filter(|c| !c.stalled).map(|c| c.epoch)
+    }
     pub fn confirmed(&self) -> Option<&Squad> {
         self.client
             .as_ref()
