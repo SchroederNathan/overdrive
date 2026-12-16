@@ -8,6 +8,24 @@ import sys
 root = Path(__file__).resolve().parents[2]
 
 
+def check_roofs():
+    from bake import build, blocks
+
+    parts = {m.name: m for m in build()}
+    for i, (l, r, s, n, b, t, kind) in enumerate(blocks()):
+        if kind not in (1, 5, 6, 8, 9, 10, 12):
+            continue
+        mesh = parts[f"Quay {i:02d} • {kind}"]
+        # A single horizontal roof deck at collision height. Different
+        # materials sharing that plane can render black under path tracing.
+        deck = round(t * 128)
+        count = sum(
+            all(mesh.vertices[k][2] == deck for k in mesh.index[j : j + 3])
+            for j in range(0, len(mesh.index), 3)
+        )
+        assert count == 2, f"{mesh.name} has {count} roof faces; fix: cap the deck once"
+
+
 def verify(buf):
     def read(fmt):
         nonlocal at
@@ -118,6 +136,7 @@ def check_export(counts):
 
 
 if __name__ == "__main__":
+    check_roofs()
     buf = (root / "assets/crosswind.bin").read_bytes()
     counts = verify(buf)
     print("meshes, vertices, placed triangles, instances", counts)

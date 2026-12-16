@@ -3,7 +3,7 @@
 from form import *
 from monument import arch, dome
 from garden import vine, planter, palm, crate, stall, umbrella
-from ornament import conservatory, lantern, mural, pennant
+from ornament import conservatory, lantern, mural, pennant, terrace
 
 
 def window():
@@ -229,11 +229,12 @@ def city(plan, pins, lifts, strips):
         }.get(kind, stone)
         if kind == 9:
             # The hollow fronts of the conservatory keep the plan's outer edge.
-            m.box((-0.42, 0, t / 2), (w - 0.84, d, t), color, 1)
-            m.box((0, 0, t - 0.45), (w, d, 0.90), teal, 4)
+            m.box((-0.42, 0, (t - 0.32) / 2), (w - 0.84, d, t - 0.32), color, 1)
+            m.box((0, 0, t - 0.52), (w, d, 0.76), teal, 4)
             m.box((0, 0, 0.29), (w, d, 0.58), stone, 1)
         else:
-            m.box((0, 0, (b + t) / 2), (w, d, t - b), color, 1)
+            crown = t if kind in (2, 3) else t - 0.12
+            m.box((0, 0, (b + crown) / 2), (w, d, crown - b), color, 1)
         if kind in (2, 3):
             continue
         if kind == 12:
@@ -246,9 +247,11 @@ def city(plan, pins, lifts, strips):
             (0.53, 0.12, 0.15, light, 0),
             (t - 0.47, 0.40, 0.11, trim, 3),
             (t - 0.23, 0.075, 0.19, brass, 4),
-            (t - 0.12, 0.23, 0.35, ivory, 0),
+            (t - 0.12, 0.24, 0.35, ivory, 0),
         ]:
             m.box((0, 0, z), (w + extra, d + extra, h), c, k)
+        if kind in (1, 5, 6, 9):
+            terrace(m, w, d, t, teal if x < 0 else 0xDC6331)
         if kind == 8:
             flowers.at(x, y, t, 0, 1.1)
             urn.at(x - 0.75, y, t, 0, 0.55)

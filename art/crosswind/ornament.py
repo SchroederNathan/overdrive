@@ -169,3 +169,35 @@ def lantern():
         p, [(0.188, -0.51), (0.167, -0.565), (0.064, -0.61), (0, -0.74)], brass, 4, 6
     )
     return m
+
+
+def terrace(m, w, d, t, accent):
+    """Flush tile borders and an eight-point rose visible on high crossings."""
+    for inset, width, colour, style in [
+        (0.21, 0.205, blue, 3),
+        (0.42, 0.052, brass, 4),
+    ]:
+        a, b = w / 2 - inset, d / 2 - inset
+        for side in (-1, 1):
+            m.box(
+                (0, side * b, t - 0.012), (2 * a + width, width, 0.062), colour, style
+            )
+            m.box(
+                (side * a, 0, t - 0.012), (width, 2 * b - width, 0.062), colour, style
+            )
+    r = min(1.18, min(w, d) * 0.315)
+    for i in range(16):
+        a = i * tau / 16
+        radius = 1 if i % 4 == 0 else (0.78 if i % 2 == 0 else 0.38)
+        following = 0.38 if not i % 2 else (1 if (i + 1) % 4 == 0 else 0.78)
+        center = (0, 0, t + 0.025)
+        m.face(
+            [
+                center,
+                add(center, mul(circle(a), radius * r)),
+                add(center, mul(circle(a + tau / 16), following * r)),
+            ],
+            accent if i % 2 == 0 else tint(accent, 0.76),
+            4,
+        )
+    m.hoop((0, 0, t + 0.017), r * 0.59, 0.028, brass, 4, 24, X, Y, 4)
