@@ -1,6 +1,8 @@
-//! Loopback measurement for benchmark.py. Two to four real WebSockets per room.
-//! Each room reconstructs a copy of the authority and checks its digest.
+//! Loopback measurement for benchmark.py. One real WebSocket per player.
+//! Verify co-op replay digests or every arena snapshot across eight peers.
 #![forbid(unsafe_code)]
+#[path = "load/arena.rs"]
+mod arena;
 extern crate game as rogue_shooter_exact;
 #[path = "../../tests/pilot/party.rs"]
 mod party;
@@ -10,6 +12,7 @@ use exact_game_net::{Frame, Sample, Seats};
 use futures_util::{future::try_join_all, SinkExt, StreamExt};
 use game::{
     coop::{button, Squad},
+    crosswind::{session::JOIN, Mode, MAX},
     online,
 };
 use serde_json::{json, Value};
@@ -79,7 +82,7 @@ async fn binary(socket: &mut Socket, kind: u8) -> Result<(Vec<u8>, Instant)> {
             Message::Binary(b) if b.first() == Some(&kind) => {
                 return Ok((b.to_vec(), Instant::now()))
             }
-            Message::Text(_) if kind == online::SNAPSHOT => (),
+            Message::Text(_) if matches!(kind, online::SNAPSHOT | JOIN) => (),
             _ => return Err(format!("unexpected room event; {FIX}")),
         }
     }
@@ -99,6 +102,7 @@ struct Results {
     checkpoint: usize,
     wiped_ticks: u64,
     max_lead: usize,
+    eliminations: u64,
 }
 // Compare a browser sample with the intersection of all room intervals on
 // this machine. Use monotonic time for every latency and rate measurement.
@@ -117,10 +121,30 @@ fn percentiles(mut values: Vec<f64>) -> Value {
         |v: f64| (values[((values.len() - 1) as f64 * v).round() as usize] * 1000.).round() / 1000.;
     json!({"min":q(0.),"p01":q(0.01),"p50":q(0.5),"p95":q(0.95),"p99":q(0.99),"max":q(1.),"n":values.len()})
 }
+#[derive(Clone, Copy)]
+enum Roster {
+    Coop(Seats),
+    Arena(Mode),
+}
+impl Roster {
+    fn count(self) -> usize {
+        match self {
+            Self::Coop(n) => n.count(),
+            Self::Arena(_) => MAX,
+        }
+    }
+    fn hello(self) -> &'static str {
+        match self {
+            Self::Coop(_) => "create",
+            Self::Arena(Mode::Teams) => "teams",
+            Self::Arena(Mode::Free) => "free",
+        }
+    }
+}
 struct Settings {
     port: u16,
     rooms: usize,
-    seats: Seats,
+    roster: Roster,
     warmup: u32,
     ticks: u32,
     gate: Barrier,
@@ -128,8 +152,8 @@ struct Settings {
 }
 async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
     let admission = config.admission.acquire().await.unwrap();
-    let n = config.seats.count();
-    let (host, _) = enter(config.port, json!({"type":"create"})).await?;
+    let n = config.roster.count();
+    let (host, _) = enter(config.port, json!({"type":config.roster.hello()})).await?;
     let mut sockets = vec![host];
     for i in 1..n {
         let invite = loop {
@@ -153,6 +177,10 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
     config.gate.wait().await;
     // Spread room starts over one display interval, as on a busy host.
     tokio::time::sleep(Duration::from_micros((16666 * index / config.rooms) as u64)).await;
+    let seats = match config.roster {
+        Roster::Arena(mode) => return arena::measure(&config, sockets, mode).await,
+        Roster::Coop(seats) => seats,
+    };
     for socket in &mut sockets {
         send(socket, Message::text(r#"{"type":"ready"}"#)).await?;
     }
@@ -167,10 +195,10 @@ async fn play(config: Arc<Settings>, index: usize) -> Result<Results> {
     }
     let mut game: Squad =
         data::decode(&left[18..]).map_err(|_| format!("bad checkpoint; {FIX}"))?;
-    if game.seats() != config.seats || left[10..18] != online::digest(&game).to_le_bytes() {
+    if game.seats() != seats || left[10..18] != online::digest(&game).to_le_bytes() {
         return Err(format!("checkpoint mismatch; {FIX}"));
     }
-    let end = 5 + config.seats.frame_bytes();
+    let end = 5 + seats.frame_bytes();
     let mut players: Vec<_> = (0..n).map(|_| party::Pilot::default()).collect();
     let mut pending = vec![VecDeque::<(u32, Instant)>::new(); n];
     let mut result = Results {
@@ -265,7 +293,11 @@ async fn main() -> Result<()> {
     let cfg = Arc::new(Settings {
         port: port.parse().map_err(|_| FIX)?,
         rooms,
-        seats: Seats::new(size.parse().map_err(|_| FIX)?).map_err(|_| FIX)?,
+        roster: match size.as_str() {
+            "teams" => Roster::Arena(Mode::Teams),
+            "free" => Roster::Arena(Mode::Free),
+            _ => Roster::Coop(Seats::new(size.parse().map_err(|_| FIX)?).map_err(|_| FIX)?),
+        },
         warmup: warmup.parse().map_err(|_| FIX)?,
         ticks: ticks.parse().map_err(|_| FIX)?,
         gate: Barrier::new(rooms),
@@ -280,7 +312,16 @@ async fn main() -> Result<()> {
     // Real clients initialize the terrain before they ready up. Without this
     // step the first client tick blocks every pilot on the shared world data.
     let init = Instant::now();
-    Squad::new(1, 0, cfg.seats).step(Default::default());
+    match cfg.roster {
+        Roster::Coop(seats) => Squad::new(1, 0, seats).step(Default::default()),
+        Roster::Arena(_) => {
+            if cfg.ticks % 2 != 0 || cfg.warmup % 2 != 0 {
+                return Err("partial arena update; fix: use even --ticks and --warmup".into());
+            }
+            game::crosswind::map::blocks();
+            game::crosswind::map::anchors();
+        }
+    }
     let pilot_setup_ms = (ms(init.elapsed()) * 1000.).round() / 1000.;
     let mut tasks = JoinSet::new();
     for i in 0..rooms {
@@ -302,18 +343,24 @@ async fn main() -> Result<()> {
         total.battle += row.battle;
         total.wiped_ticks += row.wiped_ticks;
         total.digests += row.digests;
+        total.eliminations += row.eliminations;
         total.max_lead = total.max_lead.max(row.max_lead);
         total.checkpoint = total.checkpoint.max(row.checkpoint);
     }
     let ticks = rooms * cfg.ticks as usize;
     let seconds: f64 = total.hz.iter().map(|hz| f64::from(cfg.ticks) / hz).sum();
-    let n = cfg.seats.count();
+    let n = cfg.roster.count();
+    let stride = if matches!(cfg.roster, Roster::Arena(_)) {
+        2
+    } else {
+        1
+    };
     let per_player = |bytes: usize| (bytes as f64 / (n as f64 * seconds)).round() as u64;
     println!(
         "{}",
-        json!({"pilot_setup_ms":pilot_setup_ms,"rooms":rooms,"players":n*rooms,"players_per_room":n,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
+        json!({"mode":cfg.roster.hello(),"eliminations":total.eliminations,"pilot_setup_ms":pilot_setup_ms,"rooms":rooms,"players":n*rooms,"players_per_room":n,"warmup":cfg.warmup,"measured_ticks_per_room":cfg.ticks,
         "all_rooms_active_ms":[total.ready_ms,total.finished_ms],
-        "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":n*ticks,
+        "combat_ticks":total.battle,"wiped_ticks":total.wiped_ticks,"digests_verified":total.digests,"frames_verified":n*ticks/stride,
         "checkpoint_bytes":total.checkpoint,"downlink_bytes_per_player_s":per_player(total.payload),
         "uplink_bytes_per_player_s":per_player(total.commands),"peak_pending":total.max_lead,
         "room_hz":percentiles(total.hz),"ack_ms":percentiles(total.ack),"frame_gap_ms":percentiles(total.gaps)})

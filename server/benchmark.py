@@ -2,6 +2,7 @@
 
 From the game root after building the page and release binaries, run
     python3 server/benchmark.py 1 32 128
+    python3 server/benchmark.py --arena teams 1 32 128
 Values are JSON lines. The host and clients use separate processes.
 """
 import argparse
@@ -57,10 +58,12 @@ if __name__ == "__main__":
     parser.add_argument("rooms", type=int, nargs="+")
     parser.add_argument("--ticks", type=int, default=900)
     parser.add_argument("--warmup", type=int, default=120)
-    parser.add_argument("--players", type=int, choices=[2,3,4], default=4)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--players", type=int, choices=[2,3,4], default=4)
+    mode.add_argument("--arena", choices=["teams", "free"], help="eight private arena seats per room")
     args = parser.parse_args()
     if not (all(1 <= n <= 512 for n in args.rooms)
             and 120 <= args.ticks <= 18000 and 1 <= args.warmup <= 600):
         parser.error("out of range; fix: use 1–512 rooms, 120–18000 ticks and 1–600 warmup ticks")
     for count in args.rooms:
-        run(count, args.warmup, args.ticks, args.players)
+        run(count, args.warmup, args.ticks, args.arena or args.players)
