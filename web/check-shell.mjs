@@ -162,7 +162,7 @@ env.open = async (...args) => {
   };
   return host;
 };
-const { screenChanged, opening } = compile(script, env, '({ screenChanged, opening })');
+const { screenChanged, opening, showResults } = compile(script, env, '({ screenChanged, opening, showResults })');
 await turns();
 const game = await window.game;
 const dispatch = (receiver, type, target, props) => {
@@ -526,6 +526,8 @@ point('pointerdown', 5, 0, 0, $('#touchPause'));
 assert.equal(touch.hidden, true);
 assert.deepEqual(edges('KeyJ'), [true, false]);
 await turns();
+showResults();
+assert.equal(document.activeElement,$('#results'),'a jump at the finish must not activate a rematch');
 await game.barrier();
 await game.close();
 assert(!worker.messages.some(m => m.type === 'failure' || m.error));

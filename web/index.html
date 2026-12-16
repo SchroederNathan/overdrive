@@ -613,7 +613,7 @@
   <span id="waitingFor"></span><small>Esc or P to pause</small>
   <button id="waitPause">Back to lobby</button>
 </div>
-<div id="results" hidden>
+<div id="results" role="group" aria-label="Match finished. Choose whether to play again." tabindex="-1" hidden>
   <button id="resultLeave" class="primary">Leave</button>
   <button id="rematch" class="primary">Rematch</button>
 </div>
@@ -1199,7 +1199,9 @@ function showResults() {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   standby.hidden = menu.hidden = true;
   results.hidden = false;
-  $('#rematch').focus({preventScroll:true});
+  // A jump may still arrive as the result appears. Focus the group so that
+  // voting requires an explicit click or keyboard navigation to the button.
+  results.focus({preventScroll:true});
 }
 $('#rematch').onclick = event => {
   if (!$('#rematch').disabled) begin(event);
