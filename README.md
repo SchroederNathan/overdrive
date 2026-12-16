@@ -16,7 +16,13 @@ In [Aftershock](https://overslop.nathanschroeder.dev/trailer/), the same jump ca
 
 [![Sol swings over the promenade toward the clock on Sun Bridge](docs/crosswind.jpg)](web/routes.webp)
 
-[Play Crosswind](https://overslop-play.nathanschroeder.dev/?arena) or open `/?arena` on your own [game server](server/README.md). Choose **Practice with bots** for an immediate eight-player match or **Host private match** to invite friends. The desktop shortcuts are **I** for team practice and **U** for free-for-all practice. Competitive rooms use the browser.
+[Play Crosswind](https://overslop-play.nathanschroeder.dev/?arena) or open `/?arena` on your own [game server](server/README.md).
+
+- **Server browser** shows public lobbies on this host. Search for a name or six-character code, filter by mode, then choose **Join** and **Ready up**.
+- **Host & practice** lets you choose the mode. **Host public lobby** lists your room under the name you enter or the suggested name. **Host private match** gives you a separate invitation for each friend. Start once everyone is ready. Team deathmatch requires an even player count.
+- **Practice with bots** starts locally with seven bots. On the native desktop build, **I** starts team practice and **U** starts free-for-all practice.
+
+If the browser blocks mouse capture, aim with the arrow keys and press **J** to fire, or select **Enable mouse**. If graphics stop during entry, use **Reload** in the same tab to recover your seat.
 
 | Mode | Players | Score to win |
 | --- | --- | --- |
@@ -35,7 +41,7 @@ Open **Route map** before a match to see the three lanes of the 78 × 52 m harbo
 
 There are 73 gold grapple points, four launch pads and six speed strips. Each of the five shared health pickups restores up to 35 HP and reappears after 10 seconds. Everyone starts on equal terms. The server assigns your courier automatically.
 
-[Start a private match](server/README.md#crosswind) · [See the map study](art/crosswind/keyframe.jpg) · [Recreate the films](video/crosswind/README.md) · [See the benchmarks](docs/crosswind-benchmarks.md)
+[Host a match](server/README.md#crosswind) · [See the map study](art/crosswind/keyframe.jpg) · [Recreate the films](video/crosswind/README.md) · [See the benchmarks](docs/crosswind-benchmarks.md)
 
 ## Play with up to three friends
 

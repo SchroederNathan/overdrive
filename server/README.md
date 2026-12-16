@@ -1,4 +1,4 @@
-# Host a private OVERSLOP room
+# Host OVERSLOP rooms
 
 One Rust service runs **Crosswind for 2–8 players** and **basin co-op for 2–4 players**. Each player uses their own WebGPU browser with a mouse and keyboard or touch controls. The co-op roster uses the first four couriers.
 
@@ -23,18 +23,27 @@ This runs the game tests, compares replay hashes, builds both delivery pages and
 
 1. Open the printed address in a WebGPU browser. The default is `http://127.0.0.1:8787`.
 2. For local testing, use a separate browser profile or window for each player. [Host over HTTPS](#host-over-https) for other devices.
-3. Send each friend a different **Copy invite** link. Each link works once. Wait for someone to join before copying the next link.
+3. Choose **Arena** to play Crosswind or **Co-op** for a private squad.
 
 ## Crosswind
 
-Open [the public arena](https://overslop-play.nathanschroeder.dev/?arena), visit `http://127.0.0.1:8787/?arena` for local play or select **Arena** on your HTTPS host. Choose **Team deathmatch** or **Free for all** and then **Host private match**. **Practice with bots** runs an offline match with seven bots. Open **Route map** to see the grapple points, launch pads, speed strips and health pickups.
+Open [the public arena](https://overslop-play.nathanschroeder.dev/?arena), visit `http://127.0.0.1:8787/?arena` for local play or select **Arena** on your HTTPS host. The two panels appear as tabs on small screens. **Route map** shows the grapple points, launch pads, speed strips and health pickups.
 
-1. Send the private invitations. Friends select **Join match** and **Ready up**. The lobby marks each player's courier with **YOU**.
+- **Server browser** lists public lobbies with open seats on this host. The busiest appear first. Filter by mode or search by name or the six-character code. Select **Join** to take a seat. The list refreshes every five seconds while visible. If a lobby closes or fills up, return to the browser and pick another.
+- Under **Host & practice**, choose **Team deathmatch** or **Free for all**. **Host public lobby** advertises your lobby to everyone on that server. Leave the name blank for a suggested name. Custom names take up to 28 English letters, digits, spaces, underscores, apostrophes and hyphens, including at least one letter or digit. Keep personal details out of the name.
+- For a friends-only game, choose **Host private match**. Use **Copy invite** for one friend at a time. Each link works once. Wait for a friend to join before copying the next link. Friends select **Join match**.
+- **Practice with bots** runs locally with seven bots, including when the server list is unavailable.
+
+1. Each guest selects **Ready up**. The lobby marks each player's courier with **YOU**. Guests wait for the host to start.
 2. Start with 2, 4, 6 or 8 connected players for even teams, or any count from 2 to 8 for free-for-all. Nobody chooses a character. In join order the couriers are Sol, Tide, Gale, Ember, Mint, Dune, Iris and Rook. Sun and Surf alternate in team games.
 3. Hold **E** to grapple, release to swing out, press **Q** to dash and **C** to slide. **M** or **Tab** shows standings. **P** opens your menu. The clock keeps running as long as someone is connected.
 4. Win by scoring 40 as a team or 20 on your own, or lead when the six-minute clock expires. A tie goes to sudden death with a two-minute limit. The results screen accepts **Rematch** votes for 90 seconds. All players must vote.
 
-At the opening countdown the server drops any absent guests and assigns the remaining couriers in order. From this point your seat stays yours. Reload the same tab to return after a disconnect. You sit out while away. An empty room can recover for up to 45 seconds. The lobby expires five minutes after creation. Reconnecting never extends the lobby or results deadline.
+In a public lobby, **Leave** frees a guest's seat immediately. A lost connection reserves it for up to 45 seconds. If the host disconnects, the listing disappears until the host returns. The lobby closes if its host leaves or fails to reconnect in time. A full lobby reappears if a seat opens.
+
+At the opening countdown the server removes the listing, drops absent guests and assigns the remaining couriers in seat order. From this point your seat stays yours. Reload the same tab to return after a disconnect. You sit out while away. An empty room can recover for up to 45 seconds. The lobby expires five minutes after creation. Reconnecting never extends the lobby or results deadline.
+
+Crosswind starts even when sound or mouse capture is delayed. If capture is blocked, use the arrow keys to aim and **J** to fire or select **Enable mouse**. If no frames arrive, the page attempts to restart the game clock and then offers **Reload**. WebGPU requires a compatible browser with hardware acceleration.
 
 ## Co-op
 
@@ -47,7 +56,7 @@ You face the same enemies and bosses and enter the gates together. Each player r
 
 ## Host over HTTPS
 
-For a first deployment, use a small Linux VM in the region closest to your players. Serve the page and the `/coop` WebSocket for all three modes from the same dedicated origin. The game server binds to loopback only. Place nginx on the same machine with a public HTTPS certificate. A static upload supports solo play and bot practice. Private rooms need a running server and WebSocket upgrades.
+For a first deployment, use a small Linux VM in the region closest to your players. Serve the page, `GET /lobbies` and the `/coop` WebSocket from the same dedicated origin. The game server binds to loopback only. Place nginx on the same machine with a public HTTPS certificate. A static upload supports solo play and bot practice. Online rooms need a running server and WebSocket upgrades. Keep the server list uncached.
 
 1. Point a hostname you control at the host. Allow incoming TCP 443 and provision its certificate.
 2. Copy [nginx.conf](nginx.conf) into the nginx `http` block as an include. Replace `play.example.org` in the hostname and certificate paths. Use the same loopback port in both proxy locations. The sample applies join and concurrent socket limits per client IP, so use it at the public edge.
@@ -70,6 +79,7 @@ Each room owns its state in memory. A restart ends active runs. To scale out, de
 
 ### Privacy and limits
 
+- Only an explicit public host request creates a listing. Its fields are a public ID, name, mode, connected player count and open seat count. Searches run in the browser. The list omits private matches, co-op rooms, invitations and reconnect tickets. A public code helps players find a listing. The server checks availability again when they join.
 - An invitation is a bearer link. Send it privately. The 192-bit value comes from the OS random source, travels in the URL fragment and is removed from the address bar on arrival. It is redeemed over the socket when the guest joins. Only the host gets new links. All invitations expire at the first start or five minutes after room creation, whichever comes first.
 - Each player receives a different 192-bit reconnect ticket held in that tab's session storage. Reload the same tab to return. In basin co-op a disconnect freezes the game for up to 45 seconds. A connected co-op room waits up to three minutes for players to ready up. **End run** closes the room for everyone.
 - The host checks the browser origin and game protocol, assigns the slot and accepts input only. Clients cannot submit positions, clocks, credits, checkpoints or rewards. The room validates ordered samples and limits pending work. A slow reader or a player who stops sending controls loses their connection. TLS authenticates the host. Co-op state digests detect drift. Competitive state comes directly from the server.
@@ -80,6 +90,8 @@ Each room owns its state in memory. A restart ends active runs. To scale out, de
 The [lobby](src/lobby.rs) sizes each room's inbox for a complete input window plus one disconnect per possible player. At 32 commands per window, that allows 264 events for Crosswind and 132 for co-op. A full client window stops new submissions until the host acknowledges a command. The next submission uses the next consecutive sequence number.
 
 ### Competitive rooms
+
+The [server browser](src/browser.rs) caches one JSON snapshot per server. A membership change invalidates the snapshot. Reads never enter the simulation queues. The web client uses `host` with a name and mode to publish a lobby and `enter` with the full public ID to join it. Both use the same WebSocket as private rooms.
 
 [The arena server](src/arena.rs) advances [Crosswind](../src/crosswind.rs) at 60 Hz. It broadcasts the state every other tick and on the final tick. A stalled peer has a bounded outbound queue. A reconnect replaces only that seat’s input stream and increments its epoch. A rematch resets the clock, history and controls.
 
@@ -127,6 +139,7 @@ node --test web/*.test.mjs
 node web/replay.mjs --arena
 OVERSLOP_PLAYERS=8 node web/check-arena.mjs teams
 OVERSLOP_PLAYERS=8 node web/check-arena.mjs free
+OVERSLOP_PUBLIC=1 OVERSLOP_PLAYERS=8 node web/check-arena.mjs teams
 OVERSLOP_PLAYERS=8 OVERSLOP_FULL=1 CAPTURE=target/crosswind/complete node web/check-arena.mjs teams
 OVERSLOP_RECORD=1 cargo test --locked --test network confirm_the_court
 node web/check-court.mjs
@@ -141,6 +154,16 @@ OVERSLOP_LOAD=128 OVERSLOP_SAMPLE=10000 CAPTURE=target/squad/busy128 node web/ch
 ```
 
 [The arena check](../web/check-arena.mjs) drives one Chromium process per seat by default. It exercises both lobby roles, the route map, movement, standings, reconnect and matching snapshots. `OVERSLOP_FULL=1` uses two browsers and six WebSocket pilots to play through the vote and the next countdown. `OVERSLOP_DIRECT=1` tests the `/?arena` shortcut. `OVERSLOP_PRACTICE=1` visits bot practice before hosting.
+
+On macOS with Playwright WebKit and Chromium installed, run the entry, directory and mixed-engine checks. They use default graphics settings. The entry and match tests sample the composited scene and compare pixels after a camera turn. The directory tests create temporary loopback lobbies, close one during a join and check recovery after an unavailable list.
+
+```sh
+node web/check-entry.mjs webkit
+node web/check-entry.mjs chromium
+node web/check-list.mjs webkit
+node web/check-list.mjs chromium
+node web/check-browser.mjs
+```
 
 [The Court check](../web/check-court.mjs) compares all nine client simulations across the three roster sizes on every tick with native Rust. The [pilots](../tests/pilot/clients.rs) play 30 rounds and receive six host frames together. A final client step confirms entry to round 31. The check also requires each recording to diverge if its initial checkpoint is omitted. Pass a built page directory as the first argument to check another compiler.
 

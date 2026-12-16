@@ -42,10 +42,17 @@ score. `src/crosswind/session.rs` replays only local controls above the latest
 acknowledgment. A reconnect replaces a single stream. Team sizes run from 1v1
 to 4v4. Free-for-all accepts two to eight. Practice fills all seven other seats.
 
+Only public Crosswind lobbies use the directory in `server/src/browser.rs`.
+`web/directory.mjs` refreshes `GET /lobbies` while the browser is visible and filters
+locally. Keep private rooms, invitations and reconnect tickets out of the directory.
+Admission and the final seat check belong to the room.
+
 Run `cargo test --locked --test crosswind`, the server tests and
 `node --test web/*.test.mjs`. With a built page, `node web/replay.mjs --arena`
 compares both practice modes with native. See `server/README.md` for
-`web/check-arena.mjs` and the HTTPS, delay and rematch checks.
+`web/check-arena.mjs` and the HTTPS, delay and rematch checks. On macOS
+`web/check-entry.mjs`, `web/check-list.mjs` and `web/check-browser.mjs` exercise
+startup, public search and the rendered match across WebKit and Chromium.
 
 ## Online co-op
 
