@@ -49,19 +49,28 @@
       {
         "bytes": 1142008,
         "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
+      },
+      {
+        "bytes": 5434,
+        "for": "Crosswind entry recovery, public lobby hosting, responsive server browser and local filtering."
       }
     ],
     "tierAllowance": {
-      "bytes": 6712320,
-      "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
+      "bytes": 6717440,
+      "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op, the server browser and competitive matches."
     }
   },
   "rogue-shooter-exact-nightly": {
     "total": 6991773,
-    "grow": [],
+    "grow": [
+      {
+        "bytes": 6354,
+        "for": "Crosswind entry recovery, public lobby hosting, responsive server browser and local filtering."
+      }
+    ],
     "tierAllowance": {
-      "bytes": 6664192,
-      "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
+      "bytes": 6671360,
+      "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op, the server browser and competitive matches."
     }
   }
 }
