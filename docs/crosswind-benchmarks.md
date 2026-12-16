@@ -87,12 +87,14 @@ The [browser check](../web/check-arena.mjs) runs each seat in its own Chromium p
 | Free-for-all | 7 | No | 275 | 59.76–60.01 | 71.72 |
 | Free-for-all | 8 | No | 508 | 60.00–60.01 | 66.54 |
 | Team deathmatch | 8 | Yes | 465 | 60.00–60.01 | 69.23 |
+| Team deathmatch with delay | 8 | Yes | 446 | 59.99–60.01 | 399.70 |
 | Free-for-all with delay and touch | 3 | Yes | 451 | 59.90–60.01 | 228.50 |
 
 A **common snapshot** is a distinct update that every browser saw. A reconnecting player can miss updates while away. The **worker fps** column counts [canvas texture acquisitions](../web/duo-lab.mjs) during movement. Display scanout, GPU completion and input-to-photon latency were outside the measurement. The acknowledgment column uses the highest per-player p95, unlike the pooled driver results above.
 
 - Each desktop viewport was 1280 × 720 for two to four seats and 800 × 450 for five to eight. The motion sample lasted 12 seconds with eight browsers, 4.2 seconds on the smaller rosters and 10 seconds in the TLS tests. The two-seat runs also visited practice with seven bots.
-- The TLS tests used the extracted macOS package, a loopback nginx proxy and a temporary test certificate. The free-for-all case added 70–100 ms of ordered delay in each direction and emulated one 393 × 852 touch guest. It included the delay in acknowledgment timing. Physical phones, packet loss and geographically separated players need separate tests.
+- The TLS tests used the extracted macOS package, a loopback nginx proxy and a temporary test certificate. The free-for-all case added 70–100 ms of ordered delay in each direction and emulated one 393 × 852 touch guest. Both delayed runs included the added time in acknowledgment measurements.
+- The delayed 4v4 run added 150–180 ms each way to every browser. Seven players continued without a new checkpoint while the eighth reconnected. All eight agreed on 446 common updates. Median acknowledgment times across players ranged from 364.8 to 377.2 ms. This tests recovery under sustained delay. It does not reproduce the public network or measure how the controls feel. Physical phones, packet loss and geographically separated players need separate tests.
 - The same package also passed a four-browser basin co-op test through HTTPS, including individual Build use, a room pause and a page reload.
 
 ### Complete matches
@@ -155,6 +157,8 @@ for mode in teams free; do
 done
 OVERSLOP_PLAYERS=8 OVERSLOP_SAMPLE=10000 CAPTURE=target/crosswind/tls-teams \
     node server/check-https.mjs --arena teams
+OVERSLOP_PLAYERS=8 OVERSLOP_DIRECT=1 OVERSLOP_DELAY=150 OVERSLOP_SAMPLE=10000 \
+    CAPTURE=target/crosswind/tls-delay node server/check-https.mjs --arena teams
 OVERSLOP_PLAYERS=3 OVERSLOP_TOUCH=1 OVERSLOP_DELAY=70 OVERSLOP_SAMPLE=10000 \
     CAPTURE=target/crosswind/tls-touch node server/check-https.mjs --arena free
 ```
