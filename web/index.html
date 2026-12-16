@@ -619,8 +619,8 @@
   #dune::before {background-position:33.3333% bottom;}
   #iris::before {background-position:66.6667% bottom;}
   #rook::before {background-position:right bottom;}
-  #lobby[data-mode=teams] .courier:nth-child(odd) {--team:var(--gold);}
-  #lobby[data-mode=teams] .courier:nth-child(even) {--team:var(--sea);}
+  #lobby[data-mode] .courier[data-ally=true] {--team:#43f4ef;}
+  #lobby[data-mode] .courier[data-ally=false] {--team:#ff4056;}
   #lobby[data-mode=teams] .courier:nth-child(odd) {order:1;}
   #lobby[data-mode=teams] .courier:nth-child(even) {order:2;}
   #lobby[data-mode] .courier {height:clamp(75px,14vh,138px);}
@@ -1516,8 +1516,8 @@ function lobbyDetails(mode) {
   $('#duoTitle').textContent = !mode ? 'Basin squad' : mode === 'teams' ? 'Team deathmatch' : 'Free for all';
   $('#partyLimit').textContent = !mode ? '  /  2–4 PLAYERS' : '  /  CROSSWIND';
   $('#duoTips').textContent = !mode ? coopTips :
-    (mode === 'teams' ? 'Sun and Surf alternate in join order. First team to 40 wins.' :
-      'First to 20 wins. Everyone is a rival.') +
+    (mode === 'teams' ? 'First team to 40 wins. Cyan diamonds mark allies. Red triangles mark rivals.' :
+      'First to 20 wins. Red triangles mark your rivals.') +
     ' Hold ' + ['E','Z','H'][config.hook] + ' to grapple. Q to dash, C to slide, M for standings. The clock keeps running when you leave.';
   for (const name of ['mint','dune','iris','rook']) $('#' + name).hidden = !mode;
 }
@@ -1551,6 +1551,7 @@ function partyScreen(state) {
     if (mode) {
       const label = mode === 'teams' ? (i % 2 ? 'SURF' : 'SUN') : '0' + (i+1);
       el.dataset.side = label + (card.you ? '  /  YOU' : '');
+      el.dataset.ally = card.ally === undefined ? '' : String(card.ally);
     }
     el.dataset.waiting = String(!card.present);
     el.dataset.you = String(card.you);

@@ -252,6 +252,18 @@ test('a pending invitation never claims a courier and only the admitted slot sho
   }
 });
 
+test('Crosswind lobby colours follow the viewer across reassignment and mode changes', () => {
+  const state = {status:'invite', connected:[], ready:[], mode:'teams'};
+  const sides = () => lobbyView(state,false).cards.map(c=>c.ally);
+  assert.deepEqual(sides(),Array(8).fill(undefined));
+  Object.assign(state,{status:'room',slot:0,connected:Array(8).fill(true),ready:Array(8).fill(false)});
+  assert.deepEqual(sides(),[true,false,true,false,true,false,true,false]);
+  state.slot = 7;
+  assert.deepEqual(sides(),[false,true,false,true,false,true,false,true]);
+  state.mode = 'free';
+  assert.deepEqual(sides(),[false,false,false,false,false,false,false,true]);
+});
+
 function arenaRig(mode='teams',slot=7,hello={type:'join',mode,invite:key}) {
   const events=[], sent=[];
   const socket={readyState:1,bufferedAmount:0,send:m=>sent.push(m),close:()=>{}};

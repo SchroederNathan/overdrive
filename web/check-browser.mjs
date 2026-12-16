@@ -84,6 +84,13 @@ async function match(listed, fallback) {
     }
     await b.locator('#you1').waitFor({state:'attached'});
     await b.waitForFunction(()=>!document.querySelector('#you1').hidden);
+    for (const [slot,p] of pair.entries()) {
+      const colors = await p.locator('#duoCards .courier').evaluateAll(cards =>
+        cards.map(el=>getComputedStyle(el).getPropertyValue('--team').trim()));
+      assert.deepEqual(colors,Array.from({length:8},(_,i)=>
+        (listed ? i % 2 === slot : i === slot) ? '#43f4ef' : '#ff4056'),
+        'fix: match the lobby colours to the local player and mode');
+    }
     await b.locator('#ready').click();
     await a.waitForFunction(()=>!document.querySelector('#ready').disabled);
     await capture(a,label+'-ready');

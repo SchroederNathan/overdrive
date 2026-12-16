@@ -102,6 +102,7 @@ function arenaView(state, armed) {
   const invite = !state.public && host && status === 'room' && !locked && !armed && connected.length < 8 ? state.invite : undefined;
   const cards = names.map((name,i) => ({
     name, you:i === slot, present:!!connected[i],
+    ally:Number.isInteger(slot) ? (teams ? i % 2 === slot % 2 : i === slot) : undefined,
     status: i >= connected.length || state.vacant?.[i] ? (locked ? 'CLOSED' : 'OPEN')
       : !connected[i] ? 'AWAY' : playing ? 'LIVE' : ready[i] ? 'READY' : i ? 'IN LOBBY' : 'HOST',
   }));
