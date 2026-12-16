@@ -25,7 +25,7 @@ pub fn unpack(packet: &[u8]) -> Option<(u32, &[u8])> {
     Some((epoch, &packet[5..]))
 }
 
-fn packet(kind: u8, epoch: u32, bytes: &[u8]) -> Vec<u8> {
+pub(crate) fn packet(kind: u8, epoch: u32, bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(5 + bytes.len());
     out.push(kind);
     out.extend_from_slice(&epoch.to_le_bytes());

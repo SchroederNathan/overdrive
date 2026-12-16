@@ -6,8 +6,8 @@ pub mod audio;
 pub mod build;
 mod controls;
 pub mod coop;
-pub mod crosswind;
 mod court;
+pub mod crosswind;
 pub mod drive;
 pub mod enemies;
 mod grapple;
@@ -24,6 +24,7 @@ mod punch;
 mod render;
 mod sim;
 pub mod world;
+use crosswind::session::Session;
 use exact_game_core::{math::Pose, *};
 use exact_game_web::{Renderer, WebGame};
 use online::Online;
@@ -109,7 +110,7 @@ struct Scene {
     pixels: [u32; 2],
     scale: u8,
 }
-components! { resources: [State, Picture, Online], looks: [Scene] }
+components! { saved: [Session], resources: [State, Picture, Online], looks: [Scene] }
 pub struct TheGame;
 
 /// Touch controls follow the same screen as the in-game HUD, even when a
@@ -163,11 +164,12 @@ impl Game for TheGame {
             let s = w.resource::<State>();
             (s.time, s.reload)
         };
-        let (shot, hit) = match online::play(w, input) {
-            Some(online::Update::Waiting) => return,
-            Some(online::Update::Played { shot, hit }) => (shot, hit),
-            None => w.resource_mut::<State>().step(input),
-        };
+        let (shot, hit) =
+            match crosswind::session::play(w, input).or_else(|| online::play(w, input)) {
+                Some(online::Update::Waiting) => return,
+                Some(online::Update::Played { shot, hit }) => (shot, hit),
+                None => w.resource_mut::<State>().step(input),
+            };
         mix(w, time, reload, shot, hit);
     }
     fn present(w: &Read, p: &mut Present, _: &Settings) {

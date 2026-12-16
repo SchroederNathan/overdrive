@@ -324,3 +324,93 @@ fn practice_completes_real_matches_with_canonical_controls() {
         assert!(m.winner.is_some() && kills.iter().sum::<u16>() >= mode.goal());
     }
 }
+
+use exact_game_core::{data, Delivery, InputEvent, InputKind, Outbound, Player, Policy, Sim};
+use exact_game_net::Sample;
+use rogue_shooter_exact::{
+    crosswind::session::{self, Session},
+    Args, State, TheGame, IDENTITY, SEED,
+};
+
+#[test]
+fn practice_runs_in_exact_and_preserves_its_camera_across_a_save() {
+    let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+    sim.send("arena", vec![0_u8]).unwrap();
+    sim.step(510);
+    let mut next = Sim::load::<TheGame>(&sim.save()).unwrap();
+    sim.step(175);
+    next.step(175);
+    assert_eq!(sim.hash(), next.hash());
+    let snapshot = sim.world();
+    let session = *snapshot.query::<&Session>().iter().next().unwrap().1;
+    assert_eq!(session.live.tick, 685);
+    assert_eq!(session.live.count, 8);
+    assert_eq!(
+        snapshot.resource::<State>().body.x,
+        session.live.players[0].pawn.pos.x
+    );
+}
+
+#[test]
+fn delayed_host_acknowledgments_correct_only_the_pending_suffix() {
+    let mut sim = Sim::new::<TheGame>(Args::default(), SEED, IDENTITY).unwrap();
+    let mut delivery = Delivery::new(sim.lifetime());
+    let mut host = Match::new(Mode::Teams, 8).unwrap();
+    host.tick = COUNTDOWN + 10;
+    let mut pending = Vec::new();
+    let mut ack = [0; MAX];
+    let slot = 7;
+    sim.send("arena", session::join(2, slot, &host)).unwrap();
+    sim.input(InputEvent {
+        at: sim.tick(),
+        player: Player(0),
+        kind: InputKind::Axis("move".into(), [0., 1.]),
+    })
+    .unwrap();
+    for step in 0..72 {
+        if step == 16 {
+            let mut bad = host;
+            bad.count = 9;
+            sim.send("arena", session::update(2, ack, &bad)).unwrap();
+        }
+        if step > 0 && step % 5 == 0 {
+            sim.send("arena", session::update(2, ack, &host)).unwrap();
+            sim.send("arena", session::update(1, [u32::MAX; MAX], &host))
+                .unwrap();
+        }
+        sim.step(1);
+        let msg = sim
+            .deliver(&mut delivery, Policy::Live)
+            .unwrap()
+            .into_iter()
+            .find_map(|o| match o {
+                Outbound::Message(m) if m.topic == "command" => Some(m.value::<Vec<u8>>().unwrap()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(msg.len(), 23);
+        let sample: Sample = data::decode(&msg[5..]).unwrap();
+        pending.push(sample.controls);
+        let mut expected = host.players[slot];
+        for &input in &pending {
+            expected.advance(input);
+        }
+        assert_eq!(
+            sim.world()
+                .query::<&Session>()
+                .iter()
+                .next()
+                .unwrap()
+                .1
+                .live
+                .players[slot],
+            expected
+        );
+        if pending.len() > 3 {
+            let mut inputs = [Controls::default(); MAX];
+            inputs[slot] = pending.remove(0);
+            host.step(inputs);
+            ack[slot] += 1;
+        }
+    }
+}

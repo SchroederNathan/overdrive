@@ -76,7 +76,7 @@ pub struct Motion {
     pub dodge_cooldown: u8,
     pub roll: f32,
     pub fov: f32,
-    height: f32,
+    pub(crate) height: f32,
     slide: u8,
     slide_cooldown: u8,
     slide_buffer: u8,

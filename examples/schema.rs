@@ -15,6 +15,7 @@ fn main() {
     .message_in(OPTIONS)
     .message_in(PICTURE)
     .message_in(online::RECEIVE)
+    .message_in(rogue_shooter_exact::crosswind::session::RECEIVE)
     .message_out(online::SEND)
     .print::<TheGame>(SEED);
 }
