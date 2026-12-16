@@ -12,6 +12,10 @@ export async function offscreen(worker, module, inspectPasses = false, options =
   assert(adapter, 'WebGPU adapter unavailable. fix: use a machine with a supported GPU');
   const requiredFeatures = ['indirect-first-instance', 'texture-compression-astc', 'texture-compression-bc']
     .filter(f => adapter.features.has(f));
+  if (options.timestamps) {
+    assert(adapter.features.has('timestamp-query'), 'GPU timers unavailable. fix: disable TIMESTAMPS or use a supported adapter');
+    requiredFeatures.push('timestamp-query');
+  }
   const raw = await adapter.requestDevice({ requiredFeatures });
   const errors = [];
   const { width = 1600, height = 900, measure } = options;

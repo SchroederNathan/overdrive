@@ -5,12 +5,20 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { offscreen } from './gpu.mjs';
+import { options, pictureSettings, runnerSettings, presets } from './quality.mjs';
 
 const [dir = 'web/dist', ...scenes] = process.argv.slice(2);
 const worker = await import(resolve(dir, 'worker.mjs'));
 const module = new WebAssembly.Module(readFileSync(resolve(dir, 'fixture.wasm')));
-const width = Number(process.env.WIDTH ?? 2560), height = Number(process.env.HEIGHT ?? 1440);
-const scale = Number(process.env.SCALE ?? 100);
+const preset = process.env.PRESET;
+assert(!preset || Object.hasOwn(presets, preset), 'unknown PRESET. fix: use Performance, Balanced, High or Ultra');
+const settings = preset && options(presets[preset]);
+const timestamps = process.env.TIMESTAMPS === '1';
+const resolution = settings ? settings.resolution : 100;
+const outputScale = Math.max(1, resolution / 100);
+const width = Math.round(Number(process.env.WIDTH ?? 2560) * outputScale);
+const height = Math.round(Number(process.env.HEIGHT ?? 1440) * outputScale);
+const scale = Number(process.env.SCALE ?? Math.min(100, resolution));
 assert(Number.isInteger(width) && width > 0 && width % 64 === 0 && Number.isInteger(height) && height > 0,
   'invalid readback size. fix: choose a positive height and a width divisible by 64');
 assert(Number.isInteger(scale) && scale >= 45 && scale <= 100, 'invalid SCALE. fix: choose 45 through 100');
@@ -18,8 +26,14 @@ assert(Number.isInteger(scale) && scale >= 45 && scale <= 100, 'invalid SCALE. f
 // Count the work reaching the driver, including instancing and both ink
 // passes. A render pass can use more than one command buffer.
 function counters() {
-  let calls, triangles, bytes;
+  let calls, triangles, bytes, index, gpu, query, result, readback;
   function measure(device) {
+    if (timestamps) {
+      gpu = device;
+      query = device.createQuerySet({type:'timestamp', count:16});
+      result = device.createBuffer({size:128, usage:GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC});
+      readback = device.createBuffer({size:128, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST});
+    }
     const write = device.queue.writeBuffer.bind(device.queue);
     device.queue.writeBuffer = (buffer, offset, data, start = 0, length) => {
       const element = data.BYTES_PER_ELEMENT ?? 1;
@@ -31,6 +45,11 @@ function counters() {
       const encoder = create(descriptor);
       const begin = encoder.beginRenderPass.bind(encoder);
       encoder.beginRenderPass = options => {
+        if (timestamps) {
+          assert(index < 16 && !options.timestampWrites, 'unexpected render passes. fix: update the benchmark queries');
+          const timestampWrites = { querySet:query, beginningOfPassWriteIndex:index++, endOfPassWriteIndex:index++ };
+          options = { ...options, timestampWrites };
+        }
         const pass = begin(options);
         for (const name of ['draw', 'drawIndexed']) {
           const draw = pass[name].bind(pass);
@@ -45,7 +64,27 @@ function counters() {
       return encoder;
     };
   }
-  return { measure, reset() { calls = triangles = bytes = 0; }, read: () => ({ calls, triangles, bytes }) };
+  // Resolve only after the timed interval. The sum excludes CPU work, the
+  // queue wait and gaps between render passes. No readback on normal runs.
+  async function read() {
+    const counts = { calls, triangles, bytes };
+    if (!timestamps) return counts;
+    assert(index >= 4, 'missing timestamps. fix: check the scene and HUD passes');
+    const encoder = gpu.createCommandEncoder();
+    encoder.resolveQuerySet(query, 0, index, result, 0);
+    encoder.copyBufferToBuffer(result, 0, readback, 0, 8 * index);
+    gpu.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const values = new BigUint64Array(readback.getMappedRange());
+    let renderMS = 0;
+    for (let i = 0; i < index; i += 2) {
+      assert(values[i+1] >= values[i], 'GPU clock reset. fix: repeat the trial');
+      renderMS += Number(values[i+1] - values[i]) / 1e6;
+    }
+    readback.unmap();
+    return { ...counts, renderMS };
+  }
+  return { measure, read, reset() { calls = triangles = bytes = index = 0; } };
 }
 
 function summary(values) {
@@ -58,7 +97,7 @@ for (const scene of scenes.length ? scenes : ['quay', 'basin', 'teams', 'free'])
   assert(['quay', 'basin', 'teams', 'free'].includes(scene), 'unknown scene. fix: choose quay, basin, teams or free');
   const meter = counters();
   meter.reset();
-  const gpu = await offscreen(worker, module, false, { width, height, measure: meter.measure });
+  const gpu = await offscreen(worker, module, false, { width, height, timestamps, measure: meter.measure });
   const { game, session } = gpu;
   const call = (name, ...args) => assert.equal(game[name](session, ...args), 0, name);
   function put(bytes) {
@@ -87,7 +126,12 @@ for (const scene of scenes.length ? scenes : ['quay', 'basin', 'teams', 'free'])
   if (scene !== 'basin') key(scene === 'free' ? 'KeyU' : 'KeyI');
   const match = scene === 'teams' || scene === 'free';
   if (match) key('KeyN');
-  send('picture', [scale, 0]);
+  if (settings) {
+    send('preferences', Object.values(runnerSettings(settings)));
+    send('picture', Object.values(pictureSettings(settings, scale)));
+  } else {
+    send('picture', [scale, 0]); // Two-byte scale for older builds.
+  }
   if (match) call('advance', 320n);
   const rows = [];
   // The fixed quay sweep fits entirely inside the 180-tick countdown.
@@ -100,10 +144,10 @@ for (const scene of scenes.length ? scenes : ['quay', 'basin', 'teams', 'free'])
     const advanced = performance.now();
     await gpu.frame(scale);
     const done = performance.now();
-    if (t >= 0) rows.push({ simulationMS: advanced - before, frameMS: done - before, ...meter.read() });
+    if (t >= 0) rows.push({ simulationMS: advanced - before, frameMS: done - before, ...await meter.read() });
   }
   await gpu.close();
   assert(rows.every(r => r.triangles > 1000 && r.bytes > 0), 'missing draw or upload. fix: check worker counters');
   const metrics = Object.fromEntries(Object.keys(rows[0]).map(k => [k, summary(rows.map(row => row[k]))]));
-  console.log(JSON.stringify({ scene, width, height, scale, frames: rows.length, ...metrics }));
+  console.log(JSON.stringify({ scene, preset, width, height, scale, frames: rows.length, ...metrics }));
 }
