@@ -96,3 +96,56 @@ test('a menu or stalled frame cannot shorten the delay after a failed recovery',
     assert(budget.percent > low);
   }
 });
+
+test('changing the preset never touches input, playback, the meter or bot skill', async () => {
+  const { options, presets, presetName, pictureSettings, runnerSettings } = await import('./quality.mjs');
+  const custom = options({ motion:0, fov:90, sensitivity:140, muted:1, master:55, music:40,
+    hook:2, invert:1, meter:1, botSkill:2, smoothing:0 });
+  assert.equal(presetName(custom), 'Balanced');
+  assert.deepEqual(Object.keys(presets), ['Performance', 'Balanced', 'High', 'Ultra']);
+  for (const [name, changes] of Object.entries(presets)) {
+    const selected = { ...custom, ...changes };
+    assert.equal(presetName(selected), name);
+    for (const key of ['motion','fov','sensitivity','muted','master','music','hook','invert','meter','botSkill','smoothing']) {
+      assert.equal(selected[key], custom[key], key);
+    }
+    assert.deepEqual(Object.values(runnerSettings(selected)), [90,changes.detail,changes.shadows,0,140,1,40,2,55,1]);
+    assert.deepEqual(Object.values(pictureSettings(selected, 85)), [85,changes.adaptive,changes.lighting,changes.sky,changes.ink,changes.textures,0]);
+    assert.equal(presetName({ ...selected, textures:1-selected.textures }), 'Custom');
+    assert.deepEqual(options(selected), selected);
+  }
+});
+
+test('legacy manual scales, reduced motion and invalid saved values migrate independently', async () => {
+  const { options } = await import('./quality.mjs');
+  assert.equal(options({resolution:85}).adaptive, 0);
+  assert.equal(options({resolution:85, adaptive:1}).adaptive, 1);
+  assert.equal(options(null, true).motion, 0);
+  assert.equal(options({motion:100}, true).motion, 100);
+  assert.equal(options().botSkill, 1);
+  assert.deepEqual(options({ adaptive:'1', lighting:-1, master:53, sky:3, shadows:2, textures:false,
+    resolution:102, minimum:44, refresh:99, botSkill:6, meter:'1', fov:null, unknown:2 }), options());
+});
+
+test('high refresh adapts only after observing it and recovers on a 60 Hz display', () => {
+  const budget = new SceneBudget(100, 2560*1440, 70, true);
+  const run = (fps, seconds) => {
+    for (let i = 0; i < 2*seconds; i++) budget.sample({frames:fps/2, fps});
+  };
+  run(60, 10);
+  assert.equal(budget.percent, 100);
+  run(120, 2);
+  run(90, 3);
+  assert(budget.percent < 100, 'sustained slowdown should lower resolution on a fast panel');
+  run(30, 4);
+  assert.equal(budget.percent, 70);
+  run(60, 42);
+  assert.equal(budget.percent, 100);
+  run(120, 2);
+  const before = budget.percent;
+  run(60, 10);
+  assert.equal(budget.percent, before, 'a refresh cap should not trigger downscaling');
+  budget.reset();
+  run(60, 10);
+  assert.equal(budget.percent, 100);
+});
