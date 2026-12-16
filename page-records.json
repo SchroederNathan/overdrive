@@ -45,11 +45,15 @@
       {
         "bytes": 35662,
         "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
+      },
+      {
+        "bytes": 1139118,
+        "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
       }
     ],
     "tierAllowance": {
-      "bytes": 5569536,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two- to four-player co-op."
+      "bytes": 6709248,
+      "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
     }
   },
   "rogue-shooter-exact-nightly": {
@@ -118,11 +122,15 @@
       {
         "bytes": 36487,
         "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
+      },
+      {
+        "bytes": 1135685,
+        "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
       }
     ],
     "tierAllowance": {
-      "bytes": 5524480,
-      "for": "Basin, district and Court meshes, animated cast and equipment, painted surface and glyph atlases, cel lighting, water, losslessly packed cues, adaptive stereo music and two- to four-player co-op."
+      "bytes": 6660096,
+      "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
     }
   }
 }
