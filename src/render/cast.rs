@@ -420,12 +420,12 @@ impl Frame {
     pub(super) fn palette(&mut self, item: &mut Item, rows: &[Pose]) {
         let buf = &mut self.matrices;
         item.0[5] = (buf.len() / 16) as f32;
+        buf.reserve(ROWS * rows.len());
         for pose in rows {
             let t = pose.translation;
             let [x, y, z] = [Vec3::X, Vec3::Y, Vec3::Z].map(|v| pose.rotation.rotate(v));
-            for word in [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z] {
-                buf.extend_from_slice(&word.to_le_bytes());
-            }
+            let matrix = [x.x, y.x, z.x, t.x, x.y, y.y, z.y, t.y, x.z, y.z, z.z, t.z];
+            buf.extend_from_slice(matrix.map(f32::to_le_bytes).as_flattened());
         }
     }
 
