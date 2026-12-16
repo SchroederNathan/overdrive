@@ -1193,13 +1193,18 @@ impl Ink {
     }
 }
 
-#[test]
-fn arena_submits_only_populated_hud_quads() {
+#[cfg(test)]
+fn arena_countdown_workload(detail: u8) -> (u32, u32) {
     use exact_game_core::{Settings, Sim, Size, View, ViewId};
     use exact_gpu_device::{Capabilities, Command, Handle, PresentTarget};
     let mut sim =
         Sim::new::<crate::TheGame>(crate::Args::default(), crate::SEED, crate::IDENTITY).unwrap();
     sim.send("arena", vec![0u8]).unwrap();
+    let prefs = crate::preferences::Preferences {
+        detail,
+        ..Default::default()
+    };
+    sim.send("preferences", prefs).unwrap();
     let mut view = View::new(
         ViewId(1),
         Size {
@@ -1225,9 +1230,33 @@ fn arena_submits_only_populated_hud_quads() {
             _ => None,
         })
         .sum();
+    let tris = frame
+        .commands
+        .iter()
+        .filter_map(|c| match c {
+            Command::DrawIndexed(v, _, i) => Some((v.end - v.start) / 3 * (i.end - i.start)),
+            _ => None,
+        })
+        .sum();
+    (quads, tris)
+}
+
+#[test]
+fn arena_submits_only_populated_hud_quads() {
+    let (quads, _) = arena_countdown_workload(1);
     // Check both bounds so removing the overlay altogether cannot pass.
     assert!(
         (40..380).contains(&quads),
         "submitted {quads} countdown quads"
+    );
+}
+
+#[test]
+fn harbor_detail_changes_geometry_and_keeps_the_arena() {
+    let [low, mid, full] = [0, 1, 2].map(|q| arena_countdown_workload(q).1);
+    println!("arena triangles at low, medium, full {low} {mid} {full}");
+    assert!(
+        low > 100_000 && low < mid && mid * 100 < full * 78,
+        "low {low}, medium {mid}, full {full}"
     );
 }

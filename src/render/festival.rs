@@ -4,10 +4,12 @@ use super::*;
 use crate::crosswind::{self as game, map};
 use exact_game_core::math::Vec3;
 const MESH: &[u8] = include_bytes!("../../assets/crosswind.bin");
+const DISTANT: &[u8] = include_bytes!("../../assets/crosswind-far.bin");
 const LIGHT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/crosswind-shade"));
 
 pub(super) struct Part {
     batch: Batch,
+    distant: Option<(Batch, f32)>,
     sites: Vec<Item>,
     radius: f32,
 }
@@ -71,9 +73,31 @@ pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
         let layer = if verts[7] == 0 { pipeline } else { detail };
         parts.push(Part {
             batch: Batch::new(layer, id),
+            distant: None,
             sites,
             radius,
         });
+    }
+    // Every variant shares the base placements. Its first four little-endian
+    // words identify the original part, switch distance, vertices and indices.
+    let mut bytes = DISTANT;
+    while !bytes.is_empty() {
+        let (header, rest) = bytes.split_first_chunk::<8>().unwrap();
+        let [slot, reach, n, m] = std::array::from_fn(|i| {
+            usize::from(u16::from_le_bytes([header[i * 2], header[i * 2 + 1]]))
+        });
+        let (vertices, rest) = rest.split_at(12 * n);
+        let (indices, tail) = rest.split_at(2 * m);
+        let faces = indices
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&v| u32::from(u16::from_le_bytes(v)))
+            .collect();
+        let id = r.geometry(&layout, vertices.to_vec(), Some(faces));
+        // The far model is always beyond the close-camera fade.
+        parts[slot].distant = Some((Batch::new(pipeline, id), reach as f32));
+        bytes = tail;
     }
     parts
 }
@@ -141,15 +165,35 @@ impl Ink {
             |item, r| current(item, r) || previous.as_ref().is_some_and(|test| test(item, r + 0.7));
         let sorted = &mut self.sorted;
         self.cast.clear();
+        let eye = s.eye();
+        let distance = [0.55, 1., f32::INFINITY][s.prefs.detail as usize];
+        // The basin buckets are empty in Crosswind. Reuse one to gather
+        // a distant batch without a sort, a second scan or a per-frame Vec.
+        let far = &mut sorted[0];
         for part in &art.harbor {
             let start = items.len();
-            items.extend(
-                part.sites
-                    .iter()
-                    .copied()
-                    .filter(|&site| visible(site, part.radius * site.0[4])),
-            );
+            for &site in &part.sites {
+                let scale = site.0[4];
+                if !visible(site, part.radius * scale) {
+                    continue;
+                }
+                if let Some((_, reach)) = &part.distant {
+                    let d2 = (site.0[0] - eye[0]).powi(2)
+                        + (site.0[1] - eye[1]).powi(2)
+                        + (site.0[2] - eye[2]).powi(2);
+                    if d2 > (distance * reach * scale).powi(2) {
+                        far.push(site);
+                        continue;
+                    }
+                }
+                items.push(site);
+            }
             append(batches, &part.batch, start, items.len());
+            if let Some((batch, _)) = &part.distant {
+                let start = items.len();
+                items.append(far);
+                append(batches, batch, start, items.len());
+            }
         }
         for (i, p) in m.roster().iter().enumerate() {
             if !m.present(i) {
