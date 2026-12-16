@@ -57,10 +57,14 @@
       {
         "bytes": 2327,
         "for": "Crosswind bot reaction time, team outlines, visibility checks and player markers."
+      },
+      {
+        "bytes": 2944,
+        "for": "Inline loading scene, shared wordmark and recovery when game files or graphics fail to start."
       }
     ],
     "tierAllowance": {
-      "bytes": 6719488,
+      "bytes": 6722560,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op, the server browser and competitive matches."
     }
   },
@@ -74,10 +78,14 @@
       {
         "bytes": 2990,
         "for": "Crosswind bot reaction time, team outlines, visibility checks and player markers."
+      },
+      {
+        "bytes": 2944,
+        "for": "Inline loading scene, shared wordmark and recovery when game files or graphics fail to start."
       }
     ],
     "tierAllowance": {
-      "bytes": 6674432,
+      "bytes": 6676480,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op, the server browser and competitive matches."
     }
   }
