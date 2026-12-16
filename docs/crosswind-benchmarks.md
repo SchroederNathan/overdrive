@@ -4,22 +4,32 @@
 
 In separate one-minute tests on a single Mac, **128 eight-player rooms** ran at a median **60.000 Hz** in both modes. All **3,686,400 player deliveries** agreed with the other clients in their room. The host acknowledged 95% of measured inputs within **66.86 ms** in team deathmatch and **34.55 ms** in free-for-all.
 
-The live service has a separate **16-room limit**. One public eight-player test measured **66 ms median** and **375.3 ms p95** for 4v4. A player can feel a late correction even while the host maintains its tick rate.
+The live service caps concurrent rooms at **16**. A public eight-player check measured **133.5 ms p95** in 4v4 and **133.1 ms p95** in free-for-all. The initial 4v4 check measured **375.3 ms p95**. A player can feel late corrections even when the host maintains its tick rate.
 
 ## Public service
 
-The December 16 rollout used the Linux x86-64 server and page from game revision `8224c4f3be96ea33e06f453765b78c852cd6d8ad`. The hosting checks verified the 20 delivered assets from Toronto and Virginia. The WebSocket tests used the shipped party client over WSS. These were short single-room checks with eight automated connections.
+The December 16, 2026 rollout used Linux x86-64 server `8224c4f3be96ea33e06f453765b78c852cd6d8ad`. An update to browser build `f7effd64b7a5cbc54b525b10d3e374efcae2fdde` changed how the co-op camera displays corrections. All 20 packaged assets matched the direct asset checks from Toronto and Virginia.
 
-| Mode | Matching player deliveries | Reconnect | Acknowledgment |
-| --- | ---: | --- | --- |
-| 4v4 | 2,861 | One player returned in 715 ms | 66 ms median, 375.3 ms p95 |
-| Free-for-all | 1,920 | No forced drop | No timing reported |
+The hosting checks used the shipped party client over WSS. Each short run used one room with eight automated connections. Acknowledgment measures the time from sending an input to receiving a state that acknowledges it.
 
-The public sample establishes that both modes and recovery work on the public route. It cannot establish regional latency, simultaneous room capacity or display performance. The local experiments below used no production traffic.
+| Check | Mode | Matching player deliveries | Reconnect | Median ack | p95 ack |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Initial | 4v4 | 2,861 | 715 ms | 66 ms | 375.3 ms |
+| Initial | Free-for-all | 1,920 | No drop | — | — |
+| After browser update | 4v4 | 2,865 | 518 ms | 81.4 ms | 133.5 ms |
+| After browser update | Free-for-all | 1,920 | No drop | 79.3 ms | 133.1 ms |
+
+The later checks measured 5,683 acknowledged inputs over 720 ticks in 4v4 and 3,799 over 480 ticks in free-for-all. Neither reached the command window limit. The camera update leaves the server and network protocol unchanged. These observations cannot attribute a latency difference to the update or establish regional latency, simultaneous room capacity or display performance.
+
+### Co-op guest movement
+
+Two public sessions sent a guest forward in offscreen WebGPU. One introduced four 100 ms delays. Replaying the same commands and broadcasts through the previous client produced 26 backward camera steps across 960 updates, with a maximum of 0.84 m. The updated client showed zero. All hashes, commands and look angles matched between versions. The filter can temporarily separate the camera from the simulated position. These checks did not use the reported Safari and Dia pairing.
+
+A separate public four-player recovery test returned Gale to the same seat in 588 ms. All 1,440 player deliveries agreed. Only Gale opened a second connection.
 
 ## Local host load
 
-The local machine had a 15-core Apple M5 Pro, 24 GiB of RAM and macOS 27.2.1. The tools were Rust 1.100.1, Chrome for Testing 159.0.8154.6, Node 26.13.0 and Bun 1.4.5. The game used [Exact `0c76390c64`](https://github.com/expo/exact/pull/4774) and protocol `overslop-v2.d7d1011ead05002a`. Measurements were taken on December 16, 2026.
+The load trials and roster tests used the original `8224c4f` release on loopback. The local machine had a 15-core Apple M5 Pro, 24 GiB of RAM and macOS 27.2.1. The tools were Rust 1.100.1, Chrome for Testing 159.0.8154.6, Node 26.13.0 and Bun 1.4.5. The game used [Exact `0c76390c64`](https://github.com/expo/exact/pull/4774) and protocol `overslop-v2.d7d1011ead05002a`. Measurements were taken on December 16, 2026.
 
 The [load driver](../server/examples/load/arena.rs) runs separately from the release server on the same machine. Each player has a WebSocket and a pilot that moves, grapples and competes using the last observed state. Each room must receive consecutive 30 Hz updates from a 60 Hz simulation. The driver compares the complete binary update on all eight connections and verifies the roster, tick and acknowledgments. One matching delivery counts one player's copy of a state update.
 
@@ -106,11 +116,15 @@ Two keyboard-driven WebGPU browsers played with six automated WebSocket clients 
 
 The [two-camera film](../video/crosswind/README.md#two-online-cameras) uses separate captures with the same game and browser code from before the final server inbox adjustment. Surf won 40–38 and Dune scored 20. The [map reel](../video/crosswind/README.md#map-and-gameplay-reel) opens with a Blender shot and uses native practice for the remaining 30 seconds.
 
+### Packaged browser update
+
+The extracted Apple silicon package paired browser `f7effd6` with server `8224c4f` over local HTTPS. Four co-op browsers passed individual Build use, pause and guest reload. In fresh eight-browser checks, the players agreed on 330 shared updates in 4v4 and 337 in free-for-all. In each match, only the disconnected browser needed a second checkpoint. Each movement sample lasted six seconds. One initial attempt timed out during Chromium launch before any browser joined a match.
+
 ## Build checks
 
-- `./game ship --webgpu hardware` passed 446 tests. Uninterrupted, restored and restarted histories matched on Apple silicon, Wasm and optimized Wasm. The x86-64 macOS proof was unavailable. Both compiler builds passed hardware WebGPU startup. The stable delivery totaled 7,039,198 Brotli bytes. The nightly release used 6,998,183 bytes.
+- `./game ship --webgpu hardware` passed 452 tests with the co-op camera correction, including six camera tests. The original release passed 446. Uninterrupted, restored and restarted histories matched on Apple silicon, Wasm and optimized Wasm. The x86-64 macOS proof was unavailable. Both compiler builds passed hardware WebGPU startup. The updated stable delivery totaled 7,038,278 Brotli bytes. The nightly release used 6,991,773 bytes. All 20 rebuilt browser files matched the deployed release package by SHA-256.
 - Native and both web builds agreed over 8,120 ticks and 11 replay checkpoints per practice mode, including a rematch. Team play ended at `1cfbf29350f7a181` and free-for-all at `cf7fe4fb143e3685`. The JavaScript suite passed 32 tests.
-- The host passed 26 tests and the load driver passed its window test. Each Linux architecture passed the 26 host tests and 15 arena tests. The extracted Linux packages ran both modes with eight clients. ARM64 ran in a Debian virtual machine. The x86-64 binaries ran there through QEMU user emulation. The public rollout ran the x86-64 package on the actual server.
+- The host passed 26 tests and the load driver passed its window test. Each Linux architecture passed the 26 host tests and 15 arena tests. The original Linux packages ran both modes with eight clients. ARM64 ran in a Debian virtual machine. The x86-64 binaries ran there through QEMU user emulation. The public rollout ran the x86-64 package on the actual server.
 
 These tests cover behavior and load. They do not establish a security certification. A private link gives its holder access. Use a [dedicated HTTPS origin and protected WebSocket route](../server/README.md#host-over-https). Room state lives in memory, so drain a host before replacing it.
 
