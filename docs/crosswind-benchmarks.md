@@ -1,0 +1,160 @@
+# Crosswind multiplayer measurements
+
+[Play the arena](https://overslop-play.nathanschroeder.dev/?arena) · [Host a private match](../server/README.md#crosswind) · [Reproduce the films](../video/crosswind/README.md)
+
+In separate one-minute tests on a single Mac, **128 eight-player rooms** ran at a median **60.000 Hz** in both modes. All **3,686,400 player deliveries** agreed with the other clients in their room. The host acknowledged 95% of measured inputs within **66.86 ms** in team deathmatch and **34.55 ms** in free-for-all.
+
+The live service has a separate **16-room limit**. One public eight-player test measured **66 ms median** and **375.3 ms p95** for 4v4. A player can feel a late correction even while the host maintains its tick rate.
+
+## Public service
+
+The December 16 rollout used the Linux x86-64 server and page from game revision `8224c4f3be96ea33e06f453765b78c852cd6d8ad`. The hosting checks verified the 20 delivered assets from Toronto and Virginia. The WebSocket tests used the shipped party client over WSS. These were short single-room checks with eight automated connections.
+
+| Mode | Matching player deliveries | Reconnect | Acknowledgment |
+| --- | ---: | --- | --- |
+| 4v4 | 2,861 | One player returned in 715 ms | 66 ms median, 375.3 ms p95 |
+| Free-for-all | 1,920 | No forced drop | No timing reported |
+
+The public sample establishes that both modes and recovery work on the public route. It cannot establish regional latency, simultaneous room capacity or display performance. The local experiments below used no production traffic.
+
+## Local host load
+
+The local machine had a 15-core Apple M5 Pro, 24 GiB of RAM and macOS 27.2.1. The tools were Rust 1.100.1, Chrome for Testing 159.0.8154.6, Node 26.13.0 and Bun 1.4.5. The game used [Exact `0c76390c64`](https://github.com/expo/exact/pull/4774) and protocol `overslop-v2.d7d1011ead05002a`. Measurements were taken on December 16, 2026.
+
+The [load driver](../server/examples/load/arena.rs) runs separately from the release server on the same machine. Each player has a WebSocket and a pilot that moves, grapples and competes using the last observed state. Each room must receive consecutive 30 Hz updates from a 60 Hz simulation. The driver compares the complete binary update on all eight connections and verifies the roster, tick and acknowledgments. One matching delivery counts one player's copy of a state update.
+
+Each [trial](../server/benchmark.py) starts a new host, fills every seat and discards 180 countdown ticks. Short trials measure the next 1,200 ticks per room. At a target of 60 Hz that is 20 seconds of play. The 16-room tests ran in the second batch, along with a second measurement at 128 rooms.
+
+- **Room Hz** is the rate of simulation ticks measured at the receiver. Each room has equal weight. A room missing its last packet can hold up its measurement.
+- **Ack** is the time from submitting a control through the socket until a received state acknowledges its sequence. It includes scheduling and simulation time. An acknowledgment can cover several samples. Only controls acknowledged by the end of the measurement enter this distribution.
+- **Gap** is the time between successive state updates on one player's socket. Regular updates are 33.33 ms apart. Ack and gap pool individual samples across players.
+- **Cores** is process CPU time divided by elapsed time, including startup. **Peak MiB** is the server's peak resident memory. The load driver competes for the same CPUs. These tests exclude TLS and browser rendering.
+
+### Twenty seconds per room
+
+| Mode | Rooms | Players | Median Hz | Slowest Hz | Ack p95 ms | Ack p99 ms | Gap p99 ms | Host cores | Peak MiB | Driver cores | Peak pending |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4v4 | 1 | 8 | 60.001 | 60.001 | 34.32 | 35.15 | 35.36 | 0.02 | 14.06 | 0.01 | 2 |
+| 4v4 | 16 | 128 | 60.000 | 59.998 | 34.27 | 34.82 | 35.03 | 0.19 | 17.52 | 0.13 | 2 |
+| 4v4 | 32 | 256 | 60.000 | 59.998 | 34.28 | 34.79 | 34.99 | 0.32 | 19.03 | 0.24 | 2 |
+| 4v4 | 128 | 1,024 | 59.999 | 59.993 | 34.55 | 48.80 | 35.63 | 1.20 | 31.22 | 1.05 | 3 |
+| 4v4 repeat | 128 | 1,024 | 59.999 | 59.993 | 34.34 | 35.06 | 35.60 | 1.07 | 31.31 | 0.93 | 2 |
+| 4v4 | 256 | 2,048 | 59.998 | 59.982 | 49.41 | 66.51 | 35.32 | 2.76 | 46.55 | 2.45 | 5 |
+| Free-for-all | 1 | 8 | 59.998 | 59.998 | 34.28 | 34.87 | 35.35 | 0.02 | 13.89 | 0.01 | 2 |
+| Free-for-all | 16 | 128 | 60.000 | 59.998 | 34.77 | 49.26 | 35.82 | 0.16 | 16.59 | 0.12 | 3 |
+| Free-for-all | 32 | 256 | 60.000 | 59.992 | 34.47 | 48.71 | 34.98 | 0.33 | 18.83 | 0.25 | 3 |
+| Free-for-all | 128 | 1,024 | 60.000 | 59.996 | 34.25 | 34.89 | 35.16 | 1.17 | 30.98 | 1.01 | 2 |
+| Free-for-all repeat | 128 | 1,024 | 59.552 | 59.402 | 67.57 | 83.15 | 52.19 | 0.88 | 31.06 | 0.78 | 9 |
+| Free-for-all | 256 | 2,048 | 59.950 | 59.935 | 50.08 | 52.51 | 36.81 | 2.08 | 46.95 | 1.86 | 4 |
+
+The repeated 128-room free-for-all run had a 67.57 ms p95, compared with 34.25 ms initially. The slowest room averaged 59.402 Hz on the repeat. Timing varies with scheduling on the shared machine. Use a sustained run on the intended host before raising its room limit.
+
+### Longer runs at 128 rooms
+
+| Mode | Rooms | Target seconds | Median Hz | Slowest Hz | Ack p95 ms | Ack p99 ms | Gap p99 ms | Host cores | Peak MiB | Driver cores | Peak pending |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4v4 | 128 | 60 | 60.000 | 59.982 | 66.86 | 67.82 | 35.94 | 0.97 | 31.34 | 0.86 | 5 |
+| Free-for-all | 128 | 60 | 60.000 | 59.999 | 34.55 | 48.91 | 35.24 | 1.03 | 31.03 | 0.87 | 3 |
+| 4v4 | 128 | 80 | 59.925 | 59.900 | 67.16 | 67.90 | 35.34 | 0.97 | 31.11 | 0.85 | 8 |
+
+The 60-second runs measured 3,600 ticks per room. The 80-second run measured 4,800.
+
+The 80-second free-for-all trial stopped when room 44 reached the winning score before 4,800 measured ticks. The 60-second comparison uses fresh rooms for both modes. A separate 384-room 4v4 stress test lost a connection while waiting for tick 84 in room 81, during warmup. Neither incomplete run contributes to the tables.
+
+All 15 completed trials together verified **11,529,600 deliveries**. A single player used about **1.86 kB/s up** and **21.2 kB/s down** in application data. The initial eight-player state was 661 bytes. At 16 full rooms the outgoing application payload alone would be about 22 Mbit/s. Allow additional bandwidth for transport headers, encryption, startup downloads and reconnects.
+
+### Bounded queues
+
+The pilot waits once it has 32 unacknowledged inputs. It preserves the next sequence number while waiting. In earlier stress tests, a 128-event inbox could fill before a room handled eight full input windows. The release [budgets one input window plus a disconnect per seat](../server/src/lobby.rs). Each arena has space for 264 events and each co-op room for 132. The release keeps the normal timeout and closes slow connections.
+
+No pilot in a completed trial reached the window limit. The largest observed backlog was nine inputs. The 384-room result is a reason to keep headroom. It does not isolate the host from the load generator.
+
+## WebGPU clients
+
+The [browser check](../web/check-arena.mjs) runs each seat in its own Chromium process. It uses the lobby, joins with different one-use links, checks the route map, plays the game, opens the scoreboard and returns from the menu. The last browser then loses its socket. Only that player should receive a new checkpoint. The test compares state bytes for all shared round and tick pairs, excluding each connection's epoch.
+
+| Match | Players | TLS | Common snapshots | Worker fps, min–max | Highest player p95 ack, ms |
+| --- | ---: | :---: | ---: | ---: | ---: |
+| Team deathmatch | 2 | No | 275 | 60.00–60.00 | 34.89 |
+| Team deathmatch | 4 | No | 277 | 60.00–60.02 | 60.54 |
+| Team deathmatch | 6 | No | 272 | 60.00–60.01 | 55.91 |
+| Team deathmatch | 8 | No | 508 | 60.00–60.01 | 67.00 |
+| Free-for-all | 2 | No | 275 | 60.02–60.02 | 35.42 |
+| Free-for-all | 3 | No | 280 | 59.77–60.01 | 66.59 |
+| Free-for-all | 4 | No | 278 | 60.00–60.01 | 38.56 |
+| Free-for-all | 5 | No | 269 | 59.99–60.02 | 57.01 |
+| Free-for-all | 6 | No | 274 | 60.00–60.01 | 67.35 |
+| Free-for-all | 7 | No | 275 | 59.76–60.01 | 71.72 |
+| Free-for-all | 8 | No | 508 | 60.00–60.01 | 66.54 |
+| Team deathmatch | 8 | Yes | 465 | 60.00–60.01 | 69.23 |
+| Free-for-all with delay and touch | 3 | Yes | 451 | 59.90–60.01 | 228.50 |
+
+A **common snapshot** is a distinct update that every browser saw. A reconnecting player can miss updates while away. The **worker fps** column counts [canvas texture acquisitions](../web/duo-lab.mjs) during movement. Display scanout, GPU completion and input-to-photon latency were outside the measurement. The acknowledgment column uses the highest per-player p95, unlike the pooled driver results above.
+
+- Each desktop viewport was 1280 × 720 for two to four seats and 800 × 450 for five to eight. The motion sample lasted 12 seconds with eight browsers, 4.2 seconds on the smaller rosters and 10 seconds in the TLS tests. The two-seat runs also visited practice with seven bots.
+- The TLS tests used the extracted macOS package, a loopback nginx proxy and a temporary test certificate. The free-for-all case added 70–100 ms of ordered delay in each direction and emulated one 393 × 852 touch guest. It included the delay in acknowledgment timing. Physical phones, packet loss and geographically separated players need separate tests.
+- The same package also passed a four-browser basin co-op test through HTTPS, including individual Build use, a room pause and a page reload.
+
+### Complete matches
+
+Two keyboard-driven WebGPU browsers played with six automated WebSocket clients in each match. The tests checked the result against the pilots, required all eight votes and observed play after the next countdown.
+
+- **4v4.** Sun won 40–38 at tick 9,791. Both browsers shared 4,993 snapshots across the match and new countdown.
+- **Free-for-all.** Iris won with 20 points at tick 7,531. Both browsers shared 3,863 snapshots across the match and new countdown.
+
+The [two-camera film](../video/crosswind/README.md#two-online-cameras) uses separate captures with the same game and browser code from before the final server inbox adjustment. Surf won 40–38 and Dune scored 20. The [map reel](../video/crosswind/README.md#map-and-gameplay-reel) opens with a Blender shot and uses native practice for the remaining 30 seconds.
+
+## Build checks
+
+- `./game ship --webgpu hardware` passed 446 tests. Uninterrupted, restored and restarted histories matched on Apple silicon, Wasm and optimized Wasm. The x86-64 macOS proof was unavailable. Both compiler builds passed hardware WebGPU startup. The stable delivery totaled 7,039,198 Brotli bytes. The nightly release used 6,998,183 bytes.
+- Native and both web builds agreed over 8,120 ticks and 11 replay checkpoints per practice mode, including a rematch. Team play ended at `1cfbf29350f7a181` and free-for-all at `cf7fe4fb143e3685`. The JavaScript suite passed 32 tests.
+- The host passed 26 tests and the load driver passed its window test. Each Linux architecture passed the 26 host tests and 15 arena tests. The extracted Linux packages ran both modes with eight clients. ARM64 ran in a Debian virtual machine. The x86-64 binaries ran there through QEMU user emulation. The public rollout ran the x86-64 package on the actual server.
+
+These tests cover behavior and load. They do not establish a security certification. A private link gives its holder access. Use a [dedicated HTTPS origin and protected WebSocket route](../server/README.md#host-over-https). Room state lives in memory, so drain a host before replacing it.
+
+## Reproduce locally
+
+Start with the [Exact checkout and build tools](../README.md#run-locally). Run from the game root with the public origin variable unset. The server and load example must use the same Cargo target directory. The [local checks](../server/README.md#verify-a-local-build) describe browser and TLS dependencies.
+
+```sh
+./game ship --webgpu hardware
+cargo test --locked --manifest-path server/Cargo.toml
+cargo test --locked --manifest-path server/Cargo.toml --example load
+cargo build --locked --release --manifest-path server/Cargo.toml --bin overslop-server --example load
+node --test web/*.test.mjs
+node web/replay.mjs --arena
+node web/replay.mjs --gpu-smoke
+node web/check-play.mjs
+```
+
+Run the load trials one at a time on an idle machine. The benchmark always starts its own loopback host. A free-for-all can end early if a pilot reaches 20 points. Use fewer ticks for a shorter observation window and report it separately.
+
+```sh
+for mode in teams free; do
+  python3 server/benchmark.py --arena "$mode" --warmup 180 --ticks 1200 1 32 128 256
+  python3 server/benchmark.py --arena "$mode" --warmup 180 --ticks 1200 16 128
+  python3 server/benchmark.py --arena "$mode" --warmup 180 --ticks 3600 128
+done
+python3 server/benchmark.py --arena teams --warmup 180 --ticks 4800 128
+```
+
+Run the browsers separately. Every run writes its own `browser.json` and screenshots under `target/crosswind`.
+
+```sh
+for mode in teams free; do
+  for seats in 2 3 4 5 6 7 8; do
+    if [ "$mode" = teams ] && [ $((seats % 2)) = 1 ]; then continue; fi
+    sample=4200; practice=0; direct=0
+    if [ "$seats" = 2 ]; then practice=1; fi
+    if [ "$seats" = 8 ]; then sample=12000; direct=1; fi
+    OVERSLOP_PLAYERS=$seats OVERSLOP_SAMPLE=$sample OVERSLOP_DIRECT=$direct \
+        OVERSLOP_PRACTICE=$practice node web/check-arena.mjs "$mode"
+  done
+  OVERSLOP_PLAYERS=8 OVERSLOP_FULL=1 OVERSLOP_SAMPLE=5300 \
+      CAPTURE=target/crosswind/full-"$mode" node web/check-arena.mjs "$mode"
+done
+OVERSLOP_PLAYERS=8 OVERSLOP_SAMPLE=10000 CAPTURE=target/crosswind/tls-teams \
+    node server/check-https.mjs --arena teams
+OVERSLOP_PLAYERS=3 OVERSLOP_TOUCH=1 OVERSLOP_DELAY=70 OVERSLOP_SAMPLE=10000 \
+    CAPTURE=target/crosswind/tls-touch node server/check-https.mjs --arena free
+```

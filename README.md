@@ -16,7 +16,7 @@ In [Aftershock](https://overslop.nathanschroeder.dev/trailer/), the same jump ca
 
 [![Sol swings over the promenade toward the clock on Sun Bridge](docs/crosswind.jpg)](web/routes.webp)
 
-Choose **Arena** in the WebGPU build, or open `/?arena` on the [game server](server/README.md). Choose **Practice with bots** for an immediate eight-player match or **Host private match** to invite friends. The desktop shortcuts are **I** for team practice and **U** for free-for-all practice. Competitive rooms use the browser.
+[Play Crosswind](https://overslop-play.nathanschroeder.dev/?arena) or open `/?arena` on your own [game server](server/README.md). Choose **Practice with bots** for an immediate eight-player match or **Host private match** to invite friends. The desktop shortcuts are **I** for team practice and **U** for free-for-all practice. Competitive rooms use the browser.
 
 | Mode | Players | Score to win |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ Open **Route map** before a match to see the three lanes of the 78 × 52 m harbo
 
 There are 73 gold grapple points, four launch pads and six speed strips. Each of the five shared health pickups restores up to 35 HP and reappears after 10 seconds. Everyone starts on equal terms. The server assigns your courier automatically.
 
-[Start a private match](server/README.md#crosswind) · [See the map study](art/crosswind/keyframe.jpg) · [Recreate the films](video/crosswind/README.md)
+[Start a private match](server/README.md#crosswind) · [See the map study](art/crosswind/keyframe.jpg) · [Recreate the films](video/crosswind/README.md) · [See the benchmarks](docs/crosswind-benchmarks.md)
 
 ## Play with up to three friends
 
