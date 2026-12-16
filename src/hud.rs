@@ -9,6 +9,8 @@ use crate::{
 use exact_game_core::math::{atan2, sin_cos, sqrt};
 use std::f32::consts::TAU;
 
+mod match_hud;
+pub(crate) use match_hud::arena;
 mod boss;
 mod buddy;
 mod defense;
@@ -1308,13 +1310,52 @@ mod tests {
     }
 }
 
-pub(crate) fn arena(_: &State, aspect: f32, view: crate::ArenaView, items: &mut Vec<Item>) {
-    text(
-        items,
-        450. * aspect - 70.,
-        28.,
-        28.,
-        WHITE,
-        view.game.mode.label(),
-    );
+#[cfg(test)]
+mod arena_tests {
+    use super::*;
+    use crate::{
+        crosswind::{Match, Mode, Tag, COUNTDOWN},
+        ArenaView,
+    };
+    #[test]
+    fn arena_labels_fit_the_full_roster_in_play_and_at_the_buzzer() {
+        let s = State::default();
+        for mode in [Mode::Teams, Mode::Free] {
+            let mut m = Match::new(mode, 8).unwrap();
+            m.feed = [Tag {
+                tick: COUNTDOWN + 1,
+                killer: 3,
+                victim: 7,
+            }; 3];
+            for (i, p) in m.players.iter_mut().enumerate() {
+                p.kills = i as u16 + 11;
+                p.deaths = 22;
+            }
+            for aspect in [0.48, 1., 1.78, 2.34] {
+                for tick in [1, COUNTDOWN + 1, 2000] {
+                    m.tick = tick;
+                    for board in [false, true] {
+                        m.winner = (tick == 2000 && board).then_some(0);
+                        let mut items = Vec::new();
+                        arena(
+                            &s,
+                            aspect,
+                            ArenaView {
+                                game: m,
+                                slot: 2,
+                                board,
+                                practice: false,
+                            },
+                            &mut items,
+                        );
+                        assert!(
+                            items.len() > 45 && items.len() < crate::render::hud_slots(&s),
+                            "{} labels",
+                            items.len()
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

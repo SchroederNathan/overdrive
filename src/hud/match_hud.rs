@@ -1,0 +1,409 @@
+//! The clock, score and player colours agree with the host and the lobby.
+use super::*;
+use crate::{
+    crosswind::{self as game, Match, Mode, COUNTDOWN, DRAW, LIMIT, SIDES},
+    render::pigment,
+    ArenaView,
+};
+
+pub(crate) fn arena(s: &State, aspect: f32, view: ArenaView, items: &mut Vec<Item>) {
+    let scale = (900. * aspect / 760.).min(1.);
+    let mut h = Hud {
+        team: None,
+        items,
+        scale,
+        origin: [0.; 2],
+        w: 900. * aspect / scale,
+        h: 900. / scale,
+    };
+    let m = &view.game;
+    let i = view.slot;
+    let me = m.players[i];
+    let mid = h.w / 2.;
+    let cy = h.h / 2.;
+    if view.board || m.winner.is_some() {
+        h.standings(&view);
+        return;
+    }
+    h.scores(m, i);
+    h.instruments(m, i);
+    h.feed(m, i);
+    if m.tick < COUNTDOWN {
+        let t = COUNTDOWN - m.tick;
+        let color = pigment(m.mode, i);
+        h.centered(mid, cy - 170., 45., WHITE, "CROSSWIND");
+        h.tag(
+            mid,
+            cy - 106.,
+            color,
+            &format!("{}   /   FIRST TO {}", m.mode.label(), m.mode.goal()),
+        );
+        h.centered(
+            mid,
+            cy - 47.,
+            76. + (t % 60) as f32 * 0.28,
+            color,
+            &t.div_ceil(60).to_string(),
+        );
+        let name = if m.mode == Mode::Teams {
+            SIDES[i % 2]
+        } else {
+            game::NAMES[i]
+        };
+        h.centered(mid, cy + 71., 21., color, &format!("PLAYING AS {name}"));
+    } else if !me.active() {
+        h.tag(
+            mid,
+            cy - 46.,
+            RED,
+            &format!("TAGGED BY {}", game::NAMES[me.last_from as usize]),
+        );
+        h.centered(
+            mid,
+            cy + 12.,
+            29.,
+            WHITE,
+            &format!("BACK IN {:.1}", me.respawn as f32 / 60.),
+        );
+    } else {
+        let message =
+            if me.shield > 0 {
+                Some(("SHIELDED", CYAN))
+            } else if me.healed < 48 {
+                Some(("HEALTH UP", GREEN))
+            } else if let Some(t) = m.feed.iter().find(|t| {
+                t.tick != 0 && t.killer as usize == i && m.tick.saturating_sub(t.tick) < 65
+            }) {
+                h.centered(
+                    mid,
+                    cy + 104.,
+                    21.,
+                    WHITE,
+                    &format!("TAGGED  {}", game::NAMES[t.victim as usize]),
+                );
+                None
+            } else {
+                None
+            };
+        if let Some((label, color)) = message {
+            h.centered(mid, cy + 104., 20., color, label);
+        }
+        if m.mode == Mode::Teams {
+            let mut names = buddy::Labels::default();
+            names.avoid([mid, cy]);
+            for (j, p) in m.roster().iter().enumerate() {
+                if j == i || m.opponent(i, j) || !m.present(j) || !p.active() {
+                    continue;
+                }
+                let q = p.pawn.eye();
+                if let Some([x, y]) = project(s, aspect, [q.x, q.y, q.z + 0.52]) {
+                    let x = (x / scale).clamp(52., h.w - 52.);
+                    let y = names.place([x, y / scale - 28.], 91., [124., h.h - 169.]);
+                    h.centered(x, y, 17., pigment(m.mode, j), game::NAMES[j]);
+                    h.mark(x, y + 25., 10., INK, 2);
+                    h.mark(x, y + 25., 7., pigment(m.mode, j), 2);
+                }
+            }
+        }
+    }
+}
+
+fn clock(m: &Match) -> String {
+    let t = if m.overtime() {
+        (LIMIT + 7200).saturating_sub(m.tick)
+    } else {
+        LIMIT - m.tick.clamp(COUNTDOWN, LIMIT)
+    };
+    let s = t.div_ceil(60);
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+impl Hud<'_> {
+    fn scores(&mut self, m: &Match, i: usize) {
+        let x = self.w / 2.;
+        let teams = m.mode == Mode::Teams;
+        let rival = (0..m.count as usize)
+            .filter(|&j| j != i)
+            .max_by_key(|&j| (m.score(j), std::cmp::Reverse(j)))
+            .unwrap();
+        let sides = if teams {
+            [(0, SIDES[0]), (1, SIDES[1])]
+        } else {
+            [(i, "YOU"), (rival, game::NAMES[rival])]
+        };
+        self.panel([x - 222., 23., 444., 55.], None);
+        for (k, (j, label)) in sides.into_iter().enumerate() {
+            let d = if k == 0 { -1. } else { 1. };
+            let tint = pigment(m.mode, j);
+            let local = m.mode.side(i) == m.mode.side(j);
+            self.centered(x + d * 159., 40., 21., tint, label);
+            self.centered(x + d * 92., 32., 34., WHITE, &m.score(j).to_string());
+            let u = x + d * 133.;
+            self.slab(u - 67., 74., 134., if local { 7. } else { 4. }, tint);
+            if local {
+                self.mark(x + d * 201., 50., 12., tint, 2);
+            }
+        }
+        self.slab(x - 68., 17., 136., 67., INK);
+        self.centered(
+            x,
+            34.,
+            31.,
+            if m.tick + 1800 > LIMIT { GOLD } else { WHITE },
+            &clock(m),
+        );
+        let goal = if m.overtime() {
+            "OVERTIME".to_owned()
+        } else {
+            format!("FIRST TO {}", m.mode.goal())
+        };
+        self.centered(x, 90., 16., WHITE, &goal);
+    }
+
+    fn instruments(&mut self, m: &Match, i: usize) {
+        let me = m.players[i];
+        let p = me.pawn;
+        let location = if p.pos.y.abs() > 29. {
+            if p.pos.y < 0. {
+                "SUN QUAY"
+            } else {
+                "SURF QUAY"
+            }
+        } else if p.pos.x < -10. {
+            "GLASSHOUSE"
+        } else if p.pos.x > 10. {
+            "MARKET"
+        } else if p.pos.y.abs() < 6. {
+            if p.pos.z > 3. {
+                "SUN BRIDGE"
+            } else {
+                "ARCADE"
+            }
+        } else {
+            "PROMENADE"
+        };
+        let tint = pigment(m.mode, i);
+        let y = self.h - 102.;
+        if self.w > 1060. {
+            self.label(35., 32., 21., WHITE, location);
+            self.label(35., 62., 15., COOL, m.mode.label());
+        }
+        self.panel([26., y, 245., 72.], Some((8., tint)));
+        self.label(
+            54.,
+            y + 12.,
+            42.,
+            if me.hp < 31 { RED } else { WHITE },
+            &me.hp.to_string(),
+        );
+        self.label(155., y + 13., 18., tint, game::NAMES[i]);
+        self.label(
+            155.,
+            y + 37.,
+            15.,
+            COOL,
+            &format!("{} K   {} D", me.kills, me.deaths),
+        );
+        self.meter(
+            [33., y + 64., 220., 13.],
+            me.hp as f32 / 100.,
+            if me.hp < 31 { RED } else { GREEN },
+            5,
+        );
+        let x = self.w - 273.;
+        let k = usize::from(me.alt);
+        self.panel([x, y, 245., 72.], None);
+        self.fit(x + 85., y + 13., 18., 114., WHITE, NAMES[k]);
+        let (status, ratio) = if me.reload > 0 {
+            ("RELOADING", 1. - me.reload as f32 / [104., 92.][k])
+        } else {
+            ("X   SWAP", me.ammo[k] as f32 / [24., 16.][k])
+        };
+        self.label(x + 28., y + 40., 15., COOL, status);
+        self.centered(
+            x + 188.,
+            y + 12.,
+            42.,
+            if me.ammo[k] < 5 { GOLD } else { WHITE },
+            &me.ammo[k].to_string(),
+        );
+        self.meter(
+            [x + 5., y + 64., 220., 13.],
+            ratio,
+            GOLD,
+            if me.reload > 0 {
+                1
+            } else if me.alt {
+                4
+            } else {
+                6
+            },
+        );
+        let x = self.w / 2.;
+        let motion = if p.hook.is_some() {
+            "TETHER"
+        } else if p.boost > 0 {
+            "BOOST"
+        } else if p.slide > 0 {
+            "SLIDE"
+        } else if !p.grounded {
+            "AIR"
+        } else {
+            "SPEED"
+        };
+        let speed = p.vel.length();
+        self.centered(
+            x,
+            y + 6.,
+            22.,
+            if speed >= 16. { CYAN } else { WHITE },
+            &format!("{motion}   {:02.0} M/S", speed),
+        );
+        self.meter(
+            [x - 68., y + 38., 136., 6.],
+            1. - p.dash as f32 / 50.,
+            CYAN,
+            1,
+        );
+        self.centered(
+            x,
+            y + 52.,
+            15.,
+            if p.dash > 0 { COOL } else { WHITE },
+            "Q   DASH",
+        );
+    }
+
+    fn feed(&mut self, m: &Match, i: usize) {
+        let right = self.w - 29.;
+        let top = if self.w > 1050. { 32. } else { 122. };
+        for (row, t) in m.feed.iter().enumerate() {
+            if t.tick == 0 || m.tick.saturating_sub(t.tick) > 240 {
+                continue;
+            }
+            let y = top + row as f32 * 37.;
+            let a = t.killer as usize;
+            let b = t.victim as usize;
+            self.paint(Slab::within([right - 208., y, 208., 32.]), INK, 0.83);
+            for (j, dx) in [(a, -151.), (b, -56.)] {
+                self.centered(
+                    right + dx,
+                    y + 7.,
+                    17.,
+                    pigment(m.mode, j),
+                    if j == i { "YOU" } else { game::NAMES[j] },
+                );
+            }
+            self.centered(right - 104., y + 5., 19., WHITE, ">");
+        }
+    }
+
+    fn standings(&mut self, v: &ArenaView) {
+        let m = &v.game;
+        let teams = m.mode == Mode::Teams;
+        let x = self.w / 2.;
+        let h = 306. + 52. * f32::from(m.count);
+        let y = (self.h - h) / 2.;
+        let tint = pigment(m.mode, v.slot);
+        self.shape([0., 0., self.w, self.h], INK, 0.53, 0, 0.);
+        self.shape([x - 330., y, 660., h], NAVY, 0.97, 0, 0.);
+        self.shape([x - 330., y, 660., 5.], tint, 1., 0, 0.);
+        let (title, c) = match m.winner {
+            Some(DRAW) => ("DRAW", WHITE),
+            Some(w) if w as usize == m.mode.side(v.slot) => ("VICTORY", GOLD),
+            Some(_) => ("DEFEAT", RED),
+            None => ("CROSSWIND", WHITE),
+        };
+        self.centered(x, y + 25., 44., c, title);
+        self.centered(
+            x,
+            y + 84.,
+            19.,
+            COOL,
+            &format!(
+                "{}   /   {}   /   FIRST TO {}",
+                m.mode.label(),
+                clock(m),
+                m.mode.goal()
+            ),
+        );
+        if teams {
+            for (k, label) in SIDES.iter().enumerate() {
+                let u = x + if k == 0 { -105. } else { 105. };
+                self.centered(
+                    u,
+                    y + 122.,
+                    27.,
+                    pigment(m.mode, k),
+                    &format!("{}   {}", label, m.score(k)),
+                );
+            }
+        } else {
+            let j = (0..m.count as usize)
+                .max_by_key(|&j| (m.score(j), std::cmp::Reverse(j)))
+                .unwrap();
+            self.centered(
+                x,
+                y + 122.,
+                27.,
+                pigment(m.mode, j),
+                &format!("{}   /   {} TAGS", game::NAMES[j], m.score(j)),
+            );
+        }
+        let top = y + 179.;
+        for (dx, txt) in [(-243., "#"), (-125., "PLAYER"), (140., "K"), (240., "D")] {
+            self.centered(x + dx, top, 17., COOL, txt);
+        }
+        let mut order: [usize; game::MAX] = std::array::from_fn(|j| j);
+        let order = &mut order[..m.count as usize];
+        order.sort_unstable_by_key(|&j| {
+            let p = m.players[j];
+            (
+                if teams { j % 2 } else { 0 },
+                std::cmp::Reverse(p.kills),
+                p.deaths,
+                j,
+            )
+        });
+        for (row, &j) in order.iter().enumerate() {
+            let p = m.players[j];
+            let y = top + 33. + row as f32 * 52.;
+            let color = pigment(m.mode, j);
+            self.shape(
+                [x - 293., y, 586., 47.],
+                if j == v.slot { STEEL } else { INK },
+                0.89,
+                0,
+                0.,
+            );
+            self.shape([x - 293., y, 6., 47.], color, 1., 0, 0.);
+            let place = if teams {
+                row % (m.count as usize / 2)
+            } else {
+                row
+            };
+            self.centered(x - 243., y + 13., 19., COOL, &(place + 1).to_string());
+            self.label(x - 163., y + 11., 22., color, game::NAMES[j]);
+            let status = if j == v.slot {
+                "YOU"
+            } else if !m.present(j) {
+                "AWAY"
+            } else if v.practice {
+                "BOT"
+            } else {
+                ""
+            };
+            self.label(x - 26., y + 15., 15., WHITE, status);
+            self.centered(x + 140., y + 11., 22., WHITE, &p.kills.to_string());
+            self.centered(x + 240., y + 11., 22., COOL, &p.deaths.to_string());
+        }
+        let footer = if m.winner.is_none() {
+            "HOLD M OR TAB   /   STANDINGS"
+        } else if v.practice {
+            "ENTER   /   PLAY AGAIN"
+        } else {
+            "MATCH COMPLETE"
+        };
+        self.centered(x, y + h - 59., 19., tint, footer);
+    }
+}

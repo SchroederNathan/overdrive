@@ -6,6 +6,7 @@ mod courier;
 mod coverage;
 mod fall;
 mod festival;
+pub(crate) use festival::pigment;
 mod materials;
 mod occlusion;
 mod reactions;
