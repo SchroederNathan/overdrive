@@ -54,7 +54,7 @@ pub(crate) fn ink_geometry(
     r.geometry(layout, vertices, Some(indices))
 }
 const PALETTE: usize = 38 * 48;
-const HEADER: usize = 12 * 16;
+const HEADER: usize = 13 * 16;
 const POSES: &[u8; 413 * PALETTE] = include_bytes!("../assets/poses.bin");
 
 use crate::{landscape, world};
@@ -329,11 +329,22 @@ struct Art {
     screen: Batch,
     shade: Batch,
 }
+
+impl Art {
+    fn hands(&self, batches: &mut Vec<Batch>, slot: u32, ink: u8) {
+        // Each mesh has an expanded silhouette followed by its solid fill.
+        let first = usize::from(ink == 0);
+        batches.extend_from_slice(&self.arms[first..]);
+        batches.extend_from_slice(&self.arsenal[slot as usize][first..]);
+    }
+}
+
 #[derive(Default)]
 struct Ink {
     #[cfg(feature = "handheld")]
     phone: Option<crate::handheld::DisplayPad>,
     state: State,
+    picture: crate::Picture,
     camera: coop_camera::Camera,
     motion: cadence::Motion,
     arena: Option<crate::ArenaView>,
@@ -592,7 +603,9 @@ impl Producer for Ink {
         }
         for (owner, scene) in changes.of::<Scene>() {
             if let Some(scene) = scene {
-                self.motion.sync(self.arena, scene.arena);
+                self.picture = scene.picture;
+                let previous = self.arena.filter(|_| self.picture.smoothing != 0);
+                self.motion.sync(previous, scene.arena);
                 self.arena = scene.arena;
                 self.state = scene.run;
                 self.camera
@@ -640,7 +653,7 @@ impl Producer for Ink {
                         fall::apply(&mut self.state);
                     }
                 }
-                self.plan(scene.pixels, scene.scale);
+                self.plan(scene.pixels);
                 self.overlay(scene.pixels);
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
@@ -720,6 +733,12 @@ impl Producer for Ink {
             momentum(&s),
             imprint,
             sweep,
+            [
+                self.picture.lighting.into(),
+                self.picture.sky.into(),
+                self.picture.ink_distance(),
+                self.picture.textures.into(),
+            ],
         ];
         let mut header = [0u8; HEADER];
         for (word, value) in header
@@ -859,7 +878,7 @@ impl Ink {
         }
     }
 
-    fn plan(&mut self, [width, height]: [u32; 2], scale: u8) {
+    fn plan(&mut self, [width, height]: [u32; 2]) {
         let mut s = self.state;
         self.camera.shift(&mut s);
         let p = s.body;
@@ -883,7 +902,8 @@ impl Ink {
         let eye = p.eye();
         // Keep large silhouettes and their draw distances. At reduced
         // resolution the fine leaves cover less than a pixel sooner.
-        let foliage = (f32::from(scale) * 0.01).max(0.55);
+        let foliage = (f32::from(self.picture.scale) * 0.01).max(0.55);
+        let ink = self.picture.ink_distance();
         for d in self.scenery {
             let i = d.item;
             // The sealed walls occlude the entire lower basin from the court.
@@ -1048,7 +1068,7 @@ impl Ink {
                 let near = |t: &&Item| {
                     let dx = t.0[0] - p.x;
                     let dy = t.0[1] - p.y;
-                    dx * dx + dy * dy < 112. * 112.
+                    dx * dx + dy * dy < ink * ink
                 };
                 items.extend(bucket.iter().filter(near));
                 rim_end = items.len();
@@ -1187,19 +1207,24 @@ impl Ink {
         }
         append(batches, &art.particles, start, items.len());
         if !self.opening && (s.health > 0 || s.hurt < 36) {
-            batches.extend_from_slice(&art.arms);
-            batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
+            art.hands(batches, s.weapon, self.picture.ink);
         }
     }
 }
 
 #[cfg(test)]
 fn arena_countdown_workload(detail: u8) -> (u32, u32) {
+    entrance_cost(detail, [100u8, 0])
+}
+
+#[cfg(test)]
+fn entrance_cost(detail: u8, picture: impl exact_game_core::Data) -> (u32, u32) {
     use exact_game_core::{Settings, Sim, Size, View, ViewId};
     use exact_gpu_device::{Capabilities, Command, Handle, PresentTarget};
     let mut sim =
         Sim::new::<crate::TheGame>(crate::Args::default(), crate::SEED, crate::IDENTITY).unwrap();
     sim.send("arena", vec![0u8]).unwrap();
+    sim.send("picture", picture).unwrap();
     let prefs = crate::preferences::Preferences {
         detail,
         ..Default::default()
@@ -1259,4 +1284,17 @@ fn harbor_detail_changes_geometry_and_keeps_the_arena() {
         low > 100_000 && low < mid && mid < full && mid < 320_000 && full < 380_000,
         "low {low}, medium {mid}, full {full}"
     );
+}
+
+#[test]
+fn player_only_ink_keeps_the_hud_and_saves_a_rig_pass() {
+    let (labels, full) = arena_countdown_workload(1);
+    let (lean_labels, lean) = entrance_cost(1, [100u8, 0, 2, 2, 0, 1, 1]);
+    assert_eq!(labels, lean_labels);
+    assert!(
+        lean > 150_000 && lean + 45_000 < full,
+        "lean {lean}, full {full}"
+    );
+    // A truncated option packet must not partially turn off outlines.
+    assert_eq!(entrance_cost(1, [100u8, 0, 2, 2, 0, 1]), (labels, full));
 }

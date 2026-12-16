@@ -76,13 +76,24 @@ fn quayPaint(o:QuayOut)->vec4f {
     let gleam=max(0.,dot(n,normalize(light+v)));
     let up=abs(n.z)>.75;
     let uv=select(vec2f(select(p.y,p.x,abs(n.y)>abs(n.x)),p.z),p.xy,up);
-    let grain=textureSampleLevel(pigments,surface_sampler,uv*.31,clamp(log2(max(.01,dist*.25)),0.,5.));
+    var grain=vec4f(.5);
+    if game.quality.w>.5 {
+        grain=textureSampleLevel(pigments,surface_sampler,uv*.31,clamp(log2(max(.01,dist*.25)),0.,5.));
+    }
     let pos=p+.078*n;
     let sunUV=(pos.xy+pos.z*vec2f(.78,.54))/96.+.5;
     let texel=vec2f(.43/1536.,.43/1536.);
     let bias=pos.z+.116;
-    let lightMask=.25*(quaySun(sunUV+texel,bias)+quaySun(sunUV-texel,bias)
-              +quaySun(sunUV+vec2f(texel.x,-texel.y),bias)+quaySun(sunUV+vec2f(-texel.x,texel.y),bias));
+    var lightMask:f32;
+    if game.quality.x<.5 {
+        lightMask=quaySun(sunUV,bias);
+    }else{
+        let pair=quaySun(sunUV+texel,bias)+quaySun(sunUV-texel,bias);
+        lightMask=.5*pair;
+        if game.quality.x>1.5 {
+            lightMask=.25*(pair+quaySun(sunUV+vec2f(texel.x,-texel.y),bias)+quaySun(sunUV+vec2f(-texel.x,texel.y),bias));
+        }
+    }
     let skyUV=pos.xy/96.+.5;
     let high=textureSampleLevel(harborHeight,linear_sampler,skyUV,0.).g*21.25;
     let near=1.-smoothstep(34.,47.,max(abs(p.x),abs(p.y)));

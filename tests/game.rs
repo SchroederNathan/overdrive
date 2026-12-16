@@ -854,8 +854,49 @@ fn scene_scale_rejects_a_missing_change_and_never_affects_the_run() {
         assert_eq!(step(&mut fixed, 90), step(&mut dynamic, 90));
         assert_eq!(
             *dynamic.world().resource::<Picture>(),
-            Picture { scale, adaptive }
+            Picture {
+                scale,
+                adaptive,
+                ..Picture::default()
+            }
         );
+    }
+}
+
+#[test]
+fn render_options_are_atomic_local_and_bounded() {
+    let (mut fixed, mut dynamic) = (game(), game());
+    let lean = Picture {
+        scale: 85,
+        adaptive: 1,
+        lighting: 0,
+        sky: 1,
+        ink: 0,
+        textures: 0,
+        smoothing: 0,
+    };
+    for (payload, expected) in [
+        (vec![85, 1, 0, 1, 0, 0, 0], lean),
+        (vec![100, 0, 2, 2, 2, 1], lean),
+        (
+            vec![255; 7],
+            Picture {
+                adaptive: 1,
+                ..Picture::default()
+            },
+        ),
+        (vec![85, 1, 0, 1, 0, 0, 0], lean),
+        (vec![100, 0], Picture::default()),
+    ] {
+        input(
+            &mut dynamic,
+            InputKind::Message(exact_game_core::Inbound {
+                topic: "picture".into(),
+                payload,
+            }),
+        );
+        assert_eq!(step(&mut fixed, 7), step(&mut dynamic, 7));
+        assert_eq!(*dynamic.world().resource::<Picture>(), expected);
     }
 }
 

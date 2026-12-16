@@ -118,7 +118,7 @@ struct Scene {
     team: Option<Team>,
     opening: bool,
     pixels: [u32; 2],
-    scale: u8,
+    picture: Picture,
 }
 components! { saved: [Session], resources: [State, Picture, Online], looks: [Scene] }
 pub struct TheGame;
@@ -174,9 +174,7 @@ impl Game for TheGame {
     }
     fn tick(w: &mut World, input: &Input, _: &Args) {
         for msg in input.messages().iter().filter(|m| m.topic == "picture") {
-            if let Ok(mut picture) = msg.value::<Picture>() {
-                picture.scale = picture.scale.clamp(45, 100);
-                picture.adaptive = picture.adaptive.min(1);
+            if let Some(picture) = Picture::read(msg) {
                 *w.resource_mut::<Picture>() = picture;
             }
         }
@@ -214,9 +212,9 @@ impl Game for TheGame {
         // The scene is planned before frame uploads. A resize must invalidate
         // the visible batches even when a paused game advances no ticks.
         let pixels = v.size_pixels();
-        let scale = w.resource::<Picture>().scale;
+        let picture = *w.resource::<Picture>();
         #[cfg(target_arch = "wasm32")]
-        exact_game_post::scene_scale(v, scale);
+        exact_game_post::scene_scale(v, picture.scale);
         let online = w.resource::<Online>();
         let team = online.live().map(|(run, slot)| Team::from_squad(run, slot));
         let arena = w.query::<&Session>().iter().next().map(|(_, c)| ArenaView {
@@ -232,7 +230,7 @@ impl Game for TheGame {
             run: *w.resource::<State>(),
             opening: arena.is_none() && w.before(Tick(1)),
             pixels,
-            scale,
+            picture,
         });
     }
 }

@@ -13,6 +13,10 @@ fn lightAt(pos:vec3f,n:vec3f)->f32 {
     let normal=select(vec3f(0.),n,dot(n,vec3f(-.78,-.54,1.))>0.);
     let p=pos+normal*.23;
     let uv=surveyTexel(p.xy+TOWARDS_SHADOW*p.z);
+    let bias=.22+.44*(1.-min(1.,slope));
+    if game.quality.x<.5 {
+        return 1.-smoothstep(bias,bias+.58,lightDepth(vec2i(round(uv)))-p.z);
+    }
     let ij=vec2i(floor(uv));
     let uvw=fract(uv);
     // Gather the packed high and low bytes separately. WGSL starts
@@ -22,7 +26,6 @@ fn lightAt(pos:vec3f,n:vec3f)->f32 {
     let hi=textureGather(0,visibility,linear_sampler,centre).wzxy;
     let lo=textureGather(1,visibility,linear_sampler,centre).wzxy;
     let delta=hi*(256.*255./192.)+lo*(255./192.)-96.-p.z;
-    let bias=.22+.44*(1.-min(1.,slope));
     let light=vec4f(1.)-smoothstep(vec4f(bias),vec4f(bias+.58),delta);
     return mix(mix(light.x,light.y,uvw.x),mix(light.z,light.w,uvw.x),uvw.y);
 }
@@ -54,7 +57,7 @@ fn daylight(o:Painted,n:vec3f,band:f32,base:vec3f)->vec3f {
         rgb*=mix(vec3f(1.),mix(vec3f(.763,.787,1.13),vec3f(1.115,.882,.846),band),dusk);
     }
     let range=1.-smoothstep(84.,151.,length(pos-eye()));
-    if range>0. {rgb+=bounceLight(pos,n,rgb)*range;}
+    if game.quality.x>.5 && range>0. {rgb+=bounceLight(pos,n,rgb)*range;}
     return rgb;
 }
 

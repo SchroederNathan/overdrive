@@ -5,6 +5,7 @@ struct Frame {
     lens: vec4f, condition: vec4f, status: vec4f, reserved: vec4f,
     field: vec4f, drive: vec4f, // charge, ignition, knockout, electric pulse
     titan: vec4f, sweep: vec4f,
+    quality: vec4f, // light level, cloud level, scenery ink range, surface detail
     joints: array<vec4f,114>,
 }
 struct Item { at:vec4f, size:vec4f, params:vec4f }
@@ -156,7 +157,8 @@ fn transform(v:Vertex,line:bool)->Painted{
                 }
                 let thickness=clamp(length(t.at.xyz-eye())*stroke,.006,.115);
                 let fullInk=creature || (model>=61. && model<=65.) || model==128. || model==129.;
-                let weight=select(1.-smoothstep(84.,112.,length(t.at.xy-game.eye.xy)),1.,fullInk);
+                let reach=max(1.,game.quality.z);
+                let weight=select(1.-smoothstep(reach*.75,reach,length(t.at.xy-game.eye.xy)),1.,fullInk);
                 p+=v.hull.xyz*thickness*weight/max(scale,vec3f(.01));
             }
             if creature {
@@ -641,15 +643,16 @@ fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
     // Ease the shafts in over the next four to keep the transition smooth.
     if dist<=11. {return col;}
     let base=fog(col,pos,dist);
-    if game.reserved.w>.5 || dist>=352. || eye().z>=133. {return base;}
+    if game.quality.x<.5 || game.reserved.w>.5 || dist>=352. || eye().z>=133. {return base;}
     let reach=min(103.,dist);
     let ray=(pos-eye())/dist;
     let start=surveyTexel(eye().xy+eye().z*TOWARDS_SHADOW);
     let stride=(ray.xy+ray.z*TOWARDS_SHADOW)*(f32(textureDimensions(visibility).x)/1120.);
     let jitter=fract(52.9829189*fract(dot(pixel,vec2f(.06711056,.00583715))));
-    let step=reach/8.;
+    let samples=select(4u,8u,game.quality.x>1.5);
+    let step=reach/f32(samples);
     var direct=0.;
-    for(var i=0u;i<8u;i++){
+    for(var i=0u;i<samples;i++){
         let t=step*(jitter+f32(i));
         let height=lightDepth(vec2i(round(start+stride*t)));
         direct+=smoothstep(-.61,.82,eye().z+ray.z*t-height);
@@ -659,7 +662,7 @@ fn scatter(col:vec3f,pos:vec3f,dist:f32,pixel:vec2f)->vec3f {
     let thick=smoothstep(11.,15.,reach)*smoothstep(3.,76.,reach)*(1.-smoothstep(139.,352.,dist))*(1.-smoothstep(52.,133.,eye().z));
     let dusk=smoothstep(433.,658.,eye().y);
     let warmth=mix(vec3f(1.,.707,.351),vec3f(1.,.327,.143),dusk);
-    let lit=direct*.125;
+    let lit=direct/f32(samples);
     let dust=warmth*(lit-.49)*(.118+.248*glare);
     let cool=vec3f(.032,.057,.116)*(1.-lit);
     return base+thick*(dust+cool);
@@ -689,7 +692,7 @@ fn leavesPlane(p:vec3f)->vec2f{
 // pixel covers a whole stroke. All coordinates are in surface metres.
 fn closeInk(uv:vec2f,grad:mat2x2f,base:vec3f,stone:bool,wood:bool)->vec3f{
     let pixel=max(length(grad[0]),length(grad[1]));
-    if pixel>=.008 {return base;}
+    if game.quality.w<.5 || pixel>=.008 {return base;}
     let close=1.-smoothstep(.002,.008,pixel);
     let fine=1.-smoothstep(.0009,.0032,pixel);
     let tooth=maskAt(pigments,uv,vec2f(1.69,1.78),grad);

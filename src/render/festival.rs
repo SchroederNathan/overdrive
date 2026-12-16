@@ -274,8 +274,7 @@ impl Ink {
         items.extend_from_slice(&self.cast.shadows);
         append(batches, &art.shade, start, items.len());
         if s.health > 0 && m.winner.is_none() {
-            batches.extend_from_slice(&art.arms);
-            batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
+            art.hands(batches, s.weapon, self.picture.ink);
         }
     }
 }

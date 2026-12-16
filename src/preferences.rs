@@ -11,6 +11,41 @@ pub const PICTURE: Publication<Picture> = Publication::named("picture");
 pub struct Picture {
     pub scale: u8,
     pub adaptive: u8,
+    /// Direct lighting, filtered shadows and atmospheric scattering.
+    pub lighting: u8,
+    /// One, two or four overlapping layers of clouds.
+    pub sky: u8,
+    /// Characters only, nearby objects or the full scene.
+    pub ink: u8,
+    pub textures: u8,
+    pub smoothing: u8,
+}
+
+impl Picture {
+    pub(crate) fn read(msg: &exact_game_core::Inbound) -> Option<Self> {
+        // Earlier recordings only carried the dynamic resolution budget.
+        let mut p = if let [scale, adaptive] = *msg.payload {
+            Self {
+                scale,
+                adaptive,
+                ..Self::default()
+            }
+        } else {
+            msg.value::<Self>().ok()?
+        };
+        p.scale = p.scale.clamp(45, 100);
+        p.adaptive = p.adaptive.min(1);
+        p.lighting = p.lighting.min(2);
+        p.sky = p.sky.min(2);
+        p.ink = p.ink.min(2);
+        p.textures = p.textures.min(1);
+        p.smoothing = p.smoothing.min(1);
+        Some(p)
+    }
+
+    pub(crate) fn ink_distance(self) -> f32 {
+        [0., 52., 112.][usize::from(self.ink)]
+    }
 }
 
 impl Default for Picture {
@@ -18,6 +53,11 @@ impl Default for Picture {
         Self {
             scale: 100,
             adaptive: 0,
+            lighting: 2,
+            sky: 2,
+            ink: 2,
+            textures: 1,
+            smoothing: 1,
         }
     }
 }

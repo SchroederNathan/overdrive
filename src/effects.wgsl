@@ -40,7 +40,7 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
     color=mix(color,vec3f(1.,.947,.751),.19*glare+.20*smoothstep(.981,.982,sun));
     color=mix(color,vec3f(1.,.985,.821),smoothstep(.995,.9954,sun));
     color=eclipse(ray,color,night);
-    // Trace the silhouette across all four drifting slices. Only the lower
+    // Trace one, two or four drifting slices. Only the lower
     // slices cast the blue shadow, so the high edges catch the afternoon sun.
     var cover=0.;
     var base=0.;
@@ -51,7 +51,8 @@ fn eclipse(ray:vec3f,skyColor:vec3f,night:f32)->vec3f{
         let cirrus=inkWash(alt*vec2f(.19,.96))+.21*inkWash(alt*vec2f(.66,4.8));
         let brush=smoothstep(.68,.87,cirrus)*smoothstep(.05,.52,ray.z);
         color=mix(color,vec3f(.98,.91,.821),brush*.257);
-        for(var i=0u;i<4u;i++){
+        let layers=1u<<u32(game.quality.y);
+        for(var i=0u;i<layers;i++){
             let z=f32(i);
             let xy=(eye().xy+ray.xy*(178.+z*17.-eye().z)/ray.z)*.006+wind;
             let q=vec2f(dot(xy,vec2f(.75,.65)),dot(xy,vec2f(-.65,.75)));
