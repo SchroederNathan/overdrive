@@ -6,6 +6,7 @@ pub mod audio;
 pub mod build;
 mod controls;
 pub mod coop;
+pub mod crosswind;
 mod court;
 pub mod drive;
 pub mod enemies;
