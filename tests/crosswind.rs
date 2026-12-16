@@ -458,3 +458,66 @@ fn results_stop_commands_even_with_a_full_queue_and_a_rematch_starts_fresh() {
     assert_eq!(u32::from_le_bytes(msg[1..5].try_into().unwrap()), 42);
     assert_eq!(data::decode::<Sample>(&msg[5..]).unwrap().sequence, 1);
 }
+
+#[test]
+fn the_seen_position_can_be_hit_but_never_replaces_the_living_target() {
+    use rogue_shooter_exact::crosswind::Sight;
+    let mut m = duel(Mode::Teams);
+    m.players[1].pawn = advance_at(0., 9.);
+    let sight = Sight::capture(&m);
+    m.tick += 6;
+    m.players[1].pawn = advance_at(2.4, 9.);
+    let mut shot = [Controls::default(); MAX];
+    shot[0] = firing();
+    let mut view = [None; MAX];
+    view[0] = Some(&sight);
+
+    let mut current = m;
+    current.step(shot);
+    assert_eq!(current.players[1].hp, 100, "the target has already crossed");
+    let mut delayed = m;
+    delayed.step_seen(shot, view);
+    assert_eq!(delayed.players[1].hp, 80);
+    assert_eq!(delayed.players[1].pawn, current.players[1].pawn);
+    assert_eq!(delayed.players[0].ammo, current.players[0].ammo);
+
+    for case in [
+        "old", "future", "away", "shield", "new life", "rejoined", "crouch",
+    ] {
+        let mut next = m;
+        let mut seen = sight;
+        match case {
+            "old" => next.tick = COUNTDOWN + 12,
+            "future" => {
+                let mut future = m;
+                future.players[1].pawn = advance_at(0., 9.);
+                future.tick += 2;
+                seen = Sight::capture(&future);
+            }
+            "away" => next.away = 2,
+            "shield" => next.players[1].shield = 25,
+            "new life" => next.players[1].deaths += 1,
+            "rejoined" => seen.forget(1),
+            "crouch" => {
+                let mut slide = m;
+                slide.players[1].pawn = advance_at(0., 9.);
+                slide.players[1].pawn.slide = 6;
+                seen = Sight::capture(&slide);
+            }
+            _ => unreachable!(),
+        }
+        let mut views = [None; MAX];
+        views[0] = Some(&seen);
+        next.step_seen(shot, views);
+        assert_eq!(next.players[1].hp, 100, "{case}");
+    }
+    // Neither the target nor the shooter can move the bridge's collision.
+    let mut wall = m;
+    wall.players[0].pawn = advance_at(8., -12.);
+    wall.players[1].pawn = advance_at(8., 12.);
+    let blocked = Sight::capture(&wall);
+    wall.players[1].pawn = advance_at(9., 12.);
+    view[0] = Some(&blocked);
+    wall.step_seen(shot, view);
+    assert_eq!(wall.players[1].hp, 100);
+}

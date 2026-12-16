@@ -2,7 +2,9 @@
 pub mod map;
 mod practice;
 pub mod session;
+mod sight;
 mod travel;
+pub use sight::{Sight, MAX_AGE};
 pub use travel::Pawn;
 
 use crate::controls::Pad;
@@ -265,20 +267,28 @@ impl Match {
         };
     }
 
-    fn contact(&self, i: usize) -> Option<(usize, Vec3)> {
+    fn contact(&self, i: usize, view: Option<&Sight>) -> Option<(usize, Vec3)> {
         let p = self.players[i];
         let eye = p.pawn.eye();
         let dir = p.pawn.aim();
         let mut distance = (p.target - eye).length();
         let mut hit = None;
+        let view = view.filter(|v| v.recent(self.tick));
         for (j, q) in self.roster().iter().enumerate() {
             if !self.opponent(i, j) || !self.present(j) || !q.active() || q.shield > 0 {
                 continue;
             }
             // Three overlapping spheres keep the same silhouette on a slide.
-            let height = q.pawn.eye().z - q.pawn.pos.z;
+            let (position, height) = if let Some(view) = view {
+                let Some(pose) = view.pose(j, q) else {
+                    continue;
+                };
+                pose
+            } else {
+                (q.pawn.pos, q.pawn.eye().z - q.pawn.pos.z)
+            };
             for z in [0.4, height * 0.60, height - 0.12] {
-                let v = q.pawn.pos + Vec3::Z * z - eye;
+                let v = position + Vec3::Z * z - eye;
                 let t = v.dot(dir);
                 let s = 0.45 * 0.45 - (v - dir * t).length_squared();
                 if s < 0. || t < 0. {
@@ -321,6 +331,13 @@ impl Match {
     }
 
     pub fn step(&mut self, inputs: [Controls; MAX]) {
+        self.step_seen(inputs, [None; MAX]);
+    }
+
+    /// A host may select one of its own recent broadcasts for each input.
+    /// Only the opponents' positions are historical. Movement, the shooter's
+    /// aim, occlusion and damage are resolved once, on this tick.
+    pub fn step_seen(&mut self, inputs: [Controls; MAX], views: [Option<&Sight>; MAX]) {
         if self.winner.is_some() {
             return;
         }
@@ -379,8 +396,13 @@ impl Match {
 
         // Acquire all contacts after movement and before damage. Two players
         // can trade eliminations even on the last tick of regulation.
-        let contacts: [_; MAX] =
-            std::array::from_fn(|i| if fired[i] { self.contact(i) } else { None });
+        let contacts: [_; MAX] = std::array::from_fn(|i| {
+            if fired[i] {
+                self.contact(i, views[i])
+            } else {
+                None
+            }
+        });
         for (i, contact) in contacts.into_iter().enumerate() {
             let Some((j, point)) = contact else {
                 continue;
