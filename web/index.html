@@ -1415,23 +1415,30 @@ function sceneBudget(box = canvas.getBoundingClientRect()) {
   const [w, h] = displaySize(config.resolution, box);
   return new SceneBudget(Math.min(100, config.resolution), w * h);
 }
-let budget = sceneBudget(), monitoring = false, entryTimer;
+let budget = sceneBudget(), monitoring = false, firstPicture = true, entryTimer;
 function monitorFrames() {
-  const enabled = playing && (!!entryTimer || ((currentPanel === 0 || currentPanel === 5) && !!config.adaptive));
+  const enabled = playing && (firstPicture || !!entryTimer || ((currentPanel === 0 || currentPanel === 5) && !!config.adaptive));
   if (enabled === monitoring) return;
   monitoring = enabled;
   budget.reset();
   game.onFrame(enabled ? adjustQuality : null).catch(error);
 }
+// WebKit can leave the first worker composite blank until the canvas is
+// read. Wait for a live picture, including when adaptive scaling is off.
+function primeCanvas() {
+  if (typeof createImageBitmap === 'function') {
+    createImageBitmap(canvas, 0, 0, 1, 1).then(bitmap => bitmap.close(), () => {});
+  }
+}
 function adjustQuality(stats) {
+  if (firstPicture || (entryTimer && currentPanel >= 5)) {
+    firstPicture = false;
+    primeCanvas();
+    monitorFrames();
+  }
   if (entryTimer && currentPanel >= 5) {
     clearTimeout(entryTimer);
     entryTimer = undefined;
-    // WebKit can return a blank first composite of a worker canvas even
-    // while ticks advance. Prime the copy once the arena has presented.
-    if (typeof createImageBitmap === 'function') {
-      createImageBitmap(canvas, 0, 0, 1, 1).then(bitmap => bitmap.close(), () => {});
-    }
     standby.hidden = true;
     monitorFrames();
   }

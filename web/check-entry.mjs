@@ -12,7 +12,7 @@ mkdirSync(dir, {recursive:true});
 const engine = process.argv[2] ?? 'chromium';
 const { origin, stop } = await local();
 const cases = process.argv.length > 3 ? process.argv.slice(3) :
-  ['loading', 'desktop', 'denied', 'silent', 'audio', 'clock', 'stall', 'renderer', 'module', 'graphics'];
+  ['loading', 'solo', 'solo-fixed', 'desktop', 'denied', 'silent', 'audio', 'clock', 'stall', 'renderer', 'module', 'graphics'];
 let browser;
 try {
   browser = await launch(engine);
@@ -24,6 +24,27 @@ try {
     const capture = name => page.screenshot({path:resolve(dir,engine+'-'+test+'-'+name+'.png'),
       mask:[page.locator('#inviteLink:visible')], scale:'css'});
     try {
+      if (test === 'solo' || test === 'solo-fixed') {
+        // A second screenshot can itself bring a blank worker canvas to life.
+        // Check the first composite, with no prior preview of the title.
+        await page.addInitScript(fixed => {
+          if (fixed) localStorage.setItem('overslop.preferences', JSON.stringify({adaptive:0, resolution:80}));
+          HTMLCanvasElement.prototype.requestPointerLock = () => Promise.reject(Error('keyboard run'));
+        }, test === 'solo-fixed');
+        await page.goto(origin + '/?entry=0', { waitUntil:'domcontentloaded' });
+        await page.locator('#play').click();
+        await page.locator('#keyboard').click();
+        await page.locator('#menu').waitFor({ state:'hidden' });
+        await sleep(1250);
+        const first = await scene(page, await capture('first'));
+        await page.keyboard.down('ArrowRight');
+        await sleep(550);
+        await page.keyboard.up('ArrowRight');
+        const changed = moved(first, await scene(page));
+        assert.deepEqual(errors, []);
+        console.log(engine, test, changed + '% changed from first picture');
+        continue;
+      }
       if (test === 'loading') {
         // Hold the module graph, then the renderer. Neither wait should
         // expose the menu or let a click start a run.
