@@ -20,7 +20,11 @@ const worker = await import(resolve(dir, 'worker.mjs'));
 const { argumentsShape, seed, encode } = worker;
 const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
 function arenaPins(base) {
-  const ticks = [1,180,446,590,1369,4200,7480,7519,7640,7681,8120];
+  // The native practice test keeps three seconds of results in each recording.
+  const retry = Number(readFileSync(base+'.script','utf8').match(/^(\d+) key Enter down$/m)?.[1]);
+  assert(Number.isSafeInteger(retry) && retry > 4380,'fix: record a rematch after the final score');
+  const end = retry - 180;
+  const ticks = [1,180,446,590,1369,4200,end-1,end,retry,retry+1,retry+440];
   const revision=readFileSync('Cargo.toml','utf8').match(/^engine = "([a-f0-9]{40})"/m)[1];
   const bin=process.env.OVERSLOP_CAPTURE ?? join('target',revision,'debug/examples/capture');
   const log=spawnSync(bin,[320,180,ticks.at(-1),base+'.script','--at',ticks.join(',')],{

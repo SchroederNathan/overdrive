@@ -388,6 +388,21 @@ fn practice_completes_real_matches_with_canonical_controls() {
         assert_eq!(lanes, 7);
         assert!(hooks > 20);
         assert!(m.winner.is_some() && kills.iter().sum::<u16>() >= mode.goal());
+        let recording = match mode {
+            Mode::Teams => include_str!("../video/crosswind/teams.script"),
+            Mode::FreeForAll => include_str!("../video/crosswind/free.script"),
+        };
+        let retry = recording
+            .lines()
+            .find_map(|line| line.strip_suffix(" key Enter down"))
+            .unwrap()
+            .parse::<u32>()
+            .unwrap();
+        assert_eq!(
+            retry,
+            m.tick + 180,
+            "fix: record three seconds of results before the {mode:?} rematch"
+        );
     }
 }
 
