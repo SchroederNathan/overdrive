@@ -1256,7 +1256,7 @@ fn harbor_detail_changes_geometry_and_keeps_the_arena() {
     let [low, mid, full] = [0, 1, 2].map(|q| arena_countdown_workload(q).1);
     println!("arena triangles at low, medium, full {low} {mid} {full}");
     assert!(
-        low > 100_000 && low < mid && mid * 100 < full * 78,
+        low > 100_000 && low < mid && mid < full && mid < 320_000 && full < 380_000,
         "low {low}, medium {mid}, full {full}"
     );
 }

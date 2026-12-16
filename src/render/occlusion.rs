@@ -36,6 +36,34 @@ impl Screens {
         }
     }
 
+    pub(super) fn harbor(&mut self, s: &State, aspect: f32, sweep: f32) {
+        self.walls.clear();
+        let eye = s.eye();
+        let guard = 0.15 + 0.065 * (1. + (1. + aspect * aspect) / focal(s).powi(2)).sqrt();
+        // Inset by the entire camera displacement. At any point on a ray
+        // the change due to moving the eye is no larger than this sweep.
+        for block in crate::crosswind::map::facades() {
+            let c = (block.lo + block.hi) * 0.5;
+            let d = block.hi - c;
+            let w = d.x - 0.04 - sweep;
+            let h = d.y - 0.04 - sweep;
+            let lo = block.lo.z + 0.04 + sweep;
+            let hi = block.hi.z - 0.19 - sweep;
+            if w <= 0. || h <= 0. || hi <= lo {
+                continue;
+            }
+            let (x, y) = (c.x - eye[0], c.y - eye[1]);
+            if x.abs() < w + guard + sweep && y.abs() < h + guard + sweep {
+                continue;
+            }
+            if (hi - lo).powi(2) < 0.023 * (x * x + y * y) {
+                continue;
+            }
+            self.walls
+                .push(Screen::slice([x, y], [w, h], [lo - eye[2], hi - eye[2]]));
+        }
+    }
+
     pub(super) fn hidden(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
         self.walls.iter().any(|w| w.covers(x, y, z, r))
     }
@@ -78,7 +106,14 @@ impl Screen {
         if hi - lo < 1. || (hi - lo).powi(2) < 0.012 * d {
             return None;
         }
-        let (w, h) = (b.hx * scale, b.hy * scale);
+        Some(Self::slice(
+            [x, y],
+            [b.hx * scale, b.hy * scale],
+            [lo - eye[2], hi - eye[2]],
+        ))
+    }
+
+    fn slice([x, y]: [f32; 2], [w, h]: [f32; 2], [lo, hi]: [f32; 2]) -> Self {
         let (near_x, near_y) = (x - w.copysign(x), y - h.copysign(y));
         // Join the two most widely separated corners as seen by the eye.
         // From a diagonal this chord crosses the middle of the building.
@@ -98,9 +133,9 @@ impl Screen {
         let depth = normal[0] * u + normal[1] * v;
         // Measure height in the plane's depth units. The two scale
         // factors expand the test radius along the sloping edges.
-        let bottom = (lo - eye[2]) / depth;
-        let top = (hi - eye[2]) / depth;
-        Some(Self {
+        let bottom = lo / depth;
+        let top = hi / depth;
+        Self {
             left: axis(-v, u),
             right: axis(n, -m),
             normal,
@@ -109,7 +144,7 @@ impl Screen {
             top,
             low_scale: (1. + bottom * bottom).sqrt(),
             high_scale: (1. + top * top).sqrt(),
-        })
+        }
     }
 
     fn covers(&self, x: f32, y: f32, z: f32, r: f32) -> bool {
@@ -169,5 +204,41 @@ fn a_wall_can_only_hide_a_sphere_wholly_behind_it() {
     }
     for cam in [[0., 0., 5.], [0., 0., 12.], [4.01, 0., 5.], [0., -5.3, 6.]] {
         assert!(Screen::from_wall(cam, &wall, 0.5).is_none());
+    }
+}
+
+#[test]
+fn the_spawn_screen_hides_only_the_far_side() {
+    // Looking into the middle lane from the southern spawn at the shield.
+    let mut screens = Screens::default();
+    let mut s = State::default();
+    s.body.x = 0.;
+    s.body.y = -34.;
+    s.body.z = 1.65 - s.body.height;
+    s.yaw = 0.;
+    screens.harbor(&s, 16. / 9., 0.);
+    assert!(screens.hidden(0., 15., 0., 0.5), "missing opaque screen");
+    assert!(!screens.hidden(0., 1.5, 0., 0.5));
+    assert!(!screens.hidden(0., 15., 16., 0.5));
+    assert!(!screens.hidden(14., 0., 0., 0.2));
+    assert!(!screens.hidden(0., 15., 0., 25.));
+    // Independently check sight to real grapple points from every spawn.
+    use crate::crosswind::{map, Match, Mode, MAX};
+    for mode in [Mode::Teams, Mode::FreeForAll] {
+        let m = Match::new(mode, MAX).unwrap();
+        for player in m.roster() {
+            s.runner = player.runner();
+            let eye = player.pawn.eye();
+            screens.harbor(&s, 16. / 9., 0.);
+            for &anchor in map::anchors() {
+                let d = anchor - eye;
+                if map::clear(eye, anchor) {
+                    assert!(
+                        !screens.hidden(d.x, d.y, d.z, 0.),
+                        "hid anchor {anchor:?} from {eye:?}"
+                    );
+                }
+            }
+        }
     }
 }

@@ -169,25 +169,36 @@ impl Block {
     }
 }
 
-pub fn blocks() -> &'static [Block] {
-    static ALL: OnceLock<Vec<Block>> = OnceLock::new();
-    ALL.get_or_init(|| {
-        let mut blocks = Vec::new();
-        for &[l, r, s, n, b, t, kind] in PLAN {
-            let [l, r, s, n, b, t] = [l, r, s, n, b, t].map(|v| f32::from(v) / 10.);
-            let mut add = |y0, y1| {
-                blocks.push(Block {
+fn placements() -> impl Iterator<Item = (i16, Block)> {
+    PLAN.iter().flat_map(|&[l, r, s, n, b, t, kind]| {
+        let [l, r, s, n, b, t] = [l, r, s, n, b, t].map(|v| f32::from(v) / 10.);
+        let block = |y0, y1| {
+            (
+                kind,
+                Block {
                     lo: Vec3::new(l, y0, b),
                     hi: Vec3::new(r, y1, t),
                     ramp: kind == 4,
-                })
-            };
-            add(s, n);
-            if s > 0. {
-                add(-n, -s);
-            }
-        }
-        blocks
+                },
+            )
+        };
+        std::iter::once(block(s, n)).chain((s > 0.).then_some(block(-n, -s)))
+    })
+}
+
+pub fn blocks() -> &'static [Block] {
+    static ALL: OnceLock<Vec<Block>> = OnceLock::new();
+    ALL.get_or_init(|| placements().map(|(_, b)| b).collect())
+}
+
+/// Only types with a closed, full-width masonry core in harbor.py.
+/// The market stalls, stepped ramps and glasshouse fronts have recesses.
+pub(crate) fn facades() -> &'static [Block] {
+    static OPAQUE: OnceLock<Vec<Block>> = OnceLock::new();
+    OPAQUE.get_or_init(|| {
+        placements()
+            .filter_map(|(kind, b)| matches!(kind, 1 | 2 | 3 | 5 | 6 | 8 | 10 | 12).then_some(b))
+            .collect()
     })
 }
 

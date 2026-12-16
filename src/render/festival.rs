@@ -166,6 +166,14 @@ impl Ink {
         let sorted = &mut self.sorted;
         self.cast.clear();
         let eye = s.eye();
+        let sweep = before.as_ref().map_or(0., |old| {
+            let prior = old.eye();
+            ((eye[0] - prior[0]).powi(2)
+                + (eye[1] - prior[1]).powi(2)
+                + (eye[2] - prior[2]).powi(2))
+            .sqrt()
+        });
+        self.screens.harbor(&s, aspect, sweep);
         let distance = [0.55, 1., f32::INFINITY][s.prefs.detail as usize];
         // The basin buckets are empty in Crosswind. Reuse one to gather
         // a distant batch without a sort, a second scan or a per-frame Vec.
@@ -175,6 +183,14 @@ impl Ink {
             for &site in &part.sites {
                 let scale = site.0[4];
                 if !visible(site, part.radius * scale) {
+                    continue;
+                }
+                if self.screens.hidden(
+                    site.0[0] - eye[0],
+                    site.0[1] - eye[1],
+                    site.0[2] - eye[2],
+                    part.radius * scale,
+                ) {
                     continue;
                 }
                 if let Some((_, reach)) = &part.distant {
