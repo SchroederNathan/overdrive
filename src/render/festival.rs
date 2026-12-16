@@ -196,14 +196,6 @@ impl Ink {
             batches.extend_from_slice(&art.arms);
             batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
         }
-        self.world_end = batches.len();
-        batches.push(art.screen.clone());
-        let end = items.len() + hud_slots(&s);
-        assert!(
-            end <= SLOTS,
-            "arena instance budget; fix: reduce arena placements"
-        );
-        append(batches, &art.overlay, items.len(), end);
     }
 }
 

@@ -76,6 +76,9 @@ const FONT: &[u8] = include_bytes!("../assets/letters.bin");
 #[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct Item([f32; 12]);
 impl Item {
+    fn packed(&self) -> [[u8; 4]; 12] {
+        self.0.map(f32::to_le_bytes)
+    }
     pub(crate) fn placement(self) -> (usize, [f32; 3], [f32; 3], f32) {
         let [x, y, z, yaw, w, d, h, id, ..] = self.0;
         (id as usize, [x, y, z], [w, d, h], yaw)
@@ -344,7 +347,8 @@ struct Ink {
     masks: Vec<Batch>,
     sorted: Vec<Vec<Item>>,
     items: Vec<Item>,
-    bytes: Vec<u8>,
+    bytes: Vec<[[u8; 4]; 12]>,
+    reachable: bool,
     cast: cast::Frame,
 }
 
@@ -632,6 +636,7 @@ impl Producer for Ink {
                     }
                 }
                 self.plan(scene.pixels, scene.scale);
+                self.overlay(scene.pixels);
                 if !self.slots {
                     for i in 0..SLOTS as u32 {
                         out.set(owner, i, Draw::new(i.into()).words([i, 0]));
@@ -647,32 +652,11 @@ impl Producer for Ink {
             }
         }
     }
-    fn frame(&mut self, at: &FrameAt, out: &mut FrameData<'_>) {
+    fn frame(&mut self, _at: &FrameAt, out: &mut FrameData<'_>) {
         let mut s = self.state;
         self.camera.shift(&mut s);
         let p = s.body;
-        let aspect = at.pixels[0] as f32 / at.pixels[1].max(1) as f32;
-        let playing =
-            !self.opening && s.health > 0 && !s.paused && !s.map && !s.choosing && s.gate == 0;
-        // Prepare the index on the title view. The first live reticle
-        // should only need a local query, even after visiting Build.
-        if self.opening {
-            world::prepare_grips();
-        }
-        let grip = if !playing {
-            None
-        } else if let Some(view) = self.arena {
-            let p = view.game.players[view.slot].pawn;
-            crate::crosswind::map::hook(p.eye(), p.aim()).map(|q| world::Grip {
-                point: [q.x, q.y, q.z],
-                assisted: true,
-                riding: None,
-            })
-        } else {
-            // A grapple starts at the simulated eye, even during a correction.
-            self.state.grip()
-        };
-        let reachable = p.tether.is_some() || grip.is_some();
+        let reachable = self.reachable;
         let [imprint, sweep] = s.horde.imprint();
         let params = [
             [p.x, p.y, s.yaw, s.pitch],
@@ -749,38 +733,28 @@ impl Producer for Ink {
         } as usize;
         out.write(1, 0, &header);
         out.write(1, HEADER as u64, &crate::grapple::palette(&s, POSES, pose));
-        let items = &mut self.items;
-        let start = items.len();
-        if let Some(hit) = grip.filter(|g| g.assisted) {
-            crate::hud::assist(&s, aspect, hit.point, items);
-        }
-        #[cfg(feature = "handheld")]
-        let phone = self.phone.is_some();
-        #[cfg(not(feature = "handheld"))]
-        let phone = false;
         #[cfg(feature = "handheld")]
         if let Some(display) = &self.phone {
+            // The pad can change between ticks, even on a paused screen.
             let pad = *display.lock().expect("display pad");
-            crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, items);
-        }
-        if let Some(view) = self.arena {
-            crate::hud::arena(&s, aspect, view, items);
-        } else if !phone && !self.opening {
-            crate::hud::with_team(&s, aspect, reachable, self.team.as_ref(), items);
-        }
-        assert!(items.len() - start <= hud_slots(&s));
-        items.resize(start + hud_slots(&s), Item::default());
-        self.bytes.clear();
-        for item in &*items {
-            for v in item.0 {
-                self.bytes.extend_from_slice(&v.to_le_bytes());
+            let aspect = _at.pixels[0] as f32 / _at.pixels[1].max(1) as f32;
+            let start = self.items.len();
+            crate::hud::touch::compose(&s, aspect, reachable, self.opening, pad, &mut self.items);
+            if let Some(view) = self.arena {
+                crate::hud::arena(&s, aspect, view, &mut self.items);
             }
+            let end = start + hud_slots(&s);
+            assert!(self.items.len() <= end);
+            self.bytes.truncate(start);
+            self.bytes
+                .extend(self.items[start..].iter().map(Item::packed));
+            self.bytes.resize(end, [[0; 4]; 12]);
+            self.items.truncate(start);
         }
-        out.write(2, 0, &self.bytes);
+        out.write(2, 0, self.bytes.as_flattened().as_flattened());
         if !self.cast.matrices.is_empty() {
             out.write(15, 0, &self.cast.matrices);
         }
-        items.truncate(start);
     }
     fn draw(&self, _: Role, pass: &mut Pass<'_>) {
         let batches = if cfg!(target_arch = "wasm32") {
@@ -799,9 +773,69 @@ impl Producer for Ink {
     fn report(&self, _: &ViewMath, _: &mut Reported<'_>) {}
 }
 
-// The game has a single local view. Exact plans its draws before it requests
-// per-view uploads. The HUD quads fill the reserved tail at upload time.
 impl Ink {
+    // Exact plans the draws before requesting uploads. Build the HUD here
+    // so a small scoreboard never uploads a map-sized tail of blank quads.
+    fn overlay(&mut self, pixels: [u32; 2]) {
+        let mut s = self.state;
+        self.camera.shift(&mut s);
+        let p = s.body;
+        let aspect = pixels[0] as f32 / pixels[1].max(1) as f32;
+        let playing =
+            !self.opening && s.health > 0 && !s.paused && !s.map && !s.choosing && s.gate == 0;
+        // Prepare the index on the title view. The first live reticle
+        // should only need a local query, even after visiting Build.
+        if self.opening {
+            world::prepare_grips();
+        }
+        let grip = if !playing {
+            None
+        } else if let Some(view) = self.arena {
+            let p = view.game.players[view.slot].pawn;
+            crate::crosswind::map::hook(p.eye(), p.aim()).map(|q| world::Grip {
+                point: [q.x, q.y, q.z],
+                assisted: true,
+                riding: None,
+            })
+        } else {
+            // A grapple starts at the simulated eye, even during a correction.
+            self.state.grip()
+        };
+        let reachable = p.tether.is_some() || grip.is_some();
+        self.reachable = reachable;
+        let art = self.art.as_ref().unwrap();
+        self.world_end = self.batches.len();
+        if !self.opening {
+            self.batches.push(art.screen.clone());
+        }
+        let items = &mut self.items;
+        let start = items.len();
+        if let Some(hit) = grip.filter(|g| g.assisted) {
+            crate::hud::assist(&s, aspect, hit.point, items);
+        }
+        #[cfg(feature = "handheld")]
+        let phone = self.phone.is_some();
+        #[cfg(not(feature = "handheld"))]
+        let phone = false;
+        let end = if phone {
+            items.len() + hud_slots(&s)
+        } else {
+            if let Some(view) = self.arena {
+                crate::hud::arena(&s, aspect, view, items);
+            } else if !self.opening {
+                crate::hud::with_team(&s, aspect, reachable, self.team.as_ref(), items);
+            }
+            items.len()
+        };
+        assert!(
+            end <= SLOTS,
+            "{end} instances; fix: raise SLOTS or reduce density"
+        );
+        append(&mut self.batches, &art.overlay, start, end);
+        self.bytes.clear();
+        self.bytes.extend(items.iter().map(Item::packed));
+    }
+
     fn plan(&mut self, [width, height]: [u32; 2], scale: u8) {
         let mut s = self.state;
         self.camera.shift(&mut s);
@@ -1133,27 +1167,44 @@ impl Ink {
             batches.extend_from_slice(&art.arms);
             batches.extend_from_slice(&art.arsenal[s.weapon as usize]);
         }
-        // The HUD and full-screen effects always use the display's pixel grid.
-        self.world_end = batches.len();
-        if self.opening {
-            #[cfg(feature = "handheld")]
-            if self.phone.is_some() {
-                append(
-                    batches,
-                    &art.overlay,
-                    items.len(),
-                    items.len() + hud_slots(&s),
-                );
-            }
-            return;
-        }
-        batches.push(art.screen.clone());
-
-        let end = items.len() + hud_slots(&s);
-        assert!(
-            end <= SLOTS,
-            "{end} instances; fix: raise SLOTS or reduce density"
-        );
-        append(batches, &art.overlay, items.len(), end);
     }
+}
+
+#[test]
+fn arena_submits_only_populated_hud_quads() {
+    use exact_game_core::{Settings, Sim, Size, View, ViewId};
+    use exact_gpu_device::{Capabilities, Command, Handle, PresentTarget};
+    let mut sim =
+        Sim::new::<crate::TheGame>(crate::Args::default(), crate::SEED, crate::IDENTITY).unwrap();
+    sim.send("arena", vec![0u8]).unwrap();
+    let mut view = View::new(
+        ViewId(1),
+        Size {
+            width: 1280.,
+            height: 720.,
+        },
+        1.,
+    );
+    let mut renderer = Renderer::single(Capabilities::default(), 1, 1);
+    register(&mut renderer);
+    renderer.advance(&mut sim, &mut [&mut view], 1, &Settings::default());
+    let frame = renderer.frame(
+        &sim,
+        &view,
+        1.,
+        PresentTarget::SharedTexture(Handle::new(1, 1)),
+    );
+    let quads: u32 = frame
+        .commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::Draw(v, i) if v.end - v.start == 6 => Some(i.end - i.start),
+            _ => None,
+        })
+        .sum();
+    // Check both bounds so removing the overlay altogether cannot pass.
+    assert!(
+        (40..380).contains(&quads),
+        "submitted {quads} countdown quads"
+    );
 }
