@@ -2,24 +2,39 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 
 const options = process.argv.slice(2);
 const dir = options.find(arg => !arg.startsWith('--')) ?? 'web/dist';
 const smoke = options.includes('--gpu-smoke');
+const arena = options.includes('--arena');
 const movement = options.includes('--movement'), defense = options.includes('--defense');
-assert([smoke, movement, defense].filter(Boolean).length <= 1 && !(smoke && options.includes('--gpu')),
-  'conflicting replay modes. fix: choose one of --gpu-smoke, --defense or --movement');
+assert([smoke, movement, defense, arena].filter(Boolean).length <= 1 && !(smoke && options.includes('--gpu')),
+  'conflicting replay modes. fix: choose one of --gpu-smoke, --arena, --defense or --movement');
 const useGpu = smoke || options.includes('--gpu');
-const recordings = smoke ? ['startup'] : movement ? ['assist', 'climb', 'circuit', 'punch', 'contact'] : defense ? [
+const recordings = smoke ? ['startup'] : arena ? ['teams','free'] : movement ? ['assist', 'climb', 'circuit', 'punch', 'contact'] : defense ? [
   'retreat-none', 'retreat-mend', 'retreat-pacemaker', 'retreat-dynamo',
   'early-repair', 'failsafe-retry', 'survival-11', 'survival-23', 'survival-37',
 ] : ['victory'];
 const worker = await import(resolve(dir, 'worker.mjs'));
 const { argumentsShape, seed, encode } = worker;
 const module = new WebAssembly.Module(readFileSync(join(dir, 'fixture.wasm')));
+function arenaPins(base) {
+  const ticks = [1,180,446,590,1369,4200,7480,7519,7640,7681,8120];
+  const revision=readFileSync('Cargo.toml','utf8').match(/^engine = "([a-f0-9]{40})"/m)[1];
+  const bin=process.env.OVERSLOP_CAPTURE ?? join('target',revision,'debug/examples/capture');
+  const log=spawnSync(bin,[320,180,ticks.at(-1),base+'.script','--at',ticks.join(',')],{
+    stdio:['ignore','ignore','pipe'],encoding:'utf8',
+  });
+  assert.equal(log.status,0,'fix: build the native capture example and set OVERSLOP_CAPTURE to its path');
+  const pins=new Map(Array.from(log.stderr.matchAll(/^tick (\d+) ([a-f0-9]{16})$/gm), m=>[+m[1],m[2]]));
+  assert.deepEqual([...pins.keys()],ticks,'fix: check native capture output for missing checkpoints');
+  return pins;
+}
 for (const name of recordings) {
-  const base = join('target/pilot', name);
-  const [ticks, hash, runSeed = seed] = smoke ? [] : readFileSync(base + '.hash', 'utf8').trim().split(' ');
+  const base = join(arena?'video/crosswind':'target/pilot', name);
+  const pins=arena?arenaPins(base):null;
+  const [ticks, hash, runSeed = seed] = smoke ? [] : arena ? [...pins].at(-1) : readFileSync(base + '.hash', 'utf8').trim().split(' ');
   const gpu = useGpu ? await (await import('./gpu.mjs')).offscreen(worker, module, smoke) : null;
   const game = gpu?.game ?? new WebAssembly.Instance(module, {}).exports;
   const session = gpu?.session ?? game.session_new(1, 1n);
@@ -80,8 +95,13 @@ for (const name of recordings) {
       }
     }
     call('advance', 1n);
+    if (pins?.has(t+1)) {
+      call('hash');
+      const got=Buffer.from(game.memory.buffer,game.output(session),game.output_len(session)).toString();
+      assert.equal(got,pins.get(t+1),name+' diverged at tick '+(t+1));
+    }
     if (gpu) await gpu.frame();
-    else {
+    else if (!arena || pins.has(t+1)) {
       call('frame', 0, 1);
       assert(game.output_len(session) > 0);
     }
