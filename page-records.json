@@ -47,12 +47,12 @@
         "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
       },
       {
-        "bytes": 1139118,
+        "bytes": 1142008,
         "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
       }
     ],
     "tierAllowance": {
-      "bytes": 6709248,
+      "bytes": 6712320,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
     }
   },
@@ -124,12 +124,12 @@
         "for": "Two to four assigned couriers, the expanded lobby, complete squad views, recovery checks, Gale and Ember meshes and portraits."
       },
       {
-        "bytes": 1135685,
+        "bytes": 1146762,
         "for": "Crosswind's harbor meshes, light and print atlases, four additional courier rigs, team and free-for-all matches, HUD, and route guide."
       }
     ],
     "tierAllowance": {
-      "bytes": 6660096,
+      "bytes": 6671360,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op and competitive matches."
     }
   }
