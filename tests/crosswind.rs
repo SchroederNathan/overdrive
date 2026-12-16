@@ -3,6 +3,31 @@ use exact_game_core::math::Vec3;
 use rogue_shooter_exact::crosswind::map::{self, clear};
 
 #[test]
+fn short_sight_queries_agree_with_nearest_surface_at_the_edges_of_cover() {
+    let mut points = map::anchors().to_vec();
+    for b in map::blocks() {
+        let c = (b.lo + b.hi) * 0.5;
+        points.extend([b.lo, b.hi, c, Vec3::new(c.x, c.y, b.top(c.y))]);
+    }
+    points.extend([Vec3::ZERO, -Vec3::Z, Vec3::Z]);
+    let mut blocked = 0;
+    let mut close = 0;
+    for &a in &points {
+        for &b in &points {
+            let t = map::trace(a, b - a, 1.);
+            assert_eq!(clear(a, b), t >= 0.9999, "{a:?} to {b:?}, fraction {t}");
+            blocked += usize::from(t < 0.9999);
+            close += usize::from(t < 1. && t >= 0.9999);
+        }
+    }
+    // Refuse an empty plan and a strict endpoint test that hides a contact.
+    assert!(
+        blocked > 1000 && close > 0,
+        "{blocked} blocked, {close} at endpoints"
+    );
+}
+
+#[test]
 fn routes_and_cover() {
     let eye = |x, y| Vec3::new(x, y, 1.6);
     for sign in [-1., 1.] {

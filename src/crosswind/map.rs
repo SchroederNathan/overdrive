@@ -228,7 +228,13 @@ pub fn trace(a: Vec3, d: Vec3, mut limit: f32) -> f32 {
 }
 
 pub fn clear(a: Vec3, b: Vec3) -> bool {
-    trace(a, b - a, 1.) >= 0.9999
+    // Sight only needs the first obstruction. Keep the same contact
+    // tolerance as a full trace for anchors right up against a facade.
+    let d = b - a;
+    if d.z < 0. && -a.z / d.z < 0.9999 {
+        return false;
+    }
+    blocks().iter().all(|block| block.cut(a, d, 1.) >= 0.9999)
 }
 
 pub fn hook(eye: Vec3, dir: Vec3) -> Option<Vec3> {
