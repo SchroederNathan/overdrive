@@ -369,6 +369,15 @@
     display:block; margin:12px auto 0; padding:12px 20px; pointer-events:auto;
     background:var(--gold); color:var(--ink); font:850 14px system-ui;
   }
+  #aimHelp {
+    position:fixed; left:50%; bottom:12%; transform:translateX(-50%);
+    width:max-content; max-width:94%; padding:5px 6px 5px 13px;
+    background:#08172aee; font:750 clamp(11px,1.7vh,15px) system-ui;
+    border-left:3px solid var(--sea); animation:appear .15s .35s backwards;
+  }
+  @keyframes appear { from {opacity:0;} }
+  #standby:not([hidden]) + #aimHelp { display:none; }
+  #retryMouse { margin-left:8px; padding:8px 10px; background:var(--gold); color:var(--ink); font-weight:900; }
   @media(max-width:840px) {
     #duoCards { gap:7px; }
     .courier strong { font-size:19px; }
@@ -613,6 +622,7 @@
   <span id="waitingFor"></span><small>Esc or P to pause</small>
   <button id="waitPause">Back to lobby</button>
 </div>
+<div id="aimHelp" hidden>Arrows to aim · J to fire <button id="retryMouse">Enable mouse</button></div>
 <div id="results" role="group" aria-label="Match finished. Choose whether to play again." tabindex="-1" hidden>
   <button id="resultLeave" class="primary">Leave</button>
   <button id="rematch" class="primary">Rematch</button>
@@ -923,7 +933,10 @@ function screenChanged(name, panel) {
   if (panel >= 5) touch.dataset.arena = 'true';
   else delete touch.dataset.arena;
   if (panel === 7 && party.state?.complete && !party.armed) showResults();
-  if (panel === 5) results.hidden = true;
+  if (panel === 5) {
+    results.hidden = true;
+    if (!party.active || party.live) standby.hidden = true;
+  }
   monitorFrames();
   for (const id of fingers.keys()) releaseFinger(id);
   $('#actions').hidden = stick.hidden = panel !== 0 && panel !== 5;
@@ -1033,6 +1046,7 @@ function error(reason) {
   console.error(reason);
   party.detach();
   playing = requesting = false;
+  stopEntry();
   clearTouch();
   if (routeGuide.open) routeGuide.close();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -1081,16 +1095,57 @@ function sceneBudget(box = canvas.getBoundingClientRect()) {
   const [w, h] = displaySize(config.resolution, box);
   return new SceneBudget(Math.min(100, config.resolution), w * h);
 }
-let budget = sceneBudget(), monitoring = false;
+let budget = sceneBudget(), monitoring = false, entryTimer;
 function monitorFrames() {
-  const enabled = playing && (currentPanel === 0 || currentPanel === 5) && !!config.adaptive;
+  const enabled = playing && (!!entryTimer || ((currentPanel === 0 || currentPanel === 5) && !!config.adaptive));
   if (enabled === monitoring) return;
   monitoring = enabled;
   budget.reset();
   game.onFrame(enabled ? adjustQuality : null).catch(error);
 }
 function adjustQuality(stats) {
-  if (budget.sample(stats) !== undefined) sendPicture();
+  if (entryTimer && currentPanel >= 5) {
+    clearTimeout(entryTimer);
+    entryTimer = undefined;
+    // WebKit can return a blank first composite of a worker canvas even
+    // while ticks advance. Prime the copy once the arena has presented.
+    if (typeof createImageBitmap === 'function') {
+      createImageBitmap(canvas, 0, 0, 1, 1).then(bitmap => bitmap.close(), () => {});
+    }
+    standby.hidden = true;
+    monitorFrames();
+  }
+  if (config.adaptive && budget.sample(stats) !== undefined) sendPicture();
+}
+
+// Only watch while the player is actually entering a live arena. Lobby
+// waits and hidden tabs can legitimately have no presented frames.
+function stopEntry() {
+  clearTimeout(entryTimer);
+  entryTimer = undefined;
+  $('#aimHelp').hidden = true;
+}
+function inArena() { return !!(practiceMode || (party.active && party.state.mode)); }
+function watchEntry() {
+  if (!playing || !inArena() || party.state?.complete) return;
+  clearTimeout(entryTimer);
+  $('#aimHelp').hidden = !keyboardOnly;
+  if (!(currentPanel >= 5)) {
+    $('#waitingFor').textContent = 'Entering Crosswind…';
+    standby.hidden = false;
+  }
+  entryTimer = setTimeout(() => {
+    if (!playing || document.hidden) return;
+    $('#waitingFor').textContent = 'Restarting the game clock…';
+    standby.hidden = false;
+    // Waking the worker does not replay inputs, the join or a ready vote.
+    game.suspend(false).catch(error);
+    game.clock('live').catch(error);
+    entryTimer = setTimeout(() => {
+      if (playing && !document.hidden) error(Error('arena frames stopped; fix: reload the game'));
+    }, 6000);
+  }, 2000);
+  monitorFrames();
 }
 function sendPicture() {
   const scale = budget.percent, adaptive = config.adaptive;
@@ -1143,7 +1198,7 @@ function applyVolume() {
   // Change the output while the menu is open. This also covers impact
   // tails and other samples mixed before the player paused.
   const request = game.volume('master', config.muted ? 0 : config.master * 10)
-    .catch(error).finally(() => {
+    .catch(reason => console.warn(reason)).finally(() => {
       if (outputReady === request) outputReady = undefined;
     });
   outputReady = request;
@@ -1221,6 +1276,7 @@ $('#arenaHome').onclick = () => location.reload();
 function showResults() {
   if (routeGuide.open) routeGuide.close();
   playing = requesting = false;
+  stopEntry();
   clearTouch();
   canvas.blur();
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -1306,6 +1362,8 @@ const party = new Party({
   clock(live) {
     standby.hidden = live || !playing;
     game.clock(live ? 'live' : 'held').catch(error);
+    if (live) watchEntry();
+    else stopEntry();
   },
   update: partyScreen,
   save(ticket) {
@@ -1373,6 +1431,7 @@ function pause(reason) {
   clearTouch();
   const wasPlaying = playing;
   playing = requesting = false;
+  stopEntry();
   monitorFrames();
   results.hidden = true;
   if (party.active) party.pause();
@@ -1418,16 +1477,19 @@ function run() {
   $('#duo').hidden = $('#arena').hidden = true;
   if (party.active) party.ready();
   else game.clock('live').catch(error);
+  if (!party.active || party.live) watchEntry();
 }
 
 async function begin(event) {
   if (failed) return location.reload();
   if (!game || playing || requesting) return;
   requesting = true;
-  if (outputReady) await outputReady;
+  const arena = inArena();
+  // The sound import can lag the renderer on a cold cache. A match must
+  // start in this user gesture, even while the mixer is still loading.
+  if (outputReady && !arena) await Promise.race([outputReady, new Promise(done => setTimeout(done, 250))]);
   if (!requesting || failed) return;
-  // The host cannot take the pointer while suspended. Keep the clock held
-  // until it grants capture, including after a denied request.
+  // The host cannot take the pointer while suspended.
   game.suspend(false).catch(error);
   keyboardOnly = event.target === $('#duoKeys') || event.target === $('#keyboard') || (keyboardOnly && !event.pointerType && !event.detail);
   if (keyboardOnly) return run();
@@ -1435,13 +1497,22 @@ async function begin(event) {
     touch.hidden = false;
     return run();
   }
-  // Ask within the user gesture, but leave the clock held until the browser
-  // actually grants capture. The opening click never reaches the weapon.
   notice.hidden = true;
   canvas.focus({ preventScroll: true });
+  // Capture is optional in Crosswind. Some browsers never settle the
+  // request. Keyboard controls work immediately, even during the prompt.
+  if (arena) {
+    keyboardOnly = true;
+    run();
+  }
   game.grabPointer();
 }
 
+$('#retryMouse').onclick = () => {
+  if (!playing || !keyboardOnly) return;
+  canvas.focus({preventScroll:true});
+  game.grabPointer();
+};
 $('#help').onclick = () => guide(true);
 $('#back').onclick = () => guide(false);
 canvas.addEventListener('click', event => {
@@ -1501,15 +1572,24 @@ window.game = open(canvas, {
   held: true,
   entry: opening(location.search),
   ...initial,
-  onPointerLockLost: reason => { if (results.hidden) pause(reason); },
+  onPointerLockLost: reason => {
+    if (playing && keyboardOnly && inArena()) return;
+    if (results.hidden) pause(reason);
+  },
   onPublish: screenChanged,
   onMessage: (name, bytes) => party.command(name,bytes),
-  onError: error,
+  onError: reason => {
+    if (String(reason).startsWith("the game's sound did not load (")) return console.warn(reason);
+    error(reason);
+  },
 }).then(host => {
   game = host;
   applyVolume();
   document.addEventListener('pointerlockchange', () => {
-    if (requesting && document.pointerLockElement === canvas) run();
+    if (document.pointerLockElement !== canvas) return;
+    keyboardOnly = false;
+    $('#aimHelp').hidden = true;
+    if (requesting) run();
   });
   window.addEventListener('resize', resize);
   coarse.addEventListener('change', resize);
