@@ -6,9 +6,16 @@ use std::{collections::HashMap, env, fs, hash::Hash, path::PathBuf};
 
 #[path = "src/audio/cues.rs"]
 mod cues;
+#[path = "art/crosswind/shade.rs"]
+mod shade;
 
 fn main() {
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    println!("cargo:rerun-if-changed=art/crosswind/shade.rs");
+    println!("cargo:rerun-if-changed=assets/crosswind.bin");
+    let harbor = fs::read("assets/crosswind.bin")
+        .expect("missing harbor; fix: run python3 art/crosswind/bake.py");
+    fs::write(out.join("crosswind-shade"), shade::build(&harbor)).unwrap();
     let mut bank = Vec::new();
     for name in cues::names() {
         let path = format!("sound/{name}.wav");
