@@ -35,7 +35,7 @@ Open [the public arena](https://overslop-play.nathanschroeder.dev/?arena), visit
 - **Practice with bots** runs locally with seven bots, including when the server list is unavailable.
 
 1. Each guest selects **Ready up**. The lobby marks each player's courier with **YOU**. Guests wait for the host to start.
-2. Start with 2, 4, 6 or 8 connected players for even teams, or any count from 2 to 8 for free-for-all. Nobody chooses a character. In join order the couriers are Sol, Tide, Gale, Ember, Mint, Dune, Iris and Rook. Sun and Surf alternate in team games.
+2. Start with 2, 4, 6 or 8 connected players for even teams, or any count from 2 to 8 for free-for-all. Nobody chooses a character. In join order the couriers are Sol, Tide, Gale, Ember, Mint, Dune, Iris and Rook. Sun and Surf alternate in team games. Each player sees cyan diamonds and names for allies and red triangles for visible rivals. In free-for-all, every other player is a rival.
 3. Hold **E** to grapple, release to swing out, press **Q** to dash and **C** to slide. **M** or **Tab** shows standings. **P** opens your menu. The clock keeps running as long as someone is connected.
 4. Win by scoring 40 as a team or 20 on your own, or lead when the six-minute clock expires. A tie goes to sudden death with a two-minute limit. The results screen accepts **Rematch** votes for 90 seconds. All players must vote.
 

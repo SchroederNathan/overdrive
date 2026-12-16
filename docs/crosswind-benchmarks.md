@@ -2,6 +2,32 @@
 
 [Play the arena](https://overslop-play.nathanschroeder.dev/?arena) · [Host or find a match](../server/README.md#crosswind) · [Reproduce the films](../video/crosswind/README.md)
 
+## Arena balance
+
+The [Crosswind scenarios](../tests/crosswind.rs) measure a single opponent against a full 100 HP in team deathmatch and free-for-all. Each interval starts on the first hit. There are no misses, pickups, shields or other sources of damage in these runs. The clock runs at 60 Hz.
+
+| Gear | Earlier hits | Tuned hits | Earlier elapsed | Tuned elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| Yellowjacket | 5 | 7 | 28 ticks (467 ms) | 42 ticks (700 ms) |
+| Arc Comet | 3 | 4 | 38 ticks (633 ms) | 57 ticks (950 ms) |
+
+The practice pilot begins tracking immediately. It must keep the same rival in sight for nine ticks (150 ms) before it can fire. Breaking sight, switching targets or respawning resets that timer. The online host sends the same match fields to human players as before.
+
+### Controlled practice encounters
+
+Each column uses the same 360 starts per movement pattern. These local trials cover the 120 starting phases of the bot's burst cycle at three distances. They measure opening pressure. They do not estimate a human win rate.
+
+| Player movement | Metric | Earlier rules | Longer duels only | Both changes |
+| --- | --- | ---: | ---: | ---: |
+| Stationary | Mean HP lost in one second | 81.7 | 70.7 | 61.9 |
+| Stationary | Tagged within two seconds | 291/360 | 205/360 | 179/360 |
+| Strafing | Mean HP lost in one second | 75.1 | 64.6 | 53.0 |
+| Strafing | Tagged within two seconds | 274/360 | 189/360 | 140/360 |
+
+To reproduce, use a two-seat team match with slot zero at (0, −12) facing north. Put slot one 6, 10 or 14 m north on the same center line. Start at each tick from 240 through 359 with both players grounded, full health and no shield. Sample the slot-zero pilot once per tick for 120 ticks. Give slot one either neutral controls or full lateral input alternating right and left every 30 ticks. Measure lost health after 60 ticks and count tags after 120. The revisions are `5d65fe0`, `767b8cc` and `ee94310`, respectively.
+
+Run `cargo test --locked --test crosswind -- --nocapture` for duel timing, the pilot's first shot, reacquisition after cover, save recovery and full practice matches. Run `cargo test --locked --lib hud::arena_tests` for team markers, cover and crowded labels.
+
 ## Server browser and arena entry
 
 Release `6347bbb` added public hosting and search on December 16, 2026. The live service keeps a **16-room limit** across all modes. A normal reload of the previous page showed the new controls. All 21 delivered assets matched the package at both check locations.
