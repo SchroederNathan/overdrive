@@ -135,3 +135,140 @@ fn pads_launch_once_and_walls_stop_a_dash() {
     });
     assert!(p.vel.y > 16.);
 }
+
+use rogue_shooter_exact::crosswind::{Match, Mode, COUNTDOWN, LIMIT, MAX, RESPAWN};
+fn firing() -> Controls {
+    Controls {
+        held: button("fire"),
+        ..Controls::default()
+    }
+}
+
+fn duel(mode: Mode) -> Match {
+    let mut m = Match::new(mode, 4).unwrap();
+    m.tick = COUNTDOWN;
+    for (p, (x, y)) in m
+        .players
+        .iter_mut()
+        .zip([(0., -12.), (1., 12.), (0., -6.), (18., 9.)])
+    {
+        p.pawn = advance_at(x, y);
+        p.shield = 0;
+    }
+    m
+}
+
+#[test]
+fn match_admission_and_countdown() {
+    for n in 0..=10 {
+        for mode in [Mode::Teams, Mode::Free] {
+            let allowed = (2..=MAX).contains(&n) && (mode == Mode::Free || n % 2 == 0);
+            let Some(mut m) = Match::new(mode, n) else {
+                assert!(!allowed);
+                continue;
+            };
+            assert!(allowed);
+            for (i, p) in m.roster().iter().enumerate() {
+                assert!(m.roster()[..i]
+                    .iter()
+                    .all(|other| (other.pawn.pos - p.pawn.pos).length() > 2.));
+                assert!(!map::blocks()
+                    .iter()
+                    .any(|b| b.overlaps(p.pawn.pos, map::RADIUS)));
+            }
+            let before = m.players;
+            for _ in 0..COUNTDOWN {
+                m.step(
+                    [Controls {
+                        movement: [0, 127],
+                        ..firing()
+                    }; MAX],
+                );
+            }
+            assert_eq!(m.players, before, "no head start or shot during countdown");
+        }
+    }
+}
+
+#[test]
+fn same_lane_target_is_a_rival_only_in_free_for_all() {
+    for mode in [Mode::Teams, Mode::Free] {
+        let mut m = duel(mode);
+        let mut inputs = [Controls::default(); MAX];
+        inputs[0] = firing();
+        for _ in 0..37 {
+            m.step(inputs);
+        }
+        if mode == Mode::Teams {
+            assert_eq!(m.players[2].hp, 100);
+            assert_eq!(m.players[0].kills, 0);
+            continue;
+        }
+        assert_eq!(m.players[0].kills, 1);
+        assert_eq!(m.players[2].deaths, 1);
+        assert!(m.players[2].respawn > 0);
+        assert_eq!(m.feed[0].killer, 0);
+        for _ in 0..RESPAWN {
+            m.step(Default::default());
+        }
+        assert_eq!(m.players[2].hp, 100);
+        assert!(m.players[2].shield > 0);
+        assert_ne!(m.players[2].pawn.pos, advance_at(0., -6.).pos);
+    }
+}
+
+#[test]
+fn occlusion_trade_overtime_and_final_score() {
+    let mut m = duel(Mode::Teams);
+    m.players[0].pawn = advance_at(8., -4.);
+    m.players[1].pawn = advance_at(8., 4.);
+    for _ in 0..60 {
+        m.step([firing(); MAX]);
+    }
+    assert_eq!(m.players[1].hp, 100);
+    let mut m = duel(Mode::Free);
+    m.players[2].pawn.yaw = std::f32::consts::PI;
+    for i in [0, 2] {
+        m.players[i].hp = 1;
+    }
+    m.tick = LIMIT - 1;
+    let mut c = [Controls::default(); MAX];
+    c[0] = firing();
+    c[2] = firing();
+    m.step(c);
+    assert_eq!([m.players[0].kills, m.players[2].kills], [1, 1]);
+    assert!(m.overtime() && m.winner.is_none());
+    m.players[0].pawn = advance_at(0., -12.);
+    m.players[0].respawn = 0;
+    m.players[0].hp = 100;
+    m.players[1].pawn = advance_at(0., -6.);
+    m.players[1].hp = 1;
+    for _ in 0..30 {
+        m.step(c);
+    }
+    assert_eq!(m.winner, Some(0));
+    let final_score = m;
+    for _ in 0..60 {
+        m.step(c);
+    }
+    assert_eq!(m, final_score);
+}
+
+#[test]
+fn scores_belong_to_the_team_and_heals_use_one_clock() {
+    let mut m = duel(Mode::Teams);
+    m.players[2].kills = Mode::Teams.goal() - 1;
+    m.players[0].hp = 25;
+    m.players[0].pawn = advance_at(-23., -12.);
+    m.step(Default::default());
+    assert_eq!(m.players[0].hp, 60);
+    m.step(Default::default());
+    assert_eq!(m.players[0].hp, 60);
+    m.players[0].pawn = advance_at(0., -12.);
+    m.players[1].pawn = advance_at(0., -8.);
+    m.players[1].hp = 1;
+    m.step([firing(); MAX]);
+    assert_eq!(m.winner, Some(0));
+    assert_eq!(m.score(0), Mode::Teams.goal());
+    assert_eq!(m.score(2), m.score(0));
+}
