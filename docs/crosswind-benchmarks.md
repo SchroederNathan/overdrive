@@ -28,6 +28,80 @@ To reproduce, use a two-seat team match with slot zero at (0, −12) facing nort
 
 Run `cargo test --locked --test crosswind -- --nocapture` for duel timing, the pilot's first shot, reacquisition after cover, save recovery and full practice matches. Run `cargo test --locked --lib hud::arena_tests` for team markers, cover and crowded labels.
 
+## Practice rendering
+
+Start with **Balanced**, **Auto** and **Motion smoothing**. The **Show FPS** option reports the worker's submission rate and current 3D scale. If the rate drops during a fight, try **Performance**. The HUD and player labels stay at the output resolution. See [Graphics settings](../README.md#graphics) for the individual controls.
+
+### Work per picture
+
+These measurements compare the shipped `303ed40` page with the optimized WebGPU build at `9d70495` on an Apple M5 Pro with 24 GiB of memory. Each trial runs the Wasm game, browser worker encoder and shaders on a real GPU through Dawn at 2560 × 1440. **Frame time** starts just before one 60 Hz tick and ends when that picture's GPU queue finishes. It excludes readback, browser compositing and display timing. Lower is better.
+
+| Practice mode | Preset | Previous median | New median | Previous p95 | New p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Teams | Balanced | 2.478 ms | 2.065 ms | 3.409 ms | 2.668 ms |
+| Free-for-all | Balanced | 2.383 ms | 2.046 ms | 3.269 ms | 2.605 ms |
+| Teams | Performance | 2.809 ms | 2.274 ms | 4.107 ms | 3.553 ms |
+| Free-for-all | Performance | 2.585 ms | 2.012 ms | 4.069 ms | 3.751 ms |
+
+Each row has its own paired baseline. For five trials per preset, the releases alternate which draws first on every picture. Each trial warms up for 24 pictures and measures 360 pictures with seven bots. The table takes the median of the five medians and the median of the five 95th percentiles. The 3D pass stays at 100% on Balanced and 85% on Performance. The baseline stays at 100%. Changes to the bots and match rules affect where the players move. A second, fixed camera sweep over 144 frames during the countdown took 2.529 ms previously and 2.095 ms on Balanced, a 17.2% reduction.
+
+On Balanced, median GPU time across the render passes went from 1.245 ms to 0.918 ms in each match. The renderer skips fully hidden scenery and bodies, simplifies distant decorations, shares first-person outline vertices and uploads only the HUD geometry in use. Median submitted triangles fell from 317,140 to 237,477 in teams and 353,746 to 250,647 in free-for-all. Buffer writes dropped from about 56 KB to 28 KB per frame.
+
+There are tradeoffs. The CPU time for `advance` grew by about 0.04 ms on Balanced. Performance cut triangles by 45–51%, but its free-for-all GPU render-pass p95 increased from 1.901 ms to 2.228 ms. That metric excludes CPU time, queue waits and gaps between passes. Complete frame p95 improved for both presets in both modes. Machine load and GPU clocks vary between runs.
+
+### Browser frame pacing
+
+The Playwright runs use WebKit and Chromium on the M5 Pro test Mac. They cover the two browser engines used by Safari and Dia. The physical MacBook display, battery behavior and the two branded browsers need separate testing. At a 1512 × 982 viewport with 2× pixel density the game limited the canvas to 2382 × 1547. We rotated three configurations through three passes in each browser. Each run included ten seconds of turning, moving and jumping. These are medians across runs, with adaptive resolution enabled.
+
+| Browser | Mode | Previous FPS | Balanced FPS | Performance FPS | Previous / Balanced / Performance p95 interval |
+| --- | --- | ---: | ---: | ---: | ---: |
+| WebKit | Teams | 58.19 | 58.67 | 58.39 | 20 / 19 / 20 ms |
+| WebKit | Free-for-all | 58.38 | 57.66 | 57.13 | 19 / 19 / 20 ms |
+| Chromium | Teams | 59.87 | 59.89 | 59.92 | 18.3 / 18.0 / 18.1 ms |
+| Chromium | Free-for-all | 59.85 | 59.90 | 59.85 | 18.2 / 18.3 / 18.4 ms |
+
+The browser check counts intervals between canvas texture acquisitions in the game worker. It also samples time to a GPU queue completion callback every thirteenth frame. Neither metric includes physical scanout. Across the three free-for-all runs WebKit recorded 7 intervals over 25 ms in 1,764 intervals previously, 16 in 1,749 on Balanced and 22 in 1,738 on Performance. Clusters of slow frames varied between runs. Lower GPU costs did not translate to a clear FPS increase in this test.
+
+We traced four more 40-second WebKit free-for-all runs in the order Balanced, previous, previous, Balanced. The worker finished 99% of turns within 1–2 ms in each run. Of 4,704 intervals on Balanced, seven took over 25 ms. In the longest interval, 82 of 84 ms elapsed between requesting the next animation callback and receiving it. The previous version had one interval over 25 ms out of 4,742. These observations locate the delay outside the worker's own turn. They cannot isolate the cause of a late browser callback on a shared Mac.
+
+### High refresh motion
+
+At a simulated 120 Hz during sustained movement, the previous release drew 120 pictures with 60 unique images in one second. Balanced with motion smoothing drew 120 unique images. Both releases advanced 60 simulation ticks. With smoothing enabled the same test produced 60, 90 and 144 unique images at the corresponding refresh rates in each mode. With smoothing disabled, the 120 Hz test returned to 60 unique images.
+
+Smoothing blends the two most recent Practice poses on fast displays. This can put the view up to one simulation tick (16.7 ms) behind the latest pose. A steady 60 Hz display uses the latest tick directly. Respawns, rematches, large position changes and online play bypass the blend.
+
+### Reproducing the measurements
+
+Use an unpacked `303ed40` page for the baseline. Run on the same machine without other graphics workloads. The [paired benchmark](../web/benchmark.mjs) accepts `WIDTH`, `HEIGHT` and a fixed `SCALE` override. Omit `TIMESTAMPS` on adapters without GPU timestamp queries.
+
+```sh
+./game ship --webgpu hardware
+for trial in 1 2 3 4 5; do
+  set -- Balanced Performance
+  if [ $((trial % 2)) -eq 0 ]; then set -- Performance Balanced; fi
+  for preset in "$@"; do
+    TIMESTAMPS=1 BASELINE=/path/to/previous/page PRESET="$preset" \
+      node web/benchmark.mjs web/dist quay teams free basin
+  done
+done
+```
+
+For the [browser check](../web/benchmark-practice.mjs), use the [Mac prerequisites](../server/README.md#verify-a-local-build) and a server binary matching the page. Set `OVERSLOP_SERVER` and `OVERSLOP_DIST` to the extracted host and page directory for an older release. Each movement loop takes two seconds. The [motion check](../web/check-cadence.mjs) feeds display timestamps to the game worker and hashes each complete 960 × 540 frame.
+
+```sh
+for browser in webkit chromium; do
+  node web/benchmark-practice.mjs "$browser" teams free
+  PRESET=Performance node web/benchmark-practice.mjs "$browser" teams free
+done
+LOOPS=20 node web/benchmark-practice.mjs webkit free
+HZ=120 node web/check-cadence.mjs /path/to/previous/page --baseline
+for rate in 60 90 120 144; do
+  HZ=$rate node web/check-cadence.mjs web/dist
+done
+node web/check-cadence.mjs web/dist --free
+node web/check-cadence.mjs web/dist --no-smoothing
+```
+
 ## Server browser and arena entry
 
 Release `6347bbb` added public hosting and search on December 16, 2026. The live service keeps a **16-room limit** across all modes. A normal reload of the previous page showed the new controls. All 21 delivered assets matched the package at both check locations.
