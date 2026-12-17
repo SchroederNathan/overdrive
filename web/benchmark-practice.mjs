@@ -7,11 +7,12 @@ import { launch, local } from './arena-browser.mjs';
 import { presets } from './quality.mjs';
 
 const [engine = 'chromium', ...modes] = process.argv.slice(2);
-const { PRESET, WIDTH = 1512, HEIGHT = 982, DPR = 2 } = process.env;
+const { PRESET, WIDTH = 1512, HEIGHT = 982, DPR = 2, LOOPS = 5 } = process.env;
 const viewport = { width:Number(WIDTH), height:Number(HEIGHT) };
 assert(!PRESET || Object.hasOwn(presets, PRESET), 'unknown PRESET. fix: choose a quality preset or unset PRESET');
 assert(Object.values(viewport).every(n => Number.isInteger(n) && n > 0) && Number.isFinite(+DPR) && +DPR > 0,
   'invalid viewport. fix: set positive WIDTH, HEIGHT and DPR');
+assert(Number.isInteger(+LOOPS) && +LOOPS > 0, 'invalid run length. fix: choose a positive number of LOOPS');
 
 function distribution(values) {
   const sorted = values.slice().sort((a,b) => a-b);
@@ -23,6 +24,20 @@ function distribution(values) {
 function observe() {
   self.presentations = [];
   self.completions = [];
+  // Exact requests the next callback when the current turn has finished.
+  // This separates time in a turn from time waiting for another callback.
+  self.turns = [];
+  const request = self.requestAnimationFrame.bind(self);
+  let active;
+  self.requestAnimationFrame = callback => {
+    const queued = performance.now();
+    if (active) active.end = queued;
+    return request(time => {
+      active = { queued, begin:performance.now() };
+      self.turns.push(active);
+      callback(time);
+    });
+  };
   const current = GPUCanvasContext.prototype.getCurrentTexture;
   GPUCanvasContext.prototype.getCurrentTexture = function() {
     const texture = current.call(this);
@@ -64,7 +79,7 @@ async function measure(page, origin, mode) {
   await wait(2500);
   const start = await worker.evaluate(() => performance.now());
   await page.keyboard.down('ArrowRight');
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < Number(LOOPS); i++) {
     await page.keyboard.down('w');
     await wait(850);
     await page.keyboard.up('w');
@@ -74,9 +89,10 @@ async function measure(page, origin, mode) {
     await wait(700);
     await page.keyboard.up('a');
   }
-  const {times, waits, end} = await worker.evaluate(start => ({
+  const {times, waits, turns, end} = await worker.evaluate(start => ({
     times:self.presentations.filter(t => t >= start),
     waits:self.completions.filter(([t]) => t >= start).map(([, ms]) => ms),
+    turns:self.turns.filter(t => t.queued >= start && t.end !== undefined),
     end:performance.now(),
   }), start);
   await page.keyboard.up('ArrowRight');
@@ -84,12 +100,15 @@ async function measure(page, origin, mode) {
   const sceneScales = await page.evaluate(() => window.scales);
   const gaps = times.slice(1).map((t,i) => t-times[i]).filter(ms => ms > .1);
   assert.deepEqual(errors, []);
-  assert(gaps.length && waits.length && sceneScales.length, 'no frame measurements. fix: confirm WebGPU is running');
+  assert(gaps.length && waits.length && turns.length && sceneScales.length,
+    'no frame measurements. fix: confirm WebGPU and worker animation frames are running');
   if (PRESET) assert.equal(sceneScales[0], Math.min(100, presets[PRESET].resolution),
     'wrong starting scale. fix: check the selected preset and page version');
   return { engine, mode, preset:PRESET || 'default', viewport, dpr:Number(DPR), canvas, sceneScales,
     fps:+(1000*gaps.length/(end-start)).toFixed(2), intervalMS:distribution(gaps),
     over25MS:gaps.filter(t => t > 25).length, over40MS:gaps.filter(t => t > 40).length,
+    workerTurnMS:distribution(turns.map(t => t.end - t.begin)),
+    callbackWaitMS:distribution(turns.map(t => t.begin - t.queued)),
     queueCallbackMS:distribution(waits) };
 }
 
