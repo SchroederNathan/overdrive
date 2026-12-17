@@ -143,7 +143,35 @@ node web/check-cadence.mjs web/dist --free
 node web/check-cadence.mjs web/dist --no-smoothing
 ```
 
-## Server browser and arena entry
+## Practice release checks
+
+These checks use protocol `overslop-v2.feba4669283b2c5c` on the local Mac. Build the page and server together for this release. The host and browser share the new Crosswind damage rules. Difficulty and motion smoothing are local Practice settings.
+
+### Browser and room recovery
+
+The [settings check](../web/check-settings.mjs) exercised all four presets, keyboard navigation, custom graphics, Cancel, Apply, persistence across reload, the FPS readout and changing difficulty during a match. It also checked for overflowing controls across seven viewport sizes in each of WebKit and Chromium. The [entry check](../web/check-entry.mjs) verified a moving scene after launch, including fixed-resolution solo play, delayed sound, a stopped game clock and renderer recovery. Both browsers hosted and joined matches with the other engine.
+
+The following checks used the release page, eight separate Chromium processes for full rooms and a local server behind nginx with HTTPS and WSS. Public hosting, server search, entry, movement, opening the menu during live play and reconnecting one seat all passed. A shared snapshot is a state update received by every browser, compared byte for byte after excluding the connection epoch.
+
+| Local match | Browsers | Shared snapshots | Median worker FPS | Median ack | Highest player p95 ack |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Teams | 8 | 630 | 60.00 | 52.18 ms | 68.92 ms |
+| Free-for-all | 8 | 617 | 59.21 | 44.68 ms | 66.67 ms |
+| Free-for-all with added delay | 3 | 465 | 60.00 | 226.20 ms | 248.80 ms |
+
+The eight-player runs sampled 15 seconds of worker output at 800 × 450 per browser. The delayed run sampled 10 seconds with two 1280 × 720 players and a 393 × 852 touch guest. Each direction added 80–110 ms. Acknowledgment measures time from input submission to confirmation. The median column takes the median of the players' medians and the last column takes the largest individual p95. Public network conditions vary.
+
+Four co-op browsers agreed on 944 shared frames across Build, pause, disconnect and reload with zero forced resyncs.
+
+In two further [recorded matches](../video/crosswind/README.md#two-online-cameras), two keyboard-driven Chromium players and six socket pilots played to the final scores on the local server. Surf won 40–35 at tick 18,853. Mint won free-for-all with 20 points at tick 12,693. In each match one guest reconnected, both browsers reached the same finish tick, all six pilots agreed on the results and eight votes started another match. The browsers agreed on 9,523 team updates and 6,444 free-for-all updates through the next countdown.
+
+### Build and replay
+
+- `./game ship --webgpu hardware` passed 473 tests. Uninterrupted, restored and restarted histories matched on Apple silicon, Wasm and optimized Wasm. An Intel Mac proof was unavailable. Both compilers passed hardware WebGPU startup. Stable used 7,064,470 Brotli bytes and nightly used 7,016,669.
+- Native and web Practice agreed at 11 checkpoints per mode over 16,384 team ticks and 12,852 free-for-all ticks, including rematches. The final hashes were `8b3b47e6d4043f4c` and `f2ae8b135b1d623e`. The 15 solo recordings matched at their endpoints across 74,082 ticks. Nine co-op client histories matched at every tick across 97,137 state hashes.
+- All 45 JavaScript tests and 32 server tests passed. Linux ARM64 and x86-64 each passed 32 server and 21 arena tests and served both modes to eight clients. The ARM64 tests ran in a Debian virtual machine and the x86-64 tests used QEMU there. The mobile bridge passed 29 tests on the Mac with offscreen inspections at three sizes.
+
+## Earlier server browser and arena entry release
 
 Release `6347bbb` added public hosting and search on December 16, 2026. The live service keeps a **16-room limit** across all modes. A normal reload of the previous page showed the new controls. All 21 delivered assets matched the package at both check locations.
 
@@ -343,6 +371,7 @@ Use the [Mac browser prerequisites](../server/README.md#verify-a-local-build) fo
 
 ```sh
 for browser in webkit chromium; do
+  node web/check-settings.mjs "$browser"
   node web/check-entry.mjs "$browser"
   node web/check-list.mjs "$browser"
 done
