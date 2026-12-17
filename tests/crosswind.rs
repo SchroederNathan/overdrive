@@ -161,7 +161,9 @@ fn pads_launch_once_and_walls_stop_a_dash() {
     assert!(p.vel.y > 16.);
 }
 
-use rogue_shooter_exact::crosswind::{Match, Mode, Pilot, COUNTDOWN, LIMIT, MAX, RESPAWN};
+use rogue_shooter_exact::crosswind::{
+    Difficulty, Match, Mode, Pilot, COUNTDOWN, LIMIT, MAX, RESPAWN,
+};
 fn firing() -> Controls {
     Controls {
         held: button("fire"),
@@ -367,7 +369,7 @@ fn pilots_need_continuous_sight_before_firing() {
 
 #[test]
 fn bot_pressure_across_distances_and_burst_phases() {
-    for strafe in [false, true] {
+    let measure = |strafe: bool, difficulty| {
         let mut lost = 0;
         let mut tagged = 0;
         for phase in 0..120 {
@@ -379,7 +381,7 @@ fn bot_pressure_across_distances_and_burst_phases() {
                 let mut bot = Pilot::default();
                 for t in 0..120 {
                     let mut controls = [Controls::default(); MAX];
-                    controls[0] = bot.input(&m, 0);
+                    controls[0] = bot.input_at(&m, 0, difficulty);
                     if strafe {
                         controls[1].movement[0] = if t % 60 < 30 { 127 } else { -127 };
                     }
@@ -392,10 +394,49 @@ fn bot_pressure_across_distances_and_burst_phases() {
             }
         }
         let mean = lost as f32 / 360.;
-        println!("strafe {strafe}, mean one-second damage {mean:.2}, two-second tags {tagged}/360");
+        println!("{difficulty:?}, strafe {strafe}, mean one-second damage {mean:.2}, two-second tags {tagged}/360");
+        (mean, tagged)
+    };
+    for strafe in [false, true] {
+        let (relaxed, easy_tags) = measure(strafe, Difficulty::Relaxed);
+        let (mean, tagged) = measure(strafe, Difficulty::Standard);
+        let (veteran, hard_tags) = measure(strafe, Difficulty::Veteran);
         // Challenge remains, with time to break line of sight. The previous
         // pilots took 61.9 HP standing or 53 HP strafing in one second.
         assert!((8.0..35.).contains(&mean) && tagged < 45);
+        assert!(relaxed > 0. && relaxed < mean && mean < veteran);
+        assert!(easy_tags <= tagged && tagged <= hard_tags);
+    }
+}
+
+#[test]
+fn seven_bots_at_each_difficulty_finish_both_modes_with_the_same_player_policy() {
+    for mode in [Mode::Teams, Mode::FreeForAll] {
+        for difficulty in [
+            Difficulty::Relaxed,
+            Difficulty::Standard,
+            Difficulty::Veteran,
+        ] {
+            let mut m = Match::new(mode, MAX).unwrap();
+            let mut pilots = [Pilot::default(); MAX];
+            while m.winner.is_none() && m.tick < LIMIT {
+                let controls = std::array::from_fn(|i| {
+                    if i == 0 {
+                        pilots[i].input(&m, i)
+                    } else {
+                        pilots[i].input_at(&m, i, difficulty)
+                    }
+                });
+                m.step(controls);
+            }
+            let player = m.players[0];
+            println!(
+                "{mode:?} {difficulty:?} tick {}, player tags {}, deaths {}",
+                m.tick, player.kills, player.deaths
+            );
+            assert!(m.winner.is_some(), "{mode:?} {difficulty:?} did not finish");
+            assert!(player.kills > 0 && player.deaths > 0);
+        }
     }
 }
 
@@ -476,7 +517,6 @@ use rogue_shooter_exact::{
 
 #[test]
 fn practice_difficulty_is_local_and_survives_settings_save_and_rematch() {
-    use rogue_shooter_exact::crosswind::Difficulty;
     for (level, skill, ticks) in [
         (0, Difficulty::Relaxed, 30),
         (1, Difficulty::Standard, 21),

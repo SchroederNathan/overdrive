@@ -17,14 +17,23 @@ Practice bots need uninterrupted sight of the same rival for 30 ticks on Relaxed
 
 Each column uses 360 starts per movement pattern. These local trials cover the 120 starting phases of the bot's burst cycle at three distances. A single bot attacks a player who never fires back. A higher number of opponents, different positioning and movement will change these results.
 
-| Player movement | Metric | Previous release | Longer duels only | Standard bots and longer duels |
-| --- | --- | ---: | ---: | ---: |
-| Stationary | Mean HP lost in one second | 61.9 | 38.7 | 22.2 |
-| Stationary | Tagged within two seconds | 179/360 | 21/360 | 0/360 |
-| Strafing | Mean HP lost in one second | 53.0 | 32.2 | 14.6 |
-| Strafing | Tagged within two seconds | 140/360 | 4/360 | 0/360 |
+| Player movement | Metric | Previous release | Veteran | Standard | Relaxed |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Stationary | Mean HP lost in one second | 61.9 | 38.7 | 22.2 | 11.3 |
+| Stationary | Tagged within two seconds | 179/360 | 21/360 | 0/360 | 0/360 |
+| Strafing | Mean HP lost in one second | 53.0 | 32.2 | 14.6 | 6.8 |
+| Strafing | Tagged within two seconds | 140/360 | 4/360 | 0/360 | 0/360 |
 
-To reproduce, use a two-seat team match with slot zero at (0, −12) facing north. Put slot one 6, 10 or 14 m north on the same center line. Start at each tick from 240 through 359 with both players grounded, full health and no shield. Sample the slot-zero pilot once per tick for 120 ticks. Give slot one either neutral controls or full lateral input alternating right and left every 30 ticks. Measure lost health after 60 ticks and count tags after 120. The previous release used `303ed40`. The middle column uses the new damage values with the original pilot. Veteran retains those pilot settings.
+To reproduce, use a two-seat team match with slot zero at (0, −12) facing north. Put slot one 6, 10 or 14 m north on the same center line. Start at each tick from 240 through 359 with both players grounded, full health and no shield. Sample the slot-zero pilot once per tick for 120 ticks. Give slot one either neutral controls or full lateral input alternating right and left every 30 ticks. Measure lost health after 60 ticks and count tags after 120. The previous release used `303ed40`. Veteran retains that pilot's settings with the new damage values.
+
+### Full matches with seven bots
+
+The first seat used the same Standard pilot in all six matches. The other seven seats used the selected difficulty, including three teammates in team games. Each cell shows that first player's tags and deaths in one deterministic game. These scores are a check on how the settings affect play. A human player's results will vary.
+
+| Practice mode | Relaxed | Standard | Veteran |
+| --- | ---: | ---: | ---: |
+| 4v4 | 19 / 8 | 12 / 7 | 5 / 9 |
+| Free-for-all | 20 / 12 | 16 / 15 | 11 / 16 |
 
 Run `cargo test --locked --test crosswind -- --nocapture` for duel timing, the pilot's first shot, reacquisition after cover, save recovery and full practice matches. Run `cargo test --locked --lib hud::arena_tests` for team markers, cover and crowded labels.
 
