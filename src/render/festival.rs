@@ -9,6 +9,7 @@ const LIGHT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/crosswind-shade")
 
 pub(super) struct Part {
     batch: Batch,
+    fade: Option<(Batch, f32)>,
     distant: Option<(Batch, f32)>,
     sites: Vec<Item>,
     radius: f32,
@@ -70,9 +71,10 @@ pub(super) fn register(r: &mut Registrar<'_>) -> Vec<Part> {
         let id = r.geometry(&layout, verts.to_vec(), Some(faces));
         // One fade radius per mesh, encoded alongside every vertex finish.
         // Solids stay on a separate pipeline with early depth rejection.
-        let layer = if verts[7] == 0 { pipeline } else { detail };
+        let fade = (verts[7] != 0).then(|| (Batch::new(detail, id), f32::from(verts[7]) / 16.));
         parts.push(Part {
-            batch: Batch::new(layer, id),
+            batch: Batch::new(pipeline, id),
+            fade,
             distant: None,
             sites,
             radius,
@@ -227,23 +229,31 @@ impl Ink {
         let far = &mut sorted[0];
         for part in &art.harbor {
             let start = items.len();
+            let mut paint = &part.batch;
             for &site in &part.sites {
                 let scale = site.0[4];
                 if !visible(site, part.radius * scale) {
                     continue;
                 }
-                if self.screens.hidden(
-                    site.0[0] - eye[0],
-                    site.0[1] - eye[1],
-                    site.0[2] - eye[2],
-                    part.radius * scale,
-                ) {
+                let x = site.0[0] - eye[0];
+                let y = site.0[1] - eye[1];
+                let z = site.0[2] - eye[2];
+                let radius = part.radius * scale;
+                if self.screens.hidden(x, y, z, radius) {
                     continue;
                 }
+                let d2 = x * x + y * y + z * z;
+                // The ornament shader discards pixels only near the lens.
+                // Use the opaque pass for the whole batch unless a visible
+                // instance can overlap the fade zone during this sweep.
+                if let Some((batch, fade)) = &part.fade {
+                    if d2 <= (radius + fade + sweep).powi(2) {
+                        paint = batch;
+                        items.push(site);
+                        continue;
+                    }
+                }
                 if let Some((_, reach)) = &part.distant {
-                    let d2 = (site.0[0] - eye[0]).powi(2)
-                        + (site.0[1] - eye[1]).powi(2)
-                        + (site.0[2] - eye[2]).powi(2);
                     if d2 > (distance * reach * scale).powi(2) {
                         far.push(site);
                         continue;
@@ -251,7 +261,7 @@ impl Ink {
                 }
                 items.push(site);
             }
-            append(batches, &part.batch, start, items.len());
+            append(batches, paint, start, items.len());
             if let Some((batch, _)) = &part.distant {
                 let start = items.len();
                 items.append(far);
