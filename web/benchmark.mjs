@@ -10,6 +10,11 @@ import { options, pictureSettings, runnerSettings, presets } from './quality.mjs
 const [dir = 'web/dist', ...scenes] = process.argv.slice(2);
 const hz = Number(process.env.HZ ?? 60);
 assert([60,90,120,144].includes(hz), 'unsupported display rate. fix: use HZ=60, 90, 120 or 144');
+// Keep the demo inside the first match in both releases. The fixed camera
+// sweep must always end before the countdown does.
+const seconds = Number(process.env.PRACTICE_SECONDS ?? 6);
+assert(Number.isInteger(seconds) && seconds >= 1 && seconds <= 60,
+  'invalid Practice duration. fix: set PRACTICE_SECONDS to a whole number from 1 to 60');
 const preset = process.env.PRESET;
 assert(!preset || Object.hasOwn(presets, preset), 'unknown PRESET. fix: use Performance, Balanced, High or Ultra');
 const timestamps = process.env.TIMESTAMPS === '1';
@@ -163,7 +168,7 @@ async function prepare({worker, module, preset, settings, width, height, scale},
   }
   async function finish(baseline) {
     await gpu.close();
-    assert.equal(ticks, match ? 360 : 144, 'wrong simulation length. fix: check the synthetic clock');
+    assert.equal(ticks, match ? 60 * seconds : 144, 'wrong simulation length. fix: check the synthetic clock');
     assert(rows.every(r => r.triangles > 1000 && r.bytes > 0), 'missing draw or upload. fix: check worker counters');
     const metrics = Object.fromEntries(Object.keys(rows[0]).map(k => [k, summary(rows.map(row => row[k]))]));
     const overInterval = rows.filter(row => row.frameMS > 1000 / hz).length;
@@ -187,7 +192,7 @@ for (const scene of scenes.length ? scenes : defaults) {
   // The fixed quay sweep fits entirely inside the 180-tick countdown.
   // Practice uses actual pilots and therefore changes with game rules.
   // Warm the cadence detector for one second at higher refresh rates.
-  for (let t = hz > 60 ? -hz : -24; t < (match ? hz * 6 : 144); t++) {
+  for (let t = hz > 60 ? -hz : -24; t < (match ? hz * seconds : 144); t++) {
     if (old && (t & 1)) await old.frame(t);
     await next.frame(t);
     if (old && !(t & 1)) await old.frame(t);
