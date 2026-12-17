@@ -35,7 +35,7 @@ cuts = [
     ("market", 286, 406, "03   MARKET", "UPDRAFT   /   AWNINGS"),
     ("teams", 2109, 2214, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
     ("teams", 3767, 3967, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
-    ("teams", 8560, 8813, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
+    ("teams", 8722, 8975, "TEAM DEATHMATCH", "4 v 4   /   FIRST TO 40"),
     ("free", 2266, 2523, "FREE FOR ALL", "8 PLAYERS   /   FIRST TO 20"),
     ("free", 2610, 2756, "FREE FOR ALL", "8 PLAYERS   /   FIRST TO 20"),
     ("teams", 9979, 10184, "TEAM DEATHMATCH", "4 v 4   /   GLASSHOUSE"),
