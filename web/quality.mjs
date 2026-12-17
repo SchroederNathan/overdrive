@@ -56,6 +56,7 @@ export class SceneBudget {
 
   reset() {
     this.target = 60;
+    this.previousCap = 0;
     this.elapsed = this.frames = this.slow = this.steady = 0;
   }
 
@@ -73,12 +74,17 @@ export class SceneBudget {
     if (this.elapsed < 990) return;
     const rate = this.frames * 1000 / this.elapsed;
     this.elapsed = this.frames = 0;
-    // Wait for evidence of higher throughput. In particular a 120 Hz Mac
-    // may still run a tab at 60 Hz, or return to 60 Hz on battery power.
+    // A fast display can change cadence. Respond to an initial dip with
+    // fewer pixels. If the rate stays close to the same lower refresh
+    // after that, let detail recover instead of chasing the old target.
     if (this.highRefresh) {
+      const cap = Math.abs(rate - 90) <= 2.5 ? 90 : Math.abs(rate - 80) <= 2.5 ? 80 : 0;
       if (rate >= 112) this.target = 120;
-      else if (rate >= 84 && this.target === 60) this.target = 90;
+      else if (cap && cap === this.previousCap) this.target = cap;
+      else if (rate >= 84 && this.target < 90) this.target = 90;
+      else if (cap === 80 && this.target === 60) this.target = 80;
       else if (rate >= 56 && rate <= 64) this.target = 60;
+      this.previousCap = cap;
     }
     const pace = rate * 60 / this.target;
     this.slow = pace < 55 ? this.slow + 1 : 0;

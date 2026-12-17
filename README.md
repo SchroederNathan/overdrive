@@ -226,7 +226,7 @@ Start with **Balanced**. On a high refresh display, turn on **Show FPS** to see 
 | High | 80–100% | 60 FPS | Full scenery and ink, softer light and layered clouds |
 | Ultra | Fixed 125% | Off | Full detail with supersampling |
 
-**Adaptive resolution** adjusts only the 3D pass. Text, markers and menus stay sharp. **Auto** follows the frame rates the worker sustains, targeting 60, 90 or 120 FPS. Browser and display limits still apply. The target guides scaling and does not cap the frame rate. Opening Build, the map or the pause menu stops measurement.
+**Adaptive resolution** adjusts only the 3D pass. Text, markers and menus stay sharp. **Auto** follows the frame rates the worker sustains, targeting 60, 80, 90 or 120 FPS. If the display settles at a lower refresh rate, the scene gradually sharpens again. Browser and display limits still apply. The target guides scaling and does not cap the frame rate. Opening Build, the map or the pause menu stops measurement.
 
 - **Resolution limit** sets the maximum scale. Turn off adaptive resolution to set a fixed **Resolution scale**. The slider runs from 60% to 150%. **Minimum scale** sets the lowest adaptive setting. The game tries to keep at least 960 × 540 pixels unless your limit is smaller.
 - At 100% the canvas follows the screen aspect ratio and pixel density up to 3×, within the pixel budget of 2560 × 1440 on desktop or 1920 × 1080 on touch devices. At 150%, a 16∶9 desktop can reach 3840 × 2160. The world uses 4× MSAA before scaling.

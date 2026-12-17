@@ -149,3 +149,28 @@ test('high refresh adapts only after observing it and recovers on a 60 Hz displa
   run(60, 10);
   assert.equal(budget.percent, 100);
 });
+
+test('auto restores detail when a fast display settles at a lower refresh rate', () => {
+  const budget = new SceneBudget(100, 2560 * 1440, 65, true);
+  const run = (rate, seconds) => {
+    for (let i = 0; i < 2 * seconds; i++) budget.sample({ frames:rate / 2, fps:rate });
+  };
+  for (const cap of [90, 80]) {
+    run(120, 5);
+    run(cap, 1);
+    assert.equal(budget.target, 120, 'one slow window cannot lower the target');
+    assert(budget.percent < 100);
+    run(cap + 2, 1);
+    assert.equal(budget.target, cap);
+    assert(budget.percent > budget.floor);
+    run(cap - 2, 30);
+    assert.equal(budget.percent, 100);
+  }
+  run(120, 5);
+  run(90, 1);
+  run(102, 1);
+  run(90, 1);
+  assert.equal(budget.target, 120, 'irregular frame times are not a refresh limit');
+  run(60, 1);
+  assert.equal(budget.target, 60);
+});
