@@ -1,6 +1,6 @@
-// Run the delivery worker, Wasm and shaders on a local GPU. One simulation
-// tick per picture, with a queue fence after every frame. These are costs,
-// not browser refresh rates. No instrumentation is shipped to players.
+// Run the delivery worker, Wasm and shaders on a local GPU. Use one tick
+// per picture or feed a faster display clock to live Practice. Fence the
+// queue after each picture. No instrumentation is shipped to players.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -8,6 +8,8 @@ import { offscreen } from './gpu.mjs';
 import { options, pictureSettings, runnerSettings, presets } from './quality.mjs';
 
 const [dir = 'web/dist', ...scenes] = process.argv.slice(2);
+const hz = Number(process.env.HZ ?? 60);
+assert([60,90,120,144].includes(hz), 'unsupported display rate. fix: use HZ=60, 90, 120 or 144');
 const preset = process.env.PRESET;
 assert(!preset || Object.hasOwn(presets, preset), 'unknown PRESET. fix: use Performance, Balanced, High or Ultra');
 const timestamps = process.env.TIMESTAMPS === '1';
@@ -78,7 +80,7 @@ function counters() {
 function summary(values) {
   values.sort((a, b) => a - b);
   const at = q => +values[Math.floor(values.length * q)].toFixed(3);
-  return { median: at(.5), p95: at(.95) };
+  return { median: at(.5), p95: at(.95), p99: at(.99) };
 }
 
 async function build(directory, preset) {
@@ -136,21 +138,37 @@ async function prepare({worker, module, preset, settings, width, height, scale},
   }
   if (match) call('advance', 320n);
   const rows = [];
+  let ticks = 0;
   async function frame(t) {
     meter.reset();
     if (!match && t >= 0) call('devices_motion', 17, 0);
+    let phase = 1, steps = 1;
     const before = performance.now();
-    call('advance', 1n);
+    if (hz > 60) {
+      call('live', 1000 + (t + hz) * 1000 / hz);
+      const turn = new DataView(game.memory.buffer, game.output(session), game.output_len(session));
+      assert(turn.getUint8(0) & 1, 'skipped picture. fix: check the Practice clock');
+      phase = turn.getFloat32(1, true);
+      steps = turn.getUint32(5, true);
+    } else {
+      call('advance', 1n);
+    }
     const advanced = performance.now();
-    await gpu.frame(scale);
+    await gpu.frame(scale, phase);
     const done = performance.now();
-    if (t >= 0) rows.push({ simulationMS: advanced - before, frameMS: done - before, ...await meter.read() });
+    if (t >= 0) {
+      ticks += steps;
+      rows.push({ simulationMS: advanced - before, frameMS: done - before, ...await meter.read() });
+    }
   }
   async function finish(baseline) {
     await gpu.close();
+    assert.equal(ticks, match ? 360 : 144, 'wrong simulation length. fix: check the synthetic clock');
     assert(rows.every(r => r.triangles > 1000 && r.bytes > 0), 'missing draw or upload. fix: check worker counters');
     const metrics = Object.fromEntries(Object.keys(rows[0]).map(k => [k, summary(rows.map(row => row[k]))]));
-    console.log(JSON.stringify({ scene, preset, baseline, width, height, scale, frames: rows.length, ...metrics }));
+    const overInterval = rows.filter(row => row.frameMS > 1000 / hz).length;
+    console.log(JSON.stringify({ scene, preset, baseline, width, height, scale, hz, ticks,
+      frames:rows.length, overInterval, ...metrics }));
   }
   return { frame, finish };
 }
@@ -159,14 +177,17 @@ async function prepare({worker, module, preset, settings, width, height, scale},
 // between submissions. Swap order on every frame to share clock changes.
 const current = await build(dir, preset);
 const baseline = process.env.BASELINE && await build(process.env.BASELINE);
-for (const scene of scenes.length ? scenes : ['quay', 'basin', 'teams', 'free']) {
+const defaults = hz > 60 ? ['teams','free'] : ['quay','basin','teams','free'];
+for (const scene of scenes.length ? scenes : defaults) {
   assert(['quay', 'basin', 'teams', 'free'].includes(scene), 'unknown scene. fix: choose quay, basin, teams or free');
+  const match = scene === 'teams' || scene === 'free';
+  assert(hz === 60 || match, 'high refresh needs a match. fix: choose teams or free');
   const next = await prepare(current, scene);
   const old = baseline && await prepare(baseline, scene);
   // The fixed quay sweep fits entirely inside the 180-tick countdown.
   // Practice uses actual pilots and therefore changes with game rules.
-  const match = scene === 'teams' || scene === 'free';
-  for (let t = -24; t < (match ? 360 : 144); t++) {
+  // Warm the cadence detector for one second at higher refresh rates.
+  for (let t = hz > 60 ? -hz : -24; t < (match ? hz * 6 : 144); t++) {
     if (old && (t & 1)) await old.frame(t);
     await next.frame(t);
     if (old && !(t & 1)) await old.frame(t);
