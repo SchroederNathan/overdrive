@@ -341,8 +341,9 @@ def match(path, teams):
         ]
     )
     data = np.frombuffer(audio, "<i2").reshape((-1, 2))
-    # The team cameras meet under the dial. Cut from the first solo rush to the next life.
-    slices = [(0, 425)] if teams else [(0, 162), (348, 213)]
+    # Show the team duel through the respawn and the free-for-all rush
+    # through the next grapple. Both cameras share one uninterrupted take.
+    offset, count = (0, 375) if teams else (36, 425)
     width = 1920
     header = Image.new("RGB", (width, 60), ink)
     draw = ImageDraw.Draw(header)
@@ -366,25 +367,20 @@ def match(path, teams):
         "TWO WEBGPU VIEWS   +   SIX SOCKET PILOTS",
         "LOCAL SERVER    /    GAME AUDIO",
     )
-    clock = []
-    mix = []
-    for offset, count in slices:
-        a = start + offset / fps
-        b = a + count / fps
-        first = round((a - sound) * 48000)
-        end = first + 800 * count
-        require(
-            sound <= a and b <= stop and end <= len(data),
-            "Short recording. fix: record both cameras with at least 10 seconds of audio.",
-        )
-        clock.extend(a + j / fps for j in range(count))
-        mix.append(softened(data[first:end], 2100))
+    a = start + offset / fps
+    first = round((a - sound) * 48000)
+    end = first + 800 * count
+    require(
+        sound <= a and a + count / fps <= stop and end <= len(data),
+        "Short recording. fix: record both cameras with at least 10 seconds of audio.",
+    )
 
     def replay():
         image = Image.new("RGB", (width, 680), ink)
         image.paste(header)
         image.paste(banner, (0, 600))
-        for t in clock:
+        for j in range(count):
+            t = a + j / fps
             for slot, camera in enumerate(cameras):
                 _, index = camera[bisect_right(camera, (t, len(camera))) - 1]
                 with Image.open(path / f"film/{slot}/{index}.jpg") as frame:
@@ -398,7 +394,7 @@ def match(path, teams):
                     )
             yield image.tobytes()
 
-    return replay(), np.concatenate(mix)
+    return replay(), softened(data[first:end], 2100)
 
 
 def online(teams, free):
