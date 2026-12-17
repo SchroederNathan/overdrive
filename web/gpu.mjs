@@ -98,7 +98,7 @@ export async function offscreen(worker, module, inspectPasses = false, options =
     if (before !== undefined) times.push(now - before);
     before = now;
   }
-  async function sample() {
+  async function sample(inspect) {
     const buffer = raw.createBuffer({
       size: width * height * 4, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
     });
@@ -107,6 +107,7 @@ export async function offscreen(worker, module, inspectPasses = false, options =
     raw.queue.submit([encoder.finish()]);
     await buffer.mapAsync(GPUMapMode.READ);
     const rgba = new Uint8Array(buffer.getMappedRange());
+    inspect?.(rgba);
     const colors = new Set();
     let fingerprint = 0;
     for (let i = 0; i < rgba.length; i += 4 * 113) {
