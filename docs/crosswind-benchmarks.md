@@ -103,9 +103,22 @@ The tables report the median of the five trial medians and the median of their p
 | 120 Hz teams | 5.734 ms | 4.769 ms | 17.711 ms | 16.277 ms | 844 → 658 of 3,600 |
 | 120 Hz free-for-all | 4.141 ms | 3.374 ms | 7.564 ms | 8.718 ms | 300 → 285 of 3,600 |
 
+### One minute of Practice at a simulated 120 Hz
+
+To cover later fights, movement through different lanes and respawns, we ran three more pairs per mode at 2560 × 1440. The demo pilot controlled the first player against seven bots. Each version used its own bot behavior and damage rules. After warmup each run drew 7,200 frames over 3,600 game ticks. Both versions held the 3D scene at 100%. We alternated the order of the two modes between trials and the order of the two builds on every picture.
+
+The table shows the previous release followed by Balanced. Times are the median of three runs for each statistic. The final column counts all frames above the 8.33 ms interval out of 21,600 per build and mode.
+
+| Practice mode | Median, ms | p95, ms | p99, ms | Above interval |
+| --- | ---: | ---: | ---: | ---: |
+| Teams | 2.938 → 2.380 | 3.845 → 3.281 | 6.701 → 5.403 | 123 → 71 |
+| Free-for-all | 2.718 → 2.238 | 3.630 → 3.192 | 4.580 → 4.094 | 132 → 108 |
+
+Median frame time fell 19.0% in teams and 17.7% in free-for-all. Median GPU render time fell 24.1% and 23.1% respectively. Buffer uploads decreased by 48–49%. Each of the six pairs improved at both the median and p95. There were still spikes. In the slowest free-for-all run the new p99 was 9.128 ms, down from 9.533 ms in that pair. These timings include the wait for GPU completion and exclude browser compositing.
+
 ### Reproducing the measurements
 
-Use an unpacked `303ed40` page for the baseline. Run on the same machine without other graphics workloads. The [paired benchmark](../web/benchmark.mjs) accepts `WIDTH`, `HEIGHT` and a fixed `SCALE` override. Omit `TIMESTAMPS` on adapters without GPU timestamp queries.
+Use an unpacked `303ed40` page for the baseline. Run on the same machine without other graphics workloads. The [paired benchmark](../web/benchmark.mjs) accepts `WIDTH`, `HEIGHT` and a fixed `SCALE` override. `PRACTICE_SECONDS` selects 1–60 seconds in a match and defaults to six. Omit `TIMESTAMPS` on adapters without GPU timestamp queries.
 
 ```sh
 ./game ship --webgpu hardware
@@ -123,6 +136,14 @@ for trial in 1 2 3 4 5; do
   for rate in "$@"; do
     TIMESTAMPS=1 BASELINE=/path/to/previous/page PRESET=Balanced HZ=$rate \
       node web/benchmark.mjs web/dist teams free
+  done
+done
+for trial in 1 2 3; do
+  set -- teams free
+  if [ "$trial" = 2 ]; then set -- free teams; fi
+  for mode in "$@"; do
+    TIMESTAMPS=1 BASELINE=/path/to/previous/page PRESET=Balanced HZ=120 \
+      PRACTICE_SECONDS=60 node web/benchmark.mjs web/dist "$mode"
   done
 done
 ```
