@@ -79,6 +79,30 @@ At a simulated 120 Hz during sustained movement, the previous release drew 120 p
 
 Smoothing blends the two most recent Practice poses on fast displays. This can put the view up to one simulation tick (16.7 ms) behind the latest pose. A steady 60 Hz display uses the latest tick directly. Respawns, rematches, large position changes and online play bypass the blend.
 
+### High refresh frame times
+
+We repeated the paired test on the release Wasm using Balanced at 2560 × 1440. The 120 Hz runs feed the live clock one timestamp per picture, warm up for one second, then draw 720 pictures over 360 simulation ticks. The 60 Hz comparison uses the original one-tick measurement. Five trials alternate which rate runs first. This test holds scale at 100% to isolate rendering from the page's adaptive resolution choices.
+
+The tables report the median of the five trial medians and the median of their p95s. The last column counts every picture across all five trials that took longer than 16.67 ms at 60 Hz or 8.33 ms at 120 Hz. Waiting for each picture prevents the normal overlap between CPU and GPU work, so these counts cannot predict visible dropped frames.
+
+**Lower load.** The 15-core Mac's one-minute load average ranged from 12.37 to 17.27 at the start of each run. At 120 Hz median time fell by 15.3% in teams and 18.9% in free-for-all. Teams still had 18 frames above the interval, up from nine. The 60 Hz free-for-all p95 was effectively unchanged.
+
+| Clock and mode | Previous median | Balanced median | Previous p95 | Balanced p95 | Above interval, previous → Balanced |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 60 Hz teams | 3.039 ms | 2.622 ms | 3.936 ms | 3.298 ms | 0 → 1 of 1,800 |
+| 60 Hz free-for-all | 3.142 ms | 2.582 ms | 3.833 ms | 3.839 ms | 1 → 2 of 1,800 |
+| 120 Hz teams | 2.824 ms | 2.392 ms | 3.543 ms | 3.220 ms | 9 → 18 of 3,600 |
+| 120 Hz free-for-all | 2.748 ms | 2.228 ms | 3.562 ms | 2.807 ms | 12 → 3 of 3,600 |
+
+**High load.** In an earlier session the same Mac's one-minute load average exceeded 100 at times. The median improved in every case, but the 120 Hz free-for-all p95 rose to 8.718 ms. Other workloads on this machine ran independently, so neither session controls for CPU or GPU contention.
+
+| Clock and mode | Previous median | Balanced median | Previous p95 | Balanced p95 | Above interval, previous → Balanced |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 60 Hz teams | 4.493 ms | 3.795 ms | 7.547 ms | 5.947 ms | 27 → 15 of 1,800 |
+| 60 Hz free-for-all | 3.800 ms | 3.223 ms | 6.631 ms | 6.178 ms | 4 → 0 of 1,800 |
+| 120 Hz teams | 5.734 ms | 4.769 ms | 17.711 ms | 16.277 ms | 844 → 658 of 3,600 |
+| 120 Hz free-for-all | 4.141 ms | 3.374 ms | 7.564 ms | 8.718 ms | 300 → 285 of 3,600 |
+
 ### Reproducing the measurements
 
 Use an unpacked `303ed40` page for the baseline. Run on the same machine without other graphics workloads. The [paired benchmark](../web/benchmark.mjs) accepts `WIDTH`, `HEIGHT` and a fixed `SCALE` override. Omit `TIMESTAMPS` on adapters without GPU timestamp queries.
@@ -91,6 +115,14 @@ for trial in 1 2 3 4 5; do
   for preset in "$@"; do
     TIMESTAMPS=1 BASELINE=/path/to/previous/page PRESET="$preset" \
       node web/benchmark.mjs web/dist quay teams free basin
+  done
+done
+for trial in 1 2 3 4 5; do
+  set -- 60 120
+  if [ $((trial % 2)) -eq 0 ]; then set -- 120 60; fi
+  for rate in "$@"; do
+    TIMESTAMPS=1 BASELINE=/path/to/previous/page PRESET=Balanced HZ=$rate \
+      node web/benchmark.mjs web/dist teams free
   done
 done
 ```
