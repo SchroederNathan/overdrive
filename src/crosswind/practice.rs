@@ -217,7 +217,11 @@ impl Pilot {
         }
         let yaw = atan2(aim.x, aim.y);
         let pitch = atan2(aim.z, Vec3::new(aim.x, aim.y, 0.).length());
-        let dx = wrap(yaw - p.yaw).clamp(-attention.turn, attention.turn);
+        // Runtime clamp bounds pull float formatting into the stable Wasm build.
+        let mut dx = wrap(yaw - p.yaw);
+        if dx.abs() > attention.turn {
+            dx = attention.turn.copysign(dx);
+        }
         input.look = [dx, (pitch - p.pitch).clamp(-0.064, 0.064)].map(|v| round(v * 8192.) as i16);
         let (s, c) = sin_cos(p.yaw + dx);
         let go = go.normalize_or_zero();
