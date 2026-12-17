@@ -65,6 +65,10 @@
       {
         "bytes": 14444,
         "for": "Practice difficulty, high refresh motion, distance meshes, visibility culling, graphics presets and advanced settings."
+      },
+      {
+        "bytes": 98,
+        "for": "Recover resolution as high refresh displays settle at 80 or 90 FPS."
       }
     ],
     "tierAllowance": {
@@ -90,6 +94,10 @@
       {
         "bytes": 12485,
         "for": "Practice difficulty, high refresh motion, distance meshes, visibility culling, graphics presets and advanced settings."
+      },
+      {
+        "bytes": 98,
+        "for": "Recover resolution as high refresh displays settle at 80 or 90 FPS."
       }
     ],
     "tierAllowance": {
