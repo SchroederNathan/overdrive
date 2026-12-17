@@ -61,10 +61,14 @@
       {
         "bytes": 2962,
         "for": "Inline loading scene, shared wordmark and recovery when game files or graphics fail to start."
+      },
+      {
+        "bytes": 14444,
+        "for": "Practice difficulty, high refresh motion, distance meshes, visibility culling, graphics presets and advanced settings."
       }
     ],
     "tierAllowance": {
-      "bytes": 6722560,
+      "bytes": 6736896,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op, the server browser and competitive matches."
     }
   },
@@ -82,10 +86,14 @@
       {
         "bytes": 2962,
         "for": "Inline loading scene, shared wordmark and recovery when game files or graphics fail to start."
+      },
+      {
+        "bytes": 12485,
+        "for": "Practice difficulty, high refresh motion, distance meshes, visibility culling, graphics presets and advanced settings."
       }
     ],
     "tierAllowance": {
-      "bytes": 6676480,
+      "bytes": 6689792,
       "for": "Basin, Court and Crosswind geometry, equipment and eight playable couriers, painted textures and type, scene lighting, music and cues, squad co-op, the server browser and competitive matches."
     }
   }
